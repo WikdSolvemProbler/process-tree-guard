@@ -1,0 +1,23 @@
+diff --git a/src/engine.rs b/src/engine.rs
+--- a/src/engine.rs
++++ b/src/engine.rs
+@@ -660,6 +660,7 @@
+         }
+         original_child_cleanup = observe_child_cleanup(info.process, child_exited, teardown_deadline,
+             std::time::Instant::now, |child, milliseconds| WaitForSingleObject(child, milliseconds));
++        trace("child cleanup recorded");
+         #[cfg(test)]
+         AFTER_CHILD_CLEANUP.with(|hook| {
+             if let Some(observe) = hook.borrow().as_ref() { observe(info.process, original_child_cleanup.status); }
+@@ -686,6 +687,10 @@
+     if process_cli && !info.process.is_null() {
+         // A created process is only ever reached past the probe inside the
+         // outcome, so the console is present on every run that gets here.
+-        if let Some(console) = &console { console.finish(first_owner, console_owners.as_deref(), console_windows.as_deref()); }
++        if let Some(console) = &console {
++            trace("console finish begin");
++            console.finish(first_owner, console_owners.as_deref(), console_windows.as_deref());
++            trace("console finish end");
++        }
+     }
+     // Optional output is queued only after supervision and Job cleanup finish.

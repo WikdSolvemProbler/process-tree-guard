@@ -1,0 +1,49 @@
+--- a/src/cli_process.rs
++++ b/src/cli_process.rs
+@@ -223,37 +223,45 @@
+             // A parent-only run already checked the retained first owner.
+             // The finite ancestry-flush bound: 64 levels. Every newly opened
+             // parent must predate its retained child; no PID-only replacement.
+             for _ in 0..crate::engine::MAX_CONSOLE_LEVELS {
+-                if boundary(current, windows_wide) { break; }
++                crate::engine::trace("console owner boundary begin");
++                let at_boundary = boundary(current, windows_wide);
++                crate::engine::trace("console owner boundary end");
++                if at_boundary { break; }
+                 let pid = GetProcessId(current);
+                 if pid == 0 || pid == 4 { break; }
++                crate::engine::trace("console owner input begin");
+                 if !flushed.can_skip(pid) && AttachConsole(pid) != 0 {
+                     flush_attached();
+                     note_console_members(&mut flushed);
+                     FreeConsole();
+                 }
++                crate::engine::trace("console owner input end");
+                 let mut basic: ProcessBasicInformation = std::mem::zeroed();
+                 let next = if NtQueryInformationProcess(current, 0, &mut basic as *mut _ as *mut c_void,
+                     std::mem::size_of::<ProcessBasicInformation>() as u32, std::ptr::null_mut()) == 0 {
+                     basic.parent_process_id as u32
+                 } else { 0 };
+                 let parent = if next != 0 && next != 4 && next != pid {
+                     OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, next)
+                 } else { std::ptr::null_mut() };
+                 if parent.is_null() {
+                     if owned { CloseHandle(current); }
++                    crate::engine::trace("console owner ancestry end");
+                     return;
+                 }
+                 let verified = advance_creation_time(&mut current_started, current, parent, crate::engine::started_at);
+                 if owned { CloseHandle(current); }
+                 if !verified {
+                     CloseHandle(parent);
++                    crate::engine::trace("console owner ancestry end");
+                     return;
+                 }
+                 current = parent;
+                 owned = true;
++                crate::engine::trace("console owner ancestry end");
+             }
+             if owned { CloseHandle(current); }
+         }
+     }
+ }
