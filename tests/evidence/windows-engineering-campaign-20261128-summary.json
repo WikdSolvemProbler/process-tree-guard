@@ -1,0 +1,235 @@
+{
+  "schema": "ptg-windows-engineering-campaign-summary/1",
+  "scope": "One completed direct engineering capture of the existing Windows x64 battery. Its resource allocation partitioned user work by CPU affinity and trimmed eligible background working sets. The kernel and interrupts remained shared. This is a different execution environment from the earlier sealed laptop attempts, which retain their failed dispositions.",
+  "slots": {
+    "planned": 1940,
+    "recorded": 1940,
+    "controls": 36,
+    "warmups": 224,
+    "measured": 1680,
+    "separate_pricing_observations": 54
+  },
+  "standing": {
+    "report_status": "incomplete",
+    "standing_losses": 52,
+    "freeze_gate_failures": 1,
+    "freeze_decision": "withheld"
+  },
+  "arms": {
+    "guard": {
+      "bytes": 826368,
+      "sha256": "c1597d589dbf4c59e533ddb93f3c69cf4a3627a038f5f0b23151eef630062384",
+      "source_commit": "6d3c801057421235c18540f825d871b950418797",
+      "source_scope": "The benchmark used the retained stock binary. Comparison through cf96f1bf found no Windows production source changes; source differences were six Linux API documentation lines. The separately rebuilt correctness binary has its own identity."
+    },
+    "processkit": {
+      "bytes": 3508736,
+      "sha256": "a79542cfe449f6916921845c2d7e02ea425c496c1a12d6359f7ca6b5f75141bb",
+      "version": "0.3.4"
+    },
+    "nuewframe": {
+      "bytes": 1276928,
+      "sha256": "765a364afd529c10b58b7cfa1cd9f13cf955e7a053f1e4a2d467038f064d16e9",
+      "version": "1.0.0"
+    },
+    "sysprims": {
+      "bytes": 6129282,
+      "sha256": "0a3144a6ca7b2df7ee382bbbac85d89f5ed75ee2643e1036356a8eaa4d490867",
+      "version": "0.2.4"
+    }
+  },
+  "measured_outcomes": {
+    "guard": {
+      "ok": 420
+    },
+    "processkit": {
+      "ok": 414,
+      "infrastructure_failure": 6
+    },
+    "nuewframe": {
+      "ok": 216,
+      "descendant_survived": 204
+    },
+    "sysprims": {
+      "ok": 415,
+      "infrastructure_failure": 5
+    }
+  },
+  "successful_slot_medians": {
+    "NO_WINDOW": {
+      "fast": {
+        "guard": {
+          "successful_slots": 90,
+          "median_ms": 52.6772
+        },
+        "processkit": {
+          "successful_slots": 90,
+          "median_ms": 90.7277
+        },
+        "nuewframe": {
+          "successful_slots": 90,
+          "median_ms": 51.1557
+        },
+        "sysprims": {
+          "successful_slots": 90,
+          "median_ms": 53.1527
+        }
+      },
+      "kill": {
+        "guard": {
+          "successful_slots": 90,
+          "median_ms": 2102.79025
+        },
+        "processkit": {
+          "successful_slots": 90,
+          "median_ms": 2174.4916
+        },
+        "nuewframe": {
+          "successful_slots": 0,
+          "median_ms": null
+        },
+        "sysprims": {
+          "successful_slots": 90,
+          "median_ms": 2119.8521
+        }
+      }
+    },
+    "DETACHED": {
+      "fast": {
+        "guard": {
+          "successful_slots": 90,
+          "median_ms": 54.76015
+        },
+        "processkit": {
+          "successful_slots": 90,
+          "median_ms": 514.522
+        },
+        "nuewframe": {
+          "successful_slots": 90,
+          "median_ms": 531.42605
+        },
+        "sysprims": {
+          "successful_slots": 90,
+          "median_ms": 668.57145
+        }
+      },
+      "kill": {
+        "guard": {
+          "successful_slots": 90,
+          "median_ms": 2083.2451
+        },
+        "processkit": {
+          "successful_slots": 88,
+          "median_ms": 2163.04685
+        },
+        "nuewframe": {
+          "successful_slots": 0,
+          "median_ms": null
+        },
+        "sysprims": {
+          "successful_slots": 86,
+          "median_ms": 2100.9944
+        }
+      }
+    }
+  },
+  "median_interpretation": {
+    "eligible_fast_and_kill_comparisons": 10,
+    "guard_lower_median": 9,
+    "guard_higher_median": 1,
+    "no_window_fast_guard_minus_nuewframe_ms": 1.5215,
+    "exclusions": "Nuewframe has no successful kill slot in either context. Its 204 measured survivor outcomes comprise 180 kill and 24 scale slots. Infrastructure failures are excluded from successful-slot medians and retain unknown survival status. These descriptive comparisons do not establish overall superiority or parity."
+  },
+  "guard_job_retirement": {
+    "no_window_forced_slots": 40,
+    "warmup": {
+      "fast": 1,
+      "malformed": 6
+    },
+    "measured": {
+      "fast": 15,
+      "malformed": 18
+    },
+    "recorded_active_transition": [
+      1,
+      0
+    ],
+    "scope": "The harness observed one active slot Job member and forced retirement after outcome observation. Those records do not identify the member or establish natural cleanup. Guard met all 420 measured slot expectations under the recorded oracles."
+  },
+  "limits": "The report remains incomplete despite recording the full population and pricing rows. The NO_WINDOW floor arms agreed; the DETACHED floor arms disagreed. Pricing inconsistencies and other standing losses remain. No freeze, benchmark certificate, or causal attribution follows. Raw originals are retained privately.",
+  "private_evidence": {
+    "run.json": {
+      "bytes": 295417,
+      "sha256": "22efdd5f9a56eee52a2ade96b65b60bce39df465d13f3de953c915fd51bfafae"
+    },
+    "report.txt": {
+      "bytes": 124221,
+      "sha256": "8d39a10e00b1c73dfba8fcbb2a01b8e44c2be93e10a6509ba5f36c9c72f64e48"
+    },
+    "claim-ledger.json": {
+      "bytes": 68114,
+      "sha256": "247a31576b9e4602dfd6bf7a2334626ec4190287454c2436ae9f0abbae36a315"
+    },
+    "observations.jsonl": {
+      "bytes": 2393391,
+      "sha256": "e5b8fc4167fdfb6e530e4e7e64e088050e2fd0c208d42adc752cccac86e90997"
+    },
+    "pricing-observations.jsonl": {
+      "bytes": 60016,
+      "sha256": "cbaa3915f18620a55a0b0f3111cc3bd629597c8fd89acf19c117196844d32ed7"
+    },
+    "original_app_terminal": {
+      "bytes": 3736,
+      "sha256": "198c8942d516f40965db82b0c1ad58a0ada96a2f3db611802fcb6ac507dba774",
+      "exit_code": 0,
+      "scope": "Collection completed successfully; this exit code does not change the incomplete benchmark decision."
+    }
+  },
+  "resource_comparisons": {
+    "method": "Sorted-rank comparison on equal numeric populations; entries give guard dominates, all ranks equal, rival dominates, and ranks cross. Arm-process accounting excludes child CPU. CPU values fell on a 15.625 ms grid.",
+    "cells_per_counter_per_rival": 24,
+    "cpu": {
+      "processkit": [
+        22,
+        1,
+        1,
+        0
+      ],
+      "nuewframe": [
+        6,
+        3,
+        11,
+        4
+      ],
+      "sysprims": [
+        9,
+        4,
+        6,
+        5
+      ]
+    },
+    "peak_working_set": {
+      "processkit": [
+        24,
+        0,
+        0,
+        0
+      ],
+      "nuewframe": [
+        23,
+        0,
+        0,
+        1
+      ],
+      "sysprims": [
+        24,
+        0,
+        0,
+        0
+      ]
+    },
+    "failing_cells": 28,
+    "failing_ranks": 68,
+    "limits": "Lower CPU on failed containment is not evidence of equal-work efficiency. Equal medians do not establish rank dominance or practical equivalence."
+  }
+}
