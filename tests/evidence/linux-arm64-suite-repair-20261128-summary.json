@@ -1,0 +1,65 @@
+{
+  "schema": "ptg-arm64-python-suite-repair-evidence-v1",
+  "scope": "Existing full Python test suite on GNU/Linux ARM64 through the bounded SSH route. This is suite coverage, not native ARM64 process containment qualification.",
+  "original": {
+    "source_commit": "732d14363dddf0052c4db282ad30330b6f7f06a7",
+    "tests": 651,
+    "passed": 592,
+    "failed": 1,
+    "skipped": 58,
+    "seconds": 197.753,
+    "exit": 1,
+    "failing_method": "BatteryExitContractTests.test_real_battery_blocked_windows_exits_zero"
+  },
+  "repair": {
+    "source_commit": "f96bbbd180deccd86c36fbe964faf4db26c441bc",
+    "change": "Correct the existing portable test and its census name, plus the stale battery documentation. Case A remains a rejected obsolete fixed-sleep comparison; the native probe, product, and exit-3 contract are unchanged.",
+    "new_test_cases": 0
+  },
+  "rerun": {
+    "tests": 651,
+    "passed": 593,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 58,
+    "seconds": 216.566,
+    "exit": 0,
+    "source_archive_sha256": "d159cbd6654e8c08702822f90399740bb19f75d1cf5bbb5edbd7d29a6651c2e2",
+    "owned_scratch_removed": true
+  },
+  "private_records": {
+    "original_stdout": {
+      "bytes": 77783,
+      "sha256": "284c8a942a343b493b6d7bc89b62172f4f4af8f5c0169edf4baf01124c1ffdab"
+    },
+    "original_stderr": {
+      "bytes": 1441,
+      "sha256": "c6ff322c8096f55f0959716466da111286ff4002320c734510daf093bbfe8780"
+    },
+    "original_ssh_result": {
+      "bytes": 261,
+      "sha256": "488062381d82ade94f626d5123f5e38a4d81156a46b7bbbd483bd48af132b215"
+    },
+    "rerun_stdout": {
+      "bytes": 77523,
+      "sha256": "6c4c4edcd53d459427ecebdff45ebf3a8d1fbdcb934c5c1ab59b923faba639c9"
+    },
+    "rerun_stderr": {
+      "bytes": 872,
+      "sha256": "5ce08788213f6cca6a328b8ba7c6dbc182d31c64fbe4c7a5469e8f3ccd54d06e"
+    },
+    "rerun_ssh_result": {
+      "bytes": 261,
+      "sha256": "d09014d10a4be497f46c405c03768502ba282e526466ca89ff30b0933c50a54f"
+    },
+    "certificates": {
+      "bytes": 57691,
+      "sha256": "325b2ddfa3679e4c96dc120ddfa8706bc0429f106725e194d3f444d1a580202b"
+    }
+  },
+  "limits": [
+    "Skipped methods remain skipped, not passed.",
+    "No Windows-driver, native ARM64 backend, performance ranking, or comprehensive benchmark qualification follows.",
+    "Raw environment and execution records remain private."
+  ]
+}

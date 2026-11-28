@@ -1,0 +1,116 @@
+{
+  "schema": "ptg-linux-ordinary-public-api-natural124-runtime-evidence-v1",
+  "scope": "One enrolled x86-64 GNU/Linux call to the experimental public Manual API in an offline WHPX guest.",
+  "result": {
+    "passed": true,
+    "public_outcome": "Exited(124)",
+    "original_caller_wait": {
+      "code": "CLD_EXITED",
+      "status": 124
+    },
+    "direct_owner_remained_live": true,
+    "original_first_terminal_pidfds": [
+      "caller",
+      "watchdog",
+      "reaper",
+      "payload",
+      "detached_descendant"
+    ],
+    "original_leaf": "The original leaf disappeared from the namespace and its held cgroup.events descriptor returned ENODEV.",
+    "protected_parent_cgroup_removed": true,
+    "private_deployment_retired": true,
+    "fallback": "Original timer remained unfired and was canceled after settlement.",
+    "assistance_used": false,
+    "original_qemu_joined": true,
+    "original_qemu_exit": 0,
+    "outer_exit": 0,
+    "outer_elapsed_seconds": 193.2519537,
+    "retries": 0
+  },
+  "functional_clock": {
+    "source": "Guest CLOCK_BOOTTIME sampled immediately before releasing the original caller.",
+    "window_seconds": 12,
+    "original_caller_join_ms": 92.9043,
+    "protected_cgroup_and_deployment_retirement_ms": 98.4478
+  },
+  "selected_caps_seconds": {
+    "outer": 450,
+    "combined_inner": 420,
+    "prepare": 60,
+    "boot_outer": 300,
+    "boot_inner": 270,
+    "boot_inner_join": 280,
+    "emulator": 245
+  },
+  "configuration": {
+    "guest_memory_mib": 1536,
+    "guest_vcpus": 2,
+    "host_allocation": "The run used an explicitly requested host CPU and resource allocation. The prior resource floors were retained.",
+    "host_resource_gate": {
+      "observations": 1,
+      "admitted": true,
+      "physical": {
+        "observed_bytes": 6481412096,
+        "floor_bytes": 3221225472
+      },
+      "global_commit": {
+        "observed_bytes": 10927366144,
+        "floor_bytes": 3221225472
+      },
+      "destination_free": {
+        "observed_bytes": 64715280384,
+        "floor_bytes": 2147483648
+      }
+    }
+  },
+  "inputs": {
+    "compiler_target": "x86_64-unknown-linux-gnu",
+    "consumer": {
+      "bytes": 2933576,
+      "sha256": "9fdc1948e43cc95266ba3b862c69c1e9853ce4687bd908ce23e25c4db444dbd6"
+    },
+    "helper": {
+      "bytes": 1215344,
+      "sha256": "9062c1bce67a3120930a9dda227626fcf3e6d8c5807bc34d3ae5565d7aa26654"
+    },
+    "unchanged_sealed_source_files": 8,
+    "source_seal": {
+      "bytes": 4235,
+      "sha256": "e20d2f734a6d6b93690c3ae3a7db5f2d4316503592628fc8a1409eed8f6da920"
+    },
+    "previous_build_only_summary": {
+      "bytes": 3260,
+      "sha256": "05f004c6f48b711d4e7f051bc851d3bc23cc51197404db73d5681a2650a64a13"
+    },
+    "previous_host_admission_failure": {
+      "summary": {
+        "bytes": 4342,
+        "sha256": "0c2e9dbb0c24121252c1d1f149be062f83dd338abd1aedc22228b4ab12d945ad"
+      },
+      "disposition": "Previous selected opportunity remains failed before asset preparation or guest boot."
+    }
+  },
+  "private_records": {
+    "host_result": {
+      "bytes": 10081,
+      "sha256": "de0eab7fca0e75a702ba27125999faba9cbdc922518e97d5373f829f288a5ee0"
+    },
+    "serial": {
+      "bytes": 112083,
+      "sha256": "cf43a335a2b1a7b0bc46a5fb9463a93e0000c784c9c490c4126fe52614befeae"
+    },
+    "combined_result": {
+      "bytes": 2001,
+      "sha256": "fe39eb555f93f9e3ae8360e3a461c5dbc7f20ae029035500f00eb1ece234e5da"
+    },
+    "original_outer": {
+      "bytes": 3529,
+      "sha256": "e364f8d3e3b4ac480ba5c791e52f536071ead5abd677b3e68ad5dfec122e0d44"
+    }
+  },
+  "limits": [
+    "These timings establish ordering and settlement for one functional case.",
+    "Default Linux execution, complete platform qualification, comparative performance, and an independently reproducible academic evidence package remain open.",
+    "Raw execution records are retained privately."
+  ]
+}
