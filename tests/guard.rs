@@ -2605,8 +2605,8 @@ fn g93_no_test_runs_over_the_cap_without_the_console_method_and_a_release_has_no
     }
     let manifest = include_str!("../Cargo.toml").replace("\r\n", "\n");
     let features = manifest.split("[features]\n").nth(1).unwrap_or("").split("\n[").next().unwrap_or("").trim().to_string();
-    checks.check("G93", "Cargo.toml declares exactly the test helper and opt-in separate-service build features, without a default or a Windows decision feature",
-        features == "testkit = []\nlinux-separate-service = []", features.clone());
+    checks.check("G93", "Cargo.toml declares exactly the test helper and two opt-in Linux build features, without a default or a Windows decision feature",
+        features == "testkit = []\nlinux-separate-service = []\nlinux-ordinary-library = []", features.clone());
     // And no other part of a program can differ between a test build and a release: nothing is compiled by a feature or by the
     // debug setting, and the only items compiled for a build that is not a test are the wait and the choice of the thread
     // whose buffers the panic hook zeroes, both in `src/auth.rs`, which the unit tests replace with their own and which decide nothing.
@@ -2638,14 +2638,27 @@ fn g93_no_test_runs_over_the_cap_without_the_console_method_and_a_release_has_no
 #[cfg(target_os = "windows")]
 pub(crate) mod windows;
 
-#[cfg(all(not(target_os = "windows"), not(ptg_linux_separate_service_build)))]
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu", ptg_linux_ordinary_build))]
+#[path = "linux/ordinary.rs"]
+pub mod ordinary_linux;
+
+#[cfg(all(not(target_os = "windows"), not(ptg_linux_separate_service_build), not(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu", ptg_linux_ordinary_build))))]
 compile_error!("this build has no proven backend for its target; the proven backend at this version is Windows");
 "#;
     checks.check("G93", "the sole non-Windows build selector preserves the exact unsupported error and Windows module",
         selector == expected_selector, selector.clone());
-    checks.check("G93", "the separate-service build cfg occurs only once in the backend selector, never in a Windows decision",
-        counted(&["ptg_linux_separate_service_build"]) == [("sys".to_string(), 1)],
-        format!("{:?}", counted(&["ptg_linux_separate_service_build"])));
+    let ordinary_export = r#"#[cfg(any(windows, all(target_os = "linux", target_arch = "x86_64", target_env = "gnu", ptg_linux_ordinary_build)))]
+mod deadline;
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu", ptg_linux_ordinary_build))]
+pub use sys::ordinary_linux;
+"#;
+    let service_cfg = counted(&["ptg_linux_separate_service_build"]);
+    let ordinary_cfg = counted(&["ptg_linux_ordinary_build"]);
+    checks.check("G93", "the Linux build cfgs occur only in the backend selector and the guarded ordinary library export and deadline module",
+        service_cfg == [("sys".to_string(), 1)]
+            && ordinary_cfg == [("lib".to_string(), 2), ("sys".to_string(), 2)]
+            && module_source("lib").contains(ordinary_export), format!("{:?} / {:?}", service_cfg, ordinary_cfg));
     let build_source = include_str!("../build.rs").replace("\r\n", "\n");
     let native_gate = r#"    if !is_windows && env::var_os("CARGO_FEATURE_LINUX_SEPARATE_SERVICE").is_some() {
         let target = env::var("TARGET").expect("TARGET");
@@ -2657,12 +2670,39 @@ compile_error!("this build has no proven backend for its target; the proven back
         return;
     }
 "#;
-    checks.check("G93", "the build script activates that cfg only after explicit opt-in, exact native GNU target and successful native build",
-        build_source.contains(native_gate)
+    let ordinary_gate = r#"    let is_windows = env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows");
+    println!("cargo:rustc-check-cfg=cfg(ptg_linux_ordinary_build)");
+    if !is_windows && env::var_os("CARGO_FEATURE_LINUX_ORDINARY_LIBRARY").is_some() {
+        build_linux_ordinary();
+        println!("cargo:rustc-cfg=ptg_linux_ordinary_build");
+    }
+"#;
+    let ordinary_target = r#"    let target = env::var("TARGET").expect("TARGET");
+    let host = env::var("HOST").expect("HOST");
+    assert_eq!(target, "x86_64-unknown-linux-gnu",
+        "linux-ordinary-library requires an x86_64-unknown-linux-gnu Cargo target");
+    let cross = host != target;
+    assert!(!cross || host == "aarch64-unknown-linux-gnu",
+        "linux-ordinary-library requires a native x86_64 or aarch64 GNU Linux Cargo host");
+"#;
+    let ordinary_build = build_source.split_once("fn build_linux_ordinary() {\n")
+        .and_then(|(_, body)| body.split_once("\n}\n\nfn main() {")).map(|(body, _)| body).unwrap_or("");
+    let ordinary_success = [
+        r#"assert!(status.success(), "ordinary Linux compiler failed for {name}: {status}");"#,
+        r#"assert!(status.success(), "ordinary Linux caller archive failed: {status}");"#,
+        r#"assert!(status.success(), "ordinary Linux helper link failed: {status}");"#,
+    ];
+    checks.check("G93", "the Linux cfgs require explicit non-Windows opt-in, the allowed GNU target and host, and successful native build steps",
+        build_source.contains(native_gate) && build_source.contains(ordinary_gate)
+            && ordinary_build.starts_with(ordinary_target)
+            && ordinary_success.iter().all(|gate| ordinary_build.matches(*gate).count() == 1)
             && build_source.matches("CARGO_FEATURE_LINUX_SEPARATE_SERVICE").count() == 1
-            && build_source.matches("cargo:rustc-cfg=").count() == 1
+            && build_source.matches("CARGO_FEATURE_LINUX_ORDINARY_LIBRARY").count() == 1
+            && build_source.matches("cargo:rustc-cfg=").count() == 2
             && build_source.matches("cargo:rustc-check-cfg=cfg(ptg_linux_separate_service_build)").count() == 1
-            && build_source.matches("build_linux_native();").count() == 1, "");
+            && build_source.matches("cargo:rustc-check-cfg=cfg(ptg_linux_ordinary_build)").count() == 1
+            && build_source.matches("build_linux_native();").count() == 1
+            && build_source.matches("build_linux_ordinary();").count() == 1, "");
     let not_test = counted(&["cfg(not(test))", "cfg!(not(test"]);
     let auth_source = module_source("auth");
     checks.check("G93", "src/: the only items compiled for a build that is not a test are the wait and the choice of the thread for the panic hook in src/auth (`fn wait_ms`, `fn only_this_thread`), which decide nothing",
