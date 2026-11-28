@@ -3531,10 +3531,18 @@ class BatteryExitContractTests(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32",
                      "the real cases run their Windows drivers there")
-    def test_real_battery_blocked_windows_exits_zero(self):
+    def test_real_battery_refuses_stale_case_a_without_windows(self):
         battery_mod = battery_module()
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(battery_mod.main([]), battery_mod.EXIT_OK)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = battery_mod.main(["--json"])
+        self.assertEqual(code, battery_mod.EXIT_FAIL_DECISION)
+        reports = json.loads(output.getvalue())
+        self.assertEqual(
+            [(report["case"], report["verdict"]) for report in reports],
+            [("a", "FAIL"), ("l", "BLOCKED-WINDOWS"),
+             ("m", "BLOCKED-WINDOWS"), ("n", "BLOCKED-WINDOWS"),
+             ("o", "BLOCKED-WINDOWS")])
 
 
 class RunScriptTests(unittest.TestCase):
@@ -10623,7 +10631,7 @@ class Round26LandingTests(unittest.TestCase):
             "BatteryExitContractTests.test_exit_codes_distinguish_decision_from_execution",
             "BatteryExitContractTests.test_exit_code_constants_are_distinct_and_not_the_crash_code",
             "BatteryExitContractTests.test_fail_decision_still_writes_the_battery_report",
-            "BatteryExitContractTests.test_real_battery_blocked_windows_exits_zero",
+            "BatteryExitContractTests.test_real_battery_refuses_stale_case_a_without_windows",
             "CampaignOutcomeContractTests.test_complete_and_freeze_fail_outcomes",
             "CampaignOutcomeContractTests.test_perfect_fixture_with_shipped_decisions_is_complete",
             "CampaignOutcomeContractTests.test_perfect_fixture_without_decisions_is_exactly_six_losses",

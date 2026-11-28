@@ -30,9 +30,10 @@ Two kinds of condition:
 Outcomes: PASS (all conditions evidenced), FAIL (a condition was
 evidenced false), BLOCKED-WINDOWS (conditions remain that only a
 Windows run can evidence), BLOCKED-ERROR (a driver or its evidence
-is missing). On this Linux machine every case is expected to end
-BLOCKED-WINDOWS with its audit parts green; a FAIL here is a real
-defect in the tree or in the case.
+is missing). Source audits also reject stale comparison targets on
+non-Windows hosts. Case A currently reports FAIL because its fixed
+Sleep(10) probe does not model the production deadline-clamped poll;
+the other cases remain BLOCKED-WINDOWS until their drivers run.
 
 Exit-code contract (consumed by run.ps1, which must not let a
 battery decision abort the run before the test families): 0 when
