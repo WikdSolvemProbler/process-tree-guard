@@ -671,8 +671,8 @@ impl Shared {
         self.grant_phase.load(Ordering::Acquire) == GRANTS_UNPUBLISHED
     }
 
-    // Once a reservation has been published, or the monitor needs the old
-    // backstop, empty holds alone cannot restore the base-only authority.
+    // Once a reservation has been published, empty holds alone cannot
+    // restore the base-only authority.
     pub(super) fn require_state(&self) -> bool {
         self.grant_phase.compare_exchange(
             GRANTS_UNPUBLISHED, GRANTS_USE_STATE, Ordering::AcqRel, Ordering::Acquire,
@@ -698,9 +698,8 @@ impl Shared {
         }
     }
 
-    // The reservation is still private under State. A monitor fallback can
-    // win the first transition without sealing the run, so take the same
-    // permission as any later reservation in that case.
+    // The reservation is still private under State. First publication races
+    // the base-deadline seal. Later reservations use the state-backed phase.
     pub(super) fn publish_grant(&self) -> bool {
         (self.uses_base_deadline() && self.require_state()) || self.authorize_grant()
     }

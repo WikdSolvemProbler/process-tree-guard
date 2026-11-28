@@ -1566,28 +1566,25 @@
     }
 
     #[test]
-    fn contended_monitor_leaves_the_due_pass_for_a_worker_and_falls_back_once() {
+    fn contended_monitor_error_leaves_base_deadline_authoritative() {
         let shared = shared_run(std::ptr::null_mut());
         let due = tick();
         shared.prepublication_notices_due.store(due, Ordering::Relaxed);
         let mut retry = 0;
         {
             let mut state = shared.lock();
-            assert!(!maintain_after_job_poll(&shared, due, None, &mut retry));
+            assert!(maintain_after_job_poll(&shared, due, Some(6), &mut retry));
             assert_eq!(retry, due + BACKSTOP_WAKE_MS);
             assert_eq!(shared.prepublication_notices_due.load(Ordering::Relaxed), due);
             let now = shared.tick_after_prepublication_notices(&mut state);
             assert!(now >= due);
             assert!(shared.prepublication_notices_due.load(Ordering::Relaxed) > due);
-            state.closed = true;
+            assert_eq!(shared.base_remaining(|| shared.base_deadline - 1), BaseRemaining::Remaining(1));
+            assert_eq!(shared.base_remaining(|| shared.base_deadline), BaseRemaining::Expired);
         }
-        assert_eq!(shared.base_remaining(|| shared.base_deadline - 1), BaseRemaining::Remaining(1));
-        assert!(maintain_after_job_poll(&shared, due, Some(6), &mut retry));
-        assert_eq!(shared.base_remaining(|| shared.base_deadline), BaseRemaining::UseState);
+        assert!(!shared.publish_grant());
+        shared.stopping.store(true, Ordering::SeqCst);
         assert!(!maintain_after_job_poll(&shared, due, Some(6), &mut retry));
-        shared.seal_grants();
-        assert!(!maintain_after_job_poll(&shared, due, Some(6), &mut retry));
-        assert_eq!(shared.base_remaining(|| due), BaseRemaining::Expired);
     }
 
     #[test]

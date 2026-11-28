@@ -169,7 +169,7 @@ impl Extension {
             let (serving, first) = (shared.clone(), first as usize);
             let (server, server_gate) = spawn_gated("extension-server", move || serve(serving, first as Handle, stop_event as Handle, rest))?;
             extension.servers.push(server);
-            let (monitor, monitor_gate) = match spawn_gated("extension-monitor", move || watch_job(&shared, port as Handle)) {
+            let (monitor, monitor_gate) = match spawn_gated("extension-monitor", move || watch_job(&shared, port as Handle, stop_event as Handle)) {
                 Ok(pair) => pair,
                 Err(error) => {
                     server_gate.release(false);

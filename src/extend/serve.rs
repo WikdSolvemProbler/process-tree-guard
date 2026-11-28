@@ -31,7 +31,7 @@ pub(super) use decide::*;
 /// uses only the base deadline, also service the rate and audit windows on the
 /// existing backstop cadence. The relative port wait schedules audit work, not
 /// deadline enforcement. Shutdown posts a packet to wake the wait.
-pub(super) fn watch_job(shared: &Shared, port: Handle) {
+pub(super) fn watch_job(shared: &Shared, port: Handle, stop: Handle) {
     let mut retry_notices_after = 0;
     while !shared.stopping.load(Ordering::SeqCst) {
         let timeout = if shared.uses_base_deadline() {
@@ -47,20 +47,21 @@ pub(super) fn watch_job(shared: &Shared, port: Handle) {
             unsafe { SetEvent(shared.wake as Handle) };
         }
         // A steady stream of packets is not a reason to skip an audit pass.
-        if shared.uses_base_deadline() && maintain_after_job_poll(shared, tick(), error, &mut retry_notices_after) {
-            unsafe { SetEvent(shared.wake as Handle) };
+        if maintain_after_job_poll(shared, tick(), error, &mut retry_notices_after) {
+            // An errored port may return immediately again. Back off on the
+            // existing stop event without making the supervisor take State.
+            if unsafe { WaitForSingleObject(stop, BACKSTOP_WAKE_MS as u32) } != WAIT_TIMEOUT {
+                break;
+            }
         }
     }
 }
 
+/// Service due notices without transferring deadline authority. Return true
+/// when an unexpected port error needs a retry backoff.
 pub(super) fn maintain_after_job_poll(shared: &Shared, now: u64, error: Option<u32>, retry_notices_after: &mut u64) -> bool {
     if shared.stopping.load(Ordering::SeqCst) {
         return false;
-    }
-    if error.is_some_and(|error| error != WAIT_TIMEOUT) {
-        // The supervisor can resume the existing state-based audit passes.
-        // Keep reading the port for subsequent exit notifications.
-        return shared.require_state();
     }
     if shared.uses_base_deadline()
         && now >= shared.prepublication_notices_due.load(Ordering::Relaxed).max(*retry_notices_after)
@@ -68,7 +69,7 @@ pub(super) fn maintain_after_job_poll(shared: &Shared, now: u64, error: Option<u
     {
         *retry_notices_after = now.saturating_add(BACKSTOP_WAKE_MS);
     }
-    false
+    error.is_some_and(|error| error != WAIT_TIMEOUT)
 }
 
 /// The bytes of one client message, held inline: a message is at
