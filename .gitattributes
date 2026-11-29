@@ -17,3 +17,4 @@ tests/benchmark/windows-20261129-c49a8d2/** -text
 tests/evidence/windows-full-campaign-20261129-* -text
 # This archived source retains its captured extra blank line at EOF.
 tests/benchmark/windows-20261129-c49a8d2/frozen-laptop_launch.py.txt whitespace=-blank-at-eof
+tests/evidence/windows-successful-descriptor-free-factor-20261129-summary.json -text
