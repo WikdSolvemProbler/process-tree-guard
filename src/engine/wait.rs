@@ -402,7 +402,7 @@ fn use_complete_job_ids<R>(
 ) -> R {
     // A successful but incomplete reply has no negative membership authority.
     // Unavailable lists use the reaper's existing exact-handle fallback.
-    let ids = read_complete_job_process_ids(buffer, || false, query).ok().map(|ids| {
+    let ids = read_complete_job_process_ids(buffer, INITIAL_JOB_ID_CAPACITY, || false, query).ok().map(|ids| {
         if sorted {
             ids.sort_unstable();
         }
@@ -546,6 +546,7 @@ fn query_job_process_ids(job: Handle, words: &mut [usize], buffer_bytes: u32) ->
     if ok == 0 { Err(unsafe { GetLastError() }) } else { Ok(returned_bytes as usize) }
 }
 
+const INITIAL_JOB_ID_CAPACITY: usize = 1024;
 pub(super) const MAX_CLEANUP_JOB_IDS: usize = 1 << 20;
 
 pub(super) fn bounded_cleanup_capacity(capacity: usize, assigned: usize) -> usize {
@@ -559,15 +560,18 @@ pub(super) fn cleanup_job_process_ids(
     buffer: &mut Vec<usize>, deadline: Instant, mut now: impl FnMut() -> Instant,
     query: impl FnMut(&mut [usize], u32) -> Result<usize, u32>,
 ) -> Result<&[usize], MemberCaptureFailure> {
-    read_complete_job_process_ids(buffer, || now() >= deadline, query).map(|ids| &*ids)
+    // The supervisor may already have grown this buffer while reaping holds.
+    // Reuse its initialized capacity, and still require a fresh complete list.
+    let capacity = buffer.len().saturating_sub(JOB_ID_HEADER_WORDS)
+        .clamp(INITIAL_JOB_ID_CAPACITY, MAX_CLEANUP_JOB_IDS);
+    read_complete_job_process_ids(buffer, capacity, || now() >= deadline, query).map(|ids| &*ids)
 }
 
 fn read_complete_job_process_ids(
-    buffer: &mut Vec<usize>, mut budget_expired: impl FnMut() -> bool,
+    buffer: &mut Vec<usize>, mut capacity: usize, mut budget_expired: impl FnMut() -> bool,
     mut query: impl FnMut(&mut [usize], u32) -> Result<usize, u32>,
 ) -> Result<&mut [usize], MemberCaptureFailure> {
     const WORD_BYTES: usize = std::mem::size_of::<usize>();
-    let mut capacity = 1024;
     loop {
         if budget_expired() { return Err(MemberCaptureFailure::BudgetExpired); }
         let capacity_error = MemberCaptureFailure::Capacity { assigned: capacity, capacity: MAX_CLEANUP_JOB_IDS };

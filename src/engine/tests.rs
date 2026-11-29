@@ -1616,6 +1616,23 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
         });
         assert_eq!(grown, Ok(&[29usize][..]));
         assert_eq!(calls, 2);
+        let mut reused_calls = 0;
+        let reused = cleanup_job_process_ids(&mut buffer, deadline, || start, |words, bytes| {
+            reused_calls += 1;
+            let header_words = HEADER_BYTES / std::mem::size_of::<usize>();
+            if words.len() < header_words + 2048 {
+                return Err(crate::sys::windows::ERROR_MORE_DATA);
+            }
+            assert_eq!(words.len(), header_words + 2048);
+            assert_eq!(bytes as usize, std::mem::size_of_val(words));
+            write_counts(words, 2048, 2048);
+            for (index, pid) in words[header_words..].iter_mut().enumerate() {
+                *pid = index + 1;
+            }
+            Ok(bytes as usize)
+        }).unwrap();
+        assert!(reused.iter().copied().eq(1usize..=2048));
+        assert_eq!(reused_calls, 1);
         let beyond_cap = cleanup_job_process_ids(&mut buffer, deadline, || start, |words, _| {
             write_counts(words, (1 << 20) + 1, 0);
             Ok(HEADER_BYTES)
