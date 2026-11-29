@@ -416,6 +416,8 @@ Open at this version, each a test that needs redesign rather than a product chan
 
 The benchmark campaign did not complete for this version: run-20261104T230944Z-s20261029 recorded 922 of 1,940 slots and was stopped. It is not a speed result, and this release makes no speed claim.
 
+A separate [Windows DLL-binding diagnostic](tests/evidence/windows-provider-binding-diagnostic-20261128-summary.json) completed 64 relay runs. The candidate reduced peak working set by a paired median of 520 KiB, but latency reversed with run order: 16 pairs favored each build. It did not establish a speed improvement, and the production binding remains unchanged.
+
 The test suite and the campaign record stand under [tests/](tests/README.md). [Testing and Benchmark](wiki/Testing-and-Benchmark.md) says how to run the suite and read a result. [Measurement](wiki/Measurement.md) states the cost of each path as counted native calls above a floor.
 
 [↑ Back to Contents](#contents)
