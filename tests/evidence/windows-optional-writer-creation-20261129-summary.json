@@ -721,7 +721,44 @@
       }
     },
     "workflow_observation": "The two existing native Windows library commands add --nocapture to retain these privilege and access observations. No job or test case is added.",
-    "hosted_revalidation": "Pending the next commit run; local success does not qualify the hosted runners.",
+    "hosted_revalidation": {
+      "commit": "7b7e3a88e6bb974c78ab6777dac7a885378b1b05",
+      "workflow_run": 46225211345,
+      "all_seven_ci_jobs": "success",
+      "x64": {
+        "job": 141228605561,
+        "library_passed": 324,
+        "library_failed": 0,
+        "test_seconds": 4.65
+      },
+      "arm64": {
+        "job": 141228605356,
+        "library_passed": 324,
+        "library_failed": 0,
+        "test_seconds": 4.91,
+        "shared_behavior_passed": 6,
+        "shared_behavior_failed": 0,
+        "shared_behavior_filtered": 78,
+        "shared_behavior_seconds": 5.56
+      },
+      "observed_on_both_new_runs": {
+        "ambient_se_debug_enabled": true,
+        "ambient_fresh_access": "All three opens succeeded with the original writer live before and after each query. Each probe handle was closed without using the granted right.",
+        "scoped_fresh_access": "The verified duplicate had no enabled privileges; all three opens failed with ERROR_ACCESS_DENIED while the same original writer stayed live.",
+        "original_token_restored": true
+      },
+      "interpretation": "The new hosted runs directly demonstrate privileged access alongside scoped DACL enforcement, matching the documented SeDebugPrivilege bypass. The earlier failures lacked token and per-open evidence, so their exact historical cause remains unproved. The test-only correction leaves the production policy unchanged.",
+      "captured_job_logs": {
+        "arm64": {
+          "bytes": 75020,
+          "sha256": "21d5dcedf55b76b2df030f48a9a3d66aa927fc28ead90df9eb3e1bd4250355e5"
+        },
+        "x64": {
+          "bytes": 72237,
+          "sha256": "7e99009b36a186a128afba0d78d8a4782748e076a2d150714bdb24f8d78b7bc6"
+        }
+      }
+    },
     "evidence": {
       "focused_stdout": {
         "bytes": 4297,
