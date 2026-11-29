@@ -400,7 +400,7 @@ installation, default Linux dispatch and performance remain unqualified.
 
 ## Results
 
-The [29 November exploratory Windows capture](tests/benchmark/windows-20261129-c49a8d2/README.md) recorded all 1,940 slots and 54 pricing observations using source `c49a8d2`. The guard met all 420 measured slot expectations. Its fast `NO_WINDOW` median remained 1.1688 ms slower than nuewframe; CPU-cost losses and other qualifications also keep the campaign incomplete. The exact measured subject, fixture and outer launcher, privacy-filtered observations and reproduction guide are published with the capture.
+The [latest 29 November exploratory Windows capture](tests/benchmark/windows-20261129-dadde440/README.md) recorded all 1,940 slots and 54 pricing observations using source `dadde440` and SysPrims 0.5.1. The guard met 419 of 420 measured slot expectations; the remaining deep-tree fixture published 36 of the requested 40 processes and stays unqualified. Its fast `NO_WINDOW` median remained 1.1919 ms slower than nuewframe. CPU-cost losses and other findings keep the campaign incomplete. Forced outer cleanup earns no natural-cleanup credit. The exact measured subject, fixture and outer launcher, privacy-filtered observations and reproduction guide are published with the capture. The [earlier capture](tests/benchmark/windows-20261129-c49a8d2/README.md) remains available.
 
 Results of the release test run for 0.5.0, Wednesday, 04NOV2026. The logs are attached to the v0.5.0 release.
 

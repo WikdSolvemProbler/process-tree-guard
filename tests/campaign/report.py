@@ -5215,9 +5215,9 @@ def freeze_gate(records, expected_output=None, config=None):
                 "dimension": "exit-code correctness", "context": context,
                 "outcome": "UNEVALUATED",
                 "detail": f"{len(infra)} guard slot(s) in this context "
-                          "were infrastructure failures; their exit "
-                          "codes were not observed, so exit-code "
-                          "correctness cannot be judged from them"})
+                          "were infrastructure failures; those planned "
+                          "cases remain unqualified for exit-code "
+                          "assessment, even when an exit code was recorded"})
         elif mismatched:
             entries.append({
                 "dimension": "exit-code correctness", "context": context,
