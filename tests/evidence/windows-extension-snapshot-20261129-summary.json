@@ -250,7 +250,8 @@
         "git_newline_filter_applied": true
       }
     ],
-    "documentation": "Measured physical source hashes, publication worktree hashes and actual Git-blob hashes are listed separately. Publication changes only module documentation in src/extend.rs and Git newline filtering on the flagged files. Stripping that module documentation and normalizing CRLF yields the same executable source for every measured role. No executable statement changed after qualification."
+    "documentation": "These measured, worktree and Git-blob descriptors bind the initial publication at 794c980. That publication changed only module documentation in src/extend.rs and the flagged Git newline filtering; executable source remained the measured implementation. The separate strict_build_followup section records later test-compilation changes and their own source identities.",
+    "initial_publication_commit": "794c98062e86cb290e60f5f402db6f1d1e16776f"
   },
   "problem": "After a hold had been published, the supervisor could wait for the worker State mutex before checking the effective deadline and owner handles. The rejected first replacement moved pipe decisions to the supervisor and lost independent late refusals when that supervisor was paused.",
   "repair": {
@@ -1089,6 +1090,202 @@
     "corrected_prerequisite": {
       "bytes": 1921,
       "sha256": "4a519735e8316713f5024912fe17e30f7692a33ee12894d795b6bea7876d52c0"
+    }
+  },
+  "strict_build_followup": {
+    "base_publication_commit": "794c98062e86cb290e60f5f402db6f1d1e16776f",
+    "failure": "The four strict cross-target debug checks failed under -D warnings. Five unused legacy helpers remained in normal builds. After marking them test-only, the local library-test check exposed two uncalled test-only forwarding wrappers. Native x64 and ARM64 release jobs, the minimum-Rust job, Clippy and CodeQL succeeded on the initial publication.",
+    "ci": {
+      "run": 46235660868,
+      "failed_debug_jobs": [
+        141260997278,
+        141260997297,
+        141260997305,
+        141260997346
+      ],
+      "native_arm64_job": 141260997347,
+      "native_x64_job": 141260997348,
+      "minimum_rust_job": 141260997147,
+      "codeql_run": 46235660575,
+      "clippy_run": 46235660887,
+      "open_code_scanning_alerts_at_readback": 0
+    },
+    "correction": {
+      "test_only_attributes": [
+        "Hold::new",
+        "State::begin_grant",
+        "State::apply_grant",
+        "State::cancel_unpublished",
+        "Shared::tick_after_prepublication_notices"
+      ],
+      "removed_uncalled_test_wrappers": [
+        "handle_client",
+        "decide"
+      ],
+      "production_ranked_grant_settlement_and_notice_functions": "unchanged",
+      "test_cases_removed": 0,
+      "ci_warning_policy": "unchanged; -D warnings retained",
+      "guardrail_G93": "unchanged; feature/debug literal counts unchanged",
+      "measured_runtime_scope": "The original guard and timing observations above remain measurements of frozen revision010. This follow-up includes strict compilation checks and a native library test run. It has no new timing run or rescored result and does not establish comparative speed acceptance."
+    },
+    "source": [
+      {
+        "path": "src/extend/state.rs",
+        "preimage_at_initial_publication": {
+          "bytes": 50785,
+          "sha256": "e7427dfed7f5ac740828142339f7148410cd0abc684357b7987bbda77087181f",
+          "git_blob_oid": "5219fc631f5d9373d4f5dc329e366c8973d58aed"
+        },
+        "postimage": {
+          "bytes": 50870,
+          "sha256": "72e04824df6797b81f91abd12bcd5297e96a35f82c620b22b24e6e12a2092572",
+          "git_blob_oid": "e5c8ab134b652156f80aa0368af5005238d45e42"
+        }
+      },
+      {
+        "path": "src/extend/serve.rs",
+        "preimage_at_initial_publication": {
+          "bytes": 24326,
+          "sha256": "12a078400628106b62e4e59cc143710769467df40f0841e6a0d488a38f9e815f",
+          "git_blob_oid": "91d14a4575f3ec48e023fc3a3cb0285136d745f0"
+        },
+        "postimage": {
+          "bytes": 24168,
+          "sha256": "f22a4a0feaec0fd496ad135b2ffbdde5e390369aff7aa58a477129c1e69ee7c9",
+          "git_blob_oid": "3119c47a1d82b17e50c6f66c6a8721c64554f791"
+        }
+      },
+      {
+        "path": "src/extend/serve/decide.rs",
+        "preimage_at_initial_publication": {
+          "bytes": 21161,
+          "sha256": "a99fe96822bcef3f970d988d8ff2356978471a4189227098e365e5a361d5c08a",
+          "git_blob_oid": "4793dce95af26e7f7c50fb5246793c3302198636"
+        },
+        "postimage": {
+          "bytes": 20863,
+          "sha256": "0814d88d8b23dff885ee848de268ee10552e577489328717c180e2c3cd6e05cb",
+          "git_blob_oid": "2eb30d7b00e607c054bd0b02791f2154d8746a63"
+        }
+      }
+    ],
+    "validation": {
+      "local_original": {
+        "native_exit": 101,
+        "seconds": 5.7771148
+      },
+      "local_partial011": {
+        "mode": "debug",
+        "native_exit": 101,
+        "seconds": 8.1925095,
+        "release": "unattempted after failure"
+      },
+      "local_final012": {
+        "debug": {
+          "native_exit": 0,
+          "seconds": 7.457101
+        },
+        "release": {
+          "native_exit": 0,
+          "seconds": 8.3682326
+        },
+        "library": {
+          "native_exit": 0,
+          "passed": 324,
+          "failed": 0,
+          "ignored": 0,
+          "test_seconds": 4.18,
+          "build_and_test_seconds": 85.9037663,
+          "rustflags": "-D warnings",
+          "features": [
+            "testkit"
+          ]
+        }
+      },
+      "hosted_after_followup": "Pending new publication; initial failed jobs are not rescored."
+    },
+    "review": "Two independent Sol agents verified exact five test attributes, absence of callers for the two removed wrappers, unchanged reachable production paths and unchanged G93 source. Source review is separate from the native results.",
+    "evidence": {
+      "source011": {
+        "bytes": 1657,
+        "sha256": "348048d2d6b159604471569247b151ca180697990b8933322e2240dd288cf3cf"
+      },
+      "source012": {
+        "bytes": 2454,
+        "sha256": "085705b251fb42be93a9f63e152e0038db7c7be230f62c391f4d24ef48067b63"
+      },
+      "local_original_result": {
+        "bytes": 190,
+        "sha256": "4e1112613bae26167ef2aecedcc298928a82e404b25beb172fd35960e6be3f99"
+      },
+      "local_original_stdout": {
+        "bytes": 8127,
+        "sha256": "fcb83852f3eeaeb3612fbfb890e7d2c07c392a6cbe96552e61f7d4ca1c0b1098"
+      },
+      "local_original_stderr": {
+        "bytes": 409,
+        "sha256": "159b9c172946855f42e05522d4dd698a8053183bbc02fab4f652acf5a5b7270e"
+      },
+      "partial011_result": {
+        "bytes": 117,
+        "sha256": "71561fe9fc0533e8a1b3690c09485bb27bcb1691d7888852812df40586614ad0"
+      },
+      "partial011_stdout": {
+        "bytes": 16344,
+        "sha256": "4b2c8c58cc92b5f23914fe9c106f91addf21a6fa720b54ac7721ce50142ad566"
+      },
+      "partial011_stderr": {
+        "bytes": 414,
+        "sha256": "839e6113d35a1432db31a5ca88fa9d556c2ebe6d3fc384a05e12fc3dfd89d134"
+      },
+      "final012_results": {
+        "bytes": 262,
+        "sha256": "ef6c4efc248e5fdbed404f1378c2fc8f8d69d57f4a59813ec7805cbe2d3156d7"
+      },
+      "final012_debug_stdout": {
+        "bytes": 14171,
+        "sha256": "ce47afb09c3e33bfbc7d9cc634b51f0aed7b9ed3a09351fcf10dd900e6554d60"
+      },
+      "final012_debug_stderr": {
+        "bytes": 404,
+        "sha256": "28aa4c36c5e37c0b7187b2b32c28ac047c618b8e047bb46cf5c6f60bc57b5303"
+      },
+      "final012_release_stdout": {
+        "bytes": 14951,
+        "sha256": "6d4d166b4f14c6d9e777c4d60424e874a791a34995f601bffad31e9d069494e3"
+      },
+      "final012_release_stderr": {
+        "bytes": 394,
+        "sha256": "afa7aa592ad0c573c450c3318b638d0b2d62c91d09bec4acc665d720c6e67f2c"
+      },
+      "final012_library_result": {
+        "bytes": 172,
+        "sha256": "e126e6eba6b50870f605cd737146564598b1eb8aebb7a57bcdc0e7c38af56e1c"
+      },
+      "final012_library_stdout": {
+        "bytes": 31005,
+        "sha256": "13128b0c8bce444c8103314a64d97c4278136335029051a11597296a54b01b0f"
+      },
+      "final012_library_stderr": {
+        "bytes": 7283,
+        "sha256": "dc8d76874e4c5502b2e8d637edffad7d84e217cabe0b591e266622b381722948"
+      },
+      "ci_gnu_debug": {
+        "bytes": 22052,
+        "sha256": "28203f55f6a2bc6171f0fad51f5655c8b752d35025f3be44f24714f0ea3f72d7"
+      },
+      "ci_msvc_debug": {
+        "bytes": 22056,
+        "sha256": "57abfd7ebe6a39f285db846fd230ae94b5c2777c169498d62f683cd0bc93c367"
+      },
+      "ci_arm64_debug": {
+        "bytes": 22063,
+        "sha256": "ce8b79ce46850ce98254fbfd3eb74f7b8896c807d99bb83d51129daba3d8298b"
+      },
+      "ci_i686_debug": {
+        "bytes": 22049,
+        "sha256": "c55d6e29d91e1cc0350ec6011b2cc9630e9aa90fc0ec6297d681b1e0319c8453"
+      }
     }
   }
 }

@@ -182,11 +182,11 @@ pub(in crate::extend) fn arrive(shared: &Shared, id: u32) -> Arrival {
 
 /// A refusal's line, not yet built: everything the line is built
 /// from, and nothing built. A refusal in a flood — past the budget
-/// of refusal lines in its window — is dropped whole by `decide`,
+/// of refusal lines in its window — is dropped whole by `decide_ranked`,
 /// and building its line first (the reason text, the escaping, the
 /// formatted line) was work paid for every refused request only to
 /// be thrown away. The descriptor is built instead — the arrival's
-/// image is moved into it, not cloned — and `decide` materialises
+/// image is moved into it, not cloned — and `decide_ranked` materialises
 /// the line from it only once the budget has allowed the line to be
 /// kept.
 pub(in crate::extend) struct RefusedLine {
@@ -227,19 +227,13 @@ pub(in crate::extend) enum Line {
 }
 
 /// A refusal: the reply, and the line to log — as a descriptor, for
-/// `decide` to materialise only if the budget allows it.
+/// `decide_ranked` to materialise only if the budget allows it.
 pub(in crate::extend) fn refused(id: u32, image: String, requested: Option<f64>, refusal: Refusal, cap: f64) -> (Reply, Line) {
     (Reply::Refused { refusal, cap }, Line::Refused(RefusedLine { pid: id, image, requested, refusal, cap }))
 }
 
-/// Verify the process and decide the request, and say what the log is to be told. The
-/// checks that read the process take no lock; every decision about the deadline, the
-/// rate and the hold is made under the one lock that also guards the deadline.
-#[cfg(test)]
-pub(in crate::extend) fn decide(shared: &Shared, arrival: Arrival, connected_at: u64, message: &Message) -> (Reply, Option<String>, Option<Withdraw>) {
-    decide_ranked(shared, arrival, connected_at, message, 0)
-}
-
+/// Verify the client and decide the request, then prepare any log line.
+/// The state lock serializes worker admission, rate accounting, and hold changes.
 pub(in crate::extend) fn decide_ranked(shared: &Shared, arrival: Arrival, connected_at: u64, message: &Message, rank: usize) -> (Reply, Option<String>, Option<Withdraw>) {
     let (reply, line) = evaluate_ranked(shared, arrival, connected_at, message, rank);
     match line {
@@ -249,7 +243,7 @@ pub(in crate::extend) fn decide_ranked(shared: &Shared, arrival: Arrival, connec
         // The budget is asked first, and the refusal's line is
         // materialised from its descriptor only when the budget has
         // already allowed it: a line the budget withholds is never built.
-        // The answer is taken into a value first, as in `handle_client`:
+        // The answer is taken into a value first, as in `handle_client_ranked`:
         // a guard formed in the condition would hold the state lock
         // across the materialisation (its wall-clock sample and its
         // whole line build) on every refused request.

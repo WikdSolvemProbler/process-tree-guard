@@ -26,6 +26,7 @@ pub(super) struct Hold {
 }
 
 impl Hold {
+    #[cfg(test)]
     pub(super) fn new(process: Process, token: Token, until: u64) -> Self {
         Self { process: Arc::new(snapshot::Original::new(process)), token, until, uncertain: false, fault: None }
     }
@@ -536,6 +537,7 @@ impl State {
 
     /// Reserve a grant while its audit line and reply are in flight. An older
     /// delivered deadline still stands until the client takes a shorter renewal.
+    #[cfg(test)]
     pub(super) fn begin_grant(&mut self, now: u64, job: Option<Handle>, seconds: f64, process: Process, token: Token, parent: Option<(RateKey, u32, &str)>) -> Result<UnsubmittedGrant, Refused> {
         if !process.alive() {
             return Err(Refusal::Unverified.into());
@@ -578,6 +580,7 @@ impl State {
 
     /// Apply a grant and return its slot and previous deadline. A holder
     /// targeted by another process has its own share of the rate limit.
+    #[cfg(test)]
     fn apply_grant(&mut self, now: u64, job: Option<Handle>, seconds: f64, process: Process, token: Token, parent: Option<(RateKey, u32, &str)>) -> Result<(usize, Option<u64>), Refused> {
         self.can_begin(now, job)?;
         if let Some((key, pid, image)) = parent {
@@ -697,6 +700,7 @@ impl State {
 
     // A reservation that lost publication is still in its original
     // awaiting stage under the decision lock. Consume its private owner.
+    #[cfg(test)]
     pub(super) fn cancel_unpublished(&mut self, grant: UnsubmittedGrant) -> GrantDisposition {
         match self.pending_grant_index(&grant) {
             Some(index) if matches!(self.pending[index].stage, GrantStage::Awaiting) =>
@@ -1058,6 +1062,7 @@ impl Shared {
         true
     }
 
+    #[cfg(test)]
     pub(super) fn tick_after_prepublication_notices(&self, state: &mut State) -> u64 {
         let now = tick();
         if self.service_prepublication_notices(state, now) { tick() } else { now }

@@ -391,11 +391,6 @@ pub(super) fn serve(shared: Arc<Shared>, rank: usize, pipe: Handle, stop: Handle
 /// client that stalls costs this instance at most a few hundred milliseconds, is charged
 /// to its share of the rate limit like any request, and cannot keep the other instances
 /// from serving the rest.
-#[cfg(test)]
-pub(super) fn handle_client(shared: &Shared, io: &Io, connected_at: u64) {
-    handle_client_ranked(shared, io, connected_at, 0);
-}
-
 fn handle_client_ranked(shared: &Shared, io: &Io, connected_at: u64, rank: usize) {
     let mut id = 0u32;
     if unsafe { GetNamedPipeClientProcessId(io.pipe, &mut id) } == 0 {
@@ -422,7 +417,7 @@ fn handle_client_ranked(shared: &Shared, io: &Io, connected_at: u64, rank: usize
     if let (Message::Silent, None) = (&message, &arrival.shut) {
         // The client was let in and sent nothing: it has used a request of its share, and the
         // log says so (as a refusal, within the budget of refusal lines). There is nothing to answer.
-        // The budget is asked first, as `decide` asks it for a refusal: a line the
+        // The budget is asked first, as in `decide_ranked`: a line the
         // budget withholds is never built — building it first (the reason text, the
         // escaped line, and a wall-clock sample for its time) was work paid for
         // every silent client in a flood only to be thrown away.
