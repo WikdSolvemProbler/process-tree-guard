@@ -400,7 +400,11 @@ installation, default Linux dispatch and performance remain unqualified.
 
 ## Results
 
-The [latest 29 November exploratory Windows capture](tests/benchmark/windows-20261129-dadde440/README.md) recorded all 1,940 slots and 54 pricing observations using source `dadde440` and SysPrims 0.5.1. The guard met 419 of 420 measured slot expectations; the remaining deep-tree fixture published 36 of the requested 40 processes and stays unqualified. Its fast `NO_WINDOW` median remained 1.1919 ms slower than nuewframe. CPU-cost losses and other findings keep the campaign incomplete. Forced outer cleanup earns no natural-cleanup credit. The exact measured subject, fixture and outer launcher, privacy-filtered observations and reproduction guide are published with the capture. The [earlier capture](tests/benchmark/windows-20261129-c49a8d2/README.md) remains available.
+The [latest 29 November exploratory Windows capture](tests/benchmark/windows-20261129-q307/README.md) completed all 1,940 slots and 54 overhead observations. The guard met 419 of 420 measured slot expectations; one deep-tree fixture published 35 of 40 requested processes and remains unqualified. Its eligible marginal medians were lowest in the four main timing groups, but the closest comparison had mixed individual results and does not establish consistent speed superiority. CPU-cost losses, other findings and an unevaluated gate keep the formal verdict incomplete. Forced outer cleanup earns no natural-cleanup credit. Exact measured executables, privacy-filtered observations and reproduction instructions are published with the capture. The [previous capture](tests/benchmark/windows-20261129-dadde440/README.md) remains unchanged.
+
+The [later Windows Python harness run](tests/evidence/windows-current-full651-20261129-summary.json) recorded 647 passed, four skipped and zero failures. Its summary identifies the retained test executables and the limits of that result.
+
+A [separate outer-Job diagnostic](tests/evidence/windows-outer-job-console-member-20261129-summary.json) identified a console-host member in one malformed-timeout refusal. It does not identify the members in other campaign rows or establish a product defect.
 
 Results of the release test run for 0.5.0, Wednesday, 04NOV2026. The logs are attached to the v0.5.0 release.
 

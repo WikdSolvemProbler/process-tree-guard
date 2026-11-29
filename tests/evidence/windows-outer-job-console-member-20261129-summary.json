@@ -1,0 +1,90 @@
+{
+  "schema": "windows-outer-job-console-member-diagnostic-v1",
+  "date": "2026-11-29",
+  "scope": "Two fixed malformed-timeout parse refusals derived from retained campaign inputs. Each guard invocation returned before creating its inner product Job or launching the payload. This diagnostic concerns the separate harness outer Job.",
+  "subject": "19ee99ec114714f518f0b6d6a7ac1cd7f7df2db56e48c896afb730b9445263ce",
+  "first_invocation": {
+    "planned": 2,
+    "exit": 1,
+    "settled_prefix": 1,
+    "pending_context": "DETACHED",
+    "reason": "The plan expected context flags 8. The existing runner derives 520. The mismatch stopped the second case before intent or process creation. The original failure remains recorded."
+  },
+  "observations": [
+    {
+      "context": "NO_WINDOW",
+      "guard_exit": 125,
+      "outcome": "ok",
+      "process_creation_flags_hex": "0x08080400",
+      "outer_job": {
+        "active_after": 0,
+        "active_before": 1,
+        "terminated": true
+      },
+      "member_image": "Windows System32 conhost.exe",
+      "original_held_member_in_job_before_drain": true,
+      "member_wait_before_force": 258,
+      "member_wait_after_outer_job_drain": 258,
+      "wait_status_scope": "WAIT_TIMEOUT on the same held non-root member handle. Outer Job membership reached zero, but the member handle was not observed terminal at that sample."
+    },
+    {
+      "context": "DETACHED",
+      "guard_exit": 125,
+      "outcome": "ok",
+      "process_creation_flags_hex": "0x00080608",
+      "outer_job": {
+        "active_after": 0,
+        "active_before": 0,
+        "terminated": false
+      },
+      "first_active_count": 0,
+      "member_sampled": false,
+      "corrected_invocation_exit": 0,
+      "scope": "Only the previously unattempted DETACHED case ran once. NO_WINDOW was not repeated."
+    }
+  ],
+  "custody": {
+    "first_invocation": {
+      "PLAN-001.json": {
+        "bytes": 10750,
+        "sha256": "4ea0022885ebdd8fff105976f7d07cde86cb437298bc8f6c932e5f42d0a1a4c8"
+      },
+      "LAUNCH-001.json": {
+        "bytes": 1957,
+        "sha256": "3147bc8d4e0fdb2b4f913c95f7c2fcf74d6365fa9a6882b8d332f66bf864ea31"
+      },
+      "ORIGINAL-EXEC-TRACE-001.json": {
+        "bytes": 4284,
+        "sha256": "8547fe27310e1e0ac57f87e2f5aa46108357478e5cc6f2d92c00740a9c69d100"
+      },
+      "observations.jsonl": {
+        "bytes": 2797,
+        "sha256": "60b59218a15c0b4679c2fa9ee62bf67a90ca9f243962b526bdbdfe6c7bd7c1e2"
+      },
+      "EXPLANATION-CORRECTION-001.json": {
+        "bytes": 1169,
+        "sha256": "322587b2dece0fa5bea2b9ccb596eff42684034304aff5a80861c62f167e12f4"
+      }
+    },
+    "corrected_invocation": {
+      "PLAN-001.json": {
+        "bytes": 10763,
+        "sha256": "ff667623fa6c7934bd1d8ba9f1c2a0b3447605cdd90b0435e45f136dff13d9e1"
+      },
+      "LAUNCH-001.json": {
+        "bytes": 1951,
+        "sha256": "925974d3c9d7a9a0c85f2e9fd8017630943659e4cfa44b81201ffbeac664394f"
+      },
+      "ORIGINAL-EXEC-TRACE-001.json": {
+        "bytes": 2233,
+        "sha256": "a6e6f6ae614e8343cf9a83cd16e8fafa60ebc255ae2ea01bd1b5b728c2626bed"
+      },
+      "observations.jsonl": {
+        "bytes": 1904,
+        "sha256": "4dbdab8d43d6cbee0a027d5a442b15317256bf1fb8a91fb612401a03e92f1f16"
+      }
+    },
+    "scope": "Digests identify retained private records. Collector execution traces are unsigned. Private raw records retain original process identities, paths and clock samples."
+  },
+  "limits": "No individual terminality, persistence, leak, natural cleanup, speed or causal comparison claim. These two observations do not identify the other forced campaign members or any fast-path member. They do not establish a product defect or warrant a product change."
+}
