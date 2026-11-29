@@ -543,7 +543,7 @@
         let back = reserve_in(&mut state, 10, 60.0, 5);
         assert_eq!(back.previous(), None);
         assert_eq!(state.deadline(), 60_010);
-        assert!(shared.publish_grant());
+        assert!(shared.publish_grant(&state));
         drop(state);
         assert_eq!(finish_test_reply(&shared, back, false).disposition, GrantDisposition::Effective);
         let mut state = shared.lock();
@@ -603,7 +603,7 @@
         assert!(!state.expire(1_000, None), "the supervisor allows the first reply to finish");
         assert_eq!(state.begin_grant(1_000, None, 90.0, this_process(), 1, None).unwrap_err(), Refusal::Ended.into());
         assert_eq!(state.holds.len(), 1, "the refused request did not create a hold");
-        assert!(shared.publish_grant());
+        assert!(shared.publish_grant(&state));
         drop(state);
         assert_eq!(finish_test_reply(&shared, back, true).disposition, GrantDisposition::Effective);
         let mut state = shared.lock();
@@ -624,7 +624,7 @@
 
         let back = reserve_in(&mut state, 1_002, 1.0, 0);
         assert_eq!(back.previous(), Some(20_010));
-        assert!(shared.publish_grant());
+        assert!(shared.publish_grant(&state));
         drop(state);
         assert_eq!(finish_test_reply(&shared, back, true).disposition, GrantDisposition::Effective);
         assert_eq!(shared.lock().deadline(), 2_002);
@@ -1230,6 +1230,34 @@
         }
         assert!(!empty.drop_hold(me.id, me.created, 0,false));
         assert_eq!(empty.limiter.admit(key, (me.id, "w.exe"), RATE_LIMIT as u64, &live), Admit::First);
+
+        // The counted release connected before its refusal window closed,
+        // then finished reading at the due boundary. Its refund cannot
+        // reduce the already-due summary from two refusals to one.
+        let mut shared = shared_with_base(std::ptr::null_mut(), 0, 100_000);
+        let lines = Arc::new(Mutex::new(Vec::new()));
+        shared.log = Log::capture(lines.clone(), None);
+        install_test_hold(&shared, 10, 20.0, 5);
+        let start = 100;
+        let due = start + RATE_WINDOW_MS;
+        {
+            let mut ledger = shared.lock();
+            for _ in 0..RATE_LIMIT {
+                assert_eq!(ledger.limiter.admit(key, (me.id, "w.exe"), start, &live), Admit::Allowed);
+            }
+            assert_eq!(ledger.limiter.admit(key, (me.id, "w.exe"), start, &live), Admit::First);
+            assert_eq!(ledger.limiter.admit(key, (me.id, "w.exe"), start, &live), Admit::Counted);
+            assert!(!shared.drop_hold_locked_using(&mut ledger, me.id, me.created, 6, true,
+                || panic!("unmatched release must not sample or service a notice")));
+            assert_eq!(ledger.limiter.rates[0].refused, 2);
+            assert!(ledger.budget.written.is_empty());
+            assert!(shared.drop_hold_locked_using(&mut ledger, me.id, me.created, 5, true, || due));
+            assert_eq!(ledger.budget.written.as_slice(), &[due]);
+        }
+        shared.log.wait_for_captured_lines(1, 1_000);
+        let lines = lines.lock().unwrap();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].contains("1 more refused"), "{:?}", *lines);
     }
 
     /// The number a summary line counts.
@@ -1297,14 +1325,14 @@
         Shared {
             state: Mutex::new(State::new(base_deadline, 3600.0)), cap_seconds: 3600.0, log: Log { sinks: Vec::new(), file_sink: None, blocked: Arc::new(AtomicBool::new(false)), only: None }, job: job as usize, wake: 0,
             base_deadline, prepublication_notices_due: AtomicU64::new(started.saturating_add(BACKSTOP_WAKE_MS)),
-            grant_phase: AtomicU8::new(GRANTS_UNPUBLISHED), stopping: AtomicBool::new(false), serving: AtomicUsize::new(0),
+            publication: snapshot::Publication::new(), stopping: AtomicBool::new(false), serving: AtomicUsize::new(0),
         }
     }
 
     fn install_test_hold(shared: &Shared, now: u64, seconds: f64, token: Token) {
         let mut state = shared.lock();
         assert_eq!(state.grant(now, None, seconds, this_process(), token, None), Ok(None));
-        assert!(shared.publish_grant());
+        assert!(shared.publish_grant(&state));
     }
 
     fn reserve_test_grant(shared: &Shared, now: u64) -> Withdraw {
@@ -1314,7 +1342,7 @@
     fn reserve_at(shared: &Shared, now: u64, seconds: f64, token: Token) -> Withdraw {
         let mut state = shared.lock();
         let back = reserve_in(&mut state, now, seconds, token);
-        assert!(shared.publish_grant());
+        assert!(shared.publish_grant(&state));
         back
     }
 
@@ -1411,6 +1439,20 @@
         assert_eq!(settled.disposition, GrantDisposition::AlreadyRetracted);
         let line = unrecorded_line(0, settled.details(), RECORD_MS);
         assert!(line.contains("decision=withdrawn") && line.contains("was not written"));
+
+        for fact_first in [false, true] {
+            let shared = shared_run(std::ptr::null_mut());
+            let now = tick();
+            install_test_hold(&shared, now, 20.0, 5);
+            let settled = shared.ordered_settlement_for_test(snapshot::Completion::Cancel,
+                snapshot::Observation::Unknown { at: now, fault: FAILED_HOLD_POLL }, fact_first);
+            assert_eq!(settled.disposition, if fact_first { GrantDisposition::AlreadyRetracted }
+                else { GrantDisposition::Effective });
+            let key = settled.details().key();
+            assert_eq!(shared.lock().hold_until(key.0, key.1, key.2), Some(now + 20_000));
+            let line = unrecorded_line(0, settled.details(), RECORD_MS);
+            assert!(line.contains("decision=withdrawn") && line.contains("was not written"));
+        }
     }
 
     #[test]
@@ -1476,6 +1518,23 @@
             assert_eq!(settled.disposition, if retire { GrantDisposition::Absent } else { GrantDisposition::Effective });
             assert_eq!(state.hold_until(key.0, key.1, key.2), expected);
         }
+
+        for fact_first in [false, true] {
+            let shared = shared_run(std::ptr::null_mut());
+            install_test_hold(&shared, tick(), 20.0, 5);
+            let settled = shared.ordered_settlement_for_test(snapshot::Completion::Failed,
+                snapshot::Observation::Departed, fact_first);
+            assert_eq!(settled.disposition, if fact_first { GrantDisposition::Absent }
+                else { GrantDisposition::Effective });
+            assert!(shared.lock().holds.is_empty());
+            let line = (settled.disposition == GrantDisposition::Effective)
+                .then(|| withdrawn_line(0, settled.details(), TAKE_MS));
+            if fact_first {
+                assert!(line.is_none(), "a departed original has no failed-write withdrawal");
+            } else {
+                assert!(line.unwrap().contains("decision=withdrawn"));
+            }
+        }
     }
 
     #[test]
@@ -1486,7 +1545,7 @@
         let grant = state.begin_grant(base - 1, None, 60.0, this_process(), 5, None).unwrap();
         assert_eq!(shared.base_remaining(|| base - 1), BaseRemaining::Remaining(1));
         assert_eq!(shared.base_remaining(|| base), BaseRemaining::Expired);
-        assert!(!shared.publish_grant());
+        assert!(!shared.publish_grant(&state));
         assert_eq!(state.cancel_unpublished(grant), GrantDisposition::Effective);
         assert!(state.holds.is_empty());
     }
@@ -1556,7 +1615,7 @@
         let mut extension = Extension {
             shared: Arc::new(shared), pipes: [std::ptr::null_mut(); INSTANCES as usize],
             stop: std::ptr::null_mut(), port: std::ptr::null_mut(), wake: std::ptr::null_mut(),
-            servers: Vec::new(), monitor: None, started: start, channel: String::new(), shutdown_done: false,
+            servers: Vec::new(), monitor: None, accountant: None, started: start, channel: String::new(), shutdown_done: false,
         };
         extension.shutdown();
         let lines = lines.lock().unwrap();
@@ -1582,7 +1641,7 @@
             assert_eq!(shared.base_remaining(|| shared.base_deadline - 1), BaseRemaining::Remaining(1));
             assert_eq!(shared.base_remaining(|| shared.base_deadline), BaseRemaining::Expired);
         }
-        assert!(!shared.publish_grant());
+        assert!(!shared.publish_grant(&shared.lock()));
         shared.stopping.store(true, Ordering::SeqCst);
         assert!(!maintain_after_job_poll(&shared, due, Some(6), &mut retry));
     }

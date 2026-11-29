@@ -27,7 +27,9 @@ use crate::sys::windows::{
 /// itself passes. Returns what `WaitForMultipleObjects` would, `WAIT_TIMEOUT` for
 /// the deadline.
 pub(super) fn wait_extendable(extension: &Extension, waits: &[Handle]) -> u32 {
-    wait_until(|| extension.remaining(), extension.wake(), waits)
+    wait_with_published_deadline(|| extension.observe_deadline(), Some(extension.wake()), waits, None, |handles, milliseconds| unsafe {
+        WaitForMultipleObjects(handles.len() as u32, handles.as_ptr(), 0, milliseconds)
+    })
 }
 
 /// Keep a fixed deadline in suspend-inclusive interrupt time. System-clock
@@ -70,6 +72,7 @@ pub(crate) fn wait_diagnostic_writer(deadline: u64, writer: Handle) {
 
 /// Preserve the extension's existing API and its backstop. Extension::remaining
 /// uses GetTickCount64, the same suspend-inclusive clock as a fixed run.
+#[cfg(test)]
 pub(super) fn wait_until(remaining: impl FnMut() -> Option<u64>, wake: Handle, waits: &[Handle]) -> u32 {
     wait_with_deadline(remaining, Some(wake), waits)
 }
@@ -202,8 +205,17 @@ pub(super) fn wait_with_deadline_observed(remaining: impl FnMut() -> Option<u64>
 /// The production callback is the unchanged Win32 WaitAny call above.
 pub(super) fn wait_with_deadline_using(
     mut remaining: impl FnMut() -> Option<u64>, wake: Option<Handle>, waits: &[Handle],
+    decision: Option<&mut DecisionEvidence>, wait: impl FnMut(&[Handle], u32) -> u32,
+) -> u32 {
+    use crate::extend::PublishedDeadline;
+    wait_with_published_deadline(|| remaining().map_or(PublishedDeadline::Expired, PublishedDeadline::Live), wake, waits, decision, wait)
+}
+
+fn wait_with_published_deadline(
+    mut remaining: impl FnMut() -> crate::extend::PublishedDeadline, wake: Option<Handle>, waits: &[Handle],
     mut decision: Option<&mut DecisionEvidence>, mut wait: impl FnMut(&[Handle], u32) -> u32,
 ) -> u32 {
+    use crate::extend::PublishedDeadline;
     if waits.is_empty() || waits.len() > MAX_WATCHED_OWNERS + 1 {
         return WAIT_FAILED;
     }
@@ -236,11 +248,25 @@ pub(super) fn wait_with_deadline_using(
         // Sample wall time before interrupt time on every pass. A suspend
         // between those samples then expires or advances the existing deadline
         // rather than starting a fresh relative delay after resume.
-        let (file_time, milliseconds) = match sampled_wait_plan(|| {
+        let mut changed = false;
+        let plan = sampled_wait_plan(|| {
             let mut file_time = 0u64;
             unsafe { GetSystemTimeAsFileTime(&mut file_time) };
             file_time
-        }, &mut remaining) {
+        }, || match remaining() {
+            PublishedDeadline::Live(left) => Some(left),
+            PublishedDeadline::Expired => None,
+            PublishedDeadline::Changed => { changed = true; None }
+        });
+        if changed {
+            let raw = observed_wait(&mut decision, || wait(&handles[..ordinary_count], 0));
+            if raw != WAIT_TIMEOUT {
+                return if raw == WAIT_FAILED { wait_failed_after_cleanup(|| drop(timer)) } else { raw };
+            }
+            if rotating { subset = (subset + 1) % subsets; }
+            continue;
+        }
+        let (file_time, milliseconds) = match plan {
             Some(plan) => plan,
             None => {
                 // For a deep owner set, an expired clock read must check every

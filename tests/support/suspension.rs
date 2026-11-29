@@ -81,9 +81,9 @@ impl TestGuard {
     }
 
     pub(super) fn check_extension_workers(&self) -> io::Result<()> {
-        const ROLES: [(&str, usize); 4] = [
+        const ROLES: [(&str, usize); 5] = [
             ("extension-server", 4), ("extension-monitor", 1),
-            ("extension-log-stderr", 1), ("extension-log-file", 1),
+            ("extension-log-stderr", 1), ("extension-log-file", 1), ("extension-accounting", 1),
         ];
         require_live(self.child.as_raw_handle())?;
         let describe = thread_description_reader()?;
@@ -121,7 +121,7 @@ impl TestGuard {
                 break workers;
             }
             if held.len() < expected.iter().sum() || std::time::Instant::now() >= names_until {
-                return Err(io::Error::other(format!("extension workers before the first request: {counts:?}; expected [4 servers, 1 monitor, 1 stderr, 1 file]")));
+                return Err(io::Error::other(format!("extension workers before the first request: {counts:?}; expected [4 servers, 1 monitor, 1 stderr, 1 file, 1 accounting]")));
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         };

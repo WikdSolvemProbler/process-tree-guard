@@ -5,7 +5,7 @@
 
 use super::*;
 
-use crate::sys::windows::{Handle};
+use crate::sys::windows::{Handle, SetEvent};
 mod process;
 mod rate;
 
@@ -15,17 +15,19 @@ pub(super) use rate::*;
 // ------------------------------------------------------------- processes, state
 
 
+#[derive(Clone)]
 pub(super) struct Hold {
-    pub(super) process: Process,
+    pub(super) process: Arc<snapshot::Original>,
     /// Which hold of the process this is (see `Token`).
     pub(super) token: Token,
     pub(super) until: u64,
     uncertain: bool,
+    fault: Option<(u64, ObservationFault)>,
 }
 
 impl Hold {
     pub(super) fn new(process: Process, token: Token, until: u64) -> Self {
-        Self { process, token, until, uncertain: false }
+        Self { process: Arc::new(snapshot::Original::new(process)), token, until, uncertain: false, fault: None }
     }
 
     fn key(&self) -> HoldKey {
@@ -33,9 +35,11 @@ impl Hold {
     }
 }
 
-type HoldKey = (u32, u64, Token);
+pub(super) type HoldKey = (u32, u64, Token);
 
+#[derive(Clone)]
 struct PendingGrant {
+    ticket: Option<Arc<snapshot::Ticket>>,
     key: HoldKey,
     until: u64,
     previous: Option<u64>,
@@ -53,6 +57,7 @@ enum GrantStage {
 /// fields keep an exact tuple from becoming a second cancellation owner.
 #[derive(Debug)]
 pub(super) struct UnsubmittedGrant {
+    ticket: Option<Arc<snapshot::Ticket>>,
     key: HoldKey,
     until: u64,
     previous: Option<u64>,
@@ -99,7 +104,7 @@ impl Withdraw {
     #[cfg(test)]
     pub(super) fn duplicate_for_test(&self, different_until: Option<u64>) -> Self {
         let grant = &self.grant;
-        UnsubmittedGrant { key: grant.key, until: different_until.unwrap_or(grant.until), previous: grant.previous }
+        UnsubmittedGrant { ticket: grant.ticket.clone(), key: grant.key, until: different_until.unwrap_or(grant.until), previous: grant.previous }
             .for_client(self.pid, self.image.clone(), self.seconds)
     }
 }
@@ -113,7 +118,7 @@ pub(super) enum GrantPermission {
     Stale(Refusal),
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum GrantDisposition {
     Effective,
     AlreadyRetracted,
@@ -232,6 +237,135 @@ impl State {
         State { base, cap_seconds, holds: Vec::new(), pending: Vec::new(), limiter: Limiter::default(), budget: Budget::default(), closed: false, passed: false, expire_deadline: base, release_stamp: None, reap_has_uncertain_hold: false, reap_shortened: false, alive: process_alive }
     }
 
+
+    fn trial(&self) -> Self {
+        let mut copy = Self::new(self.base, self.cap_seconds);
+        copy.holds = self.holds.clone();
+        copy.pending = self.pending.clone();
+        copy.closed = self.closed;
+        copy.passed = self.passed;
+        copy.expire_deadline = self.expire_deadline;
+        copy.release_stamp = self.release_stamp;
+        copy.reap_has_uncertain_hold = self.reap_has_uncertain_hold;
+        copy.reap_shortened = self.reap_shortened;
+        copy.alive = self.alive;
+        copy
+    }
+
+    fn apply_authority(&mut self, trial: Self) {
+        self.holds = trial.holds;
+        self.pending = trial.pending;
+        self.closed = trial.closed;
+        self.passed = trial.passed;
+        self.expire_deadline = trial.expire_deadline;
+        self.release_stamp = trial.release_stamp;
+        self.reap_has_uncertain_hold = trial.reap_has_uncertain_hold;
+        self.reap_shortened = trial.reap_shortened;
+    }
+
+    fn changed_authority(&self, next: &Self) -> bool {
+        self.holds.len() != next.holds.len() ||
+            self.holds.iter().zip(&next.holds).any(|(left, right)|
+                left.until != right.until || left.key() != right.key() || !Arc::ptr_eq(&left.process, &right.process)) ||
+            self.pending.len() != next.pending.len() ||
+            self.pending.iter().zip(&next.pending).any(|(left, right)|
+                left.key != right.key || left.until != right.until || left.previous != right.previous ||
+                std::mem::discriminant(&left.stage) != std::mem::discriminant(&right.stage))
+    }
+
+    fn frame(&self) -> snapshot::Frame {
+        snapshot::Frame { rows: self.holds.iter().map(|hold| {
+            let pending = self.pending.iter().find(|pending| pending.key == hold.key()).and_then(|pending| {
+                if matches!(pending.stage, GrantStage::Vetoed { .. }) { return None; }
+                Some(snapshot::Pending { ticket: pending.ticket.as_ref()?.clone(), proposed: pending.until,
+                    previous: pending.previous, permitted: matches!(pending.stage, GrantStage::Permitted) })
+            });
+            snapshot::Row::new(hold.process.clone(), hold.key(), hold.until, pending, hold.fault)
+        }).collect() }
+    }
+
+    fn fold_ready(&mut self, mask: u32, finished: &mut Vec<(Arc<snapshot::Ticket>, GrantDisposition)>) {
+        while let Some(at) = self.pending.iter().position(|entry| entry.ticket.as_ref()
+            .is_some_and(|ticket| mask & snapshot::Publication::ready_bit(ticket) != 0))
+        {
+            let ticket = self.pending[at].ticket.as_ref().unwrap().clone();
+            let completion = ticket.completion();
+            let stage = self.pending[at].stage;
+            let disposition = match completion {
+                snapshot::Completion::Cancel if !matches!(stage, GrantStage::Permitted) =>
+                    self.settle_reservation(at, false),
+                snapshot::Completion::Delivered | snapshot::Completion::Failed
+                    if matches!(stage, GrantStage::Permitted) =>
+                    self.settle_reservation(at, completion == snapshot::Completion::Delivered),
+                _ => unreachable!("the original receipt matches the exact pending operation"),
+            };
+            finished.push((ticket, disposition));
+        }
+    }
+
+    fn fold_observation(&mut self, row: &snapshot::Row, observation: snapshot::Observation) {
+        let Some(index) = self.holds.iter().position(|hold|
+            hold.key() == row.key && Arc::ptr_eq(&hold.process, &row.original)) else { return; };
+        match observation {
+            snapshot::Observation::Departed => {
+                self.holds.remove(index);
+            }
+            snapshot::Observation::Unknown { at, fault } => {
+                let hold = &mut self.holds[index];
+                hold.uncertain = true;
+                hold.fault = Some((at, fault));
+                let Some(entry) = self.pending.iter_mut().find(|entry| entry.key == row.key) else { return; };
+                if matches!(entry.stage, GrantStage::Awaiting) {
+                    entry.stage = GrantStage::Vetoed { _observation: fault };
+                    if let Some(previous) = entry.previous.filter(|&until| until > at) {
+                        hold.until = previous;
+                    } else {
+                        self.holds.remove(index);
+                    }
+                    self.reap_shortened = true;
+                }
+            }
+        }
+    }
+
+    fn fold_publication(&mut self, frame: &snapshot::Frame, word: snapshot::Word)
+        -> Vec<(Arc<snapshot::Ticket>, GrantDisposition)>
+    {
+        // Carried uncertainty was already authoritative when this frame
+        // was published. The frame started with no unretired Ready bits.
+        for row in &frame.rows {
+            if let Some((at, fault)) = row.uncertainty {
+                self.fold_observation(row, snapshot::Observation::Unknown { at, fault });
+            }
+        }
+
+        let mut facts = Vec::new();
+        if word.facts() != 0 {
+            for row in &frame.rows {
+                for fact in [&row.departure, &row.fault] {
+                    if let Some(fact) = fact.get(word) {
+                        facts.push((row, fact));
+                    }
+                }
+            }
+            facts.sort_unstable_by_key(|(_, fact)| fact.sequence);
+        }
+
+        let mut finished = Vec::new();
+        let mut ready = word.ready_bits();
+        for (row, fact) in facts {
+            let preceding = ready & fact.ready_before;
+            self.fold_ready(preceding, &mut finished);
+            ready &= !preceding;
+            // The immutable stamped event, rather than the sticky handle
+            // bit, orders retirement with its original native receipt.
+            self.fold_observation(row, fact.observation);
+        }
+        self.fold_ready(ready, &mut finished);
+        self.reap_has_uncertain_hold = self.holds.iter().any(|hold| hold.uncertain);
+        finished
+    }
+
     /// The latest of the run's own deadline and the holds of the live processes.
     pub(super) fn deadline(&self) -> u64 {
         latest(self.base, self.holds.iter().map(|hold| hold.until))
@@ -305,7 +439,7 @@ impl State {
             // A completed census miss or elapsed bound settles this row
             // without a native poll. The fallback only asks about Job
             // membership after a positive poll on the original handle.
-            if hold.until <= now || listed.is_some_and(|ids| ids.binary_search(&(hold.process.id as usize)).is_err()) {
+            if hold.until <= now || hold.process.retired.load(Ordering::SeqCst) || listed.is_some_and(|ids| ids.binary_search(&(hold.process.id as usize)).is_err()) {
                 return false;
             }
             let observation = match poll(&hold.process) {
@@ -315,6 +449,7 @@ impl State {
             match observation {
                 Ok(live) => {
                     hold.uncertain = false;
+                    hold.fault = None;
                     live
                 }
                 Err(observation) => {
@@ -330,6 +465,7 @@ impl State {
                         }
                     }
                     hold.uncertain = true;
+                    hold.fault = Some((now, observation));
                     any_uncertain = true;
                     true
                 }
@@ -404,25 +540,46 @@ impl State {
         if !process.alive() {
             return Err(Refusal::Unverified.into());
         }
-        let key = (process.id, process.created, token);
         let (index, previous) = self.apply_grant(now, job, seconds, process, token, parent)?;
-        let until = self.holds[index].until;
-        self.pending.push(PendingGrant { key, until, previous, stage: GrantStage::Awaiting });
-        if let Some(previous) = previous {
-            self.holds[index].until = self.holds[index].until.max(previous);
+        Ok(self.reserve_slot(index, previous, None))
+    }
+
+    fn can_begin(&mut self, now: u64, job: Option<Handle>) -> Result<(), Refusal> {
+        if self.ended(now, job) { return Err(Refusal::Ended); }
+        self.check_delivered_support(now)
+    }
+
+    fn check_delivered_support(&self, now: u64) -> Result<(), Refusal> {
+        if !self.pending.is_empty() || self.reap_has_uncertain_hold {
+            self.require_delivered_deadline(now)?;
         }
-        Ok(UnsubmittedGrant { key, until, previous })
+        Ok(())
+    }
+
+    fn expire_clock(&mut self, now: u64) -> bool {
+        if !self.passed {
+            self.holds.retain(|hold| hold.until > now);
+            self.reap_has_uncertain_hold = self.holds.iter().any(|hold| hold.uncertain);
+            self.expire_deadline = self.deadline();
+            self.passed = now >= self.expire_deadline;
+        }
+        self.passed
+    }
+
+    fn reserve_slot(&mut self, index: usize, previous: Option<u64>, ticket: Option<Arc<snapshot::Ticket>>) -> UnsubmittedGrant {
+        let key = self.holds[index].key();
+        let until = self.holds[index].until;
+        self.pending.push(PendingGrant { ticket: ticket.clone(), key, until, previous, stage: GrantStage::Awaiting });
+        if let Some(previous) = previous {
+            self.holds[index].until = until.max(previous);
+        }
+        UnsubmittedGrant { ticket, key, until, previous }
     }
 
     /// Apply a grant and return its slot and previous deadline. A holder
     /// targeted by another process has its own share of the rate limit.
     fn apply_grant(&mut self, now: u64, job: Option<Handle>, seconds: f64, process: Process, token: Token, parent: Option<(RateKey, u32, &str)>) -> Result<(usize, Option<u64>), Refused> {
-        if self.ended(now, job) {
-            return Err(Refusal::Ended.into());
-        }
-        if !self.pending.is_empty() || self.reap_has_uncertain_hold {
-            self.require_delivered_deadline(now)?;
-        }
+        self.can_begin(now, job)?;
         if let Some((key, pid, image)) = parent {
             match self.limiter.admit(key, (pid, image), now, &self.alive) {
                 Admit::Allowed => {}
@@ -431,6 +588,10 @@ impl State {
                 Admit::Full => return Err(Refusal::Crowded.into()),
             }
         }
+        self.put_grant(now, seconds, Arc::new(snapshot::Original::new(process)), token)
+    }
+
+    fn put_grant(&mut self, now: u64, seconds: f64, process: Arc<snapshot::Original>, token: Token) -> Result<(usize, Option<u64>), Refused> {
         if !seconds.is_finite() || seconds <= 0.0 {
             return Err(Refusal::InvalidSeconds.into());
         }
@@ -476,7 +637,7 @@ impl State {
                 if self.holds.len() >= MAX_HOLDS {
                     return Err(Refusal::TooManyHolds.into());
                 }
-                self.holds.push(Hold::new(process, token, until));
+                self.holds.push(Hold { process, token, until, uncertain: false, fault: None });
                 self.holds.len() - 1
             }
         };
@@ -511,7 +672,14 @@ impl State {
     }
 
     fn pending_grant_index(&self, grant: &UnsubmittedGrant) -> Option<usize> {
-        self.pending.iter().position(|entry| entry.key == grant.key && entry.until == grant.until && entry.previous == grant.previous)
+        self.pending.iter().position(|entry| {
+            let same_ticket = match (&entry.ticket, &grant.ticket) {
+                (Some(left), Some(right)) => Arc::ptr_eq(left, right),
+                (None, None) => true,
+                _ => false,
+            };
+            same_ticket && entry.key == grant.key && entry.until == grant.until && entry.previous == grant.previous
+        })
     }
 
     #[cfg(test)]
@@ -618,10 +786,7 @@ impl State {
     }
 }
 
-pub(super) const GRANTS_UNPUBLISHED: u8 = 0;
-const GRANTS_USE_STATE: u8 = 1;
-const GRANTS_SEALED: u8 = 2;
-
+#[cfg(test)]
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum BaseRemaining {
     Remaining(u64),
@@ -641,7 +806,7 @@ pub(super) struct Shared {
     pub(super) log: Log,
     pub(super) job: usize,
     pub(super) wake: usize,
-    pub(super) grant_phase: AtomicU8,
+    pub(super) publication: snapshot::Publication,
     pub(super) stopping: AtomicBool,
     /// Serve threads running: one at the start of the run, and one more for
     /// each instance a connection has called into service, up to INSTANCES.
@@ -659,49 +824,214 @@ impl Shared {
         state
     }
 
-    pub(super) fn seal_grants(&self) {
-        self.grant_phase.swap(GRANTS_SEALED, Ordering::AcqRel);
-    }
 
-    pub(super) fn grants_are_sealed(&self) -> bool {
-        self.grant_phase.load(Ordering::Acquire) == GRANTS_SEALED
-    }
+    pub(super) fn seal_grants(&self) { self.publication.seal(); }
+
+    pub(super) fn grants_are_sealed(&self) -> bool { self.publication.word().sealed() }
 
     pub(super) fn uses_base_deadline(&self) -> bool {
-        self.grant_phase.load(Ordering::Acquire) == GRANTS_UNPUBLISHED
+        let word = self.publication.word();
+        !word.active() && !word.sealed()
     }
 
-    // Once a reservation has been published, empty holds alone cannot
-    // restore the base-only authority.
-    pub(super) fn require_state(&self) -> bool {
-        self.grant_phase.compare_exchange(
-            GRANTS_UNPUBLISHED, GRANTS_USE_STATE, Ordering::AcqRel, Ordering::Acquire,
-        ).is_ok()
-    }
-
+    #[cfg(test)]
     pub(super) fn base_remaining(&self, sample: impl FnOnce() -> u64) -> BaseRemaining {
-        match self.grant_phase.load(Ordering::Acquire) {
-            GRANTS_SEALED => return BaseRemaining::Expired,
-            GRANTS_USE_STATE => return BaseRemaining::UseState,
-            _ => {}
-        }
+        let word = self.publication.word();
+        if word.sealed() { return BaseRemaining::Expired; }
+        if word.active() { return BaseRemaining::UseState; }
         let now = sample();
-        if now < self.base_deadline {
-            // A concurrent grant can only make this wake early.
-            return BaseRemaining::Remaining(self.base_deadline - now);
-        }
-        match self.grant_phase.compare_exchange(
-            GRANTS_UNPUBLISHED, GRANTS_SEALED, Ordering::AcqRel, Ordering::Acquire,
-        ) {
-            Err(GRANTS_USE_STATE) => BaseRemaining::UseState,
-            _ => BaseRemaining::Expired,
+        if now < self.base_deadline { return BaseRemaining::Remaining(self.base_deadline - now); }
+        match self.publication.commit_observation(word, word.facts(), true) {
+            Ok(()) => BaseRemaining::Expired,
+            Err(latest) if latest.active() => BaseRemaining::UseState,
+            Err(_) => BaseRemaining::Expired,
         }
     }
 
-    // The reservation is still private under State. First publication races
-    // the base-deadline seal. Later reservations use the state-backed phase.
-    pub(super) fn publish_grant(&self) -> bool {
-        (self.uses_base_deadline() && self.require_state()) || self.authorize_grant()
+    #[cfg(test)]
+    pub(super) fn publish_grant(&self, state: &State) -> bool {
+        let word = self.publication.word();
+        !word.sealed() && self.publication.publish(word, state.frame(), true, 0, false).is_ok()
+    }
+
+    // The original mutex holder owns one authority trial. Rate accounting
+    // and audit cannot be performed by the closure. Ready packets arriving
+    // during native observation can invalidate only their original lanes.
+    fn transact<T>(&self, state: &mut State, mut update: impl FnMut(&mut State, snapshot::Word) -> (T, bool)) -> T {
+        let mut word = self.publication.word();
+        loop {
+            let mut trial = state.trial();
+            trial.closed |= word.sealed();
+            let finished = trial.fold_publication(self.publication.worker_frame(word), word);
+            let handled = finished.iter().fold(0, |bits, (ticket, _)| bits | snapshot::Publication::ready_bit(ticket));
+            assert_eq!(handled, word.ready_bits(), "every Ready ticket has its original ledger reservation");
+            let (result, activate) = update(&mut trial, word);
+            let changed = state.changed_authority(&trial) || !finished.is_empty() || activate && !word.active();
+            let seal = trial.passed && !word.sealed();
+            let verified = if changed {
+                self.publication.publish(word, trial.frame(), activate, handled, seal)
+            } else if seal {
+                self.publication.commit_observation(word, word.facts(), true)
+            } else {
+                self.publication.validate(word)
+            };
+            match verified {
+                Ok(()) => {
+                    state.apply_authority(trial);
+                    for (ticket, disposition) in finished {
+                        ticket.settle(match disposition {
+                            GrantDisposition::Effective => snapshot::Disposition::Effective,
+                            GrantDisposition::AlreadyRetracted => snapshot::Disposition::AlreadyRetracted,
+                            GrantDisposition::Absent => snapshot::Disposition::Absent,
+                        });
+                    }
+                    if changed || seal { unsafe { SetEvent(self.wake as Handle) }; }
+                    return result;
+                }
+                Err(next) => word = next,
+            }
+        }
+    }
+
+    pub(super) fn ended_locked(&self, state: &mut State) -> (bool, u64) {
+        let _ = self.tick_after_worker_notices(state);
+        self.transact(state, |trial, _| {
+            let now = tick();
+            ( (trial.ended(now, Some(self.job as Handle)), now), false )
+        })
+    }
+
+    pub(super) fn drop_hold_locked(&self, state: &mut State, id: u32, made: u64, token: Token, limited: bool) -> bool {
+        self.drop_hold_locked_using(state, id, made, token, limited, tick)
+    }
+
+    pub(super) fn drop_hold_locked_using(&self, state: &mut State, id: u32, made: u64, token: Token,
+        limited: bool, clock: impl FnOnce() -> u64) -> bool {
+        // The trial's accounting is empty. The actual refund follows
+        // publication, under the same owner and before its real receipt.
+        let removed = self.transact(state, |trial, _| (trial.drop_hold(id, made, token, limited), false));
+        if removed {
+            // A release can cross a notice boundary while reading its
+            // request. Close the due window before refunding the charge.
+            self.service_active_notices(state, clock());
+            if limited { state.limiter.unrefuse((id, made)); } else { state.limiter.refund((id, made)); }
+        }
+        removed
+    }
+
+    pub(super) fn begin_locked(&self, state: &mut State, rank: usize, client: Process, holder: Option<Process>,
+        parent: Option<(RateKey, u32, &str)>, seconds: f64, token: Token) -> (Result<UnsubmittedGrant, Refused>, u64) {
+        let (holder, client) = match holder {
+            Some(holder) => (holder, Some(client)),
+            None => (client, None),
+        };
+        let original = Arc::new(snapshot::Original::new(holder));
+        let _ = self.tick_after_worker_notices(state);
+        if let Some((key, pid, image)) = parent {
+            let (charged_at, initial) = self.transact(state, |trial, _| {
+                let now = tick();
+                let allowed = if trial.closed { Err(Refusal::Ended) }
+                    else if !original.alive() || client.as_ref().is_some_and(|process| !process.alive()) { Err(Refusal::Unverified) }
+                    else { trial.can_begin(now, Some(self.job as Handle)) };
+                ((now, allowed), false)
+            });
+            if let Err(refusal) = initial { return (Err(refusal.into()), charged_at); }
+            let refusal = match state.limiter.admit(key, (pid, image), charged_at, &state.alive) {
+                Admit::Allowed => None,
+                Admit::Counted => Some(Refused { refusal: Refusal::RateLimited, counted: true }),
+                Admit::First => Some(Refusal::RateLimited.into()),
+                Admit::Full => Some(Refusal::Crowded.into()),
+            };
+            if let Some(refusal) = refusal { return (Err(refusal), charged_at); }
+        }
+        let ticket = Arc::new(snapshot::Ticket::new(rank));
+        self.transact(state, |trial, _| {
+            let now = tick();
+            if trial.closed {
+                return ((Err(Refusal::Ended.into()), now), false);
+            }
+            if !original.alive() || client.as_ref().is_some_and(|process| !process.alive()) {
+                return ((Err(Refusal::Unverified.into()), now), false);
+            }
+            if let Err(refusal) = trial.can_begin(now, Some(self.job as Handle)) {
+                return ((Err(refusal.into()), now), false);
+            }
+            let current = tick();
+            if trial.expire_clock(current) {
+                return ((Err(Refusal::Ended.into()), now), false);
+            }
+            if let Err(refusal) = trial.check_delivered_support(current) {
+                return ((Err(refusal.into()), now), false);
+            }
+            let outcome = trial.put_grant(now, seconds, original.clone(), token).map(|(index, previous)| {
+                trial.reserve_slot(index, previous, Some(ticket.clone()))
+            });
+            let activate = outcome.is_ok();
+            ((outcome, now), activate)
+        })
+    }
+
+    pub(super) fn settle_original(&self, back: Withdraw, completion: snapshot::Completion) -> SettledGrant {
+        let Some(ticket) = back.grant.ticket.as_ref() else {
+            let mut state = self.lock();
+            return match completion {
+                snapshot::Completion::Cancel => state.cancel_unsubmitted(back),
+                snapshot::Completion::Delivered | snapshot::Completion::Failed =>
+                    state.complete_grant(PermittedGrant(back), completion == snapshot::Completion::Delivered),
+            };
+        };
+        self.post_settlement(ticket, completion);
+        self.receive_settlement(back)
+    }
+
+    fn post_settlement(&self, ticket: &snapshot::Ticket, completion: snapshot::Completion) {
+        self.publication.ready(ticket, completion);
+        unsafe { SetEvent(self.wake as Handle) };
+    }
+
+    fn receive_settlement(&self, back: Withdraw) -> SettledGrant {
+        let ticket = back.grant.ticket.as_ref().expect("native published ticket");
+        let mut state = self.lock();
+        self.transact(&mut state, |_, _| ((), false));
+        let disposition = match ticket.disposition() {
+            snapshot::Disposition::Effective => GrantDisposition::Effective,
+            snapshot::Disposition::AlreadyRetracted => GrantDisposition::AlreadyRetracted,
+            snapshot::Disposition::Absent => GrantDisposition::Absent,
+        };
+        SettledGrant { back, disposition }
+    }
+
+    #[cfg(test)]
+    pub(super) fn ordered_settlement_for_test(&self, completion: snapshot::Completion,
+        observation: snapshot::Observation, fact_first: bool) -> SettledGrant
+    {
+        let now = tick();
+        let original = Process::open(std::process::id()).expect("retain exact test holder");
+        let pid = original.id;
+        let back = {
+            let mut state = self.lock();
+            let (index, previous) = state.apply_grant(now, None, 60.0, original, 5, None).unwrap();
+            let grant = state.reserve_slot(index, previous, Some(Arc::new(snapshot::Ticket::new(0))));
+            assert!(self.publish_grant(&state));
+            grant.for_client(pid, "client.exe".into(), 60.0)
+        };
+        let back = match completion {
+            snapshot::Completion::Cancel => back,
+            snapshot::Completion::Failed | snapshot::Completion::Delivered => {
+                let GrantPermission::Permitted(permit) = self.authorize_grant_reply(back) else {
+                    panic!("expected original native reply permission");
+                };
+                permit.0
+            }
+        };
+        if fact_first { self.publication.observe_single_for_test(observation); }
+        self.post_settlement(back.grant.ticket.as_deref().unwrap(), completion);
+        if !fact_first { self.publication.observe_single_for_test(observation); }
+        self.receive_settlement(back)
+    }
+
+    pub(super) fn complete_original(&self, permit: PermittedGrant, delivered: bool) -> SettledGrant {
+        self.settle_original(permit.0, if delivered { snapshot::Completion::Delivered } else { snapshot::Completion::Failed })
     }
 
     pub(super) fn try_service_prepublication_notices(&self, now: u64) -> bool {
@@ -733,45 +1063,64 @@ impl Shared {
         if self.service_prepublication_notices(state, now) { tick() } else { now }
     }
 
+    pub(super) fn service_active_notices(&self, state: &mut State, now: u64) -> bool {
+        let limiter = &state.limiter;
+        let budget = &state.budget;
+        let rate_due = limiter.next_close.map_or(!limiter.rates.is_empty(), |at| now >= at);
+        let overflow_due = budget.withheld > 0 &&
+            budget.written.last().is_none_or(|last| now.saturating_sub(*last) >= RATE_WINDOW_MS);
+        if !rate_due && !overflow_due && limiter.summaries.is_empty() { return false; }
+        for line in state.notices_lazy(now, false, &mut || unix_ms_now()) {
+            self.log.push(&line);
+        }
+        true
+    }
+
+    fn tick_after_worker_notices(&self, state: &mut State) -> u64 {
+        let now = tick();
+        let serviced = if self.publication.word().active() { self.service_active_notices(state, now) }
+            else { self.service_prepublication_notices(state, now) };
+        if serviced { tick() } else { now }
+    }
+
     pub(super) fn allow_refusal(&self) -> bool {
         let mut state = self.lock();
-        let now = self.tick_after_prepublication_notices(&mut state);
+        let now = self.tick_after_worker_notices(&mut state);
         state.budget.allow(now)
     }
 
-    // A successful read-modify-write is ordered with the one-way seal. A
-    // load alone would not authorize publication of the reservation or reply.
+
+    #[cfg(test)]
     pub(super) fn authorize_grant(&self) -> bool {
-        self.grant_phase.compare_exchange(
-            GRANTS_USE_STATE, GRANTS_USE_STATE, Ordering::AcqRel, Ordering::Acquire,
-        ).is_ok()
+        let word = self.publication.word();
+        word.active() && !word.sealed() && self.publication.validate(word).is_ok()
     }
 
     pub(super) fn authorize_grant_reply(&self, back: Withdraw) -> GrantPermission {
         let mut state = self.lock();
-        let grant = &back.grant;
-        let pending = state.pending_grant_index(grant);
-        let (can_cancel, refusal) = match pending.map(|index| (index, state.pending[index].stage)) {
-            Some((index, GrantStage::Awaiting)) => {
-                if !state.passed && !state.closed &&
-                    state.provisional_hold_index(grant.key, grant.until, grant.previous)
-                        .is_some_and(|index| !state.holds[index].uncertain)
-                {
-                    if self.authorize_grant() {
-                        state.pending[index].stage = GrantStage::Permitted;
-                        return GrantPermission::Permitted(PermittedGrant(back));
+        let (permitted, can_cancel, refusal) = self.transact(&mut state, |trial, word| {
+            let grant = &back.grant;
+            if grant.ticket.is_some() { trial.expire_clock(tick()); }
+            let (can_cancel, refusal) = match trial.pending_grant_index(grant).map(|index| (index, trial.pending[index].stage)) {
+                Some((index, GrantStage::Awaiting)) => {
+                    if word.active() && !trial.passed && !trial.closed &&
+                        trial.provisional_hold_index(grant.key, grant.until, grant.previous)
+                            .is_some_and(|at| !trial.holds[at].uncertain)
+                    {
+                        trial.pending[index].stage = GrantStage::Permitted;
+                        return ((true, false, Refusal::NoHold), true);
                     }
-                    return GrantPermission::Unsubmitted(back, Refusal::Ended);
+                    (true, Refusal::NoHold)
                 }
-                (true, Refusal::NoHold)
-            }
-            Some((_, GrantStage::Vetoed { .. })) => (true, Refusal::Unverified),
-            _ => (false, Refusal::NoHold),
-        };
-        // Refusal paths have no RMW. Observe the seal at their decision
-        // point, without adding a load to the healthy submission path.
-        let refusal = if state.passed || state.closed || self.grants_are_sealed() { Refusal::Ended } else { refusal };
-        if can_cancel {
+                Some((_, GrantStage::Vetoed { .. })) => (true, Refusal::Unverified),
+                _ => (false, Refusal::NoHold),
+            };
+            let refusal = if trial.passed || trial.closed { Refusal::Ended } else { refusal };
+            ((false, can_cancel, refusal), false)
+        });
+        if permitted {
+            GrantPermission::Permitted(PermittedGrant(back))
+        } else if can_cancel {
             GrantPermission::Unsubmitted(back, refusal)
         } else {
             GrantPermission::Stale(refusal)

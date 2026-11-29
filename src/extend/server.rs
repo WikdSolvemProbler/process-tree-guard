@@ -32,6 +32,7 @@ pub struct Extension {
     pub(super) wake: Handle,
     pub(super) servers: Vec<JoinHandle<()>>,
     pub(super) monitor: Option<JoinHandle<()>>,
+    pub(super) accountant: Option<JoinHandle<()>>,
     pub(super) started: u64,
     /// The name of the channel, for `PROCESS_TREE_GUARD_CHANNEL`.
     pub channel: String,
@@ -140,13 +141,13 @@ impl Extension {
             log,
             job: job as usize,
             wake: wake as usize,
-            grant_phase: AtomicU8::new(GRANTS_UNPUBLISHED),
+            publication: snapshot::Publication::new(),
             stopping: AtomicBool::new(false),
             serving: AtomicUsize::new(server_count),
         });
         // From here on a failure drops the extension, which closes whatever exists.
         let mut extension = Extension {
-            shared: shared.clone(), pipes: [std::ptr::null_mut(); INSTANCES as usize], stop, port: std::ptr::null_mut(), wake, servers: Vec::new(), monitor: None, started, channel, shutdown_done: false,
+            shared: shared.clone(), pipes: [std::ptr::null_mut(); INSTANCES as usize], stop, port: std::ptr::null_mut(), wake, servers: Vec::new(), monitor: None, accountant: None, started, channel, shutdown_done: false,
         };
         let for_note = shared.clone();
         let made = (|| -> Result<(), GuardError> {
@@ -161,7 +162,7 @@ impl Extension {
                     std::mem::size_of::<AssociateCompletionPort>() as u32))?;
             }
             let (port, stop_event) = (extension.port as usize, stop as usize);
-            let mut gates = Vec::with_capacity(server_count + 1);
+            let mut gates = Vec::with_capacity(server_count + 2);
             let startup = (|| -> Result<(), GuardError> {
                 for rank in 0..server_count {
                     let pipe = extension.pipes[rank] as usize;
@@ -174,17 +175,24 @@ impl Extension {
                     }
                     let serving = shared.clone();
                     let (server, gate) = spawn_gated("extension-server", move || {
-                        serve(serving, pipe as Handle, stop_event as Handle, rest);
+                        serve(serving, rank, pipe as Handle, stop_event as Handle, rest);
                     })?;
                     extension.servers.push(server);
                     gates.push(gate);
                 }
+                let monitor_shared = shared.clone();
                 let (monitor, gate) = spawn_gated("extension-monitor", move || {
-                    watch_job(&shared, port as Handle, stop_event as Handle);
+                    watch_job(&monitor_shared, port as Handle, stop_event as Handle);
                 })?;
                 extension.monitor = Some(monitor);
                 gates.push(gate);
-                extension.servers.iter().chain(extension.monitor.iter())
+                let account_shared = shared.clone();
+                let (accountant, gate) = spawn_gated("extension-accounting", move || {
+                    active_notices(&account_shared, stop_event as Handle);
+                })?;
+                extension.accountant = Some(accountant);
+                gates.push(gate);
+                extension.servers.iter().chain(extension.monitor.iter()).chain(extension.accountant.iter())
                     .try_for_each(crate::cli_process::harden_worker)
             })();
             for gate in gates {
@@ -216,28 +224,19 @@ impl Extension {
         self.wake
     }
 
-    /// Milliseconds until the deadline of the run. Before any reservation has been
-    /// published, the fixed base deadline can be selected without the state lock.
-    /// After publication, the live holds determine the deadline under that lock.
-    /// None means the run grants nothing more. A run whose channel stops serving
-    /// still goes on to its deadline.
+
+    pub(crate) fn observe_deadline(&self) -> snapshot::Remaining {
+        self.shared.publication.remaining(self.shared.base_deadline, self.shared.job as Handle)
+    }
+
+    // The prelaunch check has not published any hold. A changed authority
+    // during a later wait is handled by the native owner-window retry.
     pub fn remaining(&self) -> Option<u64> {
-        match self.shared.base_remaining(tick) {
-            BaseRemaining::Remaining(remaining) => return Some(remaining),
-            BaseRemaining::Expired => return None,
-            BaseRemaining::UseState => {}
+        match self.observe_deadline() {
+            snapshot::Remaining::Live(left) => Some(left),
+            snapshot::Remaining::Expired => None,
+            snapshot::Remaining::Changed => Some(1),
         }
-        let mut state = self.shared.lock();
-        let now = tick();
-        let passed = state.expire(now, Some(self.shared.job as Handle));
-        // This pass already sees a reap that shortened provisional time.
-        state.take_reap_wake();
-        for line in state.notices_lazy(now, false, &mut || unix_ms_now()) {
-            self.shared.log.push(&line);
-        }
-        // The deadline of this pass is the one `expire` just computed
-        // and kept: the hold list is not folded a second time here.
-        if passed { None } else { Some(state.expire_deadline - now) }
     }
 
     /// A hold of `seconds` on the process `id`, as a request from it would make, for tests of the supervisor.
@@ -246,8 +245,11 @@ impl Extension {
         let process = Process::open(id).expect("open the holder");
         let mut state = self.shared.lock();
         assert_eq!(state.grant(tick(), Some(self.shared.job as Handle), seconds, process, 0, None), Ok(None));
-        assert!(self.shared.publish_grant());
+        assert!(self.shared.publish_grant(&state));
     }
+
+    #[cfg(test)]
+    pub(crate) fn hold_ledger_for_test(&self) -> impl Drop + '_ { self.shared.lock() }
 
     /// Stop authorizing grants before teardown, without waiting on the server.
     pub fn seal_grants(&self) {
@@ -283,7 +285,7 @@ impl Extension {
         // The stop event and completion packet wake the pipe and port waits. Join
         // every producer before the final audit pass and before closing its handles.
         // A serve thread started by another is joined by the thread that started it.
-        for thread in self.servers.drain(..).chain(self.monitor.take()) {
+        for thread in self.servers.drain(..).chain(self.monitor.take()).chain(self.accountant.take()) {
             let _ = thread.join();
         }
         {

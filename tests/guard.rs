@@ -1223,7 +1223,7 @@ fn g60_the_log_is_a_line_per_request_on_standard_error_and_in_the_file() {
     let mut original = TestGuard::spawn(command, false).expect("start the configured-file guard");
     assert!(wait_for_file(&ready, 8.0), "the payload did not reach its first-request gate");
     let payload = read_id(&ready).expect("the gated payload published its process identifier");
-    original.check_extension_workers().expect("the seven extension workers are live and deny fresh suspend and terminate handles before the first request");
+    original.check_extension_workers().expect("the eight extension workers are live and deny fresh suspend and terminate handles before the first request");
     original.release_payload().expect("allow the original payload to make its requests");
     let status = original.wait(22).expect("configured-file guard exceeded its test wait");
     let stdout = std::fs::read(&stdout).expect("read the original G60 stdout");

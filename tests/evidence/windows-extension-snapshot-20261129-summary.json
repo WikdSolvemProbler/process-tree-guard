@@ -1,0 +1,1094 @@
+{
+  "schema": 1,
+  "title": "Windows extension supervision without the worker ledger lock",
+  "disposition": "Qualified incremental correctness repair. General Windows readiness, comparative speed acceptance and the comprehensive benchmark remain open.",
+  "source": {
+    "base_commit": "240c373cf4060cca95adb9b6441c073d1fabe860",
+    "observed_main_before_repair": "89cd9320788d6e0f91625f7720cc5026d1563de8",
+    "freeze": {
+      "bytes": 16999,
+      "sha256": "c1de189d9809446ed1ae409f6b9852a75838e3e592332712e6a34261cdafa162"
+    },
+    "roles": [
+      {
+        "path": "src/engine/tests.rs",
+        "canonical_preimage": {
+          "bytes": 107918,
+          "sha256": "43f9cd01a0a7d00e0e48d8f8831e8d59baedd2bd45dbb358e5bf2a7fd758454c"
+        },
+        "measured_postimage": {
+          "bytes": 106893,
+          "sha256": "598aa586bec3ac7a33823db83edb7ab8c5ba7fa583be81ed8df8330ae05a905e"
+        },
+        "published_postimage": {
+          "bytes": 106893,
+          "sha256": "598aa586bec3ac7a33823db83edb7ab8c5ba7fa583be81ed8df8330ae05a905e",
+          "git_blob_oid": "17d01cce9a116c379f1c04e5c9808f38ebc11bb0"
+        },
+        "documentation_difference_only": false,
+        "publication_worktree_postimage": {
+          "bytes": 106893,
+          "sha256": "598aa586bec3ac7a33823db83edb7ab8c5ba7fa583be81ed8df8330ae05a905e"
+        },
+        "git_newline_filter_applied": false
+      },
+      {
+        "path": "src/engine/wait.rs",
+        "canonical_preimage": {
+          "bytes": 36827,
+          "sha256": "ee270577dc4718ce2696886a80b0cb18fa97987459d2760eaadc7ab0f4c165b2"
+        },
+        "measured_postimage": {
+          "bytes": 37301,
+          "sha256": "452035e0fbc98d255648e702022cf131e831a7e6f62894496bb3eadf9d8b20a7"
+        },
+        "published_postimage": {
+          "bytes": 37301,
+          "sha256": "452035e0fbc98d255648e702022cf131e831a7e6f62894496bb3eadf9d8b20a7",
+          "git_blob_oid": "dab60761d769e802cf16739a23fb970050b26734"
+        },
+        "documentation_difference_only": false,
+        "publication_worktree_postimage": {
+          "bytes": 37301,
+          "sha256": "452035e0fbc98d255648e702022cf131e831a7e6f62894496bb3eadf9d8b20a7"
+        },
+        "git_newline_filter_applied": false
+      },
+      {
+        "path": "src/extend.rs",
+        "canonical_preimage": {
+          "bytes": 17784,
+          "sha256": "fc91fa8b97a57933bfd0fb45f6b94afce6787c94aa09c874a46ad89eacabb53d"
+        },
+        "measured_postimage": {
+          "bytes": 17483,
+          "sha256": "a778fc606cd0e5391242aa438c2a2293131a2ca00c0bef7c7cd3ceade0afead8"
+        },
+        "published_postimage": {
+          "bytes": 17707,
+          "sha256": "ce70d2f991ff457783b19f718a62eb6024dffa5ae63b41085902f8fa40d5dc5b",
+          "git_blob_oid": "3b2b7108db4bcc6b9642dccf240a06a1b18aaac0"
+        },
+        "documentation_difference_only": true,
+        "publication_worktree_postimage": {
+          "bytes": 18074,
+          "sha256": "2ddd4f3a5f65f6a45d320fdb39419c1fcc88a313bbc4634fecf62a275cfac37a"
+        },
+        "git_newline_filter_applied": true
+      },
+      {
+        "path": "src/extend/serve.rs",
+        "canonical_preimage": {
+          "bytes": 24174,
+          "sha256": "e49107dadd7badd86672d1270d8a9258c62d408841dd0b5680d309f971538255"
+        },
+        "measured_postimage": {
+          "bytes": 24326,
+          "sha256": "12a078400628106b62e4e59cc143710769467df40f0841e6a0d488a38f9e815f"
+        },
+        "published_postimage": {
+          "bytes": 24326,
+          "sha256": "12a078400628106b62e4e59cc143710769467df40f0841e6a0d488a38f9e815f",
+          "git_blob_oid": "91d14a4575f3ec48e023fc3a3cb0285136d745f0"
+        },
+        "documentation_difference_only": false,
+        "publication_worktree_postimage": {
+          "bytes": 24326,
+          "sha256": "12a078400628106b62e4e59cc143710769467df40f0841e6a0d488a38f9e815f"
+        },
+        "git_newline_filter_applied": false
+      },
+      {
+        "path": "src/extend/serve/decide.rs",
+        "canonical_preimage": {
+          "bytes": 21824,
+          "sha256": "9cb26a4fac1d2b02b50496909d3f3333ed617a2134ccc32e492c93d3cdccd5d2"
+        },
+        "measured_postimage": {
+          "bytes": 21161,
+          "sha256": "a99fe96822bcef3f970d988d8ff2356978471a4189227098e365e5a361d5c08a"
+        },
+        "published_postimage": {
+          "bytes": 21161,
+          "sha256": "a99fe96822bcef3f970d988d8ff2356978471a4189227098e365e5a361d5c08a",
+          "git_blob_oid": "4793dce95af26e7f7c50fb5246793c3302198636"
+        },
+        "documentation_difference_only": false,
+        "publication_worktree_postimage": {
+          "bytes": 21161,
+          "sha256": "a99fe96822bcef3f970d988d8ff2356978471a4189227098e365e5a361d5c08a"
+        },
+        "git_newline_filter_applied": false
+      },
+      {
+        "path": "src/extend/server.rs",
+        "canonical_preimage": {
+          "bytes": 13854,
+          "sha256": "7d725abaee9e1615173b3b76bfbe4718f34995659eebec401742a8a42ec0dd35"
+        },
+        "measured_postimage": {
+          "bytes": 13515,
+          "sha256": "7d8bbadf6c29958e8c40a97c2bc6619079c8d658be8bd3dfefb3e980c34bb82c"
+        },
+        "published_postimage": {
+          "bytes": 13515,
+          "sha256": "7d8bbadf6c29958e8c40a97c2bc6619079c8d658be8bd3dfefb3e980c34bb82c",
+          "git_blob_oid": "43e5d8c910e67e6f9442f0f649e4e50e2eaf9dea"
+        },
+        "documentation_difference_only": false,
+        "publication_worktree_postimage": {
+          "bytes": 13515,
+          "sha256": "7d8bbadf6c29958e8c40a97c2bc6619079c8d658be8bd3dfefb3e980c34bb82c"
+        },
+        "git_newline_filter_applied": false
+      },
+      {
+        "path": "src/extend/snapshot.rs",
+        "canonical_preimage": null,
+        "measured_postimage": {
+          "bytes": 14441,
+          "sha256": "0b5563dc9d67a53afc57cb5c532aea6fcb615fc49ab8e1a87e77cfda50e416f0"
+        },
+        "published_postimage": {
+          "bytes": 14441,
+          "sha256": "0b5563dc9d67a53afc57cb5c532aea6fcb615fc49ab8e1a87e77cfda50e416f0",
+          "git_blob_oid": "50844d9ac5cde29f8fbbbfaac97cee27c4a2649b"
+        },
+        "documentation_difference_only": false,
+        "publication_worktree_postimage": {
+          "bytes": 14441,
+          "sha256": "0b5563dc9d67a53afc57cb5c532aea6fcb615fc49ab8e1a87e77cfda50e416f0"
+        },
+        "git_newline_filter_applied": false
+      },
+      {
+        "path": "src/extend/state.rs",
+        "canonical_preimage": {
+          "bytes": 34389,
+          "sha256": "447e225b62f4c47fea97a2ff54e442b378879b8c4d6e0785cc64ce826866bb06"
+        },
+        "measured_postimage": {
+          "bytes": 50785,
+          "sha256": "e7427dfed7f5ac740828142339f7148410cd0abc684357b7987bbda77087181f"
+        },
+        "published_postimage": {
+          "bytes": 50785,
+          "sha256": "e7427dfed7f5ac740828142339f7148410cd0abc684357b7987bbda77087181f",
+          "git_blob_oid": "5219fc631f5d9373d4f5dc329e366c8973d58aed"
+        },
+        "documentation_difference_only": false,
+        "publication_worktree_postimage": {
+          "bytes": 50785,
+          "sha256": "e7427dfed7f5ac740828142339f7148410cd0abc684357b7987bbda77087181f"
+        },
+        "git_newline_filter_applied": false
+      },
+      {
+        "path": "src/extend/tests.rs",
+        "canonical_preimage": {
+          "bytes": 138887,
+          "sha256": "f6baab46355e9ab4347e8e578e0e86f88e736405227596971c112570333292cb"
+        },
+        "measured_postimage": {
+          "bytes": 139978,
+          "sha256": "61c99c7c5a802856049614e9dc9106fb6514ae98c9a5bb942635c42aadce66bf"
+        },
+        "published_postimage": {
+          "bytes": 139978,
+          "sha256": "61c99c7c5a802856049614e9dc9106fb6514ae98c9a5bb942635c42aadce66bf",
+          "git_blob_oid": "08a01b8303a7a3437ef376225f28032ce7aa33d5"
+        },
+        "documentation_difference_only": false,
+        "publication_worktree_postimage": {
+          "bytes": 139978,
+          "sha256": "61c99c7c5a802856049614e9dc9106fb6514ae98c9a5bb942635c42aadce66bf"
+        },
+        "git_newline_filter_applied": false
+      },
+      {
+        "path": "tests/guard.rs",
+        "canonical_preimage": {
+          "bytes": 263675,
+          "sha256": "bc0059d689c5c878680201b532fad85e5c5a9541fdd3036f306b3331e54f84ca"
+        },
+        "measured_postimage": {
+          "bytes": 263675,
+          "sha256": "3a1cbdf379be8d6a3319d22b758ee731e4689583c21fe3d53a125d852e80f838"
+        },
+        "published_postimage": {
+          "bytes": 260238,
+          "sha256": "d5a5912dfd6c9c93961684813c8f3f2af36656044145b2059532b14ad5f16f09",
+          "git_blob_oid": "91b5517cb3381120b8eed4db61745df3cb91f5e4"
+        },
+        "documentation_difference_only": false,
+        "publication_worktree_postimage": {
+          "bytes": 263675,
+          "sha256": "3a1cbdf379be8d6a3319d22b758ee731e4689583c21fe3d53a125d852e80f838"
+        },
+        "git_newline_filter_applied": true
+      },
+      {
+        "path": "tests/support/suspension.rs",
+        "canonical_preimage": {
+          "bytes": 13462,
+          "sha256": "e1a23a7c40cc6fe3ca7955c2925ca9d4e7a69cad28cfc932e2b0ea42f5984002"
+        },
+        "measured_postimage": {
+          "bytes": 13505,
+          "sha256": "62b58e789ee93e44e8fa40fc39539f8a93cc4f51c3a2991e8c838d91daa0823f"
+        },
+        "published_postimage": {
+          "bytes": 13174,
+          "sha256": "325587c64807a9d9530eeffbd04524128b093de1ab24d1b09220dc3d6f6cef39",
+          "git_blob_oid": "cc73f11fa90fb29f0dd9cf4f24ec71c92dec03ac"
+        },
+        "documentation_difference_only": false,
+        "publication_worktree_postimage": {
+          "bytes": 13505,
+          "sha256": "62b58e789ee93e44e8fa40fc39539f8a93cc4f51c3a2991e8c838d91daa0823f"
+        },
+        "git_newline_filter_applied": true
+      }
+    ],
+    "documentation": "Measured physical source hashes, publication worktree hashes and actual Git-blob hashes are listed separately. Publication changes only module documentation in src/extend.rs and Git newline filtering on the flagged files. Stripping that module documentation and normalizing CRLF yields the same executable source for every measured role. No executable statement changed after qualification."
+  },
+  "problem": "After a hold had been published, the supervisor could wait for the worker State mutex before checking the effective deadline and owner handles. The rejected first replacement moved pipe decisions to the supervisor and lost independent late refusals when that supervisor was paused.",
+  "repair": {
+    "authority": "Pipe workers retain one serialized State, rate limiter, refusal budget and audit ledger. The supervisor reads fixed immutable holder snapshots through one validated pin and polls retained native process handles without acquiring that ledger mutex.",
+    "ordering": "One publication fence orders positive reservations, permissions, original native reply receipts, committed observation facts and the terminal seal. Each fact carries its preceding Ready mask; reconciliation follows the global fact sequence. Definite original departures stay retired. Observed uncertainty remains authoritative when the same completed clock tick is reused; recovery needs a fresh eligible observation. Awaiting-reply observation vetoes remain irreversible.",
+    "accounting": "Rate and refusal accounting are not cloned or replayed after a publication conflict. A matching release services due notices under its existing worker lock before its one actual refund. An unmatched release takes no notice-clock sample and performs no refund.",
+    "ownership": "Snapshot rows retain the original opened process generation. Original pending tickets and reply custody are preserved. A release-build assertion checks the writer-held current-frame invariant before an unsafe frame borrow.",
+    "workers": "An extendable process-owning CLI adds one prestarted hardened worker for due notices, keeping the Job exit monitor independent of audit accounting. There are eight prelaunch workers with both audit destinations enabled, versus seven before this repair. Fixed Manual starts no extension workers. Returning APIs retain their documented host-hardening boundary.",
+    "unchanged": "No new dependency or daemon; no default, cap, owner policy, atomic Job assignment, console behavior or required retained-member cleanup is relaxed."
+  },
+  "build": {
+    "target": "x86_64-pc-windows-msvc",
+    "rust": "1.98.1",
+    "llvm": "22.1.8",
+    "msvc": "14.51.36231",
+    "sdk": "10.0.28000.0",
+    "release": {
+      "opt_level": 3,
+      "lto": true,
+      "codegen_units": 1,
+      "panic": "abort",
+      "strip": true,
+      "features": []
+    },
+    "method": "A and B were built from the same archive base at the same source and target paths with the same pinned tools and feature-free release settings. The test helpers and library harness use the existing testkit feature and have separate image identities.",
+    "A": {
+      "meaning": "Canonical production control, same production source as the observed main",
+      "bytes": 822784,
+      "sha256": "ef3be16e9841eebf69486485beb3921ff64a6b5c94a4f82f810261715baee91d",
+      "native_exit": 0,
+      "seconds": 37.0589594
+    },
+    "B": {
+      "meaning": "Frozen revision010 feature-free CLI",
+      "bytes": 848384,
+      "sha256": "3c4a7a2ccf8574c72656be56b2203beb7ecd6ef51b913c33d15e55dac32237cd",
+      "native_exit": 0,
+      "seconds": 27.8654487
+    }
+  },
+  "correctness": {
+    "library": {
+      "passed": 324,
+      "failed": 0,
+      "ignored": 0,
+      "seconds": 4.19,
+      "native_exit": 0
+    },
+    "guard": {
+      "passed": 84,
+      "failed": 0,
+      "ignored": 0,
+      "seconds": 459.48,
+      "native_exit": 0
+    },
+    "battery": {
+      "passed": 50,
+      "failed": 0,
+      "ignored": 0,
+      "seconds": 106.7,
+      "native_exit": 0
+    },
+    "focused": {
+      "G93": {
+        "passed": 1,
+        "failed": 0,
+        "seconds": 2.35
+      },
+      "G62": {
+        "passed": 1,
+        "failed": 0,
+        "seconds": 4.59
+      },
+      "active_late": {
+        "passed": 1,
+        "failed": 0,
+        "seconds": 8.16
+      }
+    },
+    "active_case": "A genuine original holder received a 25-second grant, then exited naturally while the original supervisor stayed paused. After the base deadline, a distinct in-Job client wrote a 30-second request and closed its pipe while remaining alive. The Ended refusal appeared in the audit before supervisor resume. This is an audit-refusal check, not a received-reply or independent full-cleanup qualification.",
+    "physical_progress": "The existing native last-holder test holds the actual worker ledger mutex while the supervisor selects timeout, calls termination and confirms the original child signaled. It releases the test-held mutex before Extension shutdown; it does not prove full CLI return under an arbitrarily suspended worker.",
+    "coverage_exclusions": [
+      "G103 and G95 desktop-prompt opt-ins were unset; those prompt observations were not asserted.",
+      "G87 standard-input, G97 and G98 paths were not reached because an enclosing guard caused the earlier refusal.",
+      "B76 previous-version comparison was skipped because PROCESS_GUARD_PREVIOUS was unset; no parity or speed credit follows."
+    ],
+    "lint": {
+      "native_exit": 0,
+      "seconds": 11.9409192,
+      "policy": "Existing all-target/all-feature CI clippy warning policy, with pinned MSVC tools and offline dependencies. Warnings remain; no warning-free claim."
+    }
+  },
+  "timing": {
+    "design": "Exactly two predeclared, separate 32-pair cohorts, alternating AB and BA in 16 ABBA blocks; Manual first, idle extendable second. No removed warmup, exclusions, optional stopping, pooling or favorable rerun.",
+    "path_and_fixture": "Both retained image identities rotate to one identical active absolute pathname within each cohort. Existing NO_WINDOW testkit relay 0, regular-file stdin and exact stdout/stderr checks. Extendable adds only --extendable to both arms; it sends no request and supplies no audit log file.",
+    "resources": "Only the disposable controller and descendants inherit affinity mask 0xf000. No host idle/RAM admission or user-app/priority changes. Kernel, interrupts and background load remain shared.",
+    "endpoint": "Existing monotonic capture before argument and I/O preparation through original-process outcome and stream capture/checks, before final Slot Job drain. It is not pure spawn latency.",
+    "limits_seconds": {
+      "per_cohort_work": 150,
+      "per_cohort_outer": 180,
+      "subject": 10,
+      "existing_slot": 30
+    },
+    "completion": {
+      "manual": {
+        "native_exit": 0,
+        "outer_exit": 0,
+        "planned": 64,
+        "completed": 64,
+        "unattempted": 0,
+        "seconds": 5.6600422
+      },
+      "extendable": {
+        "native_exit": 0,
+        "outer_exit": 0,
+        "planned": 64,
+        "completed": 64,
+        "unattempted": 0,
+        "seconds": 5.0823154
+      }
+    },
+    "manual": {
+      "mode": "manual",
+      "completed": 64,
+      "successful": 64,
+      "medians_ns": {
+        "A": 54051850,
+        "B": 51941600
+      },
+      "paired_median_B_minus_A_ns": -1028650,
+      "by_order_ns": {
+        "AB": 2674800,
+        "BA": -5929500
+      },
+      "by_half_ns": {
+        "first": -1754000,
+        "second": -1028650
+      },
+      "abba_block_mean_median_ns": -2143525,
+      "B_faster_pairs": 18,
+      "B_slower_pairs": 14,
+      "tied_pairs": 0,
+      "forced": {
+        "A": 4,
+        "B": 1
+      },
+      "subsets": {
+        "A": {
+          "natural": {
+            "count": 28,
+            "median_ns": 53719650
+          },
+          "forced": {
+            "count": 4,
+            "median_ns": 54276950
+          },
+          "limit": "Descriptive nonrandom subsets; primary estimates retain all exposures; no natural cleanup credit for forced rows."
+        },
+        "B": {
+          "natural": {
+            "count": 31,
+            "median_ns": 51887700
+          },
+          "forced": {
+            "count": 1,
+            "median_ns": 54414300
+          },
+          "limit": "Descriptive nonrandom subsets; primary estimates retain all exposures; no natural cleanup credit for forced rows."
+        }
+      },
+      "cpu_median_ms": {
+        "A": 15.625,
+        "B": 15.625
+      },
+      "peak_median_bytes": {
+        "A": 5466112,
+        "B": 5478400
+      },
+      "pairs": [
+        {
+          "pair": 1,
+          "order": "AB",
+          "A_ns": 159517800,
+          "B_ns": 140215900,
+          "B_minus_A_ns": -19301900
+        },
+        {
+          "pair": 2,
+          "order": "BA",
+          "A_ns": 61945300,
+          "B_ns": 54414300,
+          "B_minus_A_ns": -7531000
+        },
+        {
+          "pair": 3,
+          "order": "AB",
+          "A_ns": 49819100,
+          "B_ns": 52152100,
+          "B_minus_A_ns": 2333000
+        },
+        {
+          "pair": 4,
+          "order": "BA",
+          "A_ns": 47431700,
+          "B_ns": 47918400,
+          "B_minus_A_ns": 486700
+        },
+        {
+          "pair": 5,
+          "order": "AB",
+          "A_ns": 53188800,
+          "B_ns": 52811200,
+          "B_minus_A_ns": -377600
+        },
+        {
+          "pair": 6,
+          "order": "BA",
+          "A_ns": 54963700,
+          "B_ns": 49246000,
+          "B_minus_A_ns": -5717700
+        },
+        {
+          "pair": 7,
+          "order": "AB",
+          "A_ns": 46084400,
+          "B_ns": 59692300,
+          "B_minus_A_ns": 13607900
+        },
+        {
+          "pair": 8,
+          "order": "BA",
+          "A_ns": 54250500,
+          "B_ns": 48109200,
+          "B_minus_A_ns": -6141300
+        },
+        {
+          "pair": 9,
+          "order": "AB",
+          "A_ns": 47199800,
+          "B_ns": 56469700,
+          "B_minus_A_ns": 9269900
+        },
+        {
+          "pair": 10,
+          "order": "BA",
+          "A_ns": 55620400,
+          "B_ns": 47948600,
+          "B_minus_A_ns": -7671800
+        },
+        {
+          "pair": 11,
+          "order": "AB",
+          "A_ns": 49160200,
+          "B_ns": 51995500,
+          "B_minus_A_ns": 2835300
+        },
+        {
+          "pair": 12,
+          "order": "BA",
+          "A_ns": 52781300,
+          "B_ns": 47250600,
+          "B_minus_A_ns": -5530700
+        },
+        {
+          "pair": 13,
+          "order": "AB",
+          "A_ns": 48568400,
+          "B_ns": 51082700,
+          "B_minus_A_ns": 2514300
+        },
+        {
+          "pair": 14,
+          "order": "BA",
+          "A_ns": 48708500,
+          "B_ns": 53311000,
+          "B_minus_A_ns": 4602500
+        },
+        {
+          "pair": 15,
+          "order": "AB",
+          "A_ns": 55018100,
+          "B_ns": 51887700,
+          "B_minus_A_ns": -3130400
+        },
+        {
+          "pair": 16,
+          "order": "BA",
+          "A_ns": 50316600,
+          "B_ns": 46216400,
+          "B_minus_A_ns": -4100200
+        },
+        {
+          "pair": 17,
+          "order": "AB",
+          "A_ns": 46508600,
+          "B_ns": 51282300,
+          "B_minus_A_ns": 4773700
+        },
+        {
+          "pair": 18,
+          "order": "BA",
+          "A_ns": 59696900,
+          "B_ns": 60209300,
+          "B_minus_A_ns": 512400
+        },
+        {
+          "pair": 19,
+          "order": "AB",
+          "A_ns": 46274300,
+          "B_ns": 49593700,
+          "B_minus_A_ns": 3319400
+        },
+        {
+          "pair": 20,
+          "order": "BA",
+          "A_ns": 64551400,
+          "B_ns": 48900600,
+          "B_minus_A_ns": -15650800
+        },
+        {
+          "pair": 21,
+          "order": "AB",
+          "A_ns": 59707400,
+          "B_ns": 58480800,
+          "B_minus_A_ns": -1226600
+        },
+        {
+          "pair": 22,
+          "order": "BA",
+          "A_ns": 61917500,
+          "B_ns": 48109500,
+          "B_minus_A_ns": -13808000
+        },
+        {
+          "pair": 23,
+          "order": "AB",
+          "A_ns": 48509500,
+          "B_ns": 50898200,
+          "B_minus_A_ns": 2388700
+        },
+        {
+          "pair": 24,
+          "order": "BA",
+          "A_ns": 60461100,
+          "B_ns": 46286000,
+          "B_minus_A_ns": -14175100
+        },
+        {
+          "pair": 25,
+          "order": "AB",
+          "A_ns": 60679100,
+          "B_ns": 53189800,
+          "B_minus_A_ns": -7489300
+        },
+        {
+          "pair": 26,
+          "order": "BA",
+          "A_ns": 69459900,
+          "B_ns": 51802900,
+          "B_minus_A_ns": -17657000
+        },
+        {
+          "pair": 27,
+          "order": "AB",
+          "A_ns": 47094800,
+          "B_ns": 55706900,
+          "B_minus_A_ns": 8612100
+        },
+        {
+          "pair": 28,
+          "order": "BA",
+          "A_ns": 51329400,
+          "B_ns": 50498700,
+          "B_minus_A_ns": -830700
+        },
+        {
+          "pair": 29,
+          "order": "AB",
+          "A_ns": 54700700,
+          "B_ns": 57972300,
+          "B_minus_A_ns": 3271600
+        },
+        {
+          "pair": 30,
+          "order": "BA",
+          "A_ns": 64916800,
+          "B_ns": 55766500,
+          "B_minus_A_ns": -9150300
+        },
+        {
+          "pair": 31,
+          "order": "AB",
+          "A_ns": 53853200,
+          "B_ns": 58991400,
+          "B_minus_A_ns": 5138200
+        },
+        {
+          "pair": 32,
+          "order": "BA",
+          "A_ns": 58562200,
+          "B_ns": 53307900,
+          "B_minus_A_ns": -5254300
+        }
+      ],
+      "abba_contrasts_ns": [
+        -13416450,
+        1409850,
+        -3047650,
+        3733300,
+        799050,
+        -1347700,
+        3558400,
+        -3615300,
+        2643050,
+        -6165700,
+        -7517300,
+        -5893200,
+        -12573150,
+        3890700,
+        -2939350,
+        -58050
+      ]
+    },
+    "extendable": {
+      "mode": "extendable",
+      "completed": 64,
+      "successful": 64,
+      "medians_ns": {
+        "A": 53045100,
+        "B": 52289800
+      },
+      "paired_median_B_minus_A_ns": -1368700,
+      "by_order_ns": {
+        "AB": 2434200,
+        "BA": -4429400
+      },
+      "by_half_ns": {
+        "first": -246100,
+        "second": -1599100
+      },
+      "abba_block_mean_median_ns": -997600,
+      "B_faster_pairs": 17,
+      "B_slower_pairs": 15,
+      "tied_pairs": 0,
+      "forced": {
+        "A": 3,
+        "B": 3
+      },
+      "subsets": {
+        "A": {
+          "natural": {
+            "count": 29,
+            "median_ns": 52954000
+          },
+          "forced": {
+            "count": 3,
+            "median_ns": 54865100
+          },
+          "limit": "Descriptive nonrandom subsets; primary estimates retain all exposures; no natural cleanup credit for forced rows."
+        },
+        "B": {
+          "natural": {
+            "count": 29,
+            "median_ns": 52580900
+          },
+          "forced": {
+            "count": 3,
+            "median_ns": 50536000
+          },
+          "limit": "Descriptive nonrandom subsets; primary estimates retain all exposures; no natural cleanup credit for forced rows."
+        }
+      },
+      "cpu_median_ms": {
+        "A": 15.625,
+        "B": 15.625
+      },
+      "peak_median_bytes": {
+        "A": 6369280,
+        "B": 6381568
+      },
+      "pairs": [
+        {
+          "pair": 1,
+          "order": "AB",
+          "A_ns": 138363200,
+          "B_ns": 129062200,
+          "B_minus_A_ns": -9301000
+        },
+        {
+          "pair": 2,
+          "order": "BA",
+          "A_ns": 54865100,
+          "B_ns": 53677500,
+          "B_minus_A_ns": -1187600
+        },
+        {
+          "pair": 3,
+          "order": "AB",
+          "A_ns": 53136200,
+          "B_ns": 62379000,
+          "B_minus_A_ns": 9242800
+        },
+        {
+          "pair": 4,
+          "order": "BA",
+          "A_ns": 55620600,
+          "B_ns": 49477400,
+          "B_minus_A_ns": -6143200
+        },
+        {
+          "pair": 5,
+          "order": "AB",
+          "A_ns": 50025400,
+          "B_ns": 52656600,
+          "B_minus_A_ns": 2631200
+        },
+        {
+          "pair": 6,
+          "order": "BA",
+          "A_ns": 52535200,
+          "B_ns": 48170000,
+          "B_minus_A_ns": -4365200
+        },
+        {
+          "pair": 7,
+          "order": "AB",
+          "A_ns": 48972300,
+          "B_ns": 52607200,
+          "B_minus_A_ns": 3634900
+        },
+        {
+          "pair": 8,
+          "order": "BA",
+          "A_ns": 53957900,
+          "B_ns": 54653300,
+          "B_minus_A_ns": 695400
+        },
+        {
+          "pair": 9,
+          "order": "AB",
+          "A_ns": 56964200,
+          "B_ns": 53982900,
+          "B_minus_A_ns": -2981300
+        },
+        {
+          "pair": 10,
+          "order": "BA",
+          "A_ns": 56792700,
+          "B_ns": 48170400,
+          "B_minus_A_ns": -8622300
+        },
+        {
+          "pair": 11,
+          "order": "AB",
+          "A_ns": 48528400,
+          "B_ns": 52580900,
+          "B_minus_A_ns": 4052500
+        },
+        {
+          "pair": 12,
+          "order": "BA",
+          "A_ns": 47394100,
+          "B_ns": 55514300,
+          "B_minus_A_ns": 8120200
+        },
+        {
+          "pair": 13,
+          "order": "AB",
+          "A_ns": 49293400,
+          "B_ns": 51998700,
+          "B_minus_A_ns": 2705300
+        },
+        {
+          "pair": 14,
+          "order": "BA",
+          "A_ns": 55271600,
+          "B_ns": 45778700,
+          "B_minus_A_ns": -9492900
+        },
+        {
+          "pair": 15,
+          "order": "AB",
+          "A_ns": 49967100,
+          "B_ns": 51332100,
+          "B_minus_A_ns": 1365000
+        },
+        {
+          "pair": 16,
+          "order": "BA",
+          "A_ns": 62999100,
+          "B_ns": 51076200,
+          "B_minus_A_ns": -11922900
+        },
+        {
+          "pair": 17,
+          "order": "AB",
+          "A_ns": 50544400,
+          "B_ns": 56009000,
+          "B_minus_A_ns": 5464600
+        },
+        {
+          "pair": 18,
+          "order": "BA",
+          "A_ns": 53624700,
+          "B_ns": 48810800,
+          "B_minus_A_ns": -4813900
+        },
+        {
+          "pair": 19,
+          "order": "AB",
+          "A_ns": 48907500,
+          "B_ns": 52950100,
+          "B_minus_A_ns": 4042600
+        },
+        {
+          "pair": 20,
+          "order": "BA",
+          "A_ns": 52951500,
+          "B_ns": 50536000,
+          "B_minus_A_ns": -2415500
+        },
+        {
+          "pair": 21,
+          "order": "AB",
+          "A_ns": 54315200,
+          "B_ns": 52765400,
+          "B_minus_A_ns": -1549800
+        },
+        {
+          "pair": 22,
+          "order": "BA",
+          "A_ns": 52954000,
+          "B_ns": 51305600,
+          "B_minus_A_ns": -1648400
+        },
+        {
+          "pair": 23,
+          "order": "AB",
+          "A_ns": 49892400,
+          "B_ns": 50467100,
+          "B_minus_A_ns": 574700
+        },
+        {
+          "pair": 24,
+          "order": "BA",
+          "A_ns": 51253900,
+          "B_ns": 49370900,
+          "B_minus_A_ns": -1883000
+        },
+        {
+          "pair": 25,
+          "order": "AB",
+          "A_ns": 54972200,
+          "B_ns": 56018100,
+          "B_minus_A_ns": 1045900
+        },
+        {
+          "pair": 26,
+          "order": "BA",
+          "A_ns": 56130400,
+          "B_ns": 50177000,
+          "B_minus_A_ns": -5953400
+        },
+        {
+          "pair": 27,
+          "order": "AB",
+          "A_ns": 53180100,
+          "B_ns": 53418600,
+          "B_minus_A_ns": 238500
+        },
+        {
+          "pair": 28,
+          "order": "BA",
+          "A_ns": 52928100,
+          "B_ns": 50991600,
+          "B_minus_A_ns": -1936500
+        },
+        {
+          "pair": 29,
+          "order": "AB",
+          "A_ns": 49809200,
+          "B_ns": 55879200,
+          "B_minus_A_ns": 6070000
+        },
+        {
+          "pair": 30,
+          "order": "BA",
+          "A_ns": 56796900,
+          "B_ns": 48190200,
+          "B_minus_A_ns": -8606700
+        },
+        {
+          "pair": 31,
+          "order": "AB",
+          "A_ns": 50578900,
+          "B_ns": 52816100,
+          "B_minus_A_ns": 2237200
+        },
+        {
+          "pair": 32,
+          "order": "BA",
+          "A_ns": 54169300,
+          "B_ns": 49675700,
+          "B_minus_A_ns": -4493600
+        }
+      ],
+      "abba_contrasts_ns": [
+        -5244300,
+        1549800,
+        -867000,
+        2165150,
+        -5801800,
+        6086350,
+        -3393800,
+        -5278950,
+        325350,
+        813550,
+        -1599100,
+        -654150,
+        -2453750,
+        -849000,
+        -1268350,
+        -1128200
+      ]
+    },
+    "interpretation": "The candidate arm medians were lower in both observed cohorts. AB and BA paired contrasts reversed sign in both. These descriptive samples establish neither a robust gain, parity, a practical overhead bound nor performance under extension requests. CPU/peak fields cover the arm process, not the full tree. The candidate process peak-working-set median was 12,288 bytes higher in both cohorts; no resource-dominance claim.",
+    "cleanup": "Forced counts were Manual A=4/B=1 and extendable A=3/B=3. Every forced row remains in the primary results and reached a final empty Slot Job after harness drain. Their member identities are unknown; none supplies natural product-cleanup credit. Natural-only and forced subsets are nonrandom descriptive sensitivities, never replacements for all-exposure estimates."
+  },
+  "preservation": {
+    "history": [
+      "Frozen revision 005: library 324 and battery 50 passed, but existing G62 and matched Active refusal cases failed; never promoted.",
+      "Frozen revision 006: source review found Ready-before-prior-fact reconciliation; preserved uncompiled.",
+      "Frozen revision 007: chronology fixed; source review found a due-notice release edge; preserved uncompiled.",
+      "Frozen revision 008: build passed, library 321 passed and 3 failed because same-tick uncertainty was repolled; failed source, logs and images retained.",
+      "Frozen revision 009: library 324 and focused checks passed; full guard 83 passed and 1 failed because a debug-only assertion violated G93; battery unattempted. Source, used subjects and logs retained.",
+      "Frozen revision 010: the same frame assertion is unconditional; all recorded suite outcomes above passed."
+    ],
+    "artifact_gap": "One unused test-feature CLI output from revision 009 was replaced by its later feature-free build before backup. The prior build record and hash remain; the actual failed-run feature-free subject and all used harness/library/fixture images are retained. Revision 010 images were all preserved before the subsequent production build.",
+    "metadata_correction": "The first Manual prerequisite artifact mislabeled the executable hash as source hash and included two unrelated PASS context lines among limitations. Its original bytes were preserved; the corrected artifact separates source and subject hashes. Manual raw data and pre-dispatch correctness/pins independently substantiate its execution. No observation was excluded or rerun for this correction."
+  },
+  "reviews": "Two independent Sol agents approved the same frozen implementation with zero unresolved source objections, then independently rehashed the actual native records, all 128 timing slots, all 256 captured streams, all 128 executable rotations and every reported timing calculation. Agreement is scoped to this repair and the reported evidence.",
+  "remaining": "Pre-termination descendant capture can still delay the first termination request. Existing retained-member cleanup is preserved; readiness and speed acceptance stay withheld. This is not the final comprehensive benchmark, a competitor ranking or a publication certificate.",
+  "evidence": {
+    "source_freeze": {
+      "bytes": 16999,
+      "sha256": "c1de189d9809446ed1ae409f6b9852a75838e3e592332712e6a34261cdafa162"
+    },
+    "native_composite": {
+      "bytes": 2679,
+      "sha256": "b7948f615732cfb48801a5531d8b38c78040601a26021dedabd1d7026d3981bf"
+    },
+    "library_stdout": {
+      "bytes": 30811,
+      "sha256": "19793c4711d876c03876ed0bcb15c509e2fcdb19d35c78d76b91cc6f36b614a5"
+    },
+    "library_stderr": {
+      "bytes": 6737,
+      "sha256": "543c2f9a10de8d4ebf4a32385c59cd0daacff85005f7bf7558ecbbf92cfe227f"
+    },
+    "library_result": {
+      "bytes": 102,
+      "sha256": "07143dcc3c55b143515378dff6202bad5c2854f73713fd209cebc9c268bce5e5"
+    },
+    "guard_stdout": {
+      "bytes": 247309,
+      "sha256": "6a408c168c6f1477ce84667b008431e19bf90253e62114dc6bcd2c61f918c136"
+    },
+    "guard_stderr": {
+      "bytes": 6411,
+      "sha256": "1c2afe70b074957e6234c20c51e9bde7fcc3b000b8c753af2f67811627f0765d"
+    },
+    "battery_stdout": {
+      "bytes": 136398,
+      "sha256": "eba93b2833a20c70e0faf8a821c747084d274b790c43d76fc380bd6f61366ae9"
+    },
+    "battery_stderr": {
+      "bytes": 195,
+      "sha256": "559433f626a16ee7a7c545ebfad0d3446cc9f13540bca5db5dd0491c535a4b04"
+    },
+    "full_result": {
+      "bytes": 205,
+      "sha256": "c6d8614dd9fe74bdd9a40963bad278ba6a30d69b40ef8c9657976b922ddc0a18"
+    },
+    "full_completion": {
+      "bytes": 101,
+      "sha256": "a225d6a2f5b6b7c965f4c38584416f720538c9e5ea31656825e1dc0c3a772457"
+    },
+    "critical_result": {
+      "bytes": 581,
+      "sha256": "bbb86db15a18c13e889021bc1d61686b571990009fd14b5f52216be156e97124"
+    },
+    "clippy_result": {
+      "bytes": 165,
+      "sha256": "1c58154ba7942184616e3c498fe70adb9b228128aa7acbfebe1d504f72a8917a"
+    },
+    "clippy_stdout": {
+      "bytes": 194,
+      "sha256": "c45e612575abeef05e99e88eb1e7aea52cddab9ad70d4f65ad20eaa65e92a9cf"
+    },
+    "clippy_stderr": {
+      "bytes": 85329,
+      "sha256": "afc4524be7db5e56306ad6261dae15cfb470ac0044694f47a8b8f3a593e2477a"
+    },
+    "performance_plan": {
+      "bytes": 9014,
+      "sha256": "a80f7d1a2389cbf9ea9e5dfd753484b10c9aff9b64296223ac580b9516147328"
+    },
+    "manual_raw": {
+      "bytes": 82794,
+      "sha256": "65c5a8bbe063e9d9c323e09c618f806ce51f63dd5d6f05b8bbfc9ca0439fea82"
+    },
+    "manual_rotations": {
+      "bytes": 87483,
+      "sha256": "74f08c90fecd38f88c9f5607ea3129e9cebfae1640d4aa50ca166524e88a0101"
+    },
+    "manual_derived": {
+      "bytes": 5634,
+      "sha256": "f7ba36e7af134a0e3478d75032c2b4270400375240650fc7ff15a279b292482d"
+    },
+    "extendable_raw": {
+      "bytes": 84592,
+      "sha256": "1327fabf8e7c546a5aa02862df3e08da512f3c930d0d357d0d03d4fd367d7156"
+    },
+    "extendable_rotations": {
+      "bytes": 88059,
+      "sha256": "59f2cb642476c792d092f085a963d0f3a5b4ab6e376402465c32e8dfc2e8bd8f"
+    },
+    "extendable_derived": {
+      "bytes": 5628,
+      "sha256": "f71e17c20e8709237e58bae5cb2a1699dbe4b2d5364eebff50778d127eb62a3e"
+    },
+    "original_prerequisite": {
+      "bytes": 2329,
+      "sha256": "cedc9a9ac89f15b69595b5e531181ffdf01e0a4efd56bf7b8e9767dfd6f2a2c5"
+    },
+    "corrected_prerequisite": {
+      "bytes": 1921,
+      "sha256": "4a519735e8316713f5024912fe17e30f7692a33ee12894d795b6bea7876d52c0"
+    }
+  }
+}

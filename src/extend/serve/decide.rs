@@ -116,8 +116,8 @@ pub(in crate::extend) fn arrive(shared: &Shared, id: u32) -> Arrival {
     let mut image: Option<String> = None;
     let (shut, reap_wake) = {
         let mut state = shared.lock();
-        let now = shared.tick_after_prepublication_notices(&mut state);
-        let shut = if shared.grants_are_sealed() || state.ended(now, Some(job)) {
+        let (ended, now) = shared.ended_locked(&mut state);
+        let shut = if ended {
             Some(Shut::Refusal(Refusal::Ended))
         } else {
             // `admit` reads its `who` only when it pushes a new rate
@@ -235,8 +235,13 @@ pub(in crate::extend) fn refused(id: u32, image: String, requested: Option<f64>,
 /// Verify the process and decide the request, and say what the log is to be told. The
 /// checks that read the process take no lock; every decision about the deadline, the
 /// rate and the hold is made under the one lock that also guards the deadline.
+#[cfg(test)]
 pub(in crate::extend) fn decide(shared: &Shared, arrival: Arrival, connected_at: u64, message: &Message) -> (Reply, Option<String>, Option<Withdraw>) {
-    let (reply, line) = evaluate(shared, arrival, connected_at, message);
+    decide_ranked(shared, arrival, connected_at, message, 0)
+}
+
+pub(in crate::extend) fn decide_ranked(shared: &Shared, arrival: Arrival, connected_at: u64, message: &Message, rank: usize) -> (Reply, Option<String>, Option<Withdraw>) {
+    let (reply, line) = evaluate_ranked(shared, arrival, connected_at, message, rank);
     match line {
         Line::Granted(line, back) => (reply, Some(line), Some(back)),
         Line::Released(line) => (reply, Some(line), None),
@@ -255,7 +260,12 @@ pub(in crate::extend) fn decide(shared: &Shared, arrival: Arrival, connected_at:
     }
 }
 
+#[cfg(test)]
 pub(in crate::extend) fn evaluate(shared: &Shared, arrival: Arrival, connected_at: u64, message: &Message) -> (Reply, Line) {
+    evaluate_ranked(shared, arrival, connected_at, message, 0)
+}
+
+fn evaluate_ranked(shared: &Shared, arrival: Arrival, connected_at: u64, message: &Message, rank: usize) -> (Reply, Line) {
     let Arrival { id, mut image, client, in_job, shut, gone } = arrival;
     let job = shared.job as Handle;
     let cap = shared.cap_seconds;
@@ -310,7 +320,7 @@ pub(in crate::extend) fn evaluate(shared: &Shared, arrival: Arrival, connected_a
     // (a reused identifier is newer), alive and in the job like any other. When it is
     // a copy of Git Bash made to run the program, the shell that made the copy is held.
     if target == Target::Release {
-        let removed = shared.lock().drop_hold(client.id, client.created, token, limited);
+        let removed = shared.drop_hold_locked(&mut shared.lock(), client.id, client.created, token, limited);
         if !removed {
             // Over its share, the refusal is the one for the rate; within it, there was no hold.
             return match shut {
@@ -359,22 +369,7 @@ pub(in crate::extend) fn evaluate(shared: &Shared, arrival: Arrival, connected_a
     // the same lock, paid a second full scan per granted request.
     let (outcome, now, reap_wake) = {
         let mut state = shared.lock();
-        let now = shared.tick_after_prepublication_notices(&mut state);
-        let outcome = if shared.grants_are_sealed() {
-            Err(Refusal::Ended.into())
-        } else if holder.is_some() && !client.alive() {
-            Err(Refusal::Unverified.into())
-        } else {
-            match state.begin_grant(now, Some(job), seconds, holder.unwrap_or(client), token, parent_rate) {
-                Ok(grant) if !shared.publish_grant() => {
-                    // The reservation is still private under this lock. If
-                    // stop won, withdraw it before a deadline reader sees it.
-                    state.cancel_unpublished(grant);
-                    Err(Refusal::Ended.into())
-                }
-                outcome => outcome,
-            }
-        };
+        let (outcome, now) = shared.begin_locked(&mut state, rank, client, holder, parent_rate, seconds, token);
         (outcome, now, state.take_reap_wake())
     };
     if reap_wake || outcome.is_ok() {

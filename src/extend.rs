@@ -9,15 +9,18 @@
 //! replies, that the process is alive, is in its job and started before the
 //! guard learned of the connection, and keeps a hold on that process by
 //! handle, never by process identifier. The deadline of the run at every
-//! moment is the latest of its own deadline and the holds of live processes;
-//! it is recalculated under one lock on every grant and every
-//! exit. The clock is `GetTickCount64`, which counts
+//! moment is the latest of its own deadline and the holds of live processes.
+//! Pipe workers serialize hold, rate and audit decisions. The supervisor checks
+//! published holder snapshots and retained native handles without acquiring
+//! the worker ledger mutex during deadline or owner checks.
+//! The clock is `GetTickCount64`, which counts
 //! time asleep and does not follow changes of the wall clock. A request that
 //! arrives after the deadline is refused, whether or not the supervisor has yet
 //! noticed that the deadline passed.
 //!
-//! The pipe has four instances. A real CLI starts and hardens each server before
-//! launching the command; returning callers start one per arriving connection.
+//! The pipe has four instances. A process-owning CLI starts and hardens all four
+//! pipe workers, the Job monitor and the due-notice worker before launching the
+//! command. Returning callers start pipe workers as connections arrive.
 //! What one connection can cost is bounded: who the client is and its share of the rate are
 //! settled before a byte of its message is waited for, and the waits are short. The
 //! pipe has no outgoing buffer, so a reply is written only as far as the client reads
@@ -47,7 +50,7 @@ use crate::GuardError;
 use std::ffi::c_void;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::collections::VecDeque;
 use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -60,6 +63,7 @@ mod descriptor;
 mod log;
 mod serve;
 mod server;
+mod snapshot;
 mod state;
 
 pub(crate) use client::*;
@@ -67,6 +71,7 @@ pub(crate) use codec::*;
 pub(crate) use descriptor::*;
 pub(crate) use log::*;
 use serve::*;
+pub(crate) use snapshot::Remaining as PublishedDeadline;
 pub(crate) use server::*;
 pub(crate) use state::*;
 

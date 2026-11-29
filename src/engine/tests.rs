@@ -1116,11 +1116,26 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
             child.wait().expect("the command ends");
             // The hold ended with the command, so the deadline is back at the one that passed long ago, and the exit is still reported.
             assert_eq!(wait_extendable(&extension, &[child.as_raw_handle() as Handle]), 0, "the command's exit wins over the deadline");
-            // A command that is still running when the deadline has passed is the deadline.
+            drop(extension);
+            CloseHandle(job);
+
+            let job = CreateJobObjectW(std::ptr::null_mut(), std::ptr::null_mut());
+            assert!(!job.is_null());
+            // The original live command has an already delivered hold, and
+            // the exact worker ledger mutex is held across physical stop.
             let mut running = std::process::Command::new("ping.exe").args(["-n", "60", "127.0.0.1"]).creation_flags(0x0800_0000).stdin(quiet()).stdout(quiet()).stderr(quiet()).spawn().expect("start ping.exe");
-            assert_ne!(AssignProcessToJobObject(job, running.as_raw_handle() as Handle), 0, "put the command in the job");
-            assert_eq!(wait_extendable(&extension, &[running.as_raw_handle() as Handle]), WAIT_TIMEOUT);
-            running.kill().expect("end the command");
+            let original = running.as_raw_handle() as Handle;
+            assert_ne!(AssignProcessToJobObject(job, original), 0, "put the command in its own job");
+            let extension = Extension::start(job, &Settings { max_seconds: 60.0, log_path: None, exception: None }, 1.0, None).expect("start the extension");
+            extension.hold_for_test(running.id(), 2.0);
+            let held_ledger = extension.hold_ledger_for_test();
+            let began = Instant::now();
+            assert_eq!(wait_extendable(&extension, &[original]), WAIT_TIMEOUT);
+            assert!(began.elapsed() < Duration::from_secs(5));
+            let deadline = Instant::now() + Duration::from_millis(u64::from(TEARDOWN_BUDGET_MS));
+            assert!(terminate_and_wait(job, EXIT_TIMEOUT as u32, deadline, &mut None, &mut None, &mut None));
+            assert_eq!(WaitForSingleObject(original, 0), WAIT_OBJECT_0);
+            drop(held_ledger);
             running.wait().expect("reap the command");
             drop(extension);
             CloseHandle(job);

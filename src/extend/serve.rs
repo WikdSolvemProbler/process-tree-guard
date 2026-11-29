@@ -27,6 +27,16 @@ pub(super) use decide::*;
 
 // ---------------------------------------------------------------------- the threads
 
+pub(super) fn active_notices(shared: &Shared, stop: Handle) {
+    while unsafe { WaitForSingleObject(stop, BACKSTOP_WAKE_MS as u32) } == WAIT_TIMEOUT {
+        if !shared.publication.word().active() || shared.stopping.load(Ordering::SeqCst) {
+            continue;
+        }
+        let mut state = shared.lock();
+        shared.service_active_notices(&mut state, tick());
+    }
+}
+
 /// Tell the supervisor when a process in the job exits. While the supervisor
 /// uses only the base deadline, also service the rate and audit windows on the
 /// existing backstop cadence. The relative port wait schedules audit work, not
@@ -306,12 +316,12 @@ pub(super) fn spawn_gated(name: &str, body: impl FnOnce() + Send + 'static) -> R
 /// The returning route starts one successor when this instance first takes
 /// a connection. A successfully created but dead-released worker balances
 /// its serving count; a failed spawn has no serving count to undo.
-fn spawn_next(shared: &Arc<Shared>, pipe: usize, stop: usize, rest: Rest) -> Option<JoinHandle<()>> {
+fn spawn_next(shared: &Arc<Shared>, rank: usize, pipe: usize, stop: usize, rest: Rest) -> Option<JoinHandle<()>> {
     let (go, gate) = sync_channel::<bool>(1);
     let thread_shared = shared.clone();
     let handle = std::thread::Builder::new().name("extension-server".into()).spawn(move || {
         if matches!(gate.recv(), Ok(true)) {
-            serve(thread_shared, pipe as Handle, stop as Handle, rest);
+            serve(thread_shared, rank, pipe as Handle, stop as Handle, rest);
         } else {
             stopped_serving(&thread_shared);
         }
@@ -328,7 +338,7 @@ fn spawn_next(shared: &Arc<Shared>, pipe: usize, stop: usize, rest: Rest) -> Opt
 /// concurrent connection up to INSTANCES and a run nobody asks keeps only
 /// this thread. The thread started here is joined before this one ends, so
 /// shutdown's join of the first thread joins them all.
-pub(super) fn serve(shared: Arc<Shared>, pipe: Handle, stop: Handle, mut rest: Rest) {
+pub(super) fn serve(shared: Arc<Shared>, rank: usize, pipe: Handle, stop: Handle, mut rest: Rest) {
     let event = unsafe { CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null()) };
     if event.is_null() {
         stopped_serving(&shared);
@@ -341,12 +351,12 @@ pub(super) fn serve(shared: Arc<Shared>, pipe: Handle, stop: Handle, mut rest: R
         if let Some(connected_at) = accept(pipe, event, stop) {
             failures = 0;
             if child.is_none() && rest.len > 0 {
-                if let Some(started) = spawn_next(&shared, rest.slots[0], stop as usize, rest.tail()) {
+                if let Some(started) = spawn_next(&shared, rank + 1, rest.slots[0], stop as usize, rest.tail()) {
                     child = Some(started);
                     rest.len = 0;
                 }
             }
-            handle_client(&shared, &Io { pipe, event, stop }, connected_at);
+            handle_client_ranked(&shared, &Io { pipe, event, stop }, connected_at, rank);
         } else {
             // A wait that ended because the service is stopping has
             // nothing to retry and no client to disconnect: counting
@@ -381,7 +391,12 @@ pub(super) fn serve(shared: Arc<Shared>, pipe: Handle, stop: Handle, mut rest: R
 /// client that stalls costs this instance at most a few hundred milliseconds, is charged
 /// to its share of the rate limit like any request, and cannot keep the other instances
 /// from serving the rest.
+#[cfg(test)]
 pub(super) fn handle_client(shared: &Shared, io: &Io, connected_at: u64) {
+    handle_client_ranked(shared, io, connected_at, 0);
+}
+
+fn handle_client_ranked(shared: &Shared, io: &Io, connected_at: u64, rank: usize) {
     let mut id = 0u32;
     if unsafe { GetNamedPipeClientProcessId(io.pipe, &mut id) } == 0 {
         id = 0;
@@ -391,7 +406,7 @@ pub(super) fn handle_client(shared: &Shared, io: &Io, connected_at: u64) {
         (Some(_), false) => {
             // A client outside the job whose allowance is used up (or whose run has ended) is
             // disconnected at once: its message is not waited for and it is not answered.
-            let (_, line, _) = decide(shared, arrival, connected_at, &Message::Silent);
+            let (_, line, _) = decide_ranked(shared, arrival, connected_at, &Message::Silent, rank);
             if let Some(line) = line {
                 shared.log.push_decision_waited(&line, RECORD_MS);
             }
@@ -437,7 +452,7 @@ pub(super) fn handle_client(shared: &Shared, io: &Io, connected_at: u64) {
     // malformed — before it ever reads `gone`, so asking the pipe
     // about those connections bought a call no verdict used.
     arrival.gone = matches!(message, Message::Bytes(_)) && client_gone(io.pipe);
-    let (mut reply, line, mut back) = decide(shared, arrival, connected_at, &message);
+    let (mut reply, line, mut back) = decide_ranked(shared, arrival, connected_at, &message, rank);
     // The line is queued, never written here: nothing the log is written to can hold up
     // the answers, and so nothing it is written to can hold up the deadline. The one
     // exception is a grant in a run with no audit file: standard error is then the only
@@ -450,7 +465,7 @@ pub(super) fn handle_client(shared: &Shared, io: &Io, connected_at: u64) {
                 // as at the silent-client budget above: the wake and
                 // the log queue run after the state lock is released,
                 // not under a condition-formed guard.
-                let settled = shared.lock().cancel_unsubmitted(back);
+                let settled = shared.settle_original(back, snapshot::Completion::Cancel);
                 if settled.disposition == GrantDisposition::Effective {
                     unsafe { SetEvent(shared.wake as Handle) };
                 }
@@ -472,7 +487,7 @@ pub(super) fn handle_client(shared: &Shared, io: &Io, connected_at: u64) {
     match io.write(shared, &reply, take_ms, back) {
         ReplySubmission::Submitted(permit, delivered) => {
             // Until delivery a shorter renewal leaves the old deadline in effect.
-            let settled = shared.lock().complete_grant(permit, delivered);
+            let settled = shared.complete_original(permit, delivered);
             let back = settled.details();
             if settled.disposition == GrantDisposition::Effective {
                 if !delivered || back.shortens_on_delivery() {
@@ -484,7 +499,7 @@ pub(super) fn handle_client(shared: &Shared, io: &Io, connected_at: u64) {
             }
         }
         ReplySubmission::Unsubmitted(back, refusal) => {
-            let settled = shared.lock().cancel_unsubmitted(back);
+            let settled = shared.settle_original(back, snapshot::Completion::Cancel);
             if settled.disposition == GrantDisposition::Effective {
                 unsafe { SetEvent(shared.wake as Handle) };
             }
