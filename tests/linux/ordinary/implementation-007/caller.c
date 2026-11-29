@@ -92,13 +92,13 @@ static int valid_scope_evidence(const struct ptg220_evidence *evidence,
 }
 
 static int read_result(const struct ptg220_bootstrap *state, const struct ptg220_birth *r,
-                       int *hard, struct ptg220_result *result, uint64_t *cutoff,
+                       int hard, struct ptg220_result *result, uint64_t *cutoff,
                        struct ptg220_evidence *evidence, int *r_retired,
                        struct ptg220_caller_retirement *retirement) {
     struct ptg220_settlement_failure *const failure = &retirement->failure;
 again: ;
     struct pollfd fds[] = {
-        {.fd = state->w_control, .events = POLLIN}, {.fd = *hard, .events = POLLIN},
+        {.fd = state->w_control, .events = POLLIN}, {.fd = hard, .events = POLLIN},
         {.fd = state->w.pidfd, .events = POLLIN},
     };
     int polled;
@@ -178,13 +178,11 @@ again: ;
                 outcome, *cutoff, 1, &observed_receive);
         }
         if (*cutoff != previous_cutoff) {
-            const int shorter = ptg220_deadline_fd(*cutoff);
-            if (shorter < 0) {
+            const int rearmed = ptg220_rearm_deadline_fd(hard, *cutoff);
+            if (rearmed < 0) {
                 return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_R_REARM,
-                    shorter, *cutoff, 0, &observed_receive);
+                    rearmed, *cutoff, 0, &observed_receive);
             }
-            close_fd(*hard);
-            *hard = shorter;
         }
         const struct ptg220_bootstrap_packet ack = {
             .version = 1, .step = PTG220_ACK_R_SETTLED, .pid = (uint32_t)r->pid,
@@ -322,7 +320,7 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
         (void)ptg220_note_settlement_failure(&retirement.failure, PTG220_FAILURE_A_R_BIRTH,
                                             status, cutoff, 0, NULL);
     }
-    if (status == 0) status = read_result(&state, &r, &hard, result, &cutoff, &evidence, &r_retired, &retirement);
+    if (status == 0) status = read_result(&state, &r, hard, result, &cutoff, &evidence, &r_retired, &retirement);
     if (status == -ETIMEDOUT && r_retired) (void)ptg220_signal_original(state.w.pidfd);
     close_fd(hard);
     close_fd(state.b_control);

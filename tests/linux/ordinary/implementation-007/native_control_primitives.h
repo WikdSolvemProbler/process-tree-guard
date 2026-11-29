@@ -75,11 +75,9 @@ static inline int control_poll(struct pollfd *fds, unsigned int count, int block
     return (int)native(SYS_ppoll, (long)fds, count, (long)timeout, 0, sizeof(uint64_t));
 }
 
-static inline int control_deadline_fd(uint64_t deadline_ns) {
+static inline int control_arm_deadline_fd(int fd, uint64_t deadline_ns) {
     if (deadline_ns == 0) return -EINVAL;
     if (deadline_ns >= first_saturating_cutoff) return -EOVERFLOW;
-    const long fd = native(SYS_timerfd_create, CLOCK_BOOTTIME, TFD_CLOEXEC | TFD_NONBLOCK, 0, 0, 0);
-    if (fd < 0) return (int)fd;
     const struct itimerspec expiration = control_at(deadline_ns);
     int result = (int)native(SYS_timerfd_settime, fd, TFD_TIMER_ABSTIME, (long)&expiration, 0, 0);
     uint64_t before = 0, after = 0;
@@ -93,6 +91,15 @@ static inline int control_deadline_fd(uint64_t deadline_ns) {
         const int polled = control_poll(&ready, 1, 0);
         if (polled != 1 || ready.revents != POLLIN) result = polled < 0 ? polled : -EPROTO;
     }
+    return result;
+}
+
+static inline int control_deadline_fd(uint64_t deadline_ns) {
+    if (deadline_ns == 0) return -EINVAL;
+    if (deadline_ns >= first_saturating_cutoff) return -EOVERFLOW;
+    const long fd = native(SYS_timerfd_create, CLOCK_BOOTTIME, TFD_CLOEXEC | TFD_NONBLOCK, 0, 0, 0);
+    if (fd < 0) return (int)fd;
+    const int result = control_arm_deadline_fd((int)fd, deadline_ns);
     if (result == 0) return (int)fd;
     (void)native(SYS_close, fd, 0, 0, 0, 0);
     return result;

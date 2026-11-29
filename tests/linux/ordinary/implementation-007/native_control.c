@@ -28,6 +28,10 @@ int ptg220_deadline_fd(uint64_t deadline_ns) {
     return control_deadline_fd(deadline_ns);
 }
 
+int ptg220_rearm_deadline_fd(int fd, uint64_t deadline_ns) {
+    return control_arm_deadline_fd(fd, deadline_ns);
+}
+
 int ptg220_poll(struct pollfd *fds, unsigned int count, int block) {
     return control_poll(fds, count, block);
 }

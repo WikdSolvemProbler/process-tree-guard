@@ -42,6 +42,8 @@ struct ptg220_terminal_timer {
 int ptg220_boottime(uint64_t *now_ns);
 int ptg220_validate_invocation_deadline(uint64_t deadline_ns);
 int ptg220_deadline_fd(uint64_t deadline_ns);
+/* Rearm the caller-owned timerfd; ownership stays with the caller. */
+int ptg220_rearm_deadline_fd(int fd, uint64_t deadline_ns);
 int ptg220_poll(struct pollfd *fds, unsigned int count, int block);
 int ptg220_pidfd_terminal(int pidfd);
 int ptg220_open_self_pidfd(void);
