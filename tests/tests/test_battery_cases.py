@@ -244,9 +244,9 @@ class FunctionScopedAuditTests(unittest.TestCase):
     def test_case_m_audit_enumerates_handle_consumers(self):
         detail = conditions("m")["per-site comparison audit (source)"]["detail"]
         self.assertIn("handle consumers:", detail)
-        self.assertIn("deny_acl (line 213)", detail)
+        self.assertIn("deny_acl (line 313)", detail)
         self.assertIn("parent_process_id_on (line 516)", detail)
-        self.assertIn("TerminateProcess (line 277)", detail)
+        self.assertIn("TerminateProcess (line 354)", detail)
 
     def test_unmutated_scratch_tree_audits_evidenced(self):
         root = scratch_tree()
@@ -704,6 +704,24 @@ class Round3ProbeTests(unittest.TestCase):
                 with open(native_path, "wb") as handle:
                     handle.write(originals[native_rel])
 
+            # Unknown or no-longer-test-only callers must still refuse before
+            # either source edit; a known diagnostic test is not a blanket
+            # permission to retain arbitrary references.
+            diagnostics_path = os.path.join(root, "src/diagnostics.rs")
+            diagnostics_source = originals["src/diagnostics.rs"].decode("utf-8").replace("\r\n", "\n")
+            for damaged in (
+                    diagnostics_source.replace("#[cfg(test)]\nmod tests {", "mod tests {", 1),
+                    diagnostics_source + "\nfn unexpected() { GetCurrentThread(); }\n"):
+                with open(diagnostics_path, "w", encoding="utf-8") as handle:
+                    handle.write(damaged)
+                self.assertFalse(module.substitute_site(root, thread_site))
+                self.assertFalse(module.substitute_site(root, battery_mod.PSEUDO_SITES[3]))
+                for rel in (thread_site[1], native_rel):
+                    with open(os.path.join(root, rel), "rb") as handle:
+                        self.assertEqual(handle.read(), originals[rel])
+                with open(diagnostics_path, "wb") as handle:
+                    handle.write(originals["src/diagnostics.rs"])
+
             commands = []
             retired = []
             remove = shutil.rmtree
@@ -722,8 +740,14 @@ class Round3ProbeTests(unittest.TestCase):
                 expected = (source[:span["body_start"]]
                             + span["body"].replace(expression, module.CONSTANTS[needle], 1)
                             + source[span["body_end"]:])
-                if rel != "src/engine/owners.rs":
+                # These two files have other real callers; their imports
+                # remain even when this one counted fetch is substituted.
+                if name not in {"hardening process fetch", "owner facts self fetch"}:
                     expected = expected.replace(needle[:-2] + ", ", "", 1)
+                if rel == "src/diagnostics.rs":
+                    marker = "#[cfg(test)]\nmod tests {"
+                    expected = expected.replace(
+                        marker, "#[cfg(test)]\nuse crate::sys::windows::GetCurrentProcess;\n\n" + marker, 1)
                 for other_rel, original_bytes in originals.items():
                     with open(os.path.join(cwd, other_rel), "rb") as handle:
                         actual = handle.read()
@@ -734,7 +758,8 @@ class Round3ProbeTests(unittest.TestCase):
                             self.assertIn("unsafe { TerminateProcess(", text)
                     elif other_rel == native_rel and needle == "GetCurrentThread()":
                         self.assertEqual(actual.decode("utf-8").replace("\r\n", "\n"),
-                                         native_source.replace(declaration, "", 1))
+                                         native_source.replace(
+                                             declaration, "    #[cfg(test)]\n" + declaration, 1))
                     else:
                         # This includes both files restored from the prior site.
                         self.assertEqual(actual, original_bytes, (name, other_rel))

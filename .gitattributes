@@ -31,3 +31,4 @@ tests/benchmark/windows-20261129-dadde440/frozen-laptop_launch.py.txt whitespace
 tests/evidence/windows-startup-phases-20261129-summary.json -text
 tests/evidence/windows-createprocess-phases-20261129-summary.json -text
 tests/evidence/windows-member-reservation-20261129-summary.json -text
+tests/evidence/windows-battery-readiness-20261129-summary.json -text

@@ -185,6 +185,22 @@ def decide(obs):
             f"{s['invalid_handle_misuse']})" for s in bad))}
 
 
+def _diagnostics_test_uses(src, identifier, expected):
+    modules = list(re.finditer(r"(?m)^#\[cfg\(test\)\]\nmod tests \{", src))
+    if len(modules) != 1:
+        return False
+    start = modules[0].end() - 1
+    end = battery_mod._brace_end(src, start)
+    if end is None or src[end - 1] != "}" or src[end:].strip():
+        return False
+    pattern = r"\b" + re.escape(identifier) + r"\b"
+    if re.search(pattern, src[:start]):
+        return False
+    uses = [line.strip() for line in src[start:end].splitlines()
+            if re.search(pattern, line)]
+    return uses == expected
+
+
 def substitute_site(tree, site):
     """Substitute one scoped fetch, keeping its mutant valid under strict lints."""
     _name, rel, func, needle = site
@@ -219,17 +235,25 @@ def substitute_site(tree, site):
     # occurrence remains, conservatively retain the import (as owners.rs needs).
     if not re.search(r"\b" + re.escape(identifier) + r"\b", without_import):
         src = without_import
+    elif rel == "src/diagnostics.rs" and identifier == "GetCurrentProcess":
+        if not _diagnostics_test_uses(without_import, identifier, [
+                "if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &mut token) } == 0 {"]):
+            return False
+        marker = "#[cfg(test)]\nmod tests {"
+        src = without_import.replace(marker,
+                                     "#[cfg(test)]\nuse crate::sys::windows::GetCurrentProcess;\n\n" + marker, 1)
     changes = [(path, src)]
     if identifier == "GetCurrentThread":
-        # This fetch is the declaration's sole user. Remove the now-dead
-        # declaration only from this scratch mutant, never by a lint allowance.
+        # Remove the now-dead production declaration only in this scratch
+        # mutant. The diagnostics tests still need their original test-only
+        # caller; preserve it without adding a lint allowance.
         native_path = os.path.normpath(os.path.join(tree, "src/sys/windows.rs"))
         with open(native_path, encoding="utf-8") as handle:
             native = handle.read()
         declaration = "    pub fn GetCurrentThread() -> Handle;\n"
         if native.count(declaration) != 1:
             return False
-        native = native.replace(declaration, "", 1)
+        test_only = False
         for directory, _dirs, names in os.walk(os.path.join(tree, "src")):
             for name in names:
                 if not name.endswith(".rs"):
@@ -238,12 +262,21 @@ def substitute_site(tree, site):
                 if other_path == path:
                     other = src
                 elif other_path == native_path:
-                    other = native
+                    other = native.replace(declaration, "", 1)
                 else:
                     with open(other_path, encoding="utf-8") as handle:
                         other = handle.read()
-                if re.search(r"\bGetCurrentThread\b", other):
+                if not re.search(r"\bGetCurrentThread\b", other):
+                    continue
+                if os.path.relpath(other_path, tree).replace(os.sep, "/") != "src/diagnostics.rs":
                     return False
+                if not _diagnostics_test_uses(other, identifier, [
+                        "use crate::sys::windows::{GetCurrentThread, GetLastError, GetTokenInformation, OpenProcessToken, SetLastError, WAIT_TIMEOUT};",
+                        "if unsafe { OpenThreadToken(GetCurrentThread(), rights, 1, &mut token) } != 0 {"]):
+                    return False
+                test_only = True
+        native = native.replace(declaration,
+                                "    #[cfg(test)]\n" + declaration if test_only else "", 1)
         changes.append((native_path, native))
     # Validate every primary and secondary edit before writing either file.
     # collect_windows restores their original bytes even after a failed write.

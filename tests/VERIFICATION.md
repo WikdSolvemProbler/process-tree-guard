@@ -486,13 +486,13 @@ was run under finite deadlines. Raw outputs are in `evidence/`.
    The `vars_os()` call is at
    `src/engine/environment.rs`, function `environment_block`,
    line 72. The audit enumerates the four pseudo-handle fetch
-   sites in `harden_self` (lines 212, 219), `watched_owner_handles`
-   (line 508), and `cli_exit` (line 277), with their consumers,
-   including `deny_acl` line 213, `parent_process_id_on` line 516,
-   and `TerminateProcess` line 277.
-   `Console::finish` at `src/cli_process.rs` line 173; and
+    sites in `harden_self` (lines 312, 319), `watched_owner_handles`
+    (line 508), and `cli_exit` (line 354), with their consumers,
+    including `deny_acl` line 313, `parent_process_id_on` line 516,
+    and `TerminateProcess` line 354.
+    `Console::finish` at `src/cli_process.rs` line 177; and
    `CreateIoCompletionPort` inside `Extension::start` at
-   `src/extend/server.rs` line 144. The freshness control compares the
+    `src/extend/server.rs` line 156. The freshness control compares the
    report with a new blocked-driver source audit.
    The Case A mutation control first restores `Sleep(10)` inside the
    target function in a scratch copy, then moves it to an unrelated

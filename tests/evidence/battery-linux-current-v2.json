@@ -1,6 +1,6 @@
 {
   "schema": "ptg-battery-linux-source-audit-2",
-  "source_commit": "afedecd7abbe9d317ac2a2f19d0da4761ac5b965",
+  "source_commit": "b6c119563394f6d7b9dbc9f528aaccefaee58a91",
   "audit_context": {
     "tree": ".",
     "platform": "linux",
@@ -61,7 +61,7 @@
         {
           "condition": "per-site comparison audit (source)",
           "status": "evidenced",
-          "detail": "per-site comparison audit: all four counted fetch sites located inside their enclosing functions — hardening process fetch: src/cli_process/harden.rs, function harden_self, line 212; handle consumers: deny_acl (line 213), SetSecurityInfo (line 214); hardening thread fetch: src/cli_process/harden.rs, function harden_self, line 219; handle consumers: harden_thread (line 219); owner facts self fetch: src/engine/owners.rs, function watched_owner_handles, line 508; handle consumers: use (line 509), started_at (line 510), use (line 515), parent_process_id_on (line 516), direct_owner_chain (line 535); exit path process fetch: src/diagnostics.rs, function cli_exit, line 277; handle consumers: TerminateProcess (line 277). Each site's consumer set is enumerated above and must be re-read at adoption time: (HANDLE)-1 collides numerically with INVALID_HANDLE_VALUE, so every consumer of each replaced handle must be shown not to test the value against INVALID_HANDLE_VALUE"
+          "detail": "per-site comparison audit: all four counted fetch sites located inside their enclosing functions — hardening process fetch: src/cli_process/harden.rs, function harden_self, line 312; handle consumers: deny_acl (line 313), SetSecurityInfo (line 314); hardening thread fetch: src/cli_process/harden.rs, function harden_self, line 319; handle consumers: harden_thread (line 319); owner facts self fetch: src/engine/owners.rs, function watched_owner_handles, line 508; handle consumers: use (line 509), started_at (line 510), use (line 515), parent_process_id_on (line 516), direct_owner_chain (line 535); exit path process fetch: src/diagnostics.rs, function cli_exit, line 354; handle consumers: TerminateProcess (line 354). Each site's consumer set is enumerated above and must be re-read at adoption time: (HANDLE)-1 collides numerically with INVALID_HANDLE_VALUE, so every consumer of each replaced handle must be shown not to test the value against INVALID_HANDLE_VALUE"
         },
         {
           "condition": "per-site A/B behaviour on Windows",
@@ -79,7 +79,7 @@
         {
           "condition": "verdict surface located in source",
           "status": "evidenced",
-          "detail": "verdict consumers located: src/cli_process.rs, function Console::finish, line 173: Console::finish performs the FreeConsole (line 208) / AttachConsole (line 212) cycle; the cli_process handle slots and the Console::finish cycle are the before/after comparison surface"
+          "detail": "verdict consumers located: src/cli_process.rs, function Console::finish, line 177: Console::finish performs the FreeConsole (line 212) / AttachConsole (line 216) cycle; the cli_process handle slots and the Console::finish cycle are the before/after comparison surface"
         },
         {
           "condition": "verdict equality across the finish cycle",
@@ -97,7 +97,7 @@
         {
           "condition": "extendable precedent located in source",
           "status": "evidenced",
-          "detail": "the extendable path's existing completion-port association is the in-tree precedent the case compares against: src/extend/server.rs, function Extension::start, line 91, CreateIoCompletionPort at line 144; the plain teardown branch carries no association today"
+          "detail": "the extendable path's existing completion-port association is the in-tree precedent the case compares against: src/extend/server.rs, function Extension::start, line 92, CreateIoCompletionPort at line 156; the plain teardown branch carries no association today"
         },
         {
           "condition": "zero-packet delivery, including the already-empty-at-association case",

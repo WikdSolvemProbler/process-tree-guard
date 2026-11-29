@@ -1,0 +1,199 @@
+{
+  "schema": "ptg-windows-battery-readiness-repair-v1",
+  "date": "2026-11-29",
+  "production_source_commit": "b6c119563394f6d7b9dbc9f528aaccefaee58a91",
+  "scope": "Benchmark source-audit and scratch-mutant driver repair. No Rust production file, executable, protection guarantee, or default changed. No speed improvement claimed.",
+  "original_full_suite": {
+    "discovered": 651,
+    "tests_run": 651,
+    "passes": 640,
+    "failures": 7,
+    "errors": 0,
+    "skips": 4,
+    "unexpected_successes": 0,
+    "elapsed_seconds": 662.813,
+    "original_native_exit": 1,
+    "complete_id_set": true,
+    "suite_limit_seconds": 3600,
+    "outer_limit_seconds": 3660,
+    "all_1326_original_source_files_postmatch": true,
+    "all_16_input_roles_postmatch": true,
+    "six_testkit_feature_binary_roles_postmatch": true,
+    "source_roster_scope": "Original pinned files remained identical; generated caches and observer-regression markers are retained. No claim of an unchanged complete directory roster.",
+    "raw_artifacts": {
+      "result": {
+        "bytes": 139710,
+        "sha256": "ef65503b5f7f5fedcc17b83747d8c25cd412003c9a366fadf7cc0f72254975c1"
+      },
+      "stdout": {
+        "bytes": 1708,
+        "sha256": "8cb3328235882a92abfb4965513943c3788413b810667f52f4c89a206f9af5cd"
+      },
+      "stderr": {
+        "bytes": 111582,
+        "sha256": "fd2feb99826d1df1f314463213f09787fb32cefbfa28749202381d66a5877f8d"
+      }
+    },
+    "failed_test_ids": [
+      "test_battery_cases.FunctionScopedAuditTests.test_case_m_audit_enumerates_handle_consumers",
+      "test_battery_cases.RecordedBatteryEvidenceTests.test_recorded_battery_evidence_matches_a_fresh_run",
+      "test_battery_cases.Round3ProbeTests.test_case_m_consumers_checked_requires_enumeration",
+      "test_campaign_logic.CensusConsistencyTests.test_documents_printing_the_census_state_the_recomputed_totals",
+      "test_campaign_logic.CensusConsistencyTests.test_verification_section4_prose_coordinates_match_the_fresh_battery_record",
+      "test_campaign_logic.CensusConsistencyTests.test_verification_section4_prose_subjects_and_duration_match_the_fresh_record",
+      "test_campaign_logic.Round25NeighbourTests.test_documents_next_ring_copies_recount"
+    ],
+    "named_skips": [
+      {
+        "test": "test_campaign_logic.BatteryExitContractTests.test_real_battery_refuses_stale_case_a_without_windows",
+        "reason": "the real cases run their Windows drivers there"
+      },
+      {
+        "test": "test_campaign_logic.CensusConsistencyTests.test_recorded_split_matches_the_derived_split",
+        "reason": "guard binaries are built here; the recorded split is the no-guard Linux run's and the gated families execute on this machine"
+      },
+      {
+        "test": "test_campaign_logic.Round26LandingTests.test_runner_non_unicode_shape_names_its_presentation_limit_here",
+        "reason": "Windows presents the shape as written"
+      },
+      {
+        "test": "test_guard_families.NegativeControlTests.test_missing_binary_raises_binary_missing",
+        "reason": "binaries present; absence control not applicable"
+      }
+    ]
+  },
+  "repairs": [
+    "Refresh three Rust-test census copies from 509 to the recomputed 510 and stale source coordinates without changing counted methods or verdicts.",
+    "Refresh the current blocked-driver source audit against the stated production source. Retain the historical battery-linux.json and its normalized-LF digest.",
+    "Keep process imports still used by real hardening and owner callers in the exact mocked scratch-source expectation.",
+    "The thread scratch mutant removes only its counted fetch and preserves recognized diagnostics test calls with a cfg(test) FFI declaration.",
+    "The exit-path scratch mutant moves its recognized remaining test-only GetCurrentProcess import under cfg(test), preserving strict release warnings and diagnostics tests.",
+    "Recognize the exact expected references only within the unique terminal cfg(test) module. Unknown references refuse before writing either file. Preserve byte restoration after failed variants."
+  ],
+  "focused_attempts": [
+    {
+      "attempt": 1,
+      "original_native_exit": 1,
+      "tests_run": 7,
+      "failures": 1,
+      "errors": 0,
+      "skips": 0,
+      "elapsed_seconds": 1.194,
+      "result_artifact": {
+        "bytes": 1626,
+        "sha256": "39042f30449baad95303aecf62aca086227a6aad6153443ed6aa7afe494c8b08"
+      },
+      "stderr_artifact": {
+        "bytes": 3140,
+        "sha256": "52843d9f784c7b795001d4c07aa09f0fe8e2cf2f62d4359652cac27f1b5560eb"
+      },
+      "all_six_postpins_match": true,
+      "isolated_cache_absent": true
+    },
+    {
+      "attempt": 2,
+      "original_native_exit": 0,
+      "tests_run": 7,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "elapsed_seconds": 1.38,
+      "result_artifact": {
+        "bytes": 1625,
+        "sha256": "1e83f69811d31d66c58c9b2140e428d1a359fddfb497d5f639c0f2bd5798a020"
+      },
+      "stderr_artifact": {
+        "bytes": 1282,
+        "sha256": "184654873e343e51c95c93ccf730e52f536ff76739f1a4773b351defbc7cb5e3"
+      },
+      "all_six_postpins_match": true,
+      "isolated_cache_absent": true
+    }
+  ],
+  "focused_test_ids": [
+    "test_battery_cases.FunctionScopedAuditTests.test_case_m_audit_enumerates_handle_consumers",
+    "test_battery_cases.RecordedBatteryEvidenceTests.test_recorded_battery_evidence_matches_a_fresh_run",
+    "test_battery_cases.Round3ProbeTests.test_case_m_consumers_checked_requires_enumeration",
+    "test_campaign_logic.CensusConsistencyTests.test_documents_printing_the_census_state_the_recomputed_totals",
+    "test_campaign_logic.CensusConsistencyTests.test_verification_section4_prose_coordinates_match_the_fresh_battery_record",
+    "test_campaign_logic.CensusConsistencyTests.test_verification_section4_prose_subjects_and_duration_match_the_fresh_record",
+    "test_campaign_logic.Round25NeighbourTests.test_documents_next_ring_copies_recount"
+  ],
+  "focused_limits": {
+    "outer_limit_seconds": 120,
+    "native_mutant_builds": "Mocked. Focused results cover exact scratch-source rewriting, strict flag forwarding, refusal paths and byte restoration, not actual compiled-mutant behavior.",
+    "full_suite_after_repair": "Pending. Focused success and source review do not supersede the original full-suite failure."
+  },
+  "source_files": [
+    {
+      "path": "tests/battery/drivers/case_m.py",
+      "bytes": 18656,
+      "sha256": "a6a563cff584066adb737e17e881d6f8c80c9ac8da58c0d73253d79bfbe2232e",
+      "normalized_lf": {
+        "bytes": 18267,
+        "sha256": "95ecd666116920db9e8ad22e5cfeca6e2e790a7310a724563f4551e66e2ea8fb"
+      }
+    },
+    {
+      "path": "tests/tests/test_battery_cases.py",
+      "bytes": 56690,
+      "sha256": "a3aa241d31481e59a73b785cfbeb157dbe94a117ee217507224198ecf8b2e887",
+      "normalized_lf": {
+        "bytes": 55538,
+        "sha256": "f08597846f0f1a66fafa8fa36a52acb9eee49d3519b5f3b4976b091bb35f8e5a"
+      }
+    },
+    {
+      "path": "tests/README.md",
+      "bytes": 56488,
+      "sha256": "99d501e082b9f5476590a6d253412741dfe9fcdb4ee59cd0fbbfe26f8e124730",
+      "normalized_lf": {
+        "bytes": 55776,
+        "sha256": "511013a6535e65338059f5cab42f578760d58a5592fb3715e9ca93545228d1fa"
+      }
+    },
+    {
+      "path": "tests/FAILURE-TREE.md",
+      "bytes": 65430,
+      "sha256": "b2c223fa30283a84cd7147226938d9624f3c44250710da0290723c14ea2344b0",
+      "normalized_lf": {
+        "bytes": 65212,
+        "sha256": "5614556244fffd00cceb8072e6e57b24e2258edd2111fd6b9e63de3a3e0b272e"
+      }
+    },
+    {
+      "path": "tests/VERIFICATION.md",
+      "bytes": 173066,
+      "sha256": "5eb48327b519c8b68279af390adc877a937d9e5809dac7d1d3e60adad5ec8617",
+      "normalized_lf": {
+        "bytes": 173066,
+        "sha256": "5eb48327b519c8b68279af390adc877a937d9e5809dac7d1d3e60adad5ec8617"
+      }
+    },
+    {
+      "path": "tests/evidence/battery-linux-current-v2.json",
+      "bytes": 12877,
+      "sha256": "4849a526a8efa172641f3925a70860d2f9ac526be4ceea5db545b3510f5dc5a0",
+      "normalized_lf": {
+        "bytes": 12877,
+        "sha256": "4849a526a8efa172641f3925a70860d2f9ac526be4ceea5db545b3510f5dc5a0"
+      }
+    }
+  ],
+  "historical_report": {
+    "path": "tests/evidence/battery-linux.json",
+    "normalized_lf_sha256": "1e4c71017c01eecbabc77ab4afc120709c71bfa366d54a07818e306e3c4993ae",
+    "preserved": true
+  },
+  "review": {
+    "independent_sol_reviewers": 2,
+    "same_implementation_manifest": {
+      "bytes": 925,
+      "sha256": "00f12f133853887dcf4f4d1b02a92259647fbc61f789ba86456d7f48033990f6"
+    },
+    "unresolved_source_objections": 0,
+    "limits": "Review does not replace native measurements."
+  },
+  "remaining": "Full 651 rerun and current-source comparative performance campaign. No speed parity, full cleanup birth-race closure, or all-platform readiness claim.",
+  "custody_limits": "Raw local records and failed attempts remain preserved. This public summary carries their hashes and test identities, not private raw streams. Collection is tool-attested, not independently signed."
+}
