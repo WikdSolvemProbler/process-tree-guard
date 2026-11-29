@@ -1,0 +1,124 @@
+{
+  "schema": "linux-prebirth-first-stop-repair-and-regression-v1",
+  "date": "2026-11-29",
+  "classification": "Source repair plus one observed x86-64 ordinary-library deadline regression. Prebirth race runtime coverage and general Linux readiness remain open.",
+  "source": {
+    "base_commit": "45a4c493b9a03989e13c41b58137a3bc0c813b25",
+    "path": "tests/linux/ordinary/implementation-007/lifecycle.c",
+    "preimage": {
+      "bytes": 33493,
+      "sha256": "63c79b9ebbd12faa8320589fbe8998b6f404be154a7e278e0f83838c84c1f0ef"
+    },
+    "postimage": {
+      "bytes": 33922,
+      "sha256": "72eee868ca261151e4b90e5684a13eb2eec350198b76ac9f2ad05733791802ea"
+    },
+    "patch_sha256": "dab1c04a07c1e2737aacf6de52d23b45838497a1fa8c3ba3958a8d66dd27e121",
+    "problem": "After accepting a prebirth reservation, a failed reaper handoff could derive a later recovery cutoff even when the watchdog had already selected an earlier stop.",
+    "repair": "Share the existing first-winner release/acquire selection between normal stop and prebirth recovery. Use the winning cutoff for the original watchdog pidfd terminal-observation gate. Select generic prebirth refusal as Unconfirmed, without recording a cgroup kill or success. Preserve sealed never-admitted reservation checks and exit125.",
+    "limitations": "The later removal syscall has no new independent completion-cutoff proof. This does not fix other post-adoption/final-join lost-authority paths or enable the default Linux backend."
+  },
+  "build": {
+    "scope": "Fresh Cargo package/library and unchanged typed-deadline fixture, not a stale retained crate.",
+    "target": "x86_64-unknown-linux-gnu",
+    "host_toolchain": "Rust1.88 with pinned x86-64 standard library; GCC13.3 GNU cross toolchain",
+    "feature": "linux-ordinary-library",
+    "verified_source_roles": 179,
+    "repository_source_roles": 178,
+    "effective_source_before_after_sha256": "9abb3d97443b0d46f4082cfa27712c25a7e8b272e5e6ac9ec67188bb5adc1adc",
+    "historical_cache_frame_sha256": "e26a816d225daf8a43ae36ac66d77755895da778caf728bd72898c3aa7bd0c22",
+    "only_repository_overlay": "Reviewed lifecycle.c postimage; current tracked source and unchanged deadline consumer otherwise verified.",
+    "native_commands_joined_zero": 49,
+    "local_exit": 0,
+    "ssh_exit": 0,
+    "managed_scope_exit": 0,
+    "original_worker_terminal": true,
+    "package": {
+      "bytes": 639075,
+      "sha256": "2d0bfcea49cf7aa30c7328e24e9daa17bb756ee79588eb77a596b8f8a22afaae",
+      "tar_members": 151,
+      "active_lifecycle": {
+        "bytes": 33922,
+        "sha256": "72eee868ca261151e4b90e5684a13eb2eec350198b76ac9f2ad05733791802ea"
+      }
+    },
+    "images": {
+      "ordinary-fixture.elf": {
+        "bytes": 2932096,
+        "sha256": "9095955212f145d703325375b6e297750d328cce14b76def1a7e24b6f64b37a6"
+      },
+      "ordinary-linux-helper.elf": {
+        "bytes": 1217096,
+        "sha256": "f63c01f35c9be1bf3bab6edee391173dafe138e2e50b37963ca63896e5c6f100"
+      }
+    },
+    "scope_retirement": "Original managed worker and scope retired under existing finite bounds. Build receipts do not establish target runtime."
+  },
+  "regression": {
+    "case": "Existing cooperative enrolled single-threaded subreaper caller uses ordinary library API for12-second Manual deadline with a live detached descendant.",
+    "environment": "Offline Ubuntu24.04.5 AMD64 / Linux6.8.0-147 / glibc2.39 in WHPX q35 VM,1536MiB and2virtualCPUs.",
+    "guest_setting": "The unchanged fixture changed fs.suid_dumpable from2 to0 inside this fresh isolated guest. No host setting or product default was changed.",
+    "reported_outcome": "TimedOut",
+    "original_caller_exit": 124,
+    "release_to_first_held_ms": 83.635,
+    "release_to_original_join_ms": 12003.329,
+    "held_original_pidfds": 5,
+    "all_five_terminal_poll_mask": 1,
+    "original_leaf": {
+      "observed_live_before_stop": true,
+      "post_event_read_errno": 19,
+      "named_after": false
+    },
+    "deployment_retired": true,
+    "assistance": "No pre-stop assistance; unused emergency fallback stayed idle and was cancelled.",
+    "original_emulator": {
+      "native_exit": 0,
+      "handle_retained": true,
+      "joined": true,
+      "forced_stop": false
+    },
+    "inner_guard": {
+      "native_exit": 0,
+      "handle_retained": true,
+      "joined": true
+    },
+    "outer_launcher_exit": 0,
+    "retry": false,
+    "immutable_postasset_hashes_verified": 109,
+    "writable_asset_identity_scope": "Single-link distinct private writable files retained stable before/after Python lstat device/inode metadata plus reparse/ancestor checks. No held file-handle or native FileIdInfo receipt is claimed for those disks.",
+    "qemu_stderr": "One retained warning about ignoring interrupt vector0; not warning-free.",
+    "bounds_seconds": {
+      "outer": 300,
+      "inner": 270,
+      "join": 280,
+      "qemu": 245,
+      "guest_timeout": 98,
+      "guest_kill_grace": 2,
+      "fixture": 85,
+      "product": 12
+    },
+    "coverage": "This successful case reaches payload launch and normal deadline settlement. It does not observe the repaired earlier-watchdog-first prebirth rollback. Source reasoning and regression coverage are distinct."
+  },
+  "execution_variance": {
+    "outer_app_working_directory": "Repository root was used while the prospective plan specified the new packet directory.",
+    "matched": "The absolute carrier command, inner VM working directory,34 emulator arguments, exact intended eight-field permit and all enforced bounds matched.",
+    "interpretation": "Preserved and disclosed without retroactive plan alteration or rerun. The observed product case remains a regression result; literal outer-CWD plan conformity is not claimed.",
+    "tool_trace_scope": "Original tool-call arguments, initial session response and terminal poll are collector-attested records, not an independently signed host event."
+  },
+  "historical_provenance": {
+    "source_manifest_commit": "932c12da9f770a6b609a6f9075ea1923fc2c270f",
+    "source_manifest_sha256": "e4dd57ccc1e5dcc847d78072e521ca82decf5e43e3172e91321cc431084bca58",
+    "preserved": "Historical source manifest, reconstruction pins, previous successful cases, all failed and undispatched drafts remain unchanged. They do not qualify the repaired prebirth path."
+  },
+  "private_receipts": {
+    "cargo_result_sha256": "7be96ba1d531c249b4e59bb8479743464d31765e5c8437437308cc800fbdad47",
+    "collected_sha256": "7f7b8de6e6bb4b39185107f8413816a911f4af05575d22dba9d16456f1f8a35d",
+    "prepared_sha256": "344fad30cc8df8982f31174487903da077b68946c886505fd7ad48ebf8a5ec5c",
+    "host_result_sha256": "55c2e0e321ff1006137377d34c458c18aa33a8f7b7f3189a4c39dbc0a1ffa98e",
+    "serial_sha256": "fecadda174bb0bacaace0a2a6b36db2c0a5a99dbdf5b7b5438270651a63d8f71",
+    "app_terminal_sha256": "7dd1d2a567f97c83df3b946aa006d0790832f487057e8aa2faaa62d6fb8da765",
+    "exec_trace_sha256": "da829528cffef26a5ce161bd5eaaa49b0b57aace900943059faa31eeb6b6275a",
+    "core_actual_audit_sha256": "a241f6c755f18e919f6269eb81a03cf6512f6f5aec7a2c0885cf76c5012e2cdb"
+  },
+  "publication_scope": "Exact originals/builds/VM/transport/account and process/file identities remain private. This summary preserves identities, numeric results and qualification limits without publishing host coordinates. No performance result, arbitrary returning-library safety, full fault/escape qualification, Mac support or Linux default enablement follows."
+}

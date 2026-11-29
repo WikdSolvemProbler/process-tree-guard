@@ -116,23 +116,31 @@ static int wait_creator_terminal(int pidfd, uint64_t cutoff) {
     return result;
 }
 
-static int stop_scope(struct scope *scope, const struct ptg220_leaf *leaf,
-                      unsigned int lane, enum ptg220_outcome cause, uint64_t selected,
-                      uint64_t *cutoff) {
+static int select_stop(struct scope *scope, unsigned int lane, enum ptg220_outcome cause,
+                       uint64_t selected, uint64_t *cutoff) {
     struct ptg220_stop_evidence *const current = &scope->evidence.controller_stop[lane];
     current->cause = (uint32_t)cause;
     current->observed_ns = selected;
     unsigned int open = 0;
     (void)atomic_compare_exchange_strong_explicit(&scope->stop_owner, &open, lane + 1,
                                                   memory_order_acq_rel, memory_order_acquire);
-    ptg220_lease_seal(&scope->lease);
-    const int kill = leaf->kill >= 0 ? ptg220_leaf_kill_observed(leaf, selected, &current->kill) : 0;
     const unsigned int first = atomic_load_explicit(&scope->stop_owner, memory_order_acquire);
     if (first == 0 || first > 2) return -EPROTO;
     uint64_t from = scope->evidence.controller_stop[first - 1].observed_ns;
     if (from > scope->evidence.deadline) from = scope->evidence.deadline;
+    if (from > UINT64_MAX - PTG220_SETTLEMENT_NS) return -EOVERFLOW;
     *cutoff = from + PTG220_SETTLEMENT_NS;
-    return kill;
+    return 0;
+}
+
+static int stop_scope(struct scope *scope, const struct ptg220_leaf *leaf,
+                      unsigned int lane, enum ptg220_outcome cause, uint64_t selected,
+                      uint64_t *cutoff) {
+    const int selection = select_stop(scope, lane, cause, selected, cutoff);
+    ptg220_lease_seal(&scope->lease);
+    const int kill = leaf->kill >= 0
+        ? ptg220_leaf_kill_observed(leaf, selected, &scope->evidence.controller_stop[lane].kill) : 0;
+    return selection < 0 ? selection : kill;
 }
 
 static int all_owned_reaped(uint64_t cutoff, int child_events,
@@ -259,15 +267,14 @@ static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct sco
     if (status < 0) {
         ptg220_lease_seal(&scope->lease);
         if (accepted_reservation) {
-            uint64_t now;
+            uint64_t now, cutoff;
             const int clock = ptg220_boottime(&now);
+            /* Reservation recovery joins the first stop without claiming a cgroup kill. */
+            const int selection = clock < 0 ? clock
+                : select_stop(scope, 1, PTG220_UNCONFIRMED, now, &cutoff);
             (void)ptg220_signal_original(w_pidfd);
-            if (clock == 0) {
-                if (now > start->deadline_ns) now = start->deadline_ns;
-                if (now <= UINT64_MAX - PTG220_SETTLEMENT_NS &&
-                    wait_creator_terminal(w_pidfd, now + PTG220_SETTLEMENT_NS) == 0) {
-                    (void)ptg220_lease_recover_sealed(&scope->lease, start->enrollment.parent, w_pidfd);
-                }
+            if (selection == 0 && now < cutoff && wait_creator_terminal(w_pidfd, cutoff) == 0) {
+                (void)ptg220_lease_recover_sealed(&scope->lease, start->enrollment.parent, w_pidfd);
             }
         }
         leave(125);

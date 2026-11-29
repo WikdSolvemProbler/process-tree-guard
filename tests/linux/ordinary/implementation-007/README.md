@@ -1,10 +1,16 @@
 # Experimental ordinary Linux source snapshot
 
-These are the exact 33 native C, header and Rust adapter inputs preserved from
-implementation-007. One offline x86-64 Linux Manual deadline case passed with
-this code. The payload and its detached descendant occupied the same original
-cgroup leaf; the caller returned 124, the original process handles signaled,
-and the authenticated cleanup receipt and independent observations passed.
+These 33 flat native C, header and Rust adapter files form the experimental
+ordinary Linux component. The historical source manifest pins the snapshot at
+`932c12da9f770a6b609a6f9075ea1923fc2c270f`. Its earlier offline x86-64 Manual
+deadline case returned 124 with the payload and detached descendant in the same
+original cgroup, terminal original handles and a retirement receipt.
+
+The current `lifecycle.c` repairs prebirth reservation recovery so it reuses
+the first controller's cleanup cutoff. A fresh Cargo-built x86-64 Manual
+deadline regression passed on November 29. That case reaches payload launch;
+it does not exercise the repaired prebirth interleaving. See the
+[repair and regression evidence](../../../evidence/linux-prebirth-first-stop-20261129-summary.json).
 
 The watchdog retains the original reaper wait until the caller authenticates
 retirement and acknowledges it inside the existing cutoff. It then consumes
@@ -21,9 +27,10 @@ a general returning-library context. The observed caller was
 cooperative, enrolled and prepared as a single-threaded subreaper. The helper
 and watchdog were per invocation; no product daemon was used.
 
-SOURCE-MANIFEST.json identifies every code member and the canonical header
-and Rust dependency pins. The snapshot-local Git attributes preserve exact
-bytes; committed blobs are verified against the manifest.
+SOURCE-MANIFEST.json records the historical code and dependency pins at the
+commit above. The reconstruction keeps those original bytes intact. The current
+lifecycle preimage, repaired hash and regression scope are recorded in the new
+evidence summary.
 
 The [reconstruction package](reproduction/README.md) includes the exact Rust
 fixtures and a script that reproduces both historical source bundles from
