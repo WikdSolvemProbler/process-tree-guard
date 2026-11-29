@@ -257,6 +257,9 @@ extern "system" {
     pub fn SetHandleInformation(handle: Handle, mask: u32, flags: u32) -> Bool;
     pub fn GetCurrentProcess() -> Handle;
     pub fn GetCurrentThread() -> Handle;
+    pub fn CreateThread(attributes: *mut SecurityAttributes, stack_size: usize,
+        entry: unsafe extern "system" fn(*mut c_void) -> u32, argument: *mut c_void,
+        flags: u32, thread_id: *mut u32) -> Handle;
     pub fn GetProcessId(process: Handle) -> u32;
     pub fn FlushConsoleInputBuffer(input: Handle) -> Bool;
     pub fn AttachConsole(process_id: u32) -> Bool;

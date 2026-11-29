@@ -23,7 +23,7 @@ mod harden;
 mod stdio;
 
 use harden::*;
-pub(crate) use harden::harden_worker;
+pub(crate) use harden::{DiagnosticThread, harden_worker, spawn_diagnostic_thread};
 pub(crate) use stdio::*;
 
 thread_local! {

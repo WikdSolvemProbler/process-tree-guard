@@ -3,8 +3,14 @@
 
 //! Returning APIs own optional output; only the explicit CLI finalizer writes it.
 
-use crate::sys::windows::{raw_handle, GetCurrentProcess, GetTickCount64, TerminateProcess};
+use crate::cli_process::{DiagnosticThread, spawn_diagnostic_thread};
+use crate::sys::windows::{
+    GetCurrentProcess, GetTickCount64, Handle, INVALID_HANDLE, TerminateProcess,
+    WAIT_OBJECT_0, WaitForSingleObject, WriteConsoleW, WriteFile, raw_handle,
+};
 use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 
 const GRACE_MS: u64 = 500;
 const MAX_BYTES: usize = 1024 * 1024;
@@ -188,47 +194,123 @@ pub fn take_diagnostics() -> Vec<DiagnosticOutput> {
 /// A standard stream captured on the invocation thread, before its writer starts.
 /// The worker never resolves a later standard handle or decodes arbitrary chunks.
 struct EntryStream {
-    handle: usize,
+    handle: Handle,
     console: bool,
 }
 
 impl EntryStream {
     fn of(which: u32) -> Self {
         let (handle, console) = crate::cli_process::std_line_target(which);
-        Self { handle: handle as usize, console }
-    }
-
-    fn write_record(&self, text: &str) -> bool {
-        crate::cli_process::write_text_to(self.handle as crate::sys::windows::Handle, self.console, text, false)
+        Self { handle, console }
     }
 }
 
-fn write_records(records: &[DiagnosticOutput], mut write: impl FnMut(&DiagnosticOutput) -> bool) {
-    for record in records {
-        let _ = write(record);
-    }
+enum OutputUnits {
+    Bytes(String),
+    Console(Vec<u16>),
 }
 
-/// Start the optional writer behind its hardening gate and wait only until the
-/// already-assigned deadline. The returned handle is never joined by cli_exit;
-/// a test may retain it to prove native termination after releasing its writer.
-fn write_optional_until(
-    records: Vec<DiagnosticOutput>,
-    deadline: u64,
-    write: impl FnOnce(Vec<DiagnosticOutput>) + Send + 'static,
-) -> Option<std::thread::JoinHandle<()>> {
-    if records.is_empty() { return None; }
-    let (job_sender, job_receiver) = std::sync::mpsc::channel::<Vec<DiagnosticOutput>>();
-    let writer = std::thread::Builder::new().name("optional-output".into()).spawn(move || {
-        if let Ok(records) = job_receiver.recv() {
-            write(records);
+struct OutputRecord {
+    target: Handle,
+    units: OutputUnits,
+}
+
+struct OutputBatch {
+    records: Vec<OutputRecord>,
+    #[cfg(test)]
+    gate: Option<std::os::windows::io::OwnedHandle>,
+}
+
+impl OutputBatch {
+    fn prepare(records: Vec<DiagnosticOutput>, out: EntryStream, err: EntryStream) -> Self {
+        let records = records.into_iter().filter_map(|record| {
+            let target = match record.stream {
+                DiagnosticStream::Stdout => &out,
+                DiagnosticStream::Stderr => &err,
+            };
+            if target.handle.is_null() || target.handle == INVALID_HANDLE { return None; }
+            let units = if target.console {
+                OutputUnits::Console(record.text.encode_utf16().collect())
+            } else {
+                OutputUnits::Bytes(record.text)
+            };
+            Some(OutputRecord { target: target.handle, units })
+        }).collect();
+        Self {
+            records,
+            #[cfg(test)]
+            gate: None,
         }
-    }).ok()?;
-    // No record reaches the worker before its creation handle is hardened.
-    // Failure closes the job channel and leaves optional output unwritten.
-    if crate::cli_process::harden_worker(&writer).is_ok() && job_sender.send(records).is_ok() {
-        crate::engine::wait_diagnostic_writer(deadline, raw_handle(&writer));
     }
+}
+
+/// This callback borrows one immutable batch for the lifetime of the original
+/// native thread. All text encoding and allocation happened on the owner.
+/// It never destroys Rust data, resolves a stream, or accesses Rust TLS.
+unsafe extern "system" fn write_native_batch(argument: *mut c_void) -> u32 {
+    let batch = unsafe { &*argument.cast::<OutputBatch>() };
+    #[cfg(test)]
+    if let Some(gate) = &batch.gate {
+        // Keep the actual writer alive for a fresh-rights check without
+        // relying on the buffer capacity of an anonymous pipe.
+        if unsafe { WaitForSingleObject(raw_handle(gate), 5_000) } != WAIT_OBJECT_0 { return 0; }
+    }
+    for record in &batch.records {
+        let (mut data, mut remaining, console) = match &record.units {
+            OutputUnits::Bytes(bytes) => (bytes.as_ptr(), bytes.len() as u32, false),
+            OutputUnits::Console(units) => (units.as_ptr().cast::<u8>(), units.len() as u32, true),
+        };
+        // The pending queue caps UTF-8 bytes at 1 MiB. The UTF-16 unit count
+        // is no larger. Each iteration advances only by an observed prefix.
+        while remaining != 0 {
+            let mut written = 0;
+            let result = unsafe {
+                if console {
+                    WriteConsoleW(record.target, data.cast(), remaining, &mut written, std::ptr::null_mut())
+                } else {
+                    WriteFile(record.target, data.cast(), remaining, &mut written, std::ptr::null_mut())
+                }
+            };
+            if result == 0 || written == 0 || written > remaining { break; }
+            remaining = remaining.wrapping_sub(written);
+            data = data.wrapping_add((written as usize) << usize::from(console));
+        }
+    }
+    0
+}
+
+struct NativeWriter {
+    thread: ManuallyDrop<DiagnosticThread>,
+    batch: *mut OutputBatch,
+}
+
+impl NativeWriter {
+    fn original(&self) -> Handle { raw_handle(&self.thread.original) }
+}
+
+impl Drop for NativeWriter {
+    fn drop(&mut self) {
+        if unsafe { WaitForSingleObject(self.original(), 0) } == WAIT_OBJECT_0 {
+            unsafe {
+                drop(Box::from_raw(self.batch));
+                ManuallyDrop::drop(&mut self.thread);
+            }
+        }
+        // Without terminal proof, preserve the original handle, ACL and
+        // backing buffers until the owning CLI process exits.
+    }
+}
+
+fn write_optional_until(batch: OutputBatch, deadline: u64, protected: bool) -> Option<NativeWriter> {
+    if batch.records.is_empty() { return None; }
+    let batch = Box::into_raw(Box::new(batch));
+    let Some(thread) = (unsafe { spawn_diagnostic_thread(protected, deadline, write_native_batch, batch.cast()) }) else {
+        // No native thread was created, so there is no outstanding borrower.
+        unsafe { drop(Box::from_raw(batch)); }
+        return None;
+    };
+    let writer = NativeWriter { thread: ManuallyDrop::new(thread), batch };
+    crate::engine::wait_diagnostic_writer(deadline, writer.original());
     Some(writer)
 }
 
@@ -260,19 +342,14 @@ pub fn cli_exit(kind: crate::Role) -> ! {
         }
     };
     let records = take_diagnostics();
-    if !records.is_empty() {
+    let _writer = if records.is_empty() { None } else {
         let deadline = unsafe { GetTickCount64() }.saturating_add(GRACE_MS);
         // Resolve both original targets on the invocation thread, after assigning
         // the one grace deadline and before any writer can receive its records.
         let out = EntryStream::of(crate::sys::windows::STD_OUTPUT_HANDLE);
         let err = EntryStream::of(crate::sys::windows::STD_ERROR_HANDLE);
-        let _ = write_optional_until(records, deadline, move |records| {
-            write_records(&records, |record| match record.stream {
-                DiagnosticStream::Stdout => out.write_record(&record.text),
-                DiagnosticStream::Stderr => err.write_record(&record.text),
-            });
-        });
-    }
+        write_optional_until(OutputBatch::prepare(records, out, err), deadline, crate::cli_process::process_owning_cli())
+    };
     std::mem::forget(cached_args_unwind_guard);
     unsafe { TerminateProcess(GetCurrentProcess(), status as u32); }
     // Native self-termination does not return on success. An unexpected API
@@ -283,7 +360,6 @@ pub fn cli_exit(kind: crate::Role) -> ! {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
 
     #[test]
     fn no_output_invocation_leaves_pending_tls_uninitialized() {
@@ -406,13 +482,6 @@ mod tests {
             DiagnosticOutput { stream: DiagnosticStream::Stderr, text: "last\n".into() },
         ]);
         assert!(take_diagnostics().is_empty());
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        write_records(&records, |record| match record.stream {
-            DiagnosticStream::Stdout => out.write_all(record.text.as_bytes()).is_ok(),
-            DiagnosticStream::Stderr => err.write_all(record.text.as_bytes()).is_ok(),
-        });
-        assert_eq!(out, b"help\n");
-        assert_eq!(err, "first é😀\nlast\n".as_bytes());
     }
 
     #[test]
@@ -438,99 +507,75 @@ mod tests {
 
     #[test]
     fn optional_stream_error_does_not_drop_later_records() {
-        use std::os::windows::io::AsRawHandle;
-        use std::sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc};
-        use std::time::Duration;
-        use crate::sys::windows::{GetFileType, WaitForSingleObject, WAIT_OBJECT_0, WAIT_TIMEOUT};
+        use crate::sys::windows::{CreateEventW, SetEvent, WAIT_TIMEOUT};
+        use std::os::windows::io::{FromRawHandle, OwnedHandle};
 
-        struct Broken;
-        impl Write for Broken {
-            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> { Err(std::io::ErrorKind::BrokenPipe.into()) }
-            fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetThreadId(thread: Handle) -> u32;
+            fn OpenThread(access: u32, inherit: i32, id: u32) -> Handle;
         }
-        let records = vec![
-            DiagnosticOutput { stream: DiagnosticStream::Stderr, text: "broken\n".into() },
-            DiagnosticOutput { stream: DiagnosticStream::Stdout, text: "delivered\n".into() },
-        ];
-        let mut out = Vec::new();
-        write_records(&records, |record| match record.stream {
-            DiagnosticStream::Stdout => out.write_all(record.text.as_bytes()).is_ok(),
-            DiagnosticStream::Stderr => Broken.write_all(record.text.as_bytes()).is_ok(),
-        });
-        assert_eq!(out, b"delivered\n");
-
-        let empty_called = Arc::new(AtomicBool::new(false));
-        let empty_seen = empty_called.clone();
-        assert!(write_optional_until(Vec::new(), 0, move |_| {
-            empty_seen.store(true, Ordering::SeqCst);
-        }).is_none());
-        assert!(!empty_called.load(Ordering::SeqCst), "empty output starts no writer");
 
         let directory = crate::test_temp::fresh_dir("ptg-optional-writer");
         let path = directory.join("optional.txt");
         let file = std::fs::File::create(&path).expect("create owned output fixture");
-        assert_eq!(unsafe { GetFileType(file.as_raw_handle() as crate::sys::windows::Handle) }, 1,
-            "the short newline record targets an ordinary non-pipe file");
-        let caller = std::thread::current().id();
-        let (seen_sender, seen_receiver) = mpsc::channel();
-        let (release_sender, release_receiver) = mpsc::channel();
-        let (done_sender, done_receiver) = mpsc::channel();
+        let readonly_path = directory.join("unwritable.txt");
+        std::fs::write(&readonly_path, b"original").expect("create input fixture");
+        let readonly = std::fs::File::open(&readonly_path).expect("open input fixture for reading");
+        let out = || EntryStream { handle: raw_handle(&file), console: false };
+        let err = || EntryStream { handle: raw_handle(&readonly), console: false };
+
+        assert!(write_optional_until(OutputBatch::prepare(Vec::new(), out(), err()), 0, true).is_none());
+        let unicode = "held é😀\n";
+        let wide = OutputBatch::prepare(
+            vec![DiagnosticOutput { stream: DiagnosticStream::Stdout, text: unicode.into() }],
+            EntryStream { handle: raw_handle(&file), console: true }, err(),
+        );
+        assert!(matches!(&wide.records[0].units, OutputUnits::Console(units) if units == &unicode.encode_utf16().collect::<Vec<_>>()));
+
+        let mut batch = OutputBatch::prepare(vec![
+            DiagnosticOutput { stream: DiagnosticStream::Stdout, text: unicode.into() },
+            DiagnosticOutput { stream: DiagnosticStream::Stderr, text: "cannot write to a read handle\n".into() },
+            DiagnosticOutput { stream: DiagnosticStream::Stdout, text: "last\n".into() },
+        ], out(), err());
+        let raw_gate = unsafe { CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null()) };
+        assert!(!raw_gate.is_null(), "create original writer gate");
+        batch.gate = Some(unsafe { OwnedHandle::from_raw_handle(raw_gate) });
+
         let deadline = unsafe { GetTickCount64() }.saturating_add(GRACE_MS);
-        let writer = write_optional_until(vec![
-            DiagnosticOutput { stream: DiagnosticStream::Stderr, text: "held é\n".into() },
-        ], deadline, move |records| {
-            let here = std::thread::current().id();
-            let _ = seen_sender.send(here);
-            // The private inline-behavior control reports its caller ID and
-            // returns immediately: no expected failure depends on blocked IO.
-            if here == caller { return; }
-            if release_receiver.recv_timeout(Duration::from_secs(2)).is_err() {
-                let _ = done_sender.send(false);
-                return;
+        let writer = write_optional_until(batch, deadline, true).expect("create a protected native writer");
+        let original = writer.original();
+        let live = unsafe { WaitForSingleObject(original, 0) };
+        let tid = unsafe { GetThreadId(original) };
+        let denied = [0x0002, 0x0001, 0x0004_0000].map(|right| {
+            let opened = unsafe { OpenThread(right, 0, tid) };
+            if !opened.is_null() {
+                drop(unsafe { OwnedHandle::from_raw_handle(opened) });
+                return false;
             }
-            // The File itself stays owned by the callback through every write.
-            let target = EntryStream { handle: file.as_raw_handle() as usize, console: false };
-            let mut written = true;
-            write_records(&records, |record| {
-                let took = target.write_record(&record.text);
-                written &= took;
-                took
-            });
-            drop(file);
-            let _ = done_sender.send(written);
+            std::io::Error::last_os_error().raw_os_error() == Some(5)
+                && unsafe { WaitForSingleObject(original, 0) } == WAIT_TIMEOUT
         });
-        let observed = seen_receiver.recv_timeout(Duration::from_secs(2)).ok();
-        let scheduled = writer.is_some();
-        let live_before_release = writer.as_ref().map(|thread| unsafe { WaitForSingleObject(raw_handle(thread), 0) });
-        let released = release_sender.send(()).is_ok();
-        let terminal = writer.as_ref().map(|thread| unsafe { WaitForSingleObject(raw_handle(thread), 2000) });
-        let joined = match writer {
-            Some(thread) if terminal == Some(WAIT_OBJECT_0) => Some(thread.join().is_ok()),
-            _ => None,
-        };
-        let written = done_receiver.recv_timeout(Duration::from_secs(2)).ok();
-        // Never remove a live worker's fixture to make the observation pass.
-        // An inline callback has already returned and dropped its File here.
-        let safe_to_clean = terminal == Some(WAIT_OBJECT_0) || (!scheduled && observed == Some(caller));
-        let contents = safe_to_clean.then(|| std::fs::read(&path));
-        let cleanup = safe_to_clean.then(|| {
-            let removed_file = std::fs::remove_file(&path);
-            let removed_directory = std::fs::remove_dir(&directory);
-            (removed_file, removed_directory)
-        });
-        // Check the observed ID before any expectation that a handle exists:
-        // the inline control deliberately returns None from its scheduler.
-        assert_ne!(observed, Some(caller), "optional output ran on the supervising thread");
-        assert!(observed.is_some(), "the scheduled callback reported no thread ID");
-        assert_eq!(live_before_release, Some(WAIT_TIMEOUT), "the helper returned while its writer was held");
-        assert!(released, "the callback must still be waiting for release");
-        assert_eq!(terminal, Some(WAIT_OBJECT_0), "original writer must become natively terminal");
-        assert_eq!(joined, Some(true), "join only follows native terminal proof");
-        assert_eq!(written, Some(true), "the released writer completed every record");
-        let contents = contents.expect("output is read only after native termination").expect("read completed output");
-        assert_eq!(contents, "held é\n".as_bytes());
-        let (removed_file, removed_directory) = cleanup.expect("cleanup follows terminal proof");
-        removed_file.expect("remove owned output file");
-        removed_directory.expect("remove empty owned output directory");
+        let released = unsafe { SetEvent(raw_gate) };
+        let terminal = unsafe { WaitForSingleObject(original, 2_000) };
+        if terminal != WAIT_OBJECT_0 {
+            // Failed test teardown must not let a live native writer see a
+            // closed or reused destination. The test process owns these.
+            std::mem::forget(file);
+            std::mem::forget(readonly);
+            panic!("original writer did not reach native terminal state: {terminal}");
+        }
+        assert_eq!(live, WAIT_TIMEOUT, "the grace elapsed while its native writer was held");
+        assert_ne!(tid, 0, "identify the original writer through its creator handle");
+        assert_eq!(denied, [true, true, true], "deny fresh suspend, terminate and DACL-write access before any record");
+        assert_ne!(released, 0, "release the original worker to write");
+        drop(writer);
+        drop(file);
+        drop(readonly);
+        assert_eq!(std::fs::read(&path).unwrap(), format!("{unicode}last\n").into_bytes());
+        assert_eq!(std::fs::read(&readonly_path).unwrap(), b"original");
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_file(&readonly_path).unwrap();
+        std::fs::remove_dir(&directory).unwrap();
     }
 }

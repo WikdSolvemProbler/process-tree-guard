@@ -422,6 +422,8 @@ A separate [C runtime linkage comparison](tests/evidence/windows-crt-linkage-dia
 
 The [extension-worker hardening repair](tests/evidence/windows-extension-worker-prelaunch-20261129-summary.json) creates and protects its authority and audit workers before payload launch. The old control failed the new seven-worker check; the repaired source passed 324 library tests and eight targeted checks. Two 64-run diagnostics leave performance acceptance open, including a +0.340 ms paired median with extensions enabled but unused.
 
+The [optional diagnostic writer repair](tests/evidence/windows-optional-writer-creation-20261129-summary.json) supplies its protected thread DACL at creation, retaining the original output targets and one 500 ms grace. It passed 324 library tests, the 50-test Windows battery, the existing unread-pipe deadline case and quiet console output checks. Empty optional output starts no writer. The 64-run Manual diagnostic remains sensitive to run order and does not establish speed parity or improvement.
+
 The test suite and the campaign record stand under [tests/](tests/README.md). [Testing and Benchmark](wiki/Testing-and-Benchmark.md) says how to run the suite and read a result. [Measurement](wiki/Measurement.md) states the cost of each path as counted native calls above a floor.
 
 [↑ Back to Contents](#contents)

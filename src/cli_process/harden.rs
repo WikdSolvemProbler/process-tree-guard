@@ -10,9 +10,12 @@ use crate::sys::windows::{
 
     DACL_SECURITY_INFORMATION, GetCurrentProcess, GetCurrentThread, GetSecurityInfo, Handle,
 
-    LocalFree, SetSecurityInfo, WRITE_DAC, error_for, raw_handle,
+    CreateThread, GetLastError, GetTickCount64, GetTokenInformation, LocalFree, OpenProcessToken,
+    SecurityAttributes, SetSecurityInfo, TOKEN_QUERY, WRITE_DAC, checked, error_for, raw_handle,
 
 };
+use std::os::windows::io::{FromRawHandle, OwnedHandle};
+
 /// The creating thread already owns this native handle. Apply the worker ACL
 /// before any payload exists; no thread-ID reopen or process-wide enumeration.
 pub(crate) fn harden_worker<T>(thread: &std::thread::JoinHandle<T>) -> Result<(), GuardError> {
@@ -110,6 +113,13 @@ pub(super) fn deny_acl(object: Handle, mask: u32) -> Result<AclOut, GuardError> 
     if err != 0 {
         return Err(error_for(err));
     }
+    let result = unsafe { prepend_deny_acl(old_dacl, mask) };
+    if !descriptor.is_null() { unsafe { LocalFree(descriptor) }; }
+    result
+}
+
+/// The input is null, or points to a live and readable kernel ACL in its entirety.
+unsafe fn prepend_deny_acl(old_dacl: *mut c_void, mask: u32) -> Result<AclOut, GuardError> {
     let old_size: usize;
     let old_count: u16;
     if old_dacl.is_null() {
@@ -120,9 +130,6 @@ pub(super) fn deny_acl(object: Handle, mask: u32) -> Result<AclOut, GuardError> 
         old_size = u16::from_le_bytes([header[2], header[3]]) as usize;
         old_count = u16::from_le_bytes([header[4], header[5]]);
         if old_size < 8 {
-            if !descriptor.is_null() {
-                unsafe { LocalFree(descriptor) };
-            }
             return Err(GuardError("existing DACL header is too short".into()));
         }
     }
@@ -137,9 +144,6 @@ pub(super) fn deny_acl(object: Handle, mask: u32) -> Result<AclOut, GuardError> 
     let deny_size = (8 + EVERYONE_SID.len()) + (8 + SYSTEM_SID.len()) + (8 + OWNER_RIGHTS_SID.len());
     let total = if old_dacl.is_null() { 8 + deny_size + (8 + EVERYONE_SID.len()) } else { 8 + deny_size + (old_size - 8) };
     if total > u16::MAX as usize {
-        if !descriptor.is_null() {
-            unsafe { LocalFree(descriptor) };
-        }
         return Err(GuardError("hardened DACL would exceed the ACL size limit".into()));
     }
     let mut out = AclOut::new(total);
@@ -153,7 +157,6 @@ pub(super) fn deny_acl(object: Handle, mask: u32) -> Result<AclOut, GuardError> 
         // This copy writes the tail range in full before any read of it.
         unsafe { std::ptr::copy_nonoverlapping((old_dacl as *const u8).add(8), (acl.as_mut_ptr() as *mut u8).add(at), old_size - 8) };
     }
-    if !descriptor.is_null() { unsafe { LocalFree(descriptor) }; }
     // The ACL is written byte by byte instead of through the
     // advapi32 formatting helpers (InitializeAcl and the
     // Add*Ace calls): those perform no kernel work — each one
@@ -202,6 +205,103 @@ pub(super) fn deny_acl(object: Handle, mask: u32) -> Result<AclOut, GuardError> 
         write_ace(&mut *acl, at, 0, GENERIC_ALL, &EVERYONE_SID);
     }
     Ok(out)
+}
+
+// The layout is the SDK's absolute SECURITY_DESCRIPTOR, with native pointer alignment.
+#[repr(C)]
+struct AbsoluteSecurityDescriptor {
+    revision: u8,
+    reserved: u8,
+    control: u16,
+    owner: *mut c_void,
+    group: *mut c_void,
+    sacl: *mut c_void,
+    dacl: *mut c_void,
+}
+
+pub(crate) struct DiagnosticThread {
+    pub(crate) original: OwnedHandle,
+    _acl: Option<AclOut>,
+}
+
+/// Apply the usual thread deny prefix to this creation's primary-token DACL.
+/// A launcher's explicit initial-thread descriptor is not a valid donor.
+fn diagnostic_thread_acl() -> Result<AclOut, GuardError> {
+    const TOKEN_DEFAULT_DACL: u32 = 6;
+    const INSUFFICIENT_BUFFER: u32 = 122;
+    const WORD: usize = std::mem::size_of::<usize>();
+    const MAX_TOKEN_DACL: usize = WORD + u16::MAX as usize + 4;
+
+    let mut token = std::ptr::null_mut();
+    checked(unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) })?;
+    let token_owner = unsafe { OwnedHandle::from_raw_handle(token) };
+    let token = raw_handle(&token_owner);
+    let mut required = 0u32;
+    let sized = unsafe { GetTokenInformation(token, TOKEN_DEFAULT_DACL, std::ptr::null_mut(), 0, &mut required) };
+    let error = unsafe { GetLastError() };
+    if sized != 0 || error != INSUFFICIENT_BUFFER || !(WORD..=MAX_TOKEN_DACL).contains(&(required as usize)) {
+        return Err(GuardError("cannot size the primary token default DACL".into()));
+    }
+
+    // TOKEN_DEFAULT_DACL is one native pointer followed by the kernel-owned ACL
+    // bytes in this buffer. Check the reported extent before following it.
+    let mut buffer = vec![0usize; (required as usize).div_ceil(WORD)];
+    let mut returned = 0u32;
+    checked(unsafe {
+        GetTokenInformation(token, TOKEN_DEFAULT_DACL, buffer.as_mut_ptr().cast(), required, &mut returned)
+    })?;
+    let len = returned as usize;
+    let base = buffer.as_ptr().cast::<u8>();
+    if !(WORD..=required as usize).contains(&len) {
+        return Err(GuardError("invalid primary token DACL extent".into()));
+    }
+    if buffer[0] == 0 {
+        return unsafe { prepend_deny_acl(std::ptr::null_mut(), THREAD_DENY_MASK) };
+    }
+    let offset = buffer[0].checked_sub(base as usize)
+        .filter(|&offset| offset >= WORD && offset % 4 == 0 && offset <= len.saturating_sub(8));
+    let Some(offset) = offset else {
+        return Err(GuardError("invalid primary token DACL pointer".into()));
+    };
+    let acl = unsafe { base.add(offset) };
+    let size = usize::from(u16::from_le_bytes(unsafe { [*acl.add(2), *acl.add(3)] }));
+    if size < 8 || size > len - offset {
+        return Err(GuardError("invalid primary token ACL size".into()));
+    }
+    unsafe { prepend_deny_acl(acl.cast_mut().cast(), THREAD_DENY_MASK) }
+}
+
+/// The caller owns the argument until this original thread is natively
+/// terminal, or the process ends. This constructor does not publish an
+/// unprotected worker after an ACL error in a real guarded invocation.
+pub(crate) unsafe fn spawn_diagnostic_thread(
+    protected: bool,
+    deadline: u64,
+    entry: unsafe extern "system" fn(*mut c_void) -> u32,
+    argument: *mut c_void,
+) -> Option<DiagnosticThread> {
+    let mut acl = protected.then(diagnostic_thread_acl).transpose().ok()?;
+    let mut descriptor = AbsoluteSecurityDescriptor {
+        revision: 1,
+        reserved: 0,
+        control: 0x0004, // SE_DACL_PRESENT, absolute format
+        owner: std::ptr::null_mut(),
+        group: std::ptr::null_mut(),
+        sacl: std::ptr::null_mut(),
+        dacl: acl.as_mut().map_or(std::ptr::null_mut(), AclOut::as_mut_ptr),
+    };
+    let mut attributes = SecurityAttributes {
+        length: std::mem::size_of::<SecurityAttributes>() as u32,
+        descriptor: (&mut descriptor as *mut AbsoluteSecurityDescriptor).cast(),
+        inherit: 0,
+    };
+    let attributes: *mut SecurityAttributes = if protected { &mut attributes } else { std::ptr::null_mut() };
+    if unsafe { GetTickCount64() } >= deadline { return None; }
+    // The kernel consumes the descriptor during creation. Keep the exact
+    // creator handle and the ACL allocation with the supervisor.
+    let thread = unsafe { CreateThread(attributes, 0, entry, argument, 0, std::ptr::null_mut()) };
+    if thread.is_null() { return None; }
+    Some(DiagnosticThread { original: unsafe { OwnedHandle::from_raw_handle(thread) }, _acl: acl })
 }
 
 pub(super) fn harden_self(process_mask: u32) -> Result<(), GuardError> {
