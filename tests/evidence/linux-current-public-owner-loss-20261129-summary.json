@@ -1,0 +1,146 @@
+{
+  "schema": "linux-x64-ordinary-public-api-current-owner-loss-evidence-v1",
+  "date": "2026-11-29",
+  "scope": "One enrolled, offline x86-64 Linux guest regression of the ordinary Manual public API under cooperative owner loss.",
+  "build": {
+    "base_git_commit": "85aa70cee61c003090ce0508f135c32fecca1aa9",
+    "effective_source_sha256": "e5674f04aa519467dcd33f7401fc01fe2e32db0c38ad3a3ee23f9a30d9b1516e",
+    "verified_source_roles": 179,
+    "repository_source_roles": 178,
+    "owner_consumer": {
+      "bytes": 2004,
+      "sha256": "021bb5f77b631d73e463bdcfe0a91b5d0dbec0a37c09641c80aabc48c800fa5e"
+    },
+    "package": {
+      "bytes": 640777,
+      "sha256": "2e96fb82fc67b7ea0a358f90e6f0156a0e77cfcbc003dd356f278d45f291d52e",
+      "tar_members": 151
+    },
+    "export_bundle": {
+      "bytes": 6508444,
+      "expanded_wire_bytes": 23551111,
+      "members": 135,
+      "sha256": "02066816f2d2265fa2e1ddb50d84de9578eb5fcfc8c53b1672fb58d8b0ef02dd"
+    },
+    "images": {
+      "ordinary-fixture.elf": {
+        "bytes": 2936176,
+        "sha256": "bc6d36027ab058cc7c12e1864c89289fb89eae5b7895554261840c0cddbd24e0"
+      },
+      "ordinary-linux-helper.elf": {
+        "bytes": 1223664,
+        "sha256": "02619658d00d403d949d5d3e18af198baf19337dd66d454455109b5c97dac2df"
+      }
+    },
+    "inspection_and_build_commands": 49,
+    "compiled_target_executed_during_build": false,
+    "scope": "AArch64 Linux cross-build and package/link inspection for x86-64 GNU Linux. The enrolled native case ran separately. The commands are build and inspection steps."
+  },
+  "native": {
+    "one_original_launch": true,
+    "outer_native_exit": 0,
+    "original_inner_guard_native_exit": 0,
+    "original_qemu_native_exit": 0,
+    "original_inner_and_qemu_joined": true,
+    "forced_host_stop": false,
+    "retry": false,
+    "stimulus": "One SIGKILL through the held original owner pidfd.",
+    "owner_wait": {
+      "cld_killed": true,
+      "signal": 9
+    },
+    "original_adopted_caller": {
+      "public_outcome": "OwnerEnded",
+      "native_exit": 126
+    },
+    "product_budget_seconds": 12,
+    "release_to_original_caller_join_ns": 137675200,
+    "first_terminal_participant_pidfd_polls": 5,
+    "held_leaf": {
+      "events_errno": 19,
+      "named": false,
+      "observation": "ENODEV"
+    },
+    "cgroup_removed": true,
+    "deployment_retired": true,
+    "pre_stop_assistance_used": false,
+    "fallback": {
+      "original_idle_and_unfired": true,
+      "canceled": true,
+      "reserve_seconds": 8,
+      "cancel_verified_before_reserve_boundary_ns": 36243394000
+    },
+    "immutable_assets_postverified": 109,
+    "guest_dumpability": {
+      "before": 2,
+      "after": 0
+    },
+    "emulator_stderr_warning": "Ignoring request for interrupt vector 0",
+    "storage_identity_scope": "Writable disk and firmware variables matched their pre/post lstat identity pairs and single-link counts.",
+    "host_job_scope": "Any-Job checks supplement direct no-breakaway inheritance. The records do not identify the unnamed Job."
+  },
+  "scope_limits": "The five pidfd polls are terminal observations. The witness directly consumed the owner and caller wait results. This case does not cover hostile same-UID signaling, private protected-intake changes, fault takeover, Linux default backend readiness or performance.",
+  "private_original_pins": {
+    "build": {
+      "RESULT.json": {
+        "bytes": 8891799,
+        "sha256": "b9a123de188e819fda5ccd7d157a276f95247165d06b4f934ada5eb3b6db3613"
+      },
+      "SSH.stdout": {
+        "bytes": 8842262,
+        "sha256": "5c5e88f8f2b5ccb0d6bfb552d41f45ae4abe7a0d4d2579562f6b51ed231d873e"
+      },
+      "SSH.stderr": {
+        "bytes": 8084,
+        "sha256": "41fb299b519a6adc2f1e3880d292ac0b9df27ee9ca7e5af16ef2d4faddbfad90"
+      },
+      "ORIGINAL-EXEC-TRACE-001.json": {
+        "bytes": 2670,
+        "sha256": "616e1072707f3de3a2df52dfc2b23fdebb28d2060b02939759fff467d0815e33"
+      },
+      "SOURCE-INVENTORY-001.json": {
+        "bytes": 108087,
+        "sha256": "88bad06b80c81dacd3f55ba449a37992638a497e33922ed26672233b4878d6dc"
+      },
+      "SEAL.json": {
+        "bytes": 3755,
+        "sha256": "d475c7ec125506508262f0000a7520be52be7b0c0d8c797ca54d4823669d9243"
+      },
+      "LAUNCH.json": {
+        "bytes": 1910,
+        "sha256": "f703f573a89d04d0d647aabc5de18ff4395db123a71f728a2cd2dc515739052a"
+      },
+      "LOCAL.exit": {
+        "bytes": 1,
+        "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+      }
+    },
+    "native": {
+      "ORIGINAL-BOOT-EXEC-TRACE-001.json": {
+        "bytes": 1655,
+        "sha256": "f0de29fc28ad8fb896ded75743a867299798cf285ad5c6bdbb693395618e7330"
+      },
+      "HOST-RESULT.json": {
+        "bytes": 9709,
+        "sha256": "fec5c3460d69222dadd76f10886bf09c5603d0b7131452630424e1806b4a1469"
+      },
+      "HOST-CARRIER.json": {
+        "bytes": 408,
+        "sha256": "9d3c2cadf2f2eaa73cc8b882887c70f1253e32e2218d657fdf14bdefaa057891"
+      },
+      "serial.log": {
+        "bytes": 112845,
+        "sha256": "895113ad51050d9608b0cb24f483c45a64343711d3ac9a6fa543d4cd78c041d7"
+      },
+      "qemu.stderr": {
+        "bytes": 175,
+        "sha256": "8fa7e14816540b3cd11f053983a511043668e3795dd677d127f1fa7edba318d8"
+      },
+      "BOOT-ADMISSION-PLAN-001.json": {
+        "bytes": 27134,
+        "sha256": "26399b0048a9b5145eebee22666517672eef939bfceb53b328a86e7a9d3c8e61"
+      }
+    }
+  },
+  "provenance_limits": "Original execution records are unsigned collector receipts. Process identities, private paths, host details, and absolute clocks are withheld."
+}
