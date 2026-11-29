@@ -1,0 +1,216 @@
+{
+  "schema": "ptg-windows-crt-linkage-diagnostic-v1",
+  "scope": "Windows 11 x64 MSVC same-path fast NO_WINDOW relay, comparing feature-free release images.",
+  "build": {
+    "source_commit": "9b4f62c45e3f60f562f48df6938bcd01ee081b03",
+    "unchanged_files": 1286,
+    "source_archive_sha256": "095490c942e4c1a025a9627cc3ad1aba6f3ef9429a615b342ac84ab54b226720",
+    "harden_sha256": "50dcb4644bf8bbd3d8055547618eb9cbf751671d5c601f1256427bd3c3f03161",
+    "windows_bindings_sha256": "bb3b58999908b5902f081cf51d212d99c3c0129dad72b20dad926fd04e562032",
+    "toolchain": "Rust 1.98.1, MSVC 14.51.36231, Windows SDK 10.0.28000.0",
+    "matching_scope": "Same source and target paths, recorded compiler selection and release profile. B adds only the x64 target flag -C target-feature=+crt-static. Generated artifact paths reflect that choice.",
+    "A": {
+      "bytes": 826368,
+      "sha256": "5f12668855d30f0b980991efd757d3948f930238d045ccc2a6f5899b39eb20dd"
+    },
+    "B": {
+      "bytes": 925184,
+      "sha256": "600726cd7dcaa529973c8a85c22cf8466fbc29ee85cabf896ab60f7739dcd1fb"
+    },
+    "build_original_exit": 0,
+    "prior_prebuild_failure": "A hash check used the wrong harden.rs path and stopped before compilation. Its refusal is preserved separately."
+  },
+  "emitted_PE": {
+    "A_and_B_machine": "0x8664",
+    "B_removed_direct_imports": [
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-stdio-l1-1-0.dll",
+      "api-ms-win-crt-locale-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll"
+    ],
+    "same_advapi_symbol_set": true,
+    "delay_import_descriptors": {
+      "A": 0,
+      "B": 0
+    },
+    "resource": {
+      "ids": [
+        16,
+        1,
+        1033
+      ],
+      "bytes": 648,
+      "sha256": "c3e9cec42cb22908a2cceb82abeb63814f040f7dd950e258ab9a59344190cbdc",
+      "equal": true
+    },
+    "equal_selected_mitigation_fields": {
+      "dll_characteristics": "0x8160",
+      "load_config_guard_flags": "0x00000100",
+      "security_cookie_reference_present": true
+    },
+    "scope": "Direct imports, resource payload and selected PE fields. Actual loaded modules and runtime mitigation behavior are outside these checks."
+  },
+  "correctness": {
+    "library_passed": 324,
+    "library_failed": 0,
+    "library_ignored": 0,
+    "exact_selectors_passed": [
+      "G16",
+      "G17",
+      "G60",
+      "G62",
+      "G66",
+      "G72",
+      "G96",
+      "B135"
+    ],
+    "scope": "One pass per selector in the x64 static CRT testkit builds. Main overrides used the feature-free B. G96 inspected the Cargo-built role PEs."
+  },
+  "pilot": {
+    "pairs": 32,
+    "exposures": 64,
+    "successful_exposures": 64,
+    "arm_medians_ms": {
+      "A": 53.6708,
+      "B": 53.38605
+    },
+    "paired_median_B_minus_A_ms": -1.2386,
+    "paired_wins_for_B": 17,
+    "paired_losses_for_B": 15,
+    "order_medians_ms": {
+      "AB": 4.38685,
+      "BA": -11.29605
+    },
+    "ABBA_group_median_ms": -5.537475,
+    "forced_drains": {
+      "A": 16,
+      "B": 10
+    },
+    "pooled_with_confirmation": false
+  },
+  "confirmation": {
+    "pre_dispatch_review": "Two reviewers approved the counterbalanced design. The schedule and eligibility clarification were frozen before dispatch.",
+    "groups": 96,
+    "pairs": 384,
+    "exposures": 768,
+    "successful_exposures": 768,
+    "exclusions": 0,
+    "orientation_mask_hex": "ac78aba48a7228bcf23f6846",
+    "assignment": "One fair bit per eight-slot group from a single 96-bit draw. Each group contains ABBA and BAAB in complementary order. All rows and tails were retained.",
+    "original_exit": 0,
+    "original_wall_s": 52.2790531,
+    "caps_s": {
+      "outer": 240,
+      "driver": 210,
+      "slot_wait": 30,
+      "product": 10
+    },
+    "elapsed_endpoint": "Monotonic slot setup through original guard exit, resource reads and stream verification. Final harness Job drain and rotation occur afterward.",
+    "forced_job_drains": {
+      "A": 24,
+      "B": 10
+    },
+    "no_forced_job_drain": {
+      "A": 360,
+      "B": 374
+    },
+    "cleanup_scope": "One member at each forced drain and zero active afterward in all 768 rows. Forced harness cleanup gives no natural guard cleanup credit."
+  },
+  "preregistered_analysis": {
+    "primary": "Median of 96 group contrasts. Each contrast uses integer clock intervals and subtracts the mean of four A durations from the mean of four B durations.",
+    "required_point_median_B_minus_A_ms_at_most": -1,
+    "required_one_sided_p_at_most": 0.025,
+    "consistency": "Require negative medians for the ABBA units, BAAB units, first 48 group contrasts, and last 48 group contrasts.",
+    "sign_rule": "Count negative contrasts among the nonzero groups. Sum the fair binomial tail from that count to n. Zero groups remain in the median. The exact screen requires n > 0 and forty times the tail count at most 2^n.",
+    "sharp_null": "Orientation changes neither slot durations nor score eligibility, including carryover. The exact probability is conditional on this model. The −1 ms threshold screens the observed point estimate."
+  },
+  "confirmation_score": {
+    "decision": "unresolved",
+    "median_B_minus_A_ms": 0.0099375,
+    "nonzero_groups": 96,
+    "groups_faster_for_B": 48,
+    "groups_slower_for_B": 48,
+    "zero_groups": 0,
+    "one_sided_binomial_p_exact": {
+      "numerator": "42831614764065318250982776718",
+      "denominator": "79228162514264337593543950336",
+      "decimal": 0.5406109823177315
+    },
+    "consistency_medians_ms": {
+      "ABBA": -1.48415,
+      "BAAB": 0.5756,
+      "first_48": -0.592825,
+      "last_48": 0.217425
+    },
+    "passed_screens": {
+      "point": false,
+      "sign": false,
+      "ABBA": true,
+      "BAAB": false,
+      "first_half": true,
+      "second_half": false
+    },
+    "all_96_contrasts": {
+      "sha256": "9ee18f8c281cea76404959cfda60997645e8db73d744c28a3bcb89ed265cbcb0",
+      "format": "Compact UTF-8 JSON array of decimal strings in schedule order, without trailing newline. Divide each sum difference by four for nanoseconds.",
+      "minimum_ms": -6.5538,
+      "maximum_ms": 28.3034
+    }
+  },
+  "confirmation_descriptive_latency_ms": {
+    "A": {
+      "median": 48.92715,
+      "p90": 53.70097,
+      "min": 42.3544,
+      "max": 101.7018
+    },
+    "B": {
+      "median": 48.6822,
+      "p90": 54.37446,
+      "min": 42.0209,
+      "max": 166.4059
+    },
+    "paired_B_minus_A": {
+      "pairs": 384,
+      "median": -0.61575,
+      "A_faster": 174,
+      "B_faster": 210,
+      "ties": 0
+    },
+    "AB": {
+      "pairs": 192,
+      "median": 1.71025,
+      "A_faster": 125,
+      "B_faster": 67,
+      "ties": 0
+    },
+    "BA": {
+      "pairs": 192,
+      "median": -2.22395,
+      "A_faster": 49,
+      "B_faster": 143,
+      "ties": 0
+    },
+    "paired_range_ms": [
+      -24.1446,
+      114.4734
+    ]
+  },
+  "private_evidence_sha256": {
+    "build_original": "1089077be97042ed9a92c79df088e2537d4aa9ef650d217e6911b38f6e5c0a7f",
+    "prebuild_failure": "31607e3cbff570341b60aba430e8b77a029f6bbc5043147242955e54b58e09a4",
+    "library_original": "9036125f5188877247818acc14f13556873d4151f135cc04eeb22faa469b2794",
+    "selectors_original": "8b8c2cb6296d7a5ffbdd4887443a01429efa7745bb72212e1ac1fd04c013b13a",
+    "pilot_observations": "2688098179a2bd73238e5a37f6664d9936d1af0fc3816d662e12b03a062923fb",
+    "confirmation_preregistration": "d8602a221abf6f8f289fe3afc585eeb4c6d80d94d2eb24885e4664a8c835fb78",
+    "confirmation_eligibility_addendum": "e854147fccec9e9d337b315daa0c63d04403eb09b8ec9c4a1fc75ec875502571",
+    "confirmation_original": "16b7b042cc9aa0498219f39b9ed096d845c3f8a9f915559abcb6197840a03ea2",
+    "confirmation_observations": "ba298b83c56d0ba645aab53536002abc113b178fa17458e7bfd6565d08e43b02",
+    "confirmation_rotation": "057b86e549818f3c9dc8d995b81f1e1d7756d33ffae75107c43a7ab6380ca9fb",
+    "confirmation_analysis_core": "7d9110d11b0a67032d94ce01f489918f31a6a68a85a1bd4be38a59f24c5566cb",
+    "confirmation_analysis_abi": "a750a1794c884dc1bd41911bbf01fccd4eb0cc6e0ff52926038b9b08aa7b0979"
+  },
+  "disposition": "Retain the current linkage. The confirmation gave no directional speed signal under the frozen rule. The result leaves linkage equivalence, competitor parity, direct CRT loading cost and production adoption unresolved."
+}
