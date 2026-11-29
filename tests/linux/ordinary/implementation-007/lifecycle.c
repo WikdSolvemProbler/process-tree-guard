@@ -98,9 +98,9 @@ static int expect(const struct ptg220_helper_startup *start, int channel, int ac
 }
 
 
-static int wait_creator_terminal(int pidfd, uint64_t cutoff) {
-    const int timer = ptg220_deadline_fd(cutoff);
-    if (timer < 0) return timer;
+static int wait_creator_terminal(int pidfd, uint64_t cutoff, int timer) {
+    const int rearmed = ptg220_rearm_deadline_fd(timer, cutoff);
+    if (rearmed < 0) return rearmed;
     struct pollfd fds[] = {{.fd = timer, .events = POLLIN}, {.fd = pidfd, .events = POLLIN}};
     int result;
     do result = ptg220_poll(fds, 2, 1); while (result == -EINTR);
@@ -112,7 +112,6 @@ static int wait_creator_terminal(int pidfd, uint64_t cutoff) {
             if (result == 0 && now >= cutoff) result = -ETIME;
         } else if (result == 0) result = -ETIMEDOUT;
     }
-    close_fd(timer);
     return result;
 }
 
@@ -143,10 +142,10 @@ static int stop_scope(struct scope *scope, const struct ptg220_leaf *leaf,
     return selection < 0 ? selection : kill;
 }
 
-static int all_owned_reaped(uint64_t cutoff, int child_events,
+static int all_owned_reaped(uint64_t cutoff, int timer, int child_events,
                             struct ptg220_wait_record *terminal, uint32_t *joined) {
-    const int timer = ptg220_deadline_fd(cutoff);
-    if (timer < 0) return timer;
+    const int rearmed = ptg220_rearm_deadline_fd(timer, cutoff);
+    if (rearmed < 0) return rearmed;
     int result = 0;
     for (;;) {
         uint64_t now;
@@ -187,7 +186,6 @@ static int all_owned_reaped(uint64_t cutoff, int child_events,
             break;
         }
     }
-    close_fd(timer);
     return result;
 }
 
@@ -252,7 +250,10 @@ static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct sco
     const int events = arm_reaper();
     const int self = ptg220_open_self_pidfd();
     const pid_t r = getpid();
-    if (events < 0 || self < 0 || next_event(start, -1, w_pidfd, 0) != 0 ||
+    if (events < 0 || self < 0) leave(125);
+    /* Reserve cleanup capacity before accepting the leaf or creating P. */
+    const int timer = ptg220_deadline_fd(start->deadline_ns + PTG220_SETTLEMENT_NS);
+    if (timer < 0 || next_event(start, -1, w_pidfd, 0) != 0 ||
         ptg220_disarm_parent_death(w, w_pidfd, start->deadline_ns) < 0) leave(125);
 
     int status = notify(peer, start, PTG220_R_READY, r, 0, -1);
@@ -273,7 +274,7 @@ static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct sco
             const int selection = clock < 0 ? clock
                 : select_stop(scope, 1, PTG220_UNCONFIRMED, now, &cutoff);
             (void)ptg220_signal_original(w_pidfd);
-            if (selection == 0 && now < cutoff && wait_creator_terminal(w_pidfd, cutoff) == 0) {
+            if (selection == 0 && now < cutoff && wait_creator_terminal(w_pidfd, cutoff, timer) == 0) {
                 (void)ptg220_lease_recover_sealed(&scope->lease, start->enrollment.parent, w_pidfd);
             }
         }
@@ -290,6 +291,7 @@ static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct sco
         if (status == 0) {
             close_fd(gate[0]);
             close_fd(peer);
+            if (native(SYS_close, timer, 0, 0, 0, 0) < 0) leave(125);
             run_payload(start, scope, gate[1], r, self);
         }
         if (status > 0) status = 0;
@@ -315,9 +317,10 @@ static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct sco
     const int first_kill = stop_scope(scope, &leaf, 1, local_cause, selected, &cutoff);
     close_fd(gate[0]);
     struct ptg220_result result = {0};
-    const int original = p.pidfd >= 0 ? ptg220_join_original(&p, cutoff, &scope->evidence.payload) : -ECHILD;
+    const int original = p.pidfd >= 0
+        ? ptg220_join_original_with_timer(&p, cutoff, timer, &scope->evidence.payload) : -ECHILD;
     result.worker_wait = scope->evidence.payload.frame;
-    const int rest = all_owned_reaped(cutoff, events, &scope->evidence.reaper_empty,
+    const int rest = all_owned_reaped(cutoff, timer, events, &scope->evidence.reaper_empty,
                                       &scope->evidence.joined_adoptees);
     const int removed = rest == 0 && (original == 0 || p.pidfd < 0)
         ? ptg220_lease_remove_observed(&scope->lease, start->enrollment.parent, &leaf,
@@ -370,7 +373,7 @@ static int hold_payload(struct ptg220_helper_startup *start, int peer,
 }
 
 static void fence_reaper(struct scope *scope, const struct ptg220_birth *r,
-                          uint64_t selected, uint64_t cutoff) {
+                          uint64_t selected, uint64_t cutoff, int timer) {
     const int signaled = ptg220_signal_original(r->pidfd);
     struct ptg220_native_action *const action = &scope->evidence.fence_reaper;
     action->called = 1;
@@ -380,7 +383,7 @@ static void fence_reaper(struct scope *scope, const struct ptg220_birth *r,
     action->after_error = ptg220_boottime(&action->after_ns);
 
     if (action->after_error == 0 && action->after_ns < cutoff) {
-        (void)ptg220_join_original(r, cutoff, &scope->evidence.reaper);
+        (void)ptg220_join_original_with_timer(r, cutoff, timer, &scope->evidence.reaper);
     }
     if (!ptg220_original_terminal(r, &scope->evidence.reaper)) {
         /* One nonblocking terminal observation remains diagnostic if late.
@@ -389,14 +392,13 @@ static void fence_reaper(struct scope *scope, const struct ptg220_birth *r,
     }
 }
 
-static int observe_reaper(const struct ptg220_birth *r, uint64_t cutoff,
+static int observe_reaper(const struct ptg220_birth *r, uint64_t cutoff, int timer,
                           struct ptg220_wait_record *peek) {
-    const int timer = ptg220_deadline_fd(cutoff);
-    if (timer < 0) return timer;
+    const int rearmed = ptg220_rearm_deadline_fd(timer, cutoff);
+    if (rearmed < 0) return rearmed;
     struct pollfd fds[] = {{.fd = timer, .events = POLLIN}, {.fd = r->pidfd, .events = POLLIN}};
     int status;
     do status = ptg220_poll(fds, 2, 1); while (status == -EINTR);
-    close_fd(timer);
     if (status < 0) return status;
     if (!(fds[1].revents & POLLIN) || (fds[1].revents & ~(POLLIN | POLLHUP))) {
         return fds[0].revents == POLLIN ? -ETIMEDOUT : -EPROTO;
@@ -409,13 +411,13 @@ static int observe_reaper(const struct ptg220_birth *r, uint64_t cutoff,
 }
 
 static int receive_retirement_ack(const struct ptg220_helper_startup *start,
-                                 const struct ptg220_birth *r, uint64_t cutoff,
+                                 const struct ptg220_birth *r, uint64_t cutoff, int timer,
                                  struct ptg220_evidence *evidence) {
     struct ptg220_settlement_failure *const failure = &evidence->watchdog_failure;
-    const int timer = ptg220_deadline_fd(cutoff);
-    if (timer < 0) {
+    const int rearmed = ptg220_rearm_deadline_fd(timer, cutoff);
+    if (rearmed < 0) {
         return ptg220_note_settlement_failure(failure, PTG220_FAILURE_W_ACK_TIMER,
-                                            timer, cutoff, 0, NULL);
+                                            rearmed, cutoff, 0, NULL);
     }
     struct pollfd fds[] = {
         {.fd = start->owners[0], .events = POLLIN},
@@ -424,7 +426,6 @@ static int receive_retirement_ack(const struct ptg220_helper_startup *start,
     };
     int status;
     do status = ptg220_poll(fds, 3, 1); while (status == -EINTR);
-    close_fd(timer);
     int detail = 0;
     if (status >= 0) {
         if (fds[0].revents) {
@@ -473,7 +474,7 @@ static int receive_retirement_ack(const struct ptg220_helper_startup *start,
 
 static int finish_scope(struct ptg220_helper_startup *start, struct scope *scope,
                         struct ptg220_birth *r, struct ptg220_birth *p,
-                        struct ptg220_leaf *leaf, int child_events, int event) {
+                        struct ptg220_leaf *leaf, int timer, int child_events, int event) {
     uint64_t selected = 0;
     const int selection_clock = ptg220_boottime(&selected);
     if (selection_clock < 0) {
@@ -509,12 +510,12 @@ static int finish_scope(struct ptg220_helper_startup *start, struct scope *scope
     int joined;
     if (pending_birth) {
         /* This existing fence irrevocably abandons a positive result. */
-        fence_reaper(scope, r, selected, cutoff);
+        fence_reaper(scope, r, selected, cutoff, timer);
         joined = -EUCLEAN;
     } else {
         struct ptg220_wait_record *const peek = &scope->evidence.reaper_peek;
         struct ptg220_settlement_failure *const failure = &scope->evidence.watchdog_failure;
-        joined = observe_reaper(r, cutoff, peek);
+        joined = observe_reaper(r, cutoff, timer, peek);
         if (joined < 0) {
             (void)ptg220_note_settlement_failure(failure, PTG220_FAILURE_W_R_PEEK,
                                                 joined, cutoff, 0, NULL);
@@ -525,7 +526,7 @@ static int finish_scope(struct ptg220_helper_startup *start, struct scope *scope
             if (joined == 0 && first_kill == 0 && peek->frame.code == CLD_EXITED &&
                 peek->frame.status == 0 &&
                 atomic_load_explicit(&scope->finished, memory_order_acquire) == 1) {
-                joined = receive_retirement_ack(start, r, cutoff, &scope->evidence);
+                joined = receive_retirement_ack(start, r, cutoff, timer, &scope->evidence);
             } else if (joined == 0) {
                 joined = first_kill < 0 ? first_kill : -EUCLEAN;
             }
@@ -551,7 +552,7 @@ static int finish_scope(struct ptg220_helper_startup *start, struct scope *scope
     if (!pending_birth && joined < 0 && !ptg220_original_terminal(r, &scope->evidence.reaper)) {
         const int retired = atomic_load_explicit(&scope->finished, memory_order_acquire) == 1;
         if (first_stop || unopened || retired) {
-            fence_reaper(scope, r, selected, cutoff);
+            fence_reaper(scope, r, selected, cutoff, timer);
         }
     }
     if (!ptg220_original_terminal(r, &scope->evidence.reaper)) return joined < 0 ? joined : -EUCLEAN;
@@ -559,7 +560,7 @@ static int finish_scope(struct ptg220_helper_startup *start, struct scope *scope
     if (joined == 0 && scope->evidence.watchdog_ack_ns != 0 &&
         original_r->code == CLD_EXITED && original_r->status == 0 &&
         atomic_load_explicit(&scope->finished, memory_order_acquire) == 1) {
-        const int adopted = all_owned_reaped(cutoff, child_events, &scope->evidence.watchdog_empty,
+        const int adopted = all_owned_reaped(cutoff, timer, child_events, &scope->evidence.watchdog_empty,
                                              &scope->evidence.joined_adoptees);
         if (first_kill < 0 || adopted < 0) return first_kill < 0 ? first_kill : adopted;
         scope->evidence.stop_owner = atomic_load_explicit(&scope->stop_owner, memory_order_acquire);
@@ -595,10 +596,10 @@ static int finish_scope(struct ptg220_helper_startup *start, struct scope *scope
     }
     if (p->pidfd >= 0) {
         if (!ptg220_original_terminal(p, &scope->evidence.payload)) {
-            (void)ptg220_join_original(p, cutoff, &scope->evidence.payload);
+            (void)ptg220_join_original_with_timer(p, cutoff, timer, &scope->evidence.payload);
         }
     }
-    const int rest = all_owned_reaped(cutoff, child_events, &scope->evidence.watchdog_empty,
+    const int rest = all_owned_reaped(cutoff, timer, child_events, &scope->evidence.watchdog_empty,
                                       &scope->evidence.joined_adoptees);
     if (second_stop == 0 && rest == 0) {
         if (leaf->directory >= 0) {
@@ -643,10 +644,17 @@ static void report_failure(const struct ptg220_helper_startup *start, const stru
 int ptg220_supervise(struct ptg220_helper_startup *start) {
     const int events = arm_reaper();
     if (events < 0) return events;
+    /* R still observes the shared invocation timer during W settlement. */
+    const int timer = ptg220_deadline_fd(start->deadline_ns + PTG220_SETTLEMENT_NS);
+    if (timer < 0) {
+        close_fd(events);
+        return timer;
+    }
     struct scope *scope = mmap(NULL, sizeof(*scope), PROT_READ | PROT_WRITE,
                                MAP_ANONYMOUS | MAP_SHARED, -1, 0);
     if (scope == MAP_FAILED) {
         const int failure = errno;
+        close_fd(timer);
         close_fd(events);
         return -failure;
     }
@@ -667,6 +675,7 @@ int ptg220_supervise(struct ptg220_helper_startup *start) {
         if (status == 0) {
             close_fd(peer[0]);
             close_fd(events);
+            if (native(SYS_close, timer, 0, 0, 0, 0) < 0) leave(125);
             run_reaper(start, scope, peer[1], w, w_pidfd);
         }
         if (status > 0) status = 0;
@@ -690,7 +699,7 @@ int ptg220_supervise(struct ptg220_helper_startup *start) {
     if (status == 0) status = hold_payload(start, peer[0], &r, &p);
     if (status == 0) status = next_event(start, -1, r.pidfd, 1);
     close_fd(peer[0]);
-    if (r.pidfd >= 0) status = finish_scope(start, scope, &r, &p, &leaf, events, status);
+    if (r.pidfd >= 0) status = finish_scope(start, scope, &r, &p, &leaf, timer, events, status);
     if (status < 0) {
         const uint64_t cutoff = scope->evidence.cutoff != 0
             ? scope->evidence.cutoff : start->deadline_ns + PTG220_SETTLEMENT_NS;
@@ -702,6 +711,7 @@ int ptg220_supervise(struct ptg220_helper_startup *start) {
     close_fd(p.pidfd);
     close_fd(r.pidfd);
     close_fd(w_pidfd);
+    close_fd(timer);
     close_fd(events);
     (void)munmap(scope, sizeof(*scope));
     return status;

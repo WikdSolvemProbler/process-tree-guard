@@ -302,8 +302,8 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
     if (status == 0) status = ptg220_bootstrap_adopt(&state);
 
     if (!state.adopted) {
+        const int retired = ptg220_bootstrap_rollback(&state, hard);
         close_fd(hard);
-        const int retired = ptg220_bootstrap_rollback(&state);
         if (retired < 0) status = retired;
         result->guard_errno = status < 0 ? -status : EPROTO;
         (void)archive_result(result, &evidence, &state, -result->guard_errno);

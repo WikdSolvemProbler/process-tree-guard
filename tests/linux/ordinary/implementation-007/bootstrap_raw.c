@@ -47,6 +47,7 @@ struct w_stub {
     pid_t b;
     uid_t uid;
     int timer;
+    int settlement_timer;
     int b_pidfd;
     int a_channel;
     int b_wake;
@@ -103,6 +104,7 @@ __asm__(
 __attribute__((used, noinline))
 static _Noreturn void ptg220_raw_w_child(const struct w_stub *child) {
     if (control_arm_parent_death(child->b, child->b_pidfd, child->deadline) < 0) leave(125);
+    if (native(SYS_close, child->settlement_timer, 0, 0, 0, 0) < 0) leave(125);
     wire_close_fd(child->a_channel);
     wire_close_fd(child->b_wake);
     struct ptg220_bootstrap_message permit;
@@ -134,11 +136,15 @@ static _Noreturn void ptg220_raw_b_child(const struct ptg220_bootstrap_child *ch
     const pid_t b = (pid_t)native(SYS_getpid, 0, 0, 0, 0, 0);
     int wake[2];
     if (self < 0 || wire_pair(wake) < 0) leave(125);
+    /* W polls the invocation timer until exec. B alone may rearm this timer. */
+    const int settlement_timer = control_deadline_fd(deadline + PTG220_SETTLEMENT_NS);
+    if (settlement_timer < 0) leave(125);
     status = control_disarm_parent_death(child->caller, owners[0], deadline);
     if (status < 0) leave(125);
 
     const struct w_stub newborn = {
-        .deadline = deadline, .b = b, .uid = child->uid, .timer = timer, .b_pidfd = self,
+        .deadline = deadline, .b = b, .uid = child->uid, .timer = timer,
+        .settlement_timer = settlement_timer, .b_pidfd = self,
         .a_channel = child->child_bootstrap, .b_wake = wake[0], .w_wake = wake[1],
         .image = child->image, .w_channel = child->child_helper,
     };
@@ -186,7 +192,8 @@ static _Noreturn void ptg220_raw_b_child(const struct ptg220_bootstrap_child *ch
     if (selected > deadline) selected = deadline;
     if (selected > UINT64_MAX - PTG220_SETTLEMENT_NS) leave(125);
     struct ptg220_wait_record terminal = {0};
-    (void)control_join_original(&w, selected + PTG220_SETTLEMENT_NS, &terminal);
+    (void)control_join_original_rearmed(&w, selected + PTG220_SETTLEMENT_NS,
+                                        settlement_timer, &terminal);
     leave(125);
 }
 

@@ -124,10 +124,7 @@ int ptg220_join_original(const struct ptg220_birth *birth, uint64_t cutoff,
 
 int ptg220_join_original_with_timer(const struct ptg220_birth *birth, uint64_t cutoff,
                                     int timer, struct ptg220_wait_record *record) {
-    if (birth->pidfd < 0 || birth->pid <= 0) return -EINVAL;
-    const int rearmed = control_arm_deadline_fd(timer, cutoff);
-    if (rearmed < 0) return rearmed;
-    return control_join_original_with_timer(birth, cutoff, record, timer, 0);
+    return control_join_original_rearmed(birth, cutoff, timer, record);
 }
 
 int ptg220_delete_terminal_timer(struct ptg220_terminal_timer *timer) {

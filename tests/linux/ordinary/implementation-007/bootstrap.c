@@ -223,7 +223,7 @@ int ptg220_bootstrap_adopt(struct ptg220_bootstrap *state) {
     return result;
 }
 
-int ptg220_bootstrap_rollback(struct ptg220_bootstrap *state) {
+int ptg220_bootstrap_rollback(struct ptg220_bootstrap *state, int settlement_timer) {
     if (state->adopted) return -EPERM;
     const int had_w = state->w.pidfd >= 0;
     /* Stop original W before any wait or status collection. B may do the same. */
@@ -241,7 +241,7 @@ int ptg220_bootstrap_rollback(struct ptg220_bootstrap *state) {
     const uint64_t cutoff = selected_ns + PTG220_SETTLEMENT_NS;
     int result = signal < 0 && signal != -ESRCH ? signal : sampled < 0 ? sampled : 0;
     if (state->b.pidfd >= 0 && !state->b_consumed) {
-        const int settled = ptg220_join_original(&state->b, cutoff, &state->b_wait);
+        const int settled = ptg220_join_original_with_timer(&state->b, cutoff, settlement_timer, &state->b_wait);
         state->b_consumed = state->b_wait.frame.called == 1 && state->b_wait.frame.result == 0 &&
             state->b_wait.frame.pid == state->b.pid;
         /* With no W receipt, only B can stop its original W by pidfd.
@@ -252,7 +252,7 @@ int ptg220_bootstrap_rollback(struct ptg220_bootstrap *state) {
         if (result == 0) result = settled;
     }
     if (had_w) {
-        const int settled = ptg220_join_original(&state->w, cutoff, &state->w_wait);
+        const int settled = ptg220_join_original_with_timer(&state->w, cutoff, settlement_timer, &state->w_wait);
         if (result == 0) result = settled;
     } else if (state->b.pidfd >= 0 && state->b_consumed) {
         /* The closed birth gate excludes privileged work without the original

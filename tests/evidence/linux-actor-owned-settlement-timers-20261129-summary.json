@@ -1,0 +1,225 @@
+{
+  "schema": "linux-actor-owned-settlement-timers-evidence-v1",
+  "date": "2026-11-29",
+  "repair": {
+    "change": "The caller reuses its held hard timer in the two rollback joins. B, W and R reserve distinct settlement timers before creating the actor or reservation that depends on each timer, reuse those timers at the selected absolute cutoffs, and leave original invocation deadlines in place. B's W child, W's R child, and R's P child close the inherited settlement descriptor they do not own before continuing. The owned timer paths retain the existing native wait, selection, lease, and failure checks. No default backend selection changes.",
+    "scope": "This removes fresh timerfd allocation from the listed waits. It does not remove timer programming or readback failures, native wait failures, or allocations in other operations.",
+    "patch": {
+      "bytes": 18202,
+      "sha256": "0ace0de3a948f397caa4839b60e0f99e650f83ef67d3c1ed27fe1fc360caf9af"
+    },
+    "files": {
+      "tests/linux/ordinary/implementation-007/bootstrap.c": {
+        "applied_postimage": {
+          "bytes": 12922,
+          "sha256": "d1821482ca37f331bd77ce2bd060e76a86960fc4e7360ef99d14fcc436838767"
+        },
+        "donor_effective_preimage": {
+          "bytes": 12842,
+          "sha256": "e1479ab22a46f377aa55e89548db36f3814ffb6ec5925b2977f8f3cd70924382"
+        }
+      },
+      "tests/linux/ordinary/implementation-007/bootstrap.h": {
+        "applied_postimage": {
+          "bytes": 1303,
+          "sha256": "dc6203f380079d5f9e4fb9d872f574edee3f4afaf0c1ce02f629d128b48e2a7d"
+        },
+        "donor_effective_preimage": {
+          "bytes": 1281,
+          "sha256": "7e5163c0ff2ba7679d1de946a091dfc17e2e306f982a65d6705a76aa76cc1bd9"
+        }
+      },
+      "tests/linux/ordinary/implementation-007/bootstrap_raw.c": {
+        "applied_postimage": {
+          "bytes": 8819,
+          "sha256": "fd064d1fc0d92a1c585888b75af26e5fbb928257e4e2765ded6345b172ea26a9"
+        },
+        "donor_effective_preimage": {
+          "bytes": 8391,
+          "sha256": "a08abc1c9e273483d5c5164f2c1e7d7380855eafd30a004608eca739657e8d29"
+        }
+      },
+      "tests/linux/ordinary/implementation-007/caller.c": {
+        "applied_postimage": {
+          "bytes": 19067,
+          "sha256": "7bdcec64e2bc59ed99fa830882277922978ddc2b3c0eaa122a23ae6b48166914"
+        },
+        "donor_effective_preimage": {
+          "bytes": 19061,
+          "sha256": "df8b1c2ed4fdcaac2e9816a992511dee1bc50ed546d02cfe4aa8015327ca2e89"
+        }
+      },
+      "tests/linux/ordinary/implementation-007/lifecycle.c": {
+        "applied_postimage": {
+          "bytes": 34719,
+          "sha256": "05d2f84b093b9814626f1cd846e315303bf40b9d937950ef51b94e2011894b0e"
+        },
+        "donor_effective_preimage": {
+          "bytes": 33922,
+          "sha256": "72eee868ca261151e4b90e5684a13eb2eec350198b76ac9f2ad05733791802ea"
+        }
+      },
+      "tests/linux/ordinary/implementation-007/native_control.c": {
+        "applied_postimage": {
+          "bytes": 8427,
+          "sha256": "acc5360942e1088fc91952abc3c7349d2aebd2962330679e3b98392c21377b8d"
+        },
+        "donor_effective_preimage": {
+          "bytes": 8595,
+          "sha256": "07f0067004010411f40fecd067c9f411af9674685961e511b0f886d987113297"
+        }
+      },
+      "tests/linux/ordinary/implementation-007/native_control_primitives.h": {
+        "applied_postimage": {
+          "bytes": 11894,
+          "sha256": "ce2499188212d83d3140c2930325c92a5e60bf1ea93bac4eaf23a39eec6cef08"
+        },
+        "donor_effective_preimage": {
+          "bytes": 11456,
+          "sha256": "576931b9091d428acfde14bd2c844580703bbca420d8781b20f35f7192129452"
+        }
+      }
+    }
+  },
+  "source": {
+    "actual_build_base_commit": "1284103179429640127da97bd0cfc64a9a1b20cb",
+    "base_tree": "6e671c0c3b005859497d3f372052ae4a6d00d599",
+    "effective_source_sha256": "8b203a1e235355011614731d3d96707fa575bcc700a4da4cfe4574bdae78f7a6",
+    "selected_source_roles": 179,
+    "repository_roles": 178,
+    "tracked_tree_and_index_entries": 1355,
+    "package_members": 151,
+    "inventory": {
+      "bytes": 111260,
+      "sha256": "dbc031ffd1d4c742167661e187d05f9127d34affa4d0696dcb16ec824c697956"
+    },
+    "scope": "Base commit plus seven working-tree postimages. Relative to q318, the root README also changed in the base commit. No later commit identity is claimed."
+  },
+  "cross_build": {
+    "host": "ARM64 GNU/Linux",
+    "target": "x86_64-unknown-linux-gnu",
+    "toolchain": "Pinned Rust and Cargo 1.88, cross GCC 13.3.0 and authenticated GNU binutils",
+    "recipe": "Locked offline release, one Cargo job, fresh package then downstream link and inspection.",
+    "outer_exit": 0,
+    "ssh_exit": 0,
+    "manager_exit": 0,
+    "original_worker_terminal": true,
+    "retired_cgroup": true,
+    "successful_original_terminal_build_and_inspection_commands": 49,
+    "command_streams_verified": 98,
+    "bundle_members": 135,
+    "bundle": {
+      "bytes": 6511039,
+      "sha256": "e35246d7d3d11a590f10ebd251edd6b7823c1201c8187d9fcf83194c2493298b"
+    },
+    "package": {
+      "bytes": 640777,
+      "sha256": "2e96fb82fc67b7ea0a358f90e6f0156a0e77cfcbc003dd356f278d45f291d52e"
+    },
+    "extracted_package_before_after_sha256": "b4a5023c7b7d2b9850744d545dc933b1af8fbd6002145a37161567c34f8999c7",
+    "fixture_source": {
+      "bytes": 2002,
+      "sha256": "eff47812985a12ac6154816de202b73ec08f1ad44dfa425fd2ff814376a372d7"
+    },
+    "exports": {
+      "ordinary-fixture.elf": {
+        "bytes": 2936272,
+        "sha256": "bd76e76a32fe100be86034c220c41e9873814a9ad8ade0e056c9ae816f8fba38"
+      },
+      "ordinary-linux-helper.elf": {
+        "bytes": 1223792,
+        "sha256": "2120ee2f3dcc92f05d76ba7505a700c3b9479950d50519552f30899bc453f2eb"
+      }
+    },
+    "scope": "Both export files are x86-64 ET_EXEC, static without a program interpreter, and have non-executable stacks. They were not invoked during the cross-build. The command count is not a test count."
+  },
+  "native_regression": {
+    "scope": "One existing offline x86-64 Linux experimental Manual deadline-descendant case with those exact ELF identities.",
+    "typed_outcome": "TimedOut",
+    "caller_wait_exit": 124,
+    "release_to_original_caller_join_seconds": 12.0032579,
+    "original_pidfd_terminal_polls": 5,
+    "custody": "One original caller wait plus five independent terminal polls. The polls do not imply five reaps. The held leaf returned ENODEV; its cgroup and deployment retired without assistance.",
+    "original_outer_inner_and_emulator_exits": [
+      0,
+      0,
+      0
+    ],
+    "original_inner_and_emulator_joined": true,
+    "forced_host_stop": false,
+    "retried": false,
+    "immutable_asset_postpins": {
+      "runtime": 106,
+      "firmware": 2,
+      "seed": 1,
+      "total": 109
+    },
+    "writable_disk_vars_scope": "Before/after lstat identities only. Any-Job observation supplements direct no-breakaway inheritance.",
+    "fallback": {
+      "trigger_observed": false,
+      "idle_after_cancel": true,
+      "same_clock_reserve_seconds": 8,
+      "cancel_submission_before_cutoff_seconds": 24.4973544,
+      "cancel_verified_before_expiry_seconds": 32.4518612,
+      "scope": "External witness safeguard, distinct from product timers."
+    },
+    "guest_dumpability_before_after": [
+      2,
+      0
+    ],
+    "emulator_stderr": {
+      "interrupt_vector_0_warning_retained": true,
+      "bytes": 191,
+      "sha256": "6e1996aebd1ed273efb19a22b4b5dbb3d6b08e801c6353d88d47910de032ad5e"
+    },
+    "coverage": "The typed return supports the enrolled normal deadline route on the exact inputs, including normal actor setup and the settlement checks mandatory for success. Individual timer syscalls, adoption branches, and waits were not separately instrumented."
+  },
+  "limits": "No induced timer, allocation or close failure. A and B rollback, W fence and fallback, creator recovery, and other conditional settlement routes remain unqualified. The default Linux backend remains disabled. No readiness, other platform or performance conclusion.",
+  "private_receipts": {
+    "build": {
+      "RESULT.json": {
+        "bytes": 8894416,
+        "sha256": "b184e8d8c50a237c51ac389695cd66cf91b7970e17b36cc98000fa0a08c48ec7"
+      },
+      "SSH.stdout": {
+        "bytes": 8845248,
+        "sha256": "69584c3105650a8b958a01fcb3940aed5cc5043b9fa2cbb2bcb3ce4742440186"
+      },
+      "SSH.stderr": {
+        "bytes": 8084,
+        "sha256": "41fb299b519a6adc2f1e3880d292ac0b9df27ee9ca7e5af16ef2d4faddbfad90"
+      },
+      "ORIGINAL-EXEC-TRACE-001.json": {
+        "bytes": 2694,
+        "sha256": "4d795b3e7b07217358eb90b04109313ccfe9fc9557870e51395493b69d5051b5"
+      },
+      "SEAL.json": {
+        "bytes": 3623,
+        "sha256": "bfad483d37591b0f191157ee8601c1fac46d9cc524fc00181815e03dc26e64d5"
+      }
+    },
+    "native": {
+      "HOST-RESULT.json": {
+        "bytes": 9006,
+        "sha256": "c4b759f0635d2fc1a2efb154459b1cd98de57e8bce089533846bfd88a12bb24f"
+      },
+      "HOST-CARRIER.json": {
+        "bytes": 409,
+        "sha256": "f0cc4d40893b87b4dec4fb3b93dd6a4de34364220b166d9b8c2953aec9b72a63"
+      },
+      "ORIGINAL-BOOT-TRACE-001.json": {
+        "bytes": 1536,
+        "sha256": "81c6d67fe8e4d7cb292d9704410026f033afbf44c36ba970bff856f84a7e0b37"
+      },
+      "PREPARED.json": {
+        "bytes": 18555,
+        "sha256": "873289a924b4582893efc6fc5a4b03fedae10b3045207253394c511846217a9c"
+      },
+      "serial.log": {
+        "bytes": 115149,
+        "sha256": "bf224404dee7e14c0142549fbba638c5f0a3e5ba74d319ca857b9836fc698df8"
+      }
+    },
+    "scope": "Unsigned original collector records and associated full raw streams remain private. The summary omits host accounts, paths, process identifiers and absolute clocks."
+  }
+}

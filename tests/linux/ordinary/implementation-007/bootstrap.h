@@ -30,6 +30,6 @@ int ptg220_bootstrap_begin(uint64_t deadline_ns, const int *owner_pidfds, unsign
 /* Finishes the bootstrap handshake only. This grants no payload admission. */
 int ptg220_bootstrap_adopt(struct ptg220_bootstrap *state);
 /* An uncertain rollback retains the state and original descriptors to report. */
-int ptg220_bootstrap_rollback(struct ptg220_bootstrap *state);
+int ptg220_bootstrap_rollback(struct ptg220_bootstrap *state, int settlement_timer);
 
 #endif
