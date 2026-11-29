@@ -322,14 +322,13 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
     }
     if (status == 0) status = read_result(&state, &r, hard, result, &cutoff, &evidence, &r_retired, &retirement);
     if (status == -ETIMEDOUT && r_retired) (void)ptg220_signal_original(state.w.pidfd);
-    close_fd(hard);
     close_fd(state.b_control);
     close_fd(state.w_control);
     close_fd(state.deadline);
 
     /* W and R retain their own original stop authority past the adoption
        boundary. A must not kill one on a read failure before its first stop. */
-    const int w_terminal = ptg220_join_original(&state.w, cutoff, &state.w_wait);
+    const int w_terminal = ptg220_join_original_with_timer(&state.w, cutoff, hard, &state.w_wait);
     if (status == 0 && w_terminal < 0) status = w_terminal;
     if (status == 0 && (state.w_wait.frame.code != CLD_EXITED || state.w_wait.frame.status != 0 ||
                         r.pidfd < 0 || ptg220_pidfd_terminal(r.pidfd) != 1)) status = -EUCLEAN;
@@ -338,11 +337,15 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
         unsigned char peek_bytes[PTG_WAIT_NATIVE_CAPACITY];
         const int r_owned = ptg220_peek_original(&r, &r_wait, peek_bytes);
         if (r_owned >= 0) {
-            if (w_terminal == 0) (void)ptg220_join_original(&r, cutoff, &evidence.reaper);
-            else (void)ptg220_record_original_reap(&r, &evidence.reaper);
+            if (w_terminal == 0) {
+                (void)ptg220_join_original_with_timer(&r, cutoff, hard, &evidence.reaper);
+            } else {
+                (void)ptg220_record_original_reap(&r, &evidence.reaper);
+            }
             if (status == 0) status = -EUCLEAN;
         } else if (r_owned != -ECHILD && status == 0) status = r_owned;
     }
+    close_fd(hard);
     struct ptg_wait_frame remaining;
     unsigned char raw[PTG_WAIT_NATIVE_CAPACITY];
     if (ptg220_wait_adopted(1, &remaining, raw) != -ECHILD && status == 0) status = -EUCLEAN;

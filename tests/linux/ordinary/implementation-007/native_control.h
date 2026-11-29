@@ -68,6 +68,9 @@ int ptg220_original_terminal(const struct ptg220_birth *birth,
                              const struct ptg220_wait_record *record);
 int ptg220_join_original(const struct ptg220_birth *birth, uint64_t cutoff,
                          struct ptg220_wait_record *record);
+/* Rearm a caller-owned timer at cutoff before joining; do not close it. */
+int ptg220_join_original_with_timer(const struct ptg220_birth *birth, uint64_t cutoff,
+                                    int timer, struct ptg220_wait_record *record);
 
 /* Call only after borrowing nothing whose retirement still needs this actor. */
 int ptg220_arm_terminal_timer(struct ptg220_terminal_timer *timer, uint64_t cutoff_ns);

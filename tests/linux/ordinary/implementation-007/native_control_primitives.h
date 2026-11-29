@@ -221,15 +221,12 @@ static inline int control_record_wait(const struct ptg220_birth *birth, struct p
     return native_result;
 }
 
-static inline int control_join_original(const struct ptg220_birth *birth, uint64_t cutoff,
-                         struct ptg220_wait_record *record) {
-    if (birth->pidfd < 0 || birth->pid <= 0) return -EINVAL;
-    const int timer = control_deadline_fd(cutoff);
-    if (timer < 0) return timer;
+static inline int control_join_original_with_timer(const struct ptg220_birth *birth, uint64_t cutoff,
+                         struct ptg220_wait_record *record, int timer, int close_timer) {
     struct pollfd fds[] = {{.fd = timer, .events = POLLIN}, {.fd = birth->pidfd, .events = POLLIN}};
     int result;
     do result = control_poll(fds, 2, 1); while (result == -EINTR);
-    (void)native(SYS_close, timer, 0, 0, 0, 0);
+    if (close_timer) (void)native(SYS_close, timer, 0, 0, 0, 0);
     if (result < 0) return result;
     if (!(fds[1].revents & POLLIN) || (fds[1].revents & ~(POLLIN | POLLHUP))) {
         return fds[0].revents == POLLIN ? -ETIMEDOUT : -EPROTO;
@@ -239,6 +236,14 @@ static inline int control_join_original(const struct ptg220_birth *birth, uint64
     if (record->before_error < 0 || record->after_error < 0 ||
         record->after_ns < record->before_ns || record->after_ns >= cutoff) return -ETIME;
     return 0;
+}
+
+static inline int control_join_original(const struct ptg220_birth *birth, uint64_t cutoff,
+                         struct ptg220_wait_record *record) {
+    if (birth->pidfd < 0 || birth->pid <= 0) return -EINVAL;
+    const int timer = control_deadline_fd(cutoff);
+    if (timer < 0) return timer;
+    return control_join_original_with_timer(birth, cutoff, record, timer, 1);
 }
 
 #endif
