@@ -22,3 +22,4 @@ tests/evidence/windows-cleanup-buffer-reuse-20261129-summary.json -text
 tests/benchmark/competitors-002/** -text
 # Preserve the vendor archive license CRLF bytes while checking other whitespace.
 tests/benchmark/competitors-002/sysprims-0.5.1/LICENSE-* whitespace=cr-at-eol
+tests/evidence/windows-version-link-total-factor-20261129-summary.json -text
