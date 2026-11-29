@@ -19,3 +19,6 @@ tests/evidence/windows-full-campaign-20261129-* -text
 tests/benchmark/windows-20261129-c49a8d2/frozen-laptop_launch.py.txt whitespace=-blank-at-eof
 tests/evidence/windows-successful-descriptor-free-factor-20261129-summary.json -text
 tests/evidence/windows-cleanup-buffer-reuse-20261129-summary.json -text
+tests/benchmark/competitors-002/** -text
+# Preserve the vendor archive license CRLF bytes while checking other whitespace.
+tests/benchmark/competitors-002/sysprims-0.5.1/LICENSE-* whitespace=cr-at-eol

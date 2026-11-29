@@ -27,6 +27,8 @@ The [full exploratory capture and runnable inputs](windows-20261129-c49a8d2/READ
 
 A separate [descriptor-cleanup source control](../evidence/windows-successful-descriptor-free-factor-20261129-summary.json) completed 64 exposures on this PC. The added cleanup did not show a consistent slowdown across run orders. This narrow historical control leaves current production cleanup intact and establishes neither equivalence nor performance acceptance.
 
+The [SysPrims 0.5.1 input packet](competitors-002/sysprims-0.5.1/README.md) contains the current upstream executable, vendor licenses and four passed input checks. It is prepared for a fresh comparison; the captures above retain their original 0.2.4 arm.
+
 ## Windows capture, 6 November 2026
 
 The campaign recorded all 1,940 planned slots in 56 minutes 53 seconds. The seeded order, 1,680 measured rows, and 1,940 successful slot Job drain receipts verified. The harness reported an incomplete certification with 44 standing losses. The startup comparison was unevaluated under its full eligibility rules, and resource and scaling gates failed. Manual usability remained unevaluated. Host CPU before launch was 22.7–27.8%, so this capture does not establish a quiet-host speed record.
