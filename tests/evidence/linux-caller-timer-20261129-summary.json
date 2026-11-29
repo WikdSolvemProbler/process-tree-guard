@@ -1,0 +1,226 @@
+{
+  "schema": "linux-ordinary-caller-timer-evidence-v1",
+  "date": "2026-11-29",
+  "status": "one_existing_native_deadline_case_passed",
+  "source": {
+    "base_commit": "f177f221ebef4c6f11e3078575eaacae9042b0a3",
+    "base_tree": "aa44cca6adddb75ab91fc3e04ff1abf314ebd28c",
+    "staged_input_census": 178,
+    "separate_fixture": "eff47812985a12ac6154816de202b73ec08f1ad44dfa425fd2ff814376a372d7",
+    "effective_source_sha256": "5ddd68b8123c89b766758a8948236d20c0d077639b2a4b58b0d9e2ccf8f7f6b4",
+    "patch": {
+      "bytes": 3276,
+      "sha256": "facb4291d271ece8f815c07307e2c7016f321b17a33af3f044dd06e6c344a480"
+    },
+    "changed_files": {
+      "tests/linux/ordinary/implementation-007/caller.c": {
+        "preimage": {
+          "bytes": 18934,
+          "sha256": "c3d6dd004afe19bcc494a9c4f21f025133c1b7dce75af0d916f90ae59de347c2"
+        },
+        "postimage": {
+          "bytes": 19024,
+          "sha256": "b32f46847b8229dc59e8c724cb62e047040de149346f2032ca9b2d95bef81709"
+        }
+      },
+      "tests/linux/ordinary/implementation-007/bootstrap.c": {
+        "preimage": {
+          "bytes": 12682,
+          "sha256": "a250f1d8161e3381e8885edc7716738336126d7afd3deb57a21da5c07dd199c8"
+        },
+        "postimage": {
+          "bytes": 12814,
+          "sha256": "219e11fd607f2b853bc3c5ff6fba58da4f1f7f5a78e5c2bd8278feca85cdbb96"
+        }
+      },
+      "tests/linux/ordinary/implementation-007/bootstrap.h": {
+        "preimage": {
+          "bytes": 1252,
+          "sha256": "66dcebb68d1c312112a46752e2be9de14a15fcfc604ba05d477ada9821106eb8"
+        },
+        "postimage": {
+          "bytes": 1281,
+          "sha256": "7e5163c0ff2ba7679d1de946a091dfc17e2e306f982a65d6705a76aa76cc1bd9"
+        }
+      },
+      "tests/linux/ordinary/implementation-007/bootstrap_raw.c": {
+        "preimage": {
+          "bytes": 8304,
+          "sha256": "d4592b66a2b4d9ff8d39b9fb376783c57abd018fbee4dfc591afc6737a51eea1"
+        },
+        "postimage": {
+          "bytes": 8391,
+          "sha256": "a08abc1c9e273483d5c5164f2c1e7d7380855eafd30a004608eca739657e8d29"
+        }
+      },
+      "tests/linux/ordinary/implementation-007/bootstrap_raw.h": {
+        "preimage": {
+          "bytes": 711,
+          "sha256": "04369f75203d23cb7574ff06d2650c2fa50be6da9fab0bd28227f5b5fac898b2"
+        },
+        "postimage": {
+          "bytes": 744,
+          "sha256": "822a553232c6f484f3c5b7091d7927a706b7f7d603a6540d57f67d91864f5f58"
+        }
+      }
+    }
+  },
+  "change": {
+    "timer": "Use the original absolute settlement cutoff. Arm before bootstrap and after descriptor and request capture. Refuse before birth on arming failure.",
+    "descriptor_custody": "Bootstrap child refuses before creating the watchdog if the raw close of its inherited settlement timer reports an error. Original owner monitoring, caller context and containment gates are preserved.",
+    "scope": "Experimental enrolled ordinary Linux library only. Default backend remains disabled."
+  },
+  "compile": {
+    "status": "CARGO_EXTRACTED_ORDINARY_PACKAGE_LINKED",
+    "all_native_command_exits_zero": 49,
+    "package_members": 151,
+    "package": {
+      "bytes": 639294,
+      "sha256": "20cb6c44981689f1a2b6a22a6c41dcfd1b96114939a8cb4cc898496592c47b2e"
+    },
+    "public_api_fixture": {
+      "bytes": 2932184,
+      "sha256": "381589e6ced7adc01d77230c8015c5c519c95562b9803efe601be87d2aaf92ab"
+    },
+    "helper": {
+      "bytes": 1217192,
+      "sha256": "1601561f9bf8baf12397f696eb28686a8152d1132b5307c2e2e7345574ec20ae"
+    },
+    "collector_receipt": {
+      "bytes": 6583,
+      "sha256": "9ea090608ad1893642529f61a61968b5c758418a26cb95d82ebc4276a9db8ffe"
+    },
+    "candidate_executed_in_build": false,
+    "original_worker_terminal": true,
+    "managed_scope_exit": 0,
+    "scope_retired": true,
+    "total_source_members": 179,
+    "evidence": {
+      "result": {
+        "bytes": 8854437,
+        "sha256": "f83394802d52fdc6ce154174de4ece5a6b044a5c3cbe2262331ccc95886673bd"
+      },
+      "original_application_terminal": {
+        "bytes": 237,
+        "sha256": "b1326864ed3dd6c1f1f8e7646a934592708bc7c5c08caf63ecff691efd2ddc25"
+      },
+      "native_phase_frames": {
+        "bytes": 423,
+        "sha256": "228680dcb20026e33a78bb65dc35e8879fed0a9875ac564f04d55877e6fbb97c"
+      }
+    }
+  },
+  "native": {
+    "status": "passed",
+    "case": "One existing offline x86-64 WHPX enrolled Manual deadline with already-published payload and detached descendant.",
+    "result": {
+      "attempts": 1,
+      "outer_exit": 0,
+      "inner_exit": 0,
+      "original_qemu_exit": 0,
+      "reported_api_outcome": "TimedOut",
+      "original_inner_and_qemu_handles_held_through_join": true,
+      "forced_host_stop": false,
+      "pre_stop_assistance_used": false,
+      "original_leaf_removed": true,
+      "owned_deployment_retired": true,
+      "qemu_stderr_warning": "Ignoring request for interrupt vector 0",
+      "original_caller_wait": {
+        "code": "CLD_EXITED",
+        "status": 124
+      },
+      "release_to_original_join_ms": 12003.5431,
+      "release_to_first_held_ms": 106.8388,
+      "first_held_scope": "First held observation after release. This is a sampling point, not a terminal instant.",
+      "original_pidfd_terminal_poll_masks": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "original_leaf_terminal": {
+        "held_events_errno": 19,
+        "held_events_errno_name": "ENODEV",
+        "original_name_absent": true
+      },
+      "immutable_asset_postpins": {
+        "total": 109,
+        "runtime": 106,
+        "firmware": 2,
+        "seed": 1
+      },
+      "fallback": {
+        "fired": false,
+        "cancel_submission_before_independent_reserve_s": 24.4504981,
+        "cancellation_verified_before_timer_expiry_s": 32.4067501
+      },
+      "guest_only_dumpability_setting": {
+        "before": 2,
+        "after": 0
+      }
+    },
+    "evidence": {
+      "prepared": {
+        "bytes": 18555,
+        "sha256": "78f42e6f0a83c9ea902ffc6f8554c00e868ed61d6b41c0450caaa9eba5f5fbca"
+      },
+      "boot_plan": {
+        "bytes": 27835,
+        "sha256": "306ade05724dc54c33b8e81f00d975887beeebb436a7110aa0aefc5e2684e15b"
+      },
+      "launcher": {
+        "bytes": 40881,
+        "sha256": "88cb3b5a3f8a9376108b76b36ead0a667b582f86e70feb4463e623f0105cc44f"
+      },
+      "original_application_terminal": {
+        "bytes": 123,
+        "sha256": "3108c9a97c784e71d6f4716448247c0e248e78f94a9c8af0f6487b52c70d4931"
+      },
+      "original_execution_trace": {
+        "bytes": 1349,
+        "sha256": "7a06b62f83f93f6a6bce2e5673a1a16dde90f42b3a7749027834b92fbf9debc7"
+      },
+      "native_phase_frames": {
+        "bytes": 492,
+        "sha256": "705630762dbabafeba62e4c52af8cbaf1ab2d761e43ceb3be31ad095a8dc5a7e"
+      },
+      "host_result": {
+        "bytes": 9004,
+        "sha256": "51ee43c0af835f2e246d9075fe76679471f2d11245e53024dd2a45ce228e6f1b"
+      },
+      "host_carrier": {
+        "bytes": 408,
+        "sha256": "db6bf9c66da8b843495e4833b9fe49e5d4e97ac7248d3d5b58a6b1833831260f"
+      },
+      "serial": {
+        "bytes": 111458,
+        "sha256": "1574fe76ef68c4d6b17881e00da11b878d1e420e997181656fbf81a0b8a47fde"
+      },
+      "qemu_stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "qemu_stderr": {
+        "bytes": 174,
+        "sha256": "6600a456cbad92dc2d16e6e05391327937da8eadbd15c8ba2faae0b1e6543113"
+      },
+      "local_stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "local_stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "independent_actual_review": {
+        "bytes": 4415,
+        "sha256": "7872e22da920be82dcbe7e2265b6913842f9d5d9ad8b351ad6def0ae87e64145"
+      }
+    },
+    "limits": "One ordinary already-published payload and descendant under an existing deadline fixture. It did not inject initial timer arming or bootstrap-child close failure. It does not qualify the default backend, broader cleanup custody, or performance.",
+    "custody_scope": "The collector-attested trace records the original application tool frames and matches the mandatory outer argv and staged case working directory. It is not an independently signed host log. The any-Job observation supplements direct inheritance and does not identify the unnamed Job. Writable storage stability covers lstat device, inode, link, reparse and ancestor checks only. It does not establish held native writable file identity. The original inner guard and QEMU process handles were separately retained through join. The complete 174-byte warning stream and all original streams remain private."
+  },
+  "remaining": "Shorter-cutoff timer replacement and final watchdog join still allocate independently. Simultaneous loss of privileged custodians and exhausted or unconfirmed settlement remain outside confirmed cleanup.",
+  "privacy": "Public digests describe exact retained private original evidence. Original process identities, paths, clock data, and complete transport custody are private."
+}

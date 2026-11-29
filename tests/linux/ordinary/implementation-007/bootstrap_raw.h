@@ -18,6 +18,7 @@ struct ptg220_bootstrap_child {
     int parent_helper;
     int child_helper;
     int parent_timer;
+    int parent_settlement_timer;
     int image;
     void *b_stack;
     void *w_stack;

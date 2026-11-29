@@ -41,3 +41,19 @@ tests/evidence/linux-x64-ordinary-library-deadline-20261127-summary.json.
 Earlier failed attempts retain their original outcomes. Installation,
 owner-loss, fault, wider escape and platform qualification, default support,
 and comparative performance remain open.
+
+## Caller settlement timer reservation
+
+The experimental caller now arms and verifies its original absolute settlement
+timer after capturing the caller descriptors and request, before bootstrap
+creates any children. An arming error releases the captured resources and
+refuses startup with the native error. The raw bootstrap child closes its
+inherited copy before creating the watchdog and refuses startup if that close
+reports an error. The payload receives the original captured descriptors.
+
+The ordinary bounded deadline case, its exact scope, and the build provenance
+are recorded in the [caller timer evidence](../../../evidence/linux-caller-timer-20261129-summary.json).
+The case does not inject an arming or close error. The final watchdog join and
+the replacement timer for a shortened cutoff still allocate independently.
+Broader custody after an unconfirmed settlement remains an open issue. The
+ordinary Linux backend remains opt-in.

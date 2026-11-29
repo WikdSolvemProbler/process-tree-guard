@@ -284,18 +284,27 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
         result->guard_errno = -request;
         return request;
     }
-    struct ptg220_bootstrap state;
     uint64_t cutoff = deadline_ns + PTG220_SETTLEMENT_NS;
+    /* Reserve the result timer before bootstrap can establish child custody. */
+    int hard = ptg220_deadline_fd(cutoff);
+    if (hard < 0) {
+        close_fd(request);
+        ptg220_descriptor_drop(&descriptors);
+        result->guard_errno = -hard;
+        return hard;
+    }
+    struct ptg220_bootstrap state;
     struct ptg220_evidence evidence = {
         .version = PTG220_EVIDENCE_VERSION, .deadline = deadline_ns, .cutoff = cutoff,
     };
     status = ptg220_bootstrap_begin(deadline_ns, original_owner_pidfds, owner_count, originals,
-                                    owner_mode, request, &descriptors, &state);
+                                    owner_mode, request, &descriptors, hard, &state);
     close_fd(request);
     ptg220_descriptor_drop(&descriptors);
     if (status == 0) status = ptg220_bootstrap_adopt(&state);
 
     if (!state.adopted) {
+        close_fd(hard);
         const int retired = ptg220_bootstrap_rollback(&state);
         if (retired < 0) status = retired;
         result->guard_errno = status < 0 ? -status : EPROTO;
@@ -307,16 +316,11 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
 
     struct ptg220_birth r = {.pidfd = -1};
     status = hold_reaper(&state, &r);
-    int hard = ptg220_deadline_fd(cutoff);
     int r_retired = 0;
     struct ptg220_caller_retirement retirement = {0};
     if (status < 0) {
         (void)ptg220_note_settlement_failure(&retirement.failure, PTG220_FAILURE_A_R_BIRTH,
                                             status, cutoff, 0, NULL);
-    }
-    if (status == 0 && hard < 0) {
-        status = ptg220_note_settlement_failure(&retirement.failure, PTG220_FAILURE_A_INITIAL_TIMER,
-            hard, cutoff, 0, NULL);
     }
     if (status == 0) status = read_result(&state, &r, &hard, result, &cutoff, &evidence, &r_retired, &retirement);
     if (status == -ETIMEDOUT && r_retired) (void)ptg220_signal_original(state.w.pidfd);

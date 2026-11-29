@@ -74,14 +74,15 @@ static int prepare_child(const struct ptg220_bootstrap_child *input, void **allo
 int ptg220_bootstrap_begin(uint64_t deadline_ns, const int *owner_pidfds, unsigned int owner_count,
                            const struct ptg220_owner_identity *owners, unsigned int owner_mode,
                            int immutable_request, const struct ptg220_descriptors *descriptors,
-                           struct ptg220_bootstrap *state) {
+                           int caller_settlement_timer, struct ptg220_bootstrap *state) {
     *state = (struct ptg220_bootstrap){
         .deadline_ns = deadline_ns, .owners = owner_pidfds, .owner_count = owner_count,
         .b = {.pidfd = -1}, .w = {.pidfd = -1}, .b_control = -1, .w_control = -1, .deadline = -1,
     };
     if (owner_pidfds == NULL || owners == NULL || owner_count < PTG_OWNER_WATCH_MIN ||
         owner_count > PTG_OWNER_WATCH_MAX || descriptors == NULL ||
-        deadline_ns > UINT64_MAX - PTG220_SETTLEMENT_NS || immutable_request < 0) return -EINVAL;
+        deadline_ns > UINT64_MAX - PTG220_SETTLEMENT_NS || immutable_request < 0 ||
+        caller_settlement_timer < 0) return -EINVAL;
     const int caller = ptg220_caller_preflight();
     if (caller < 0) return caller;
     const int verified = ptg220_verify_owners(owner_pidfds, owners, owner_count, owner_mode);
@@ -110,6 +111,7 @@ int ptg220_bootstrap_begin(uint64_t deadline_ns, const int *owner_pidfds, unsign
         struct ptg220_bootstrap_child context = {
             .deadline_ns = deadline_ns, .owner_count = owner_count,
             .caller = a, .uid = uid, .image = image, .parent_timer = timer,
+            .parent_settlement_timer = caller_settlement_timer,
             .parent_bootstrap = a_b[0], .child_bootstrap = a_b[1],
             .parent_helper = a_w[0], .child_helper = a_w[1],
         };

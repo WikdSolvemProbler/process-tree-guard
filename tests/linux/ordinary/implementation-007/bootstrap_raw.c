@@ -127,6 +127,7 @@ static _Noreturn void ptg220_raw_b_child(const struct ptg220_bootstrap_child *ch
     wire_close_fd(child->parent_bootstrap);
     wire_close_fd(child->parent_helper);
     wire_close_fd(child->parent_timer);
+    if (native(SYS_close, child->parent_settlement_timer, 0, 0, 0, 0) < 0) leave(125);
     const int timer = control_deadline_fd(deadline);
     if (timer < 0) leave(125);
     const int self = control_open_self_pidfd();
