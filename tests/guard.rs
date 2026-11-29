@@ -1207,13 +1207,40 @@ fn g60_the_log_is_a_line_per_request_on_standard_error_and_in_the_file() {
     let mut checks = Checks::new("log");
     let dir = TempDir::new("g60-");
     let log = text(&dir.join("extension.log"));
-    let result = extendable(&["--extension-log", &log], "20", &[testkit(), "extend-loop", "3", "1"]);
+    let ready = dir.join("ready");
+    let stdout = dir.join("stdout");
+    let stderr = dir.join("stderr");
+    let ready_name = text(&ready);
+    let mut command = guard_cmd(&extendable_args(
+        &["--extension-log", &log], "20", &[testkit(), "extend-loop", "3", "1", &ready_name],
+    ));
+    command.stdin(Stdio::piped())
+        .stdout(std::fs::File::create(&stdout).expect("capture G60 stdout"))
+        .stderr(std::fs::File::create(&stderr).expect("capture G60 stderr"));
+    let began = std::time::Instant::now();
+    let began_unix_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_millis() as i64);
+    let mut original = TestGuard::spawn(command, false).expect("start the configured-file guard");
+    assert!(wait_for_file(&ready, 8.0), "the payload did not reach its first-request gate");
+    let payload = read_id(&ready).expect("the gated payload published its process identifier");
+    original.check_extension_workers().expect("the seven extension workers are live and deny fresh suspend and terminate handles before the first request");
+    original.release_payload().expect("allow the original payload to make its requests");
+    let status = original.wait(22).expect("configured-file guard exceeded its test wait");
+    let stdout = std::fs::read(&stdout).expect("read the original G60 stdout");
+    let result = Out {
+        code: status.code().unwrap_or(-1) as u32,
+        stdout_len: stdout.len() as u64,
+        stdout,
+        stderr: std::fs::read(&stderr).expect("read the original G60 stderr"),
+        elapsed: began.elapsed(),
+        began_unix_ms,
+    };
     let lines = extension_lines(&result.err());
     checks.check("G60", "each request is a line on standard error starting with PROCESS_TREE_GUARD_EXTENSION:", result.code == 0 && lines.len() == 3, shown(&result));
     let line = lines.first().cloned().unwrap_or_default();
     let time = log_field(&line, "time").unwrap_or_default();
     checks.check("G60", "a line has the time (universal, to the millisecond), process, image, seconds, decision and reason",
-        time.len() == 24 && time.ends_with('Z') && log_field(&line, "pid").map_or(false, |p| p.parse::<u32>().is_ok())
+        time.len() == 24 && time.ends_with('Z') && log_field(&line, "pid").and_then(|p| p.parse::<u32>().ok()) == Some(payload)
             && log_field(&line, "image").as_deref() == Some("testkit.exe") && log_field(&line, "requested").as_deref() == Some("1")
             && log_field(&line, "granted").as_deref() == Some("1") && log_field(&line, "decision").as_deref() == Some("granted")
             && log_field(&line, "reason").map_or(false, |r| !r.is_empty()), line);

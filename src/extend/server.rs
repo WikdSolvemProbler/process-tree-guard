@@ -107,6 +107,17 @@ impl Extension {
             }
         };
         let started = tick();
+        let prestart = crate::cli_process::process_owning_cli();
+        let server_count = if prestart { INSTANCES as usize } else { 1 };
+        if prestart {
+            if let Err(error) = log.prepare_workers() {
+                if announce {
+                    log.note(&not_started_text(&error));
+                }
+                log.finish(LOG_FLUSH_MS);
+                return Err(error);
+            }
+        }
         let (wake, stop) = match create_events_with(
             |manual_reset| unsafe { CreateEventW(std::ptr::null_mut(), manual_reset, 0, std::ptr::null()) },
             |event| unsafe { let _ = CloseHandle(event); },
@@ -131,7 +142,7 @@ impl Extension {
             wake: wake as usize,
             grant_phase: AtomicU8::new(GRANTS_UNPUBLISHED),
             stopping: AtomicBool::new(false),
-            serving: AtomicUsize::new(1),
+            serving: AtomicUsize::new(server_count),
         });
         // From here on a failure drops the extension, which closes whatever exists.
         let mut extension = Extension {
@@ -150,44 +161,36 @@ impl Extension {
                     std::mem::size_of::<AssociateCompletionPort>() as u32))?;
             }
             let (port, stop_event) = (extension.port as usize, stop as usize);
-            // One serve thread starts now, for the first instance; it starts
-            // the thread of the next instance when a connection arrives, and
-            // so on, so a run that is never asked for an extension keeps one
-            // serve thread instead of one per instance.
-            let first = extension.pipes[0];
-            let mut rest = Rest::empty();
-            for pipe in extension.pipes.iter().skip(1) {
-                rest.slots[rest.len] = *pipe as usize;
-                rest.len += 1;
-            }
-            // Both threads start behind their gates, as a successor
-            // serve thread does in `spawn_next`: neither body runs —
-            // the serve thread posts no accept and decides no grant —
-            // until the starter has hardened the thread through its
-            // creation handle, and a thread that cannot be hardened
-            // is released dead and never serves.
-            let (serving, first) = (shared.clone(), first as usize);
-            let (server, server_gate) = spawn_gated("extension-server", move || serve(serving, first as Handle, stop_event as Handle, rest))?;
-            extension.servers.push(server);
-            let (monitor, monitor_gate) = match spawn_gated("extension-monitor", move || watch_job(&shared, port as Handle, stop_event as Handle)) {
-                Ok(pair) => pair,
-                Err(error) => {
-                    server_gate.release(false);
-                    return Err(error);
+            let mut gates = Vec::with_capacity(server_count + 1);
+            let startup = (|| -> Result<(), GuardError> {
+                for rank in 0..server_count {
+                    let pipe = extension.pipes[rank] as usize;
+                    let mut rest = Rest::empty();
+                    if !prestart {
+                        for pipe in extension.pipes.iter().skip(1) {
+                            rest.slots[rest.len] = *pipe as usize;
+                            rest.len += 1;
+                        }
+                    }
+                    let serving = shared.clone();
+                    let (server, gate) = spawn_gated("extension-server", move || {
+                        serve(serving, pipe as Handle, stop_event as Handle, rest);
+                    })?;
+                    extension.servers.push(server);
+                    gates.push(gate);
                 }
-            };
-            extension.monitor = Some(monitor);
-            // Retain every thread in Extension before the release, so a
-            // failing ACL operation leaves both gates to be released
-            // dead below: the rollback that drops the extension then
-            // signals stop and joins two threads that have already left.
-            let hardened = extension.servers.iter().chain(extension.monitor.iter())
-                .try_for_each(crate::cli_process::harden_worker);
-            let live = hardened.is_ok();
-            server_gate.release(live);
-            monitor_gate.release(live);
-            hardened?;
-            Ok(())
+                let (monitor, gate) = spawn_gated("extension-monitor", move || {
+                    watch_job(&shared, port as Handle, stop_event as Handle);
+                })?;
+                extension.monitor = Some(monitor);
+                gates.push(gate);
+                extension.servers.iter().chain(extension.monitor.iter())
+                    .try_for_each(crate::cli_process::harden_worker)
+            })();
+            for gate in gates {
+                gate.release(startup.is_ok());
+            }
+            startup
         })();
         match made {
             Ok(()) => Ok(extension),

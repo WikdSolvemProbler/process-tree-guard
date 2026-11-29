@@ -77,6 +77,8 @@ The plain run path table stands second.
 
 The extendable run path table stands third.
 
+The extension-start operation rows below retain an earlier lazy-worker inventory. They do not give a current startup total. The owning CLI now prepares four servers, its monitor and pending audit writers before payload launch, using Rust channels instead of native event gates. Thread creation, channel wakeups and the additional worker hardening must be included in any new cost inventory; the earlier total of 43 is not a current measurement. See the [worker repair evidence](../tests/evidence/windows-extension-worker-prelaunch-20261129-summary.json).
+
 | Step (source) | Calls | Count |
 |---|---|---|
 | Opening the log (`extend::open_log` → `extend::check_log_path`, `Log::start` in `src/extend/log.rs`) | `GetFileType` 1 (on the check's open; the handle that open made is handed through to the audit file, not opened or typed again) | 1 |

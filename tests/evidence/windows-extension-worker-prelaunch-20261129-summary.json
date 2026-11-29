@@ -1,0 +1,593 @@
+{
+  "title": "Windows extension workers prepared before payload launch",
+  "scope": "A focused Windows x64 MSVC correctness repair and two descriptive timing runs. Final protection and performance acceptance remain open.",
+  "construction": {
+    "base_commit": "5c0e6cbc60e1f736d0e4b49411cf8f1c7179a38a",
+    "archive": {
+      "bytes": 8181252,
+      "sha256": "a9f3a50f07bcbaa81fe616d2627a9e706d39b7ff8dd9c55babeca04ccb2f95c2"
+    },
+    "archived_files": 1288,
+    "archived_directories": 70,
+    "release_build": "The two feature-free release executables used the same build directory, target and native arguments. The recorded library and executable rustc command lines match. The candidate recompiles the five production postimages. The three regression postimages are used by the testkit test build.",
+    "rust": "1.98.1",
+    "llvm": "22.1.8",
+    "msvc": "14.51.36231",
+    "windows_sdk": "10.0.28000.0",
+    "executables": {
+      "A": {
+        "meaning": "pre-repair diagnostic control",
+        "bytes": 826368,
+        "sha256": "3ba04dba7f4abf5eda536afcc92bbc33c9c37f4899e8ca7ae5a8867c874c1a65"
+      },
+      "B": {
+        "meaning": "prelaunch worker repair",
+        "bytes": 832000,
+        "sha256": "7925909fc0532ea67571b3c6808ee7851b593a6b38d43691fa81a7a916641fce"
+      }
+    },
+    "compiled_source": [
+      {
+        "path": "src/cli_process.rs",
+        "role": "production",
+        "archived_stock": {
+          "bytes": 32959,
+          "sha256": "97b6f62df8e97b98bf245d64d10dc50a84795cee253e8d2208c4ed2789a844cb"
+        },
+        "candidate_as_built": {
+          "bytes": 33067,
+          "sha256": "0cd7f406f5c37dd3bb3217c3834c48b07899b5784c2cc5cfe4d5dd9ffc12e958"
+        },
+        "candidate_after_lf_normalization": {
+          "bytes": 32398,
+          "sha256": "e63dbf5135c761f41bb21a78699331be07bed7259e433d1cd8deb00f910d2d89"
+        }
+      },
+      {
+        "path": "src/extend.rs",
+        "role": "production",
+        "archived_stock": {
+          "bytes": 17751,
+          "sha256": "57602d3f6f75132f392eb8c4abfbbff13c6d1b6c490aebc5db97af4bec09b342"
+        },
+        "candidate_as_built": {
+          "bytes": 17784,
+          "sha256": "fc91fa8b97a57933bfd0fb45f6b94afce6787c94aa09c874a46ad89eacabb53d"
+        },
+        "candidate_after_lf_normalization": {
+          "bytes": 17422,
+          "sha256": "eb29785e1d5f97741668de1bcc7735ad8e71819acbb17f1dcb0bb30e6523d006"
+        }
+      },
+      {
+        "path": "src/extend/log.rs",
+        "role": "production",
+        "archived_stock": {
+          "bytes": 33682,
+          "sha256": "fad6b8120ea8e14ac786728fbf86ec102f2528cbf66e4aeb431ade9c90286115"
+        },
+        "candidate_as_built": {
+          "bytes": 34363,
+          "sha256": "0950d2cdf2cdc61009d2d14695f6a704ac81ea04f226fdbdfed9078d5826deb6"
+        },
+        "candidate_after_lf_normalization": {
+          "bytes": 33685,
+          "sha256": "c7ec1bcf7d365a149a3048cd245671a9274a72bc8e85e6cecfca504efa98c397"
+        }
+      },
+      {
+        "path": "src/extend/serve.rs",
+        "role": "production",
+        "archived_stock": {
+          "bytes": 26247,
+          "sha256": "7c701c3ac7c4c1755ce32a2fea4ad08fa1ab8ec01c4ddb4437f40e86b355ef72"
+        },
+        "candidate_as_built": {
+          "bytes": 24174,
+          "sha256": "e49107dadd7badd86672d1270d8a9258c62d408841dd0b5680d309f971538255"
+        },
+        "candidate_after_lf_normalization": {
+          "bytes": 23672,
+          "sha256": "3e4792cbdd10a7b0f91de8f4df1499b004344b8047db905746774f592bb04f40"
+        }
+      },
+      {
+        "path": "src/extend/server.rs",
+        "role": "production",
+        "archived_stock": {
+          "bytes": 14157,
+          "sha256": "a8e38cd0d46e33b98d9b9af15a3352b73fc540b6e37cae46c178d5ee28b37c25"
+        },
+        "candidate_as_built": {
+          "bytes": 13854,
+          "sha256": "7d725abaee9e1615173b3b76bfbe4718f34995659eebec401742a8a42ec0dd35"
+        },
+        "candidate_after_lf_normalization": {
+          "bytes": 13534,
+          "sha256": "e12a1740bfcf570778e8d4569a480bbf8c313da09b64dacb0a8043723be411ac"
+        }
+      },
+      {
+        "path": "tests/guard.rs",
+        "role": "regression",
+        "archived_stock": {
+          "bytes": 262083,
+          "sha256": "9a3885b956cc42a1e0e6ad51bb4e9e54b88ce302718dd284c89c23458099df92"
+        },
+        "candidate_as_built": {
+          "bytes": 263675,
+          "sha256": "bc0059d689c5c878680201b532fad85e5c5a9541fdd3036f306b3331e54f84ca"
+        },
+        "candidate_after_lf_normalization": {
+          "bytes": 260238,
+          "sha256": "25706ef117b21a38467759368c2e9d55d7eed740322dcef45d566a67d444c88a"
+        }
+      },
+      {
+        "path": "tests/support/suspension.rs",
+        "role": "regression",
+        "archived_stock": {
+          "bytes": 7603,
+          "sha256": "12c5344cca7e7792c20c363344f6b40833cf6d633538a2f6b1733ca3c0dd29d3"
+        },
+        "candidate_as_built": {
+          "bytes": 13462,
+          "sha256": "e1a23a7c40cc6fe3ca7955c2925ca9d4e7a69cad28cfc932e2b0ea42f5984002"
+        },
+        "candidate_after_lf_normalization": {
+          "bytes": 13131,
+          "sha256": "e40ae176ed7cd03d999e45b2733dbaab0e8aa4bd4c87e0370612c16a42f6bd34"
+        }
+      },
+      {
+        "path": "tests/support/testkit.rs",
+        "role": "regression",
+        "archived_stock": {
+          "bytes": 86656,
+          "sha256": "555c330b46a7fbc599651a2c8fdab71664905486172e24125bae5b62778f458b"
+        },
+        "candidate_as_built": {
+          "bytes": 87034,
+          "sha256": "e715dbb27e4870dc48906933519b22a3f890558edbf63c728591d03a00f662fe"
+        },
+        "candidate_after_lf_normalization": {
+          "bytes": 85346,
+          "sha256": "dc07c28f95918dae9feccea3a0d17318e0333c050aca5c188ce23d3db29c4381"
+        }
+      }
+    ],
+    "initial_archive_preparation_refusal": "The initial archive command rejected a misparsed object argument before source extraction. A corrected command produced the retained archive at the same commit.",
+    "initial_archive_preparation_evidence": {
+      "bytes": 431,
+      "sha256": "770ecddc44b129e2b77f4564cd9ebb30e6d93210fa6ebd82d60e6136d7c3bfd1"
+    }
+  },
+  "repair": {
+    "points": [
+      "An extendable real CLI starts and hardens the original four server threads and the monitor through their creator handles before launching its payload. Four server bodies can begin accepting after that preparation. The returning API keeps lazy server startup.",
+      "Audit workers are prepared before launch. An unused worker waits for its first line without running the idle callback. A confirmed retired worker leaves a closed sink and existing audit rules govern later grants. Refusal of an unconfirmed worker occurs before payload launch. A healthy audit file stays authoritative when the stderr copy is unavailable.",
+      "The base-deadline sample, owner checks, grant and rate accounting, and primary Job cleanup remain on the existing paths. The default fixed Manual path starts none of these extension workers."
+    ],
+    "boundary": "The repair covers worker creation relative to this invocation’s new payload. It leaves the standard Windows thread creation and hardening sequence in place, so it provides no atomic creation guarantee against an already-running process."
+  },
+  "correctness": {
+    "stock_negative_control": {
+      "check": "The revised G60 used the same test harness and payload against the pre-repair guard. The held original thread census before the first request observed one server, one monitor, and neither audit worker. G60 stopped at the expected missing-worker assertion without releasing a request.",
+      "native_test_exit_code": 101,
+      "outer_exit_code": 1,
+      "expected_roles": {
+        "server": 4,
+        "monitor": 1,
+        "stderr_audit": 1,
+        "file_audit": 1
+      },
+      "observed_roles": {
+        "server": 1,
+        "monitor": 1,
+        "stderr_audit": 0,
+        "file_audit": 0
+      },
+      "stdout": {
+        "bytes": 295,
+        "sha256": "ef144eb63cb86c0a3ea295567e7573bd2fdb5b99f59447a4ffd97dbf93626ce6"
+      },
+      "stderr": {
+        "bytes": 453,
+        "sha256": "e12516780b2bd63593ceb56f518845d2020a939d673974daa44165cb88f3f33d"
+      }
+    },
+    "candidate_g60": {
+      "native_test_exit_code": 0,
+      "worker_objects_covered": 7,
+      "fresh_denied_requests": 14,
+      "fixture": "At the gated payload entry before its first extension request, the test held and authenticated seven live named worker objects. It required access denied for fresh suspend and terminate rights separately, without exercising either action. Source ordering places the hardening before process creation.",
+      "configured_file_grants": 3,
+      "log_oracle": "Three configured-file grants matched the stderr records. Existing stderr-only and escaped-image checks also passed."
+    },
+    "candidate_library": {
+      "passed": 324,
+      "failed": 0,
+      "ignored": 0,
+      "native_exit_code": 0,
+      "test_seconds": 18.35,
+      "stdout": {
+        "bytes": 57194,
+        "sha256": "15e76b68255847f85bf19cb29c788d9e6c671d0a95df3bc3acae7329963625f6"
+      },
+      "stderr": {
+        "bytes": 7363,
+        "sha256": "4559ecdd7dc2771c52f047a546bf66366f9173a5fa9e8c98de8d7d8f3b7db2b3"
+      }
+    },
+    "candidate_exact_selectors": [
+      {
+        "id": "G60",
+        "selector": "g60_the_log_is_a_line_per_request_on_standard_error_and_in_the_file",
+        "exit_code": 0,
+        "stdout_sha256": "89acd10da8c0c2f91384fa572247b681440421d2f165e3c194548d9e03b97cf6",
+        "stderr_bytes": 0,
+        "seconds": 0.32
+      },
+      {
+        "id": "G62",
+        "selector": "g62_a_request_after_the_deadline_is_refused_even_if_the_supervisor_has_not_noticed",
+        "exit_code": 0,
+        "stdout_sha256": "13b301b14fcccc5dd1076af2ab9a4e7a84c48590acad6f5b300a0798d896beb3",
+        "stderr_bytes": 0,
+        "seconds": 4.59
+      },
+      {
+        "id": "G72",
+        "selector": "g72_a_request_from_a_client_that_has_gone_by_the_time_the_run_decides_is_refused",
+        "exit_code": 0,
+        "stdout_sha256": "ca4e17cb281c5316091a78f3606a8d2c3746c28f9dbd4e292a5b828e7399f701",
+        "stderr_bytes": 0,
+        "seconds": 8.03
+      },
+      {
+        "id": "B135",
+        "selector": "b135_no_more_instances_of_the_channel_can_be_made_and_its_access_list_is_for_the_current_user_only",
+        "exit_code": 0,
+        "stdout_sha256": "6664bd02d29f36f272643b75c612c22ac3b577e9a52fc330c4880fb9f9990a4e",
+        "stderr_bytes": 0,
+        "seconds": 0.1
+      },
+      {
+        "id": "G96",
+        "selector": "g96_no_program_imports_the_libraries_of_the_prompt_so_a_run_under_the_cap_does_not_load_them",
+        "exit_code": 0,
+        "stdout_sha256": "eb7a2510b3df0dd9aab4ee2cd351aa225d556581badef700c9bbf59c78420b11",
+        "stderr_bytes": 0,
+        "seconds": 0
+      },
+      {
+        "id": "G16",
+        "selector": "g16_streams_exit_code_and_stdin",
+        "exit_code": 0,
+        "stdout_sha256": "cbc0efff79752c1ecb7842c8611d0eb0ad0ae57b573c33c70f4ccf1b3a18f9b6",
+        "stderr_bytes": 0,
+        "seconds": 0.03
+      },
+      {
+        "id": "G17",
+        "selector": "g17_arguments_survive_quoting",
+        "exit_code": 0,
+        "stdout_sha256": "4286cc05be1e3a21c38b45f66d6f7cde50b829368f70bc89f9c59703299638e9",
+        "stderr_bytes": 0,
+        "seconds": 0.03
+      },
+      {
+        "id": "G66",
+        "selector": "g66_a_standard_error_whose_reader_has_gone_does_not_change_the_exit_code",
+        "exit_code": 0,
+        "stdout_sha256": "c8f09e76ac4c077122d729e27057f63837c96dcef39558b5e7ab399fff2c8b93",
+        "stderr_bytes": 0,
+        "seconds": 2.49
+      }
+    ],
+    "selector_scope": "The guarded runtime selectors used the candidate release executable. G96 inspected the testkit build’s Cargo-selected role images.",
+    "original_application_events": {
+      "candidate_library_and_builds": {
+        "bytes": 4875,
+        "sha256": "9e4a16b4802e7b1679105cf68f5995e020ce96a8d08b813e1aa91a722648b74e",
+        "exit_code": 0,
+        "elapsed_seconds": 163.4638699
+      },
+      "stock_g60_negative": {
+        "bytes": 4650,
+        "sha256": "b59c017e95050681e35a01f9d26877f19ef7a88f150690080043e77bf3109d08",
+        "exit_code": 1,
+        "elapsed_seconds": 1.682172
+      },
+      "candidate_selectors": {
+        "bytes": 7352,
+        "sha256": "5e89abc1372e3a7a7e77d23aa61ef6fe3f5f088a8180060619be802f32aee9cf",
+        "exit_code": 0,
+        "elapsed_seconds": 17.0829226
+      },
+      "manual_timing": {
+        "bytes": 2955,
+        "sha256": "71e78c43ff5c6c35fcb4cf2ab51fa113e7693ed7d5f48c7f96d869fd1b8ecebd",
+        "exit_code": 0,
+        "elapsed_seconds": 6.3615456
+      },
+      "unused_extension_timing": {
+        "bytes": 2966,
+        "sha256": "6b64835e00c03f847e38f9c67cc79bc36d60d71e21fc55f8edddb0defb33a6e0",
+        "exit_code": 0,
+        "elapsed_seconds": 6.5246136
+      }
+    }
+  },
+  "timing": {
+    "fixture": "Both runs used the existing fast relay workload on the same laptop, with default NO_WINDOW launch context, a common active executable path within each run, fixed alternating AB and BA pairs, exact 18-byte stdout and 13-byte stderr, and the same Job containment harness. The extendable run sent zero extension requests. The two modes are reported separately.",
+    "endpoint": "Integer elapsed nanoseconds from the existing slot runner’s QPC boundaries. Harness Job drain follows the timing endpoint. Each forced drain first reported one active member and ended at zero. All timings, including forced-drain slots and the first-pair tails, remain in scope. Harness intervention supplies zero evidence of natural retirement by the guard.",
+    "per_slot_command_timeout_seconds": 10,
+    "inner_deadline_seconds": 150,
+    "outer_deadline_seconds": 180,
+    "runs": [
+      {
+        "mode": "default Manual",
+        "pairs": 32,
+        "slots": 64,
+        "included_slots": 64,
+        "successful_exits_and_exact_streams": 64,
+        "original_slot_jobs_empty_after_drain": 64,
+        "forced_job_drains": {
+          "A": 2,
+          "B": 1,
+          "A_slot_indices": [
+            8,
+            40
+          ],
+          "B_slot_indices": [
+            42
+          ]
+        },
+        "arm_elapsed_ns": {
+          "A": {
+            "min": 45084800,
+            "median": 50961350,
+            "max": 158860900
+          },
+          "B": {
+            "min": 47535000,
+            "median": 50371650,
+            "max": 130732100
+          }
+        },
+        "paired_B_minus_A_ns": {
+          "min": -28128800,
+          "median": -650100,
+          "max": 9164700
+        },
+        "paired_signs": {
+          "negative": 17,
+          "positive": 15,
+          "zero": 0
+        },
+        "median_paired_B_minus_A_ns_by_order": {
+          "AB": 2376650,
+          "BA": -2918700
+        },
+        "mean_of_two_adjacent_pair_differences_ns": {
+          "min": -15784750,
+          "median": -66775,
+          "max": 3834000
+        },
+        "two_pair_block_signs": {
+          "negative": 8,
+          "positive": 8,
+          "zero": 0
+        },
+        "peak_working_set_bytes": {
+          "A": {
+            "min": 5472256,
+            "median": 5476352,
+            "max": 5951488
+          },
+          "B": {
+            "min": 5468160,
+            "median": 5484544,
+            "max": 5496832
+          },
+          "B_minus_A_arm_medians": 8192,
+          "paired_B_minus_A": {
+            "min": -458752,
+            "median": 8192,
+            "max": 20480
+          },
+          "paired_signs": {
+            "negative": 5,
+            "positive": 24,
+            "zero": 3
+          }
+        },
+        "evidence": {
+          "observations": {
+            "bytes": 82285,
+            "sha256": "bcb20b7e9ca19a2b8bc4fdf2e1945fcf766c2d9c2df0bcc1382d91d00aa0e65e"
+          },
+          "image_rotations": {
+            "bytes": 93051,
+            "sha256": "d452cb50bfb978908d38a254f00f7bca2d5254e9062d4a2ae195cf481c1e58b6"
+          },
+          "launch_plan": {
+            "bytes": 1835,
+            "sha256": "709381af16e52c73938a07e3aac2b2b396238edba4954fb271f28ff82c62dacd"
+          },
+          "runner": {
+            "bytes": 3619,
+            "sha256": "d99c30cc4ecc06778eebe09de517435cf1d902fd0effa7538a257b604bf1f302"
+          },
+          "native_stdout": {
+            "bytes": 30,
+            "sha256": "91f7fcb4b32bb51fe0a9186521e4ccb4df7d20faeaac5e594b00a2454daaca11"
+          },
+          "native_stderr": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        }
+      },
+      {
+        "mode": "Manual with --extendable and no extension request",
+        "pairs": 32,
+        "slots": 64,
+        "included_slots": 64,
+        "successful_exits_and_exact_streams": 64,
+        "original_slot_jobs_empty_after_drain": 64,
+        "forced_job_drains": {
+          "A": 4,
+          "B": 3,
+          "A_slot_indices": [
+            0,
+            3,
+            8,
+            31
+          ],
+          "B_slot_indices": [
+            30,
+            45,
+            53
+          ]
+        },
+        "arm_elapsed_ns": {
+          "A": {
+            "min": 47331200,
+            "median": 52718500,
+            "max": 193500600
+          },
+          "B": {
+            "min": 49777900,
+            "median": 53691450,
+            "max": 114987300
+          }
+        },
+        "paired_B_minus_A_ns": {
+          "min": -78513300,
+          "median": 339700,
+          "max": 7251100
+        },
+        "paired_signs": {
+          "negative": 14,
+          "positive": 18,
+          "zero": 0
+        },
+        "median_paired_B_minus_A_ns_by_order": {
+          "AB": 4150900,
+          "BA": -2098150
+        },
+        "mean_of_two_adjacent_pair_differences_ns": {
+          "min": -38798250,
+          "median": 1200175,
+          "max": 4085600
+        },
+        "two_pair_block_signs": {
+          "negative": 5,
+          "positive": 11,
+          "zero": 0
+        },
+        "peak_working_set_bytes": {
+          "A": {
+            "min": 6221824,
+            "median": 6234112,
+            "max": 6705152
+          },
+          "B": {
+            "min": 6328320,
+            "median": 6352896,
+            "max": 6402048
+          },
+          "B_minus_A_arm_medians": 118784,
+          "paired_B_minus_A": {
+            "min": -372736,
+            "median": 120832,
+            "max": 163840
+          },
+          "paired_signs": {
+            "negative": 1,
+            "positive": 31,
+            "zero": 0
+          }
+        },
+        "evidence": {
+          "observations": {
+            "bytes": 83307,
+            "sha256": "1fcc76974e374fb8f3edcfca514b9d295f240cf3a9d55cfa40a0b13c13eb2f28"
+          },
+          "image_rotations": {
+            "bytes": 92667,
+            "sha256": "ceddb6fcba16936eac83006f8ed80e1999dcac42196bc49c7d23adf848e5dadf"
+          },
+          "launch_plan": {
+            "bytes": 1867,
+            "sha256": "0466f5ce77816e8e937eaa0b7ae622e27d7a199cacb299584d431cc09e800cb2"
+          },
+          "runner": {
+            "bytes": 3852,
+            "sha256": "9a57d891f056433687ecd59d2148f7da0c73221ea38f1fde6243adb29333b6d8"
+          },
+          "native_stdout": {
+            "bytes": 30,
+            "sha256": "91f7fcb4b32bb51fe0a9186521e4ccb4df7d20faeaac5e594b00a2454daaca11"
+          },
+          "native_stderr": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        }
+      }
+    ],
+    "result": "The median paired candidate difference was -0.6501 ms in Manual and +0.3397 ms with unused extension. The AB and BA medians have opposing signs in both runs. Unused extension had a +1.200175 ms median of two-pair block averages, and the candidate’s median peak working set was 118,784 bytes larger. These are observed costs for this workload. Default-path slowdown, a general speed difference and equivalence all remain unresolved. The pre-repair control is ineligible as a final speed baseline."
+  },
+  "remaining_scope": [
+    "The separately created optional diagnostic output writer is outside this repair.",
+    "Post-first-grant supervisor mutex contention and complete process-cleanup census remain open.",
+    "This evidence covers the observed startup and test cases. It yields no competitor ranking or full benchmark or protection acceptance."
+  ],
+  "tooling_validation": {
+    "target": "x86_64-pc-windows-msvc",
+    "attempts": [
+      {
+        "scope": "Initial Cargo Clippy subcommand lookup",
+        "native_exit_code": 101,
+        "result": "The toolchain setup could not find std for the requested target (E0463). This attempt ended before source linting.",
+        "stdout": {
+          "bytes": 194,
+          "sha256": "c45e612575abeef05e99e88eb1e7aea52cddab9ad70d4f65ad20eaa65e92a9cf"
+        },
+        "stderr": {
+          "bytes": 1087,
+          "sha256": "7eb88a7322c7cc00251fd8bfa6af91267da3e59b5238386d4bdb4f0f865be184"
+        }
+      },
+      {
+        "scope": "Pinned MSVC Clippy, release, testkit, all targets, with -D warnings",
+        "native_exit_code": 101,
+        "result": "The extra strict flag made four existing source lints errors: too many arguments, two constant chunk-size lints, and a large enum variant.",
+        "stdout": {
+          "bytes": 194,
+          "sha256": "c45e612575abeef05e99e88eb1e7aea52cddab9ad70d4f65ad20eaa65e92a9cf"
+        },
+        "stderr": {
+          "bytes": 3767,
+          "sha256": "3ac4e3fb2f93ec3244dba8c27d2a833fa62a0634a423ff92cc40906b54d4c594"
+        }
+      },
+      {
+        "scope": "Local CI-equivalent Clippy check on the pinned MSVC toolchain",
+        "native_exit_code": 0,
+        "result": "The repository CI target, all-targets and all-features settings, and default warning policy were used. The local build was offline. The dev check finished in 10.81 seconds with warnings.",
+        "stdout": {
+          "bytes": 194,
+          "sha256": "c45e612575abeef05e99e88eb1e7aea52cddab9ad70d4f65ad20eaa65e92a9cf"
+        },
+        "stderr": {
+          "bytes": 81201,
+          "sha256": "88fb9cc6d754780c37850d12999a9cc31703c4ed99c5fac4e30ce5c343aa3581"
+        }
+      }
+    ]
+  }
+}

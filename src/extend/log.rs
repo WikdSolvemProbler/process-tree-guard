@@ -8,9 +8,8 @@ use super::*;
 
 use crate::sys::windows::{
 
-    CloseHandle, CreateEventW, FILE_TYPE_DISK, FILE_TYPE_PIPE, GetFileType, Handle, INFINITE,
-
-    INVALID_HANDLE, SetEvent, WaitForSingleObject,
+    FILE_TYPE_DISK, FILE_TYPE_PIPE, GetFileType, Handle, INVALID_HANDLE, WAIT_OBJECT_0,
+    WaitForSingleObject, raw_handle,
 
 };
 mod audit;
@@ -66,6 +65,7 @@ pub(super) struct Sink {
     /// queued line instead of a lock of the pending slot whose take
     /// could only report that the materials are gone.
     pub(super) started: AtomicBool,
+    protection_failed: AtomicBool,
 }
 
 /// Write the notice for the lines dropped since the last one, if any.
@@ -92,7 +92,7 @@ impl Sink {
         let dropped = Arc::new(AtomicUsize::new(0));
         let progress = Arc::new((Mutex::new(Progress { written: 0, failed: 0 }), Condvar::new()));
         let pending = Pending { lines, write, idle, done, name: name.into() };
-        Ok(Sink { queue: Mutex::new(Some(sender)), queued: AtomicUsize::new(0), progress, dropped, finished: Mutex::new(finished), thread: Mutex::new(None), pending: Mutex::new(Some(pending)), started: AtomicBool::new(false) })
+        Ok(Sink { queue: Mutex::new(Some(sender)), queued: AtomicUsize::new(0), progress, dropped, finished: Mutex::new(finished), thread: Mutex::new(None), pending: Mutex::new(Some(pending)), started: AtomicBool::new(false), protection_failed: AtomicBool::new(false) })
     }
 
     /// Start the sink's thread, the first time a line is queued for it. The
@@ -107,11 +107,17 @@ impl Sink {
     /// closed queue are — the failure the start of the run once reported
     /// before it began, now met by the first record, whose own refusal
     /// paths already carry it.
-    fn ensure_started(&self) {
+    fn ensure_started(&self, prestart: bool) {
         if self.started.load(Ordering::SeqCst) {
             return;
         }
-        let Some(mut pending) = relock(&self.pending).take() else { return };
+        // Keep the startup lock through hardening so prelaunch priming
+        // can join an earlier, still-in-flight attempt.
+        let mut startup = relock(&self.pending);
+        let Some(mut pending) = startup.take() else { return };
+        if !crate::cli_process::process_owning_cli() {
+            drop(startup);
+        }
         // The materials are taken: no later call can start the sink
         // again, whatever the spawn below does, so the flag is set
         // here, before it. A caller that raced this one already
@@ -127,37 +133,30 @@ impl Sink {
         // start built is the one the builder takes, and the emptied
         // field the closure drops allocates nothing.
         let name = std::mem::take(&mut pending.name);
-        // The gate the thread waits on before it touches a line: made
-        // before the thread is, so a thread that exists always has a
-        // gate that will be set. A gate that cannot be made ends the
-        // sink here, with no thread started.
-        let go = unsafe { CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null()) };
-        if go.is_null() {
-            relock(&self.queue).take();
-            return;
-        }
-        let live = Arc::new(AtomicBool::new(false));
-        let (thread_live, gate) = (live.clone(), go as usize);
+        let (go, gate) = sync_channel::<bool>(1);
         let spawned = std::thread::Builder::new().name(name).spawn(move || {
-            let go = gate as Handle;
-            unsafe {
-                WaitForSingleObject(go, INFINITE);
-                CloseHandle(go);
-            }
-            if !thread_live.load(Ordering::SeqCst) {
-                // Released dead: the materials go with the thread and
-                // nothing is written, as a gated worker that could not
-                // be hardened is never given its payload.
+            if !matches!(gate.recv(), Ok(true)) {
                 return;
             }
             let Pending { lines, mut write, mut idle, done, .. } = pending;
+            let mut before_first = prestart;
             loop {
-                let line = match idle.as_mut() {
-                    None => match lines.recv() {
+                let line = match (before_first, idle.as_mut()) {
+                    (true, _) => match lines.recv() {
+                        Ok(line) => {
+                            before_first = false;
+                            line
+                        }
+                        Err(_) => {
+                            let _ = done.send(());
+                            return;
+                        }
+                    },
+                    (false, None) => match lines.recv() {
                         Ok(line) => line,
                         Err(_) => break,
                     },
-                    Some(idle) => match lines.recv_timeout(Duration::from_millis(RETRY_MS)) {
+                    (false, Some(idle)) => match lines.recv_timeout(Duration::from_millis(RETRY_MS)) {
                         Ok(line) => line,
                         Err(RecvTimeoutError::Timeout) => {
                             idle(false);
@@ -193,20 +192,27 @@ impl Sink {
         });
         match spawned {
             Ok(thread) => {
-                // Real CLI only: a payload must not suspend a worker holding audit state.
                 let hardened = crate::cli_process::harden_worker(&thread).is_ok();
-                *relock(&self.thread) = Some(thread);
-                // The gate is released only now, live when the thread
-                // was hardened and dead when it was not: the thread
-                // takes its first line after this, never before.
-                live.store(hardened, Ordering::SeqCst);
-                unsafe { SetEvent(go) };
-                if !hardened {
+                if hardened {
+                    *relock(&self.thread) = Some(thread);
+                    let _ = go.send(true);
+                } else {
+                    let _ = go.send(false);
                     relock(&self.queue).take();
+                    // Keep the original even on a failed wait. Prelaunch
+                    // preparation refuses if its retirement is unconfirmed.
+                    let stopped = unsafe {
+                        WaitForSingleObject(raw_handle(&thread), LOG_FLUSH_MS as u32)
+                    } == WAIT_OBJECT_0;
+                    if stopped {
+                        let _ = thread.join();
+                    } else {
+                        *relock(&self.thread) = Some(thread);
+                        self.protection_failed.store(true, Ordering::Release);
+                    }
                 }
             }
             Err(_) => {
-                unsafe { CloseHandle(go) };
                 relock(&self.queue).take();
             }
         }
@@ -224,7 +230,7 @@ impl Sink {
     /// sink queues a reference to the same text — an atomic count,
     /// not another allocation and copy of the whole line per sink.
     pub(super) fn enqueue_shared(&self, line: &Arc<str>) -> Option<usize> {
-        self.ensure_started();
+        self.ensure_started(false);
         let queue = relock(&self.queue);
         let sender = queue.as_ref()?;
         if sender.try_send(line.clone()).is_err() {
@@ -415,6 +421,18 @@ impl Log {
             file_sink = Some(sink);
         }
         Ok(Log { sinks, file_sink, blocked, only })
+    }
+
+    /// Prepare only the existing sinks, before a real CLI can launch its payload.
+    pub(super) fn prepare_workers(&self) -> Result<(), GuardError> {
+        for sink in &self.sinks {
+            sink.ensure_started(true);
+            let _startup = relock(&sink.pending);
+            if sink.protection_failed.load(Ordering::Acquire) {
+                return Err(GuardError("cannot protect an extension audit worker".into()));
+            }
+        }
+        Ok(())
     }
 
     /// A log that keeps its lines in `lines`, for the tests of other modules. With `fail`, it

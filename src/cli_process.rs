@@ -85,6 +85,10 @@ pub(crate) fn returning<T>(body: impl FnOnce() -> T) -> T {
 
 static REAL_CLI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+pub(crate) fn process_owning_cli() -> bool {
+    REAL_CLI.load(std::sync::atomic::Ordering::Acquire)
+}
+
 fn is_gate(kind: Role) -> bool { kind == Role::Gate }
 fn is_full(kind: Role) -> bool { kind == Role::Full }
 

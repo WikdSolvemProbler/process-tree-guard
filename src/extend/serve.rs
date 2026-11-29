@@ -18,7 +18,7 @@ use crate::sys::windows::{
 
     ResetEvent, SetEvent, Sleep, WAIT_OBJECT_0, WAIT_TIMEOUT, WaitForMultipleObjects,
 
-    WaitForSingleObject, WriteFile, os_error,
+    WaitForSingleObject, WriteFile,
 
 };
 mod decide;
@@ -282,97 +282,43 @@ impl Rest {
     }
 }
 
-/// The gate of a thread started by `spawn_gated`: the thread waits
-/// on the gate's event before it runs its body, and `release` is
-/// what lets it — live, to run the body, or dead, to end without
-/// running it.
-pub(super) struct Gate {
-    go: Handle,
-    live: Arc<AtomicBool>,
-}
+/// A startup decision has one sender and one slot. Dropping the sender
+/// releases the waiter dead, including on partial startup rollback.
+pub(super) struct Gate(SyncSender<bool>);
 
 impl Gate {
-    pub(super) fn release(&self, live: bool) {
-        self.live.store(live, Ordering::SeqCst);
-        unsafe { SetEvent(self.go) };
+    pub(super) fn release(self, live: bool) {
+        let _ = self.0.send(live);
     }
 }
 
-/// Start a thread behind a gate, in the shape of the gate
-/// `spawn_next` builds for a successor serve thread: the thread
-/// waits for its gate before it is given any work, so the starter
-/// can harden it through its creation handle first — as every
-/// other worker of a process-owning invocation is hardened before
-/// it is given any payload — and a thread that cannot be hardened
-/// is released dead and never runs its body. The gate event is
-/// closed by the thread itself once it has waited on it.
+/// Start a thread whose body cannot run until its creator releases the gate.
 pub(super) fn spawn_gated(name: &str, body: impl FnOnce() + Send + 'static) -> Result<(JoinHandle<()>, Gate), GuardError> {
-    let go = unsafe { CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null()) };
-    if go.is_null() {
-        return Err(os_error());
-    }
-    let live = Arc::new(AtomicBool::new(false));
-    let (thread_live, gate) = (live.clone(), go as usize);
-    let spawned = std::thread::Builder::new().name(name.into()).spawn(move || {
-        let go = gate as Handle;
-        unsafe {
-            WaitForSingleObject(go, INFINITE);
-            CloseHandle(go);
-        }
-        if thread_live.load(Ordering::SeqCst) {
+    let (go, gate) = sync_channel::<bool>(1);
+    let handle = std::thread::Builder::new().name(name.into()).spawn(move || {
+        if matches!(gate.recv(), Ok(true)) {
             body();
         }
-    });
-    match spawned {
-        Ok(handle) => Ok((handle, Gate { go, live })),
-        Err(error) => {
-            unsafe { CloseHandle(go) };
-            Err(GuardError(format!("cannot start the extension thread: {}", error)))
-        }
-    }
+    }).map_err(|error| GuardError(format!("cannot start the extension thread: {}", error)))?;
+    Ok((handle, Gate(go)))
 }
 
-/// Start the serve thread of the instance `pipe`, which takes `rest` as its
-/// own unserved instances. The thread waits at a gate until it has been
-/// hardened, as the threads started with the run are hardened before the run
-/// proceeds: a thread that cannot be hardened accounts for its instance as
-/// stopped serving and never serves. None when the thread cannot be started
-/// at all: the instance then stays unserved, a client that reaches it waits
-/// as a client of a busy channel waits, and the next connection taken by the
-/// thread that tried tries the start again.
+/// The returning route starts one successor when this instance first takes
+/// a connection. A successfully created but dead-released worker balances
+/// its serving count; a failed spawn has no serving count to undo.
 fn spawn_next(shared: &Arc<Shared>, pipe: usize, stop: usize, rest: Rest) -> Option<JoinHandle<()>> {
-    let go = unsafe { CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null()) };
-    if go.is_null() {
-        return None;
-    }
-    let live = Arc::new(AtomicBool::new(false));
-    let (thread_shared, thread_live, gate) = (shared.clone(), live.clone(), go as usize);
-    let spawned = std::thread::Builder::new().name("extension-server".into()).spawn(move || {
-        let go = gate as Handle;
-        unsafe {
-            WaitForSingleObject(go, INFINITE);
-            CloseHandle(go);
-        }
-        if !thread_live.load(Ordering::SeqCst) {
+    let (go, gate) = sync_channel::<bool>(1);
+    let thread_shared = shared.clone();
+    let handle = std::thread::Builder::new().name("extension-server".into()).spawn(move || {
+        if matches!(gate.recv(), Ok(true)) {
+            serve(thread_shared, pipe as Handle, stop as Handle, rest);
+        } else {
             stopped_serving(&thread_shared);
-            return;
         }
-        serve(thread_shared, pipe as Handle, stop as Handle, rest);
-    });
-    match spawned {
-        Ok(handle) => {
-            shared.serving.fetch_add(1, Ordering::SeqCst);
-            if crate::cli_process::harden_worker(&handle).is_ok() {
-                live.store(true, Ordering::SeqCst);
-            }
-            unsafe { SetEvent(go) };
-            Some(handle)
-        }
-        Err(_) => {
-            unsafe { CloseHandle(go) };
-            None
-        }
-    }
+    }).ok()?;
+    shared.serving.fetch_add(1, Ordering::SeqCst);
+    Gate(go).release(crate::cli_process::harden_worker(&handle).is_ok());
+    Some(handle)
 }
 
 /// Serve one instance of the pipe. `rest` names the instances that have no

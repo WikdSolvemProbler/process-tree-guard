@@ -16,9 +16,9 @@
 //! arrives after the deadline is refused, whether or not the supervisor has yet
 //! noticed that the deadline passed.
 //!
-//! The pipe has four instances, each served by a thread of its own, started one
-//! per connection as connections arrive, and what one
-//! connection can cost is bounded: who the client is, and its share of the rate, are
+//! The pipe has four instances. A real CLI starts and hardens each server before
+//! launching the command; returning callers start one per arriving connection.
+//! What one connection can cost is bounded: who the client is and its share of the rate are
 //! settled before a byte of its message is waited for, and the waits are short. The
 //! pipe has no outgoing buffer, so a reply is written only as far as the client reads
 //! it; a grant whose reply is not taken in time is withdrawn, so that the client and

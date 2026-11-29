@@ -1141,7 +1141,16 @@ fn main() {
         }
         "extend-loop" => {
             // COUNT requests of SECONDS each, one line of the answer per request.
-            need(rest, 2, "extend-loop COUNT SECONDS");
+            if !matches!(rest.len(), 2 | 3) {
+                usage("usage: testkit extend-loop COUNT SECONDS [READY]");
+            }
+            if let Some(ready) = rest.get(2) {
+                publish_own_id(Path::new(ready));
+                let mut release = [0];
+                if std::io::stdin().read_exact(&mut release).is_err() || release != [b'1'] {
+                    exit(1);
+                }
+            }
             let count: usize = number(&rest[0], "COUNT");
             for _ in 0..count {
                 println!("{}", extension_line(process_tree_guard::extend(seconds(&rest[1]))).0);

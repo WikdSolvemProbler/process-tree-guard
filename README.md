@@ -420,6 +420,8 @@ A separate [Windows DLL-binding diagnostic](tests/evidence/windows-provider-bind
 
 A separate [C runtime linkage comparison](tests/evidence/windows-crt-linkage-diagnostic-20261128-summary.json) used unchanged guard source, passed 324 library tests and eight selected checks, and completed a 768-run counterbalanced confirmation after its pilot. It did not pass the preregistered speed screen. The production linkage remains unchanged.
 
+The [extension-worker hardening repair](tests/evidence/windows-extension-worker-prelaunch-20261129-summary.json) creates and protects its authority and audit workers before payload launch. The old control failed the new seven-worker check; the repaired source passed 324 library tests and eight targeted checks. Two 64-run diagnostics leave performance acceptance open, including a +0.340 ms paired median with extensions enabled but unused.
+
 The test suite and the campaign record stand under [tests/](tests/README.md). [Testing and Benchmark](wiki/Testing-and-Benchmark.md) says how to run the suite and read a result. [Measurement](wiki/Measurement.md) states the cost of each path as counted native calls above a floor.
 
 [↑ Back to Contents](#contents)
