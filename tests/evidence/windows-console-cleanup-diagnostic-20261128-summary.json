@@ -466,5 +466,264 @@
     "Console::finish was the largest traced interval after child finish. In the finer trace, input cleanup was the largest console group on all four ON slots, concentrated in owner turns 1 and 5. Each input span times the combined duplicate check and any attempted attachment, input flush, census and detach. These spans do not establish attachment success or the number of distinct consoles.",
     "Both first slots were unusually long and all samples remain in the results. In each phase the ON-minus-OFF median difference changed sign between the two blocks. Trace timestamps have 0.01 ms displayed resolution and trace work is part of the observed durations. These samples do not establish a stable tracing effect, a speed improvement, or the cause of a competitive latency gap.",
     "The digest references identify retained originals. Raw observations contain local execution details and stay private. This diagnostic was unscored and gives no ranking or protection credit."
-  ]
+  ],
+  "native_call_followup": {
+    "scope": "One private feature-free x64 MSVC diagnostic built from commit 4939e99c7bee3efd8f5261faf342c4ee69517aa3. It narrows the call breakdown of the parent-only console cleanup on the existing NO_WINDOW fast relay. It does not compare historical executables or rank competitors.",
+    "build": {
+      "source_commit": "4939e99c7bee3efd8f5261faf342c4ee69517aa3",
+      "archived_files": 1289,
+      "archived_directories": 70,
+      "archive": {
+        "bytes": 8191459,
+        "sha256": "be459ecb01cae742aa8069d804d48852ccff7d0b91610d12a81621a44aabf83e"
+      },
+      "only_source_difference": {
+        "path": "src/cli_process.rs",
+        "base": {
+          "bytes": 33067,
+          "sha256": "0cd7f406f5c37dd3bb3217c3834c48b07899b5784c2cc5cfe4d5dd9ffc12e958"
+        },
+        "traced": {
+          "bytes": 35966,
+          "sha256": "96282945e88b96e98632bc43144dbde1726ed2bc56258fc435a80ca06ef8a883"
+        }
+      },
+      "workload": {
+        "bytes": 14170,
+        "sha256": "dff93785eab981e1c72ac5b4bd6574c31c97c6b428ee9fd3c50396f42df55369"
+      },
+      "executable": {
+        "bytes": 836608,
+        "sha256": "100d4a2e17b40b2e12dd1fa3ced22ef6e6197e867bb3936b44a761159cc23986"
+      }
+    },
+    "execution": {
+      "schedule": [
+        "OFF",
+        "ON",
+        "ON",
+        "OFF",
+        "OFF",
+        "ON",
+        "ON",
+        "OFF"
+      ],
+      "outer_deadline_seconds": 90,
+      "work_deadline_seconds": 75,
+      "attempted": 8,
+      "passed": 8,
+      "zero_guard_exits": 8,
+      "empty_slot_jobs_on_first_drain_observation": 8,
+      "forced_drains": 0,
+      "unattempted": [],
+      "output": "All relay stdout and stderr payload bytes matched. Trace-on stderr adds the expected strict trace suffix, so the campaign runner recorded an output mismatch on those four rows. Separate diagnostic checks passed.",
+      "elapsed_ms_by_slot": [
+        126.8179,
+        52.9228,
+        50.2265,
+        41.3751,
+        40.8729,
+        50.2357,
+        55.3211,
+        49.6234
+      ],
+      "median_elapsed_ms_by_trace_mode": {
+        "OFF": 45.49925,
+        "ON": 51.57925
+      },
+      "median_trace_intervals_ms": {
+        "child finished -> job empty": 0.02,
+        "job empty -> console finish begin": 0,
+        "console finish begin -> console finish end": 1.45
+      }
+    },
+    "console": {
+      "on_slot_call_counts": {
+        "input_turns": 9,
+        "successful_attachments": 2,
+        "failed_attachments": 4,
+        "duplicate_skips": 3,
+        "input_opens": 2,
+        "input_flushes": 2,
+        "input_closes": 2,
+        "complete_censuses": 2,
+        "successful_detachments": 2
+      },
+      "failed_attach_last_errors_in_each_on_slot": [
+        6,
+        6,
+        5,
+        5
+      ],
+      "measurements": [
+        {
+          "slot": 1,
+          "groups_centimilliseconds": {
+            "owner_turns": 9,
+            "setup_before_first_owner": 12,
+            "owner_boundary": 29,
+            "owner_process_id_and_branch": 2,
+            "owner_input": 83,
+            "owner_ancestry": 11,
+            "other_console": 0,
+            "console_total": 137
+          },
+          "native_durations_ns": {
+            "attach_ok": 523700,
+            "attach_failed": 24900,
+            "open_ok": 53500,
+            "flush_ok": 49400,
+            "close_ok": 18100,
+            "census_complete": 54900,
+            "detach_ok": 22900,
+            "total": 747400
+          }
+        },
+        {
+          "slot": 2,
+          "groups_centimilliseconds": {
+            "owner_turns": 9,
+            "setup_before_first_owner": 9,
+            "owner_boundary": 29,
+            "owner_process_id_and_branch": 2,
+            "owner_input": 96,
+            "owner_ancestry": 11,
+            "other_console": 0,
+            "console_total": 147
+          },
+          "native_durations_ns": {
+            "attach_ok": 670100,
+            "attach_failed": 31000,
+            "open_ok": 63400,
+            "flush_ok": 39000,
+            "close_ok": 18500,
+            "census_complete": 47100,
+            "detach_ok": 24400,
+            "total": 893500
+          }
+        },
+        {
+          "slot": 5,
+          "groups_centimilliseconds": {
+            "owner_turns": 9,
+            "setup_before_first_owner": 13,
+            "owner_boundary": 30,
+            "owner_process_id_and_branch": 1,
+            "owner_input": 88,
+            "owner_ancestry": 11,
+            "other_console": 0,
+            "console_total": 143
+          },
+          "native_durations_ns": {
+            "attach_ok": 613400,
+            "attach_failed": 27700,
+            "open_ok": 59400,
+            "flush_ok": 48600,
+            "close_ok": 14500,
+            "census_complete": 40000,
+            "detach_ok": 15100,
+            "total": 818700
+          }
+        },
+        {
+          "slot": 6,
+          "groups_centimilliseconds": {
+            "owner_turns": 9,
+            "setup_before_first_owner": 11,
+            "owner_boundary": 28,
+            "owner_process_id_and_branch": 2,
+            "owner_input": 98,
+            "owner_ancestry": 8,
+            "other_console": 1,
+            "console_total": 148
+          },
+          "native_durations_ns": {
+            "attach_ok": 625800,
+            "attach_failed": 23800,
+            "open_ok": 63100,
+            "flush_ok": 92000,
+            "close_ok": 11700,
+            "census_complete": 54400,
+            "detach_ok": 23300,
+            "total": 894100
+          }
+        }
+      ],
+      "interpretation": [
+        "Successful AttachConsole calls were the largest timed native-call category. Their sums were 0.5237 to 0.6701 ms per trace, about 38 to 46 percent of the instrumented console finish. Failed attachments totaled 0.0238 to 0.0310 ms and input flushes totaled 0.0390 to 0.0920 ms. Neither category dominated this four-trace sample.",
+        "The call stopwatch includes return classification and immediate failure-only last-error capture. Group durations are rounded trace intervals and include observer work. Successful attachment counts establish two successful calls per trace. Console identities were not recorded.",
+        "The 126.8179 ms first-slot observation remains included. The OFF and ON medians are descriptive timings from the same instrumented image. They provide no isolated tracing cost or stock speed effect. The observed timings do not support dropping live ancestry checks, console attachments, or input cleanup."
+      ]
+    },
+    "evidence": {
+      "observations": {
+        "bytes": 27126,
+        "sha256": "ed1a0fc02d88f987fed141de1766b5878a9a1910e18dd7462b90310945174f3f"
+      },
+      "summary": {
+        "bytes": 1758,
+        "sha256": "db2173790c149fb0ae2c733d6e1437d2cddbbadcbf048a6892e959bb085310de"
+      },
+      "call_breakdown": {
+        "bytes": 14111,
+        "sha256": "695d571053ec592c1c587ffac9c0e060893c9b1510e97c2a1f21d2e102fd0fff"
+      },
+      "native_result": {
+        "bytes": 206,
+        "sha256": "86482bf6ff5eb30258214cfc536d7db53d0818e3a65ec086bfe76d40d2c51b2d"
+      },
+      "workload_stdout": {
+        "bytes": 35,
+        "sha256": "47a620d4d9b9b1c757b5f6caa154827a52f7a29279aaf51bee10754e133d014c"
+      },
+      "workload_stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "relay_stdout_all_eight": {
+        "bytes": 18,
+        "sha256": "78110fc975955371f2139b756fe532564ba0e12ff273753fd76b0903ddf3b952"
+      },
+      "relay_stderr_trace_off_all_four": {
+        "bytes": 13,
+        "sha256": "e851e4ec4b01288d76d533c61adabbdaf47c2361c5115511b34013aef73c4906"
+      },
+      "relay_stderr_trace_on": [
+        {
+          "slot": 1,
+          "bytes": 5284,
+          "sha256": "8d22eb89f9a4ddd3c8ad4a7ce04a6f091d198a8483d04514e041223da1709894"
+        },
+        {
+          "slot": 2,
+          "bytes": 5285,
+          "sha256": "6423b395aee0dcb26f67e0375955e4a129a753b518a17807fdbb46131e88ff38"
+        },
+        {
+          "slot": 5,
+          "bytes": 5283,
+          "sha256": "dddf0cc15987ceed0f37389fbbcc167c880c60a6e539d0d836f3dca65fa62e3f"
+        },
+        {
+          "slot": 6,
+          "bytes": 5284,
+          "sha256": "6f14fa7727a9679b4cb70098c3727356f5ba46f5c0a6827b9545ef397b6bab27"
+        }
+      ],
+      "original_application_events": {
+        "build": {
+          "bytes": 5229,
+          "sha256": "efe97e2c1abb774770a1b3be7becda98c599444310e2b615deb4c44ae3c4c8df",
+          "exit_code": 0,
+          "elapsed_seconds": 29.6527343
+        },
+        "diagnostic": {
+          "bytes": 4245,
+          "sha256": "84eeb7844ada3d1644ad79db131a592291e1bf2a944fdf61a697787e07761352",
+          "exit_code": 0,
+          "elapsed_seconds": 1.9892825
+        }
+      }
+    }
+  }
 }
