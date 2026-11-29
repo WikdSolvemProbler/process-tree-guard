@@ -1,0 +1,1091 @@
+{
+  "schema": "windows-deferred-timestamp-only-trace-evidence-v2",
+  "date": "2026-11-29",
+  "repair": {
+    "patch": {
+      "bytes": 4498,
+      "sha256": "8fd8ca9fbc9bcae89d79d6eb726ce082fb8f3b32f3ff4a9d0c680ebc8199bb9f"
+    },
+    "pre_post": {
+      "src/engine.rs": {
+        "preimage": {
+          "bytes": 39044,
+          "sha256": "e3966fa807bd2be096666eded4e77c84042b409e4bdb0dc9651dba8dae0ecabe"
+        },
+        "postimage": {
+          "bytes": 39253,
+          "sha256": "33743ab962bc926fe348f03947c11eedd3f0614e37d75d526cbee521544fc2f6"
+        }
+      },
+      "src/engine/trace.rs": {
+        "preimage": {
+          "bytes": 4422,
+          "sha256": "608778139ee879d387bb2d063f02cacd5e7953f736b2821783130b5d39385609"
+        },
+        "postimage": {
+          "bytes": 4468,
+          "sha256": "23ec53a19855727189d387fed86305db07693c43391b6e8f73f512781e4c9155"
+        }
+      }
+    },
+    "scope": "Capture the same three enabled in-run timestamps as optional durations. Format and emit the deferred lines after cleanup. The disabled branch takes no clock sample or heap allocation for these timestamps."
+  },
+  "build": {
+    "actual_base_commit": "80e414d6b9d87ae75f769c7c18762c5dcd3e794e",
+    "scope": "Pinned base plus two timestamp-only source postimages, fresh feature-free Windows x64 MSVC opt3 release build, locked and offline, no PGO. The feature-free artifact was retained before the testkit build.",
+    "source_inputs_pre_post": 184,
+    "role_inputs_pre_post": 40,
+    "local_dep_info_paths": 79,
+    "dep_info_files": 14,
+    "observed_paths_missing_pre_pin": 0,
+    "retained_image": {
+      "bytes": 849920,
+      "sha256": "a6215206c9e84895e421cabd24c3278bdf0806f11c0147883fc97662352d9966"
+    },
+    "exit": 0,
+    "lib_testkit": {
+      "pass": 325,
+      "fail": 0,
+      "nested_pass_count_excluded": 1
+    },
+    "focus": {
+      "case": "G85",
+      "pass": 1,
+      "fail": 0,
+      "assertions_passed": 9,
+      "scope": "Feature-free subject with existing testkit fixture. Unread stderr in default and extendable modes, trace and notice on read stderr, trace-off suppression, closed-stderr handling for deadline, native exit and argument error."
+    }
+  },
+  "diagnostic": {
+    "scope": "One balanced default Manual trace-off NO_WINDOW relay case on one Windows PC. q304 feature-free A versus q342 timestamp-only feature-free B. Held bank file identity checked before, active and retired at the same subject pathname. Trace and timing aliases cleared; exact relay streams on all rows.",
+    "A": {
+      "bytes": 849408,
+      "sha256": "19ee99ec114714f518f0b6d6a7ac1cd7f7df2db56e48c896afb730b9445263ce"
+    },
+    "B": {
+      "bytes": 849920,
+      "sha256": "a6215206c9e84895e421cabd24c3278bdf0806f11c0147883fc97662352d9966"
+    },
+    "outer_exit": 0,
+    "native_exit": 0,
+    "role_postpins": 52,
+    "exposures": 64,
+    "pairs": 32,
+    "blocks": 16,
+    "stream_files_matched": 128,
+    "all_recorded_native_exits_zero": true,
+    "all_final_outer_jobs_zero": true,
+    "cache_prefix_absent_after": true,
+    "statistics": {
+      "arms": {
+        "A": {
+          "elapsed_median_ms": 55.4659,
+          "elapsed_min_ms": 51.3316,
+          "elapsed_max_ms": 167.7086,
+          "nearest_rank_p95_ms": 69.7166,
+          "forced": 2,
+          "cpu_median_ms": 15.625,
+          "peak_median_bytes": 5488640.0
+        },
+        "B": {
+          "elapsed_median_ms": 54.56505,
+          "elapsed_min_ms": 49.1588,
+          "elapsed_max_ms": 122.8529,
+          "nearest_rank_p95_ms": 59.4852,
+          "forced": 3,
+          "cpu_median_ms": 15.625,
+          "peak_median_bytes": 5496832.0
+        }
+      },
+      "paired_B_minus_A_median_ms": -0.9022,
+      "positive": 14,
+      "negative": 18,
+      "zero": 0,
+      "AB_median_ms": 2.19175,
+      "BA_median_ms": -5.0655,
+      "ABBA_block_mean_median_ms": -2.02685,
+      "first_half_pair_median_ms": -1.1203,
+      "second_half_pair_median_ms": -0.18005
+    },
+    "row_fields": [
+      "index",
+      "pair",
+      "leg",
+      "order",
+      "image",
+      "mode",
+      "elapsed_ms",
+      "cpu_ms",
+      "peak_working_set_bytes",
+      "harness_forced_slot_drain",
+      "outer_job_final_active"
+    ],
+    "rows": [
+      [
+        0,
+        0,
+        0,
+        "AB",
+        "A",
+        "manual",
+        167.7086,
+        46.875,
+        5959680,
+        false,
+        0
+      ],
+      [
+        1,
+        0,
+        1,
+        "AB",
+        "B",
+        "manual",
+        122.8529,
+        31.25,
+        5496832,
+        false,
+        0
+      ],
+      [
+        2,
+        1,
+        0,
+        "BA",
+        "B",
+        "manual",
+        57.3078,
+        15.625,
+        5505024,
+        false,
+        0
+      ],
+      [
+        3,
+        1,
+        1,
+        "BA",
+        "A",
+        "manual",
+        54.5788,
+        15.625,
+        5480448,
+        false,
+        0
+      ],
+      [
+        4,
+        2,
+        0,
+        "AB",
+        "A",
+        "manual",
+        53.5506,
+        31.25,
+        5492736,
+        false,
+        0
+      ],
+      [
+        5,
+        2,
+        1,
+        "AB",
+        "B",
+        "manual",
+        55.2711,
+        31.25,
+        5509120,
+        false,
+        0
+      ],
+      [
+        6,
+        3,
+        0,
+        "BA",
+        "B",
+        "manual",
+        53.1309,
+        31.25,
+        5496832,
+        false,
+        0
+      ],
+      [
+        7,
+        3,
+        1,
+        "BA",
+        "A",
+        "manual",
+        54.1572,
+        15.625,
+        5492736,
+        true,
+        0
+      ],
+      [
+        8,
+        4,
+        0,
+        "AB",
+        "A",
+        "manual",
+        51.3316,
+        15.625,
+        5496832,
+        false,
+        0
+      ],
+      [
+        9,
+        4,
+        1,
+        "AB",
+        "B",
+        "manual",
+        55.9074,
+        15.625,
+        5492736,
+        false,
+        0
+      ],
+      [
+        10,
+        5,
+        0,
+        "BA",
+        "B",
+        "manual",
+        49.1588,
+        15.625,
+        5505024,
+        false,
+        0
+      ],
+      [
+        11,
+        5,
+        1,
+        "BA",
+        "A",
+        "manual",
+        67.7778,
+        15.625,
+        5492736,
+        false,
+        0
+      ],
+      [
+        12,
+        6,
+        0,
+        "AB",
+        "A",
+        "manual",
+        60.0162,
+        15.625,
+        5492736,
+        false,
+        0
+      ],
+      [
+        13,
+        6,
+        1,
+        "AB",
+        "B",
+        "manual",
+        53.7799,
+        31.25,
+        5496832,
+        false,
+        0
+      ],
+      [
+        14,
+        7,
+        0,
+        "BA",
+        "B",
+        "manual",
+        53.1787,
+        0.0,
+        5505024,
+        false,
+        0
+      ],
+      [
+        15,
+        7,
+        1,
+        "BA",
+        "A",
+        "manual",
+        54.393,
+        62.5,
+        5488640,
+        true,
+        0
+      ],
+      [
+        16,
+        8,
+        0,
+        "AB",
+        "A",
+        "manual",
+        53.2379,
+        15.625,
+        5488640,
+        false,
+        0
+      ],
+      [
+        17,
+        8,
+        1,
+        "AB",
+        "B",
+        "manual",
+        53.8393,
+        15.625,
+        5492736,
+        false,
+        0
+      ],
+      [
+        18,
+        9,
+        0,
+        "BA",
+        "B",
+        "manual",
+        51.546,
+        15.625,
+        5492736,
+        false,
+        0
+      ],
+      [
+        19,
+        9,
+        1,
+        "BA",
+        "A",
+        "manual",
+        69.6649,
+        0.0,
+        5488640,
+        false,
+        0
+      ],
+      [
+        20,
+        10,
+        0,
+        "AB",
+        "A",
+        "manual",
+        53.2457,
+        15.625,
+        5484544,
+        false,
+        0
+      ],
+      [
+        21,
+        10,
+        1,
+        "AB",
+        "B",
+        "manual",
+        54.3116,
+        31.25,
+        5500928,
+        false,
+        0
+      ],
+      [
+        22,
+        11,
+        0,
+        "BA",
+        "B",
+        "manual",
+        50.7035,
+        31.25,
+        5496832,
+        false,
+        0
+      ],
+      [
+        23,
+        11,
+        1,
+        "BA",
+        "A",
+        "manual",
+        55.8043,
+        15.625,
+        5480448,
+        false,
+        0
+      ],
+      [
+        24,
+        12,
+        0,
+        "AB",
+        "A",
+        "manual",
+        53.2427,
+        15.625,
+        5492736,
+        false,
+        0
+      ],
+      [
+        25,
+        12,
+        1,
+        "AB",
+        "B",
+        "manual",
+        58.0868,
+        15.625,
+        5496832,
+        true,
+        0
+      ],
+      [
+        26,
+        13,
+        0,
+        "BA",
+        "B",
+        "manual",
+        52.2089,
+        15.625,
+        5496832,
+        false,
+        0
+      ],
+      [
+        27,
+        13,
+        1,
+        "BA",
+        "A",
+        "manual",
+        67.5844,
+        0.0,
+        5488640,
+        false,
+        0
+      ],
+      [
+        28,
+        14,
+        0,
+        "AB",
+        "A",
+        "manual",
+        55.7418,
+        31.25,
+        5484544,
+        false,
+        0
+      ],
+      [
+        29,
+        14,
+        1,
+        "AB",
+        "B",
+        "manual",
+        55.5623,
+        15.625,
+        5505024,
+        false,
+        0
+      ],
+      [
+        30,
+        15,
+        0,
+        "BA",
+        "B",
+        "manual",
+        49.8532,
+        15.625,
+        5492736,
+        false,
+        0
+      ],
+      [
+        31,
+        15,
+        1,
+        "BA",
+        "A",
+        "manual",
+        55.0211,
+        0.0,
+        5488640,
+        false,
+        0
+      ],
+      [
+        32,
+        16,
+        0,
+        "AB",
+        "A",
+        "manual",
+        52.3666,
+        15.625,
+        5484544,
+        false,
+        0
+      ],
+      [
+        33,
+        16,
+        1,
+        "AB",
+        "B",
+        "manual",
+        58.1119,
+        15.625,
+        5505024,
+        false,
+        0
+      ],
+      [
+        34,
+        17,
+        0,
+        "BA",
+        "B",
+        "manual",
+        53.6819,
+        15.625,
+        5488640,
+        false,
+        0
+      ],
+      [
+        35,
+        17,
+        1,
+        "BA",
+        "A",
+        "manual",
+        63.4997,
+        15.625,
+        5488640,
+        false,
+        0
+      ],
+      [
+        36,
+        18,
+        0,
+        "AB",
+        "A",
+        "manual",
+        53.5769,
+        15.625,
+        5492736,
+        false,
+        0
+      ],
+      [
+        37,
+        18,
+        1,
+        "AB",
+        "B",
+        "manual",
+        58.1867,
+        31.25,
+        5509120,
+        false,
+        0
+      ],
+      [
+        38,
+        19,
+        0,
+        "BA",
+        "B",
+        "manual",
+        52.1356,
+        15.625,
+        5505024,
+        false,
+        0
+      ],
+      [
+        39,
+        19,
+        1,
+        "BA",
+        "A",
+        "manual",
+        57.1658,
+        0.0,
+        5484544,
+        false,
+        0
+      ],
+      [
+        40,
+        20,
+        0,
+        "AB",
+        "A",
+        "manual",
+        55.3352,
+        31.25,
+        5484544,
+        false,
+        0
+      ],
+      [
+        41,
+        20,
+        1,
+        "AB",
+        "B",
+        "manual",
+        58.3304,
+        0.0,
+        5500928,
+        false,
+        0
+      ],
+      [
+        42,
+        21,
+        0,
+        "BA",
+        "B",
+        "manual",
+        51.5684,
+        15.625,
+        5492736,
+        false,
+        0
+      ],
+      [
+        43,
+        21,
+        1,
+        "BA",
+        "A",
+        "manual",
+        69.7166,
+        15.625,
+        5468160,
+        false,
+        0
+      ],
+      [
+        44,
+        22,
+        0,
+        "AB",
+        "A",
+        "manual",
+        53.6124,
+        15.625,
+        5484544,
+        false,
+        0
+      ],
+      [
+        45,
+        22,
+        1,
+        "AB",
+        "B",
+        "manual",
+        55.8169,
+        15.625,
+        5500928,
+        false,
+        0
+      ],
+      [
+        46,
+        23,
+        0,
+        "BA",
+        "B",
+        "manual",
+        54.8185,
+        0.0,
+        5496832,
+        false,
+        0
+      ],
+      [
+        47,
+        23,
+        1,
+        "BA",
+        "A",
+        "manual",
+        55.5966,
+        15.625,
+        5488640,
+        false,
+        0
+      ],
+      [
+        48,
+        24,
+        0,
+        "AB",
+        "A",
+        "manual",
+        53.0693,
+        15.625,
+        5488640,
+        false,
+        0
+      ],
+      [
+        49,
+        24,
+        1,
+        "AB",
+        "B",
+        "manual",
+        53.4873,
+        15.625,
+        5492736,
+        false,
+        0
+      ],
+      [
+        50,
+        25,
+        0,
+        "BA",
+        "B",
+        "manual",
+        51.2362,
+        0.0,
+        5496832,
+        true,
+        0
+      ],
+      [
+        51,
+        25,
+        1,
+        "BA",
+        "A",
+        "manual",
+        55.1371,
+        15.625,
+        5488640,
+        false,
+        0
+      ],
+      [
+        52,
+        26,
+        0,
+        "AB",
+        "A",
+        "manual",
+        53.4019,
+        0.0,
+        5488640,
+        false,
+        0
+      ],
+      [
+        53,
+        26,
+        1,
+        "AB",
+        "B",
+        "manual",
+        55.5809,
+        15.625,
+        5496832,
+        false,
+        0
+      ],
+      [
+        54,
+        27,
+        0,
+        "BA",
+        "B",
+        "manual",
+        55.463,
+        15.625,
+        5496832,
+        false,
+        0
+      ],
+      [
+        55,
+        27,
+        1,
+        "BA",
+        "A",
+        "manual",
+        57.255,
+        15.625,
+        5484544,
+        false,
+        0
+      ],
+      [
+        56,
+        28,
+        0,
+        "AB",
+        "A",
+        "manual",
+        56.5415,
+        15.625,
+        5488640,
+        false,
+        0
+      ],
+      [
+        57,
+        28,
+        1,
+        "AB",
+        "B",
+        "manual",
+        59.4852,
+        15.625,
+        5496832,
+        true,
+        0
+      ],
+      [
+        58,
+        29,
+        0,
+        "BA",
+        "B",
+        "manual",
+        53.1192,
+        15.625,
+        5500928,
+        false,
+        0
+      ],
+      [
+        59,
+        29,
+        1,
+        "BA",
+        "A",
+        "manual",
+        58.6063,
+        15.625,
+        5488640,
+        false,
+        0
+      ],
+      [
+        60,
+        30,
+        0,
+        "AB",
+        "A",
+        "manual",
+        55.7193,
+        0.0,
+        5496832,
+        false,
+        0
+      ],
+      [
+        61,
+        30,
+        1,
+        "AB",
+        "B",
+        "manual",
+        59.4801,
+        31.25,
+        5496832,
+        false,
+        0
+      ],
+      [
+        62,
+        31,
+        0,
+        "BA",
+        "B",
+        "manual",
+        57.4184,
+        31.25,
+        5500928,
+        false,
+        0
+      ],
+      [
+        63,
+        31,
+        1,
+        "BA",
+        "A",
+        "manual",
+        58.4909,
+        31.25,
+        5496832,
+        false,
+        0
+      ]
+    ],
+    "row_scope": "All 64 rows retained. Elapsed time includes file setup, original arm wait, resource and stream readback. It excludes the subsequent outer Job drain. CPU and working set are from the arm. Forced outer drains have unknown member identity and earn no natural-cleanup credit.",
+    "interpretation": "B had the lower observed arm median and paired median. The paired contrast changed sign across AB and BA orders. This trace-off case does not demonstrate an order-consistent speed gain or establish equivalence, broad dominance or causality.",
+    "pair_contrasts_ms": [
+      -44.8557,
+      2.729,
+      1.7205,
+      -1.0263,
+      4.5758,
+      -18.619,
+      -6.2363,
+      -1.2143,
+      0.6014,
+      -18.1189,
+      1.0659,
+      -5.1008,
+      4.8441,
+      -15.3755,
+      -0.1795,
+      -5.1679,
+      5.7453,
+      -9.8178,
+      4.6098,
+      -5.0302,
+      2.9952,
+      -18.1482,
+      2.2045,
+      -0.7781,
+      0.418,
+      -3.9009,
+      2.179,
+      -1.792,
+      2.9437,
+      -5.4871,
+      3.7608,
+      -1.0725
+    ],
+    "block_mean_contrasts_ms": [
+      -21.06335,
+      0.3471,
+      -7.0216,
+      -3.7253,
+      -8.75875,
+      -2.01745,
+      -5.2657,
+      -2.6737,
+      -2.03625,
+      -0.2102,
+      -7.5765,
+      0.7132,
+      -1.74145,
+      0.1935,
+      -1.2717,
+      1.34415
+    ]
+  },
+  "limits": "No broad default speed, trace-on performance, other modes, induced failure, descendant completeness or competitive acceptance claim.",
+  "private_originals": {
+    "build": {
+      "ORIGINAL-EXEC-TRACE-001.json": {
+        "bytes": 3440,
+        "sha256": "35f2debd64129a974de6b156c202506ffe67765c3e95a7afae9317eb0ca9df32"
+      },
+      "QUALIFICATION-PLAN-001.json": {
+        "bytes": 45187,
+        "sha256": "f14e638b662d8b340bc23a0c532b142ea1ec050774ea5ad011fd12e5a8983062"
+      },
+      "ROOT-GIT-CAPTURE-001.json": {
+        "bytes": 1460,
+        "sha256": "7316bb70e7991b89a9d6b362a768fe0cb63d462359ddfbc0503e536627f938db"
+      }
+    },
+    "build_streams": {
+      "build.stdout": {
+        "bytes": 2964,
+        "sha256": "0880285ca15560d72621e84b50fd79ede43de65debb0ecde8bb99074d607bc77"
+      },
+      "build.stderr": {
+        "bytes": 3675,
+        "sha256": "8aff91d339ff3ca4f99773b4aa4609a74546476e945342986231d7d0bc4eb74b"
+      },
+      "unit.stdout": {
+        "bytes": 30907,
+        "sha256": "4e9a425d0bfd5012cf85e8b8edfb37a0bd5d3aa9e0e19488098c565cfee5cdad"
+      },
+      "unit.stderr": {
+        "bytes": 8501,
+        "sha256": "3744629bb2d99b0e49f2d88c87fd588a53fdef3323f53080632c1fa524c389fc"
+      },
+      "focus.stdout": {
+        "bytes": 1473,
+        "sha256": "1fc0d33a8738aaf363a4f0a31d7adfd380d49a3d4597904516137c7c5d748ac3"
+      },
+      "focus.stderr": {
+        "bytes": 11174,
+        "sha256": "c02bb0c5460d5eee00c0f992427bcc01c9c3a78afb17839e10711ab7065bc468"
+      }
+    },
+    "diagnostic": {
+      "ORIGINAL-EXEC-TRACE-001.json": {
+        "bytes": 2423,
+        "sha256": "6a40f4c9a873979beb20141e5e0749c5716c55cb3d0b61c3066c6ed4e50b8b64"
+      },
+      "PLAN.json": {
+        "bytes": 24753,
+        "sha256": "a285929174e1f5fc2e338485178ed490dc3746de70f644e7e0554078fc691717"
+      },
+      "LAUNCH.json": {
+        "bytes": 1971,
+        "sha256": "1346610575f819d7f054d4c1c48b2b7a2269b9c53f82a872982c575ccae01460"
+      },
+      "ACTUAL-DERIVED-001.json": {
+        "bytes": 23445,
+        "sha256": "3b77a45653b7ee83fdae203295c244e99b4c3175c0dbc9f1b0521517cf6d13fe"
+      }
+    },
+    "raw_diagnostic": {
+      "observations.jsonl": {
+        "bytes": 83982,
+        "sha256": "c43a20733d0c9f402e09717608a376d48297cb880591f3e469c024e8f57f3267"
+      },
+      "rotation.json": {
+        "bytes": 90939,
+        "sha256": "694d39ab69db4ff64865462d10cc146429adde4ad4ef020f30336e7374d7300c"
+      }
+    }
+  },
+  "projection_scope": "Original traces are unsigned collector records. Original process IDs, file identities, private paths and absolute clocks are excluded.",
+  "historical_q332_001_q338": {
+    "summary_identity": {
+      "bytes": 9594,
+      "sha256": "0b716cf0fa63edfd1b80fd22879d3f6af87e7dba7e3b9e074ea237a20835a3a9"
+    },
+    "scope": "The prior source variant and separate capture are retained. Cross-capture differences do not isolate the effect of the timestamp-only follow-up."
+  }
+}

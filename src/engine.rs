@@ -608,7 +608,7 @@ fn run_job_core<D: Decisions>(
                     return Err(os_error());
                 }
                 started_command = true;
-                started_trace = TracePoint::sample("child started");
+                started_trace = sample_trace_elapsed();
                 D::wait(&extension, &waits, |waits| match timing.as_mut() {
                     Some(timing) => wait_fixed(deadline.expect("fixed deadline assigned before launch"), Some(&mut timing.ticks), Some(&mut timing.decision), waits),
                     None => wait_fixed(deadline.expect("fixed deadline assigned before launch"), None, None, waits),
@@ -640,7 +640,7 @@ fn run_job_core<D: Decisions>(
     // Launch and supervision errors using ? can return before a wait status.
     if !grants_sealed { D::seal_grants(&extension); }
     if let Some(timing) = timing.as_mut() { timing.finish(&outcome); }
-    let finished_trace = TracePoint::sample("child finished");
+    let finished_trace = sample_trace_elapsed();
 
     let mut job_proven_empty = false;
     let mut member_wait_uncertainty = None;
@@ -656,7 +656,7 @@ fn run_job_core<D: Decisions>(
         if assigned {
             job_proven_empty = terminate_and_wait(job, EXIT_TIMEOUT as u32, teardown_deadline,
                 &mut member_wait_uncertainty, &mut member_capture_failure, &mut job_termination_error);
-            job_trace = TracePoint::sample(if job_proven_empty && member_wait_uncertainty.is_none() && member_capture_failure.is_none() && job_termination_error.is_none() { "job empty" } else { "job cleanup unconfirmed" });
+            job_trace = sample_trace_elapsed();
         } else if !info.process.is_null() {
             TerminateProcess(info.process, EXIT_GUARD_ERROR as u32);
         }
@@ -691,8 +691,15 @@ fn run_job_core<D: Decisions>(
         if let Some(console) = &console { console.finish(first_owner, console_owners.as_deref(), console_windows.as_deref()); }
     }
     // Keep the original timestamps, but format only after Job and root waits and console cleanup.
-    for point in [started_trace, finished_trace, job_trace].into_iter().flatten() {
-        point.append();
+    if let Some(elapsed) = started_trace { append_trace_elapsed(elapsed, "child started"); }
+    if let Some(elapsed) = finished_trace { append_trace_elapsed(elapsed, "child finished"); }
+    if let Some(elapsed) = job_trace {
+        let stage = if job_proven_empty && member_wait_uncertainty.is_none() && member_capture_failure.is_none() && job_termination_error.is_none() {
+            "job empty"
+        } else {
+            "job cleanup unconfirmed"
+        };
+        append_trace_elapsed(elapsed, stage);
     }
     flush_trace(notice.map(|notice| match notice {
         StopNotice::Timeout(shown) => format!("PROCESS_TIMEOUT: exceeded {} seconds; terminating process tree", format_seconds(shown)),
