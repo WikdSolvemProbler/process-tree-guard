@@ -35,3 +35,5 @@ Use a fresh private execution workspace on x64 Windows and Python 3.12.10. The o
 ## Recompute the statistics
 
 Use measured rows with outcome ok for latency medians. Keep all outcome classes and forced drains in counts. Use admitted pricing items with ok rows, group by item and repetition, and subtract baseline elapsed time from loaded elapsed time. The exported stamp records the frozen item-level checker result on private inputs. The export omits the withheld stamp fields, original process identities, host paths, clocks and log details, so it cannot reproduce the complete verdict.
+
+The [sanitized verdict replay](verdict-replay/README.md) supplies the additional privacy-filtered inputs and reproduces the full incomplete verdict with the frozen report.

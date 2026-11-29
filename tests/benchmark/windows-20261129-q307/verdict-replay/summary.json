@@ -1,0 +1,176 @@
+{
+  "schema": "windows-q307-sanitized-verdict-replay-v1",
+  "date": "2026-11-29",
+  "scope": "One offline replay of the frozen Windows campaign report from privacy-filtered input. All observations came from the original campaign.",
+  "records": {
+    "slots": 1940,
+    "pricing": 54,
+    "slot_counts": {
+      "control": 36,
+      "warmup": 224,
+      "measured": 1680
+    },
+    "ordered_original_rows": true,
+    "original_failures_and_forced_drains_retained": true,
+    "sanitized_pid_values": 5245,
+    "sanitized_path_forms": 1488,
+    "detail_pid_mentions_sanitized": 230,
+    "scope": "PID aliases preserve equality and cardinality of recorded values, as well as sequence positions within records. Path aliases preserve relevant Windows spelling and parent relationships. Duration, outcome and evidence-tested fields are retained. Raw paths, PID maps, run timestamp, hostname and CPU identity remain private."
+  },
+  "verdict": {
+    "status": "incomplete",
+    "standing_findings": 52,
+    "freeze_failures": 0,
+    "unevaluated_freeze_gates": 1,
+    "pricing_statistics": {
+      "console probe + console finish": {
+        "pairs": 9,
+        "median_loaded_minus_baseline_ms": -10.3978,
+        "positive": 0,
+        "negative": 9,
+        "zero": 0,
+        "item_stamp_admitted": true
+      },
+      "owner verification": {
+        "pairs": 9,
+        "median_loaded_minus_baseline_ms": -11.5284,
+        "positive": 1,
+        "negative": 8,
+        "zero": 0,
+        "item_stamp_admitted": true
+      },
+      "resolver probe count": {
+        "pairs": 9,
+        "median_loaded_minus_baseline_ms": -2.5199,
+        "positive": 4,
+        "negative": 5,
+        "zero": 0,
+        "item_stamp_admitted": true
+      }
+    }
+  },
+  "executed": {
+    "platform": "Windows x64",
+    "subcommand": [
+      "report",
+      "--out",
+      "."
+    ],
+    "outer_whole_tree_deadline_seconds": 60,
+    "outer_exit": 0,
+    "python_exit": 0,
+    "tool_wall_seconds": 3.7679138,
+    "stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "unsigned_private_collector_trace": {
+      "bytes": 2038,
+      "sha256": "8eec21c7e3ea6537c6089427dd41d20a1da4df6300c25679fc8298e540a9efe4"
+    }
+  },
+  "comparison": {
+    "original_private_report": {
+      "bytes": 123947,
+      "sha256": "a16b709efbdcf1e2ec46d88cc1d5696937b61c85b754c1dd79c3692eb2533fd7"
+    },
+    "sanitized_report": {
+      "bytes": 123949,
+      "sha256": "a90f7cc94e225f8edf9a15ed6d64b0b6a8aff45ff264ab714e7441f4689c73ea"
+    },
+    "alias_only_changed_line_numbers": [
+      5,
+      8,
+      9,
+      10,
+      11
+    ],
+    "alias_only_changes": "Four executable fingerprint paths, with the guard path appearing both as the anchor and in the arm identities.",
+    "terminal_print_newline_added": "CRLF",
+    "remaining_report_bytes_match": true
+  },
+  "replay_archive": {
+    "file": "replay-data.tar.gz",
+    "bytes": 137542,
+    "sha256": "72c73d08f711a3186aa90f809d4d9ad0fd52b9c40e1e3856cbe28e33e88bb6c6",
+    "members": {
+      "campaign.json": {
+        "bytes": 35158,
+        "sha256": "9903537252e60269c65f6e753c56cbbe5d6b3a8d3d5741e8a3e91fa5286cccad"
+      },
+      "competitor-identities.json": {
+        "bytes": 479,
+        "sha256": "2a9ef200850fc96da24517008409dd68c91842c75c4ade6d1b0390ba0441fc52"
+      },
+      "run.json": {
+        "bytes": 189938,
+        "sha256": "8f98442203da8bf8bbbe4bd8fdbe8ea6cd4c069026b34f7d99cb3ea79f5ffb42"
+      },
+      "observations.jsonl": {
+        "bytes": 2235333,
+        "sha256": "53e49b62ceaf0690bc38d377e1705e3b0c478fcbae57d1b2293c7bda8de385a5"
+      },
+      "pricing-observations.jsonl": {
+        "bytes": 53417,
+        "sha256": "ac062452a616c7e2d5101171dd338496efb7a6dafa942782d658e58179d03b89"
+      },
+      "claim-ledger.json": {
+        "bytes": 67432,
+        "sha256": "b68c21fe56e97828b5f62128b972948028cb776732a0bb767bd75db903a59016"
+      }
+    },
+    "sanitized_configuration_sha256": "9903537252e60269c65f6e753c56cbbe5d6b3a8d3d5741e8a3e91fa5286cccad"
+  },
+  "expected_report": {
+    "file": "expected-report.txt",
+    "bytes": 123949,
+    "sha256": "a90f7cc94e225f8edf9a15ed6d64b0b6a8aff45ff264ab714e7441f4689c73ea"
+  },
+  "frozen_controller": {
+    "tests/campaign/arms.py": {
+      "bytes": 77487,
+      "sha256": "e7c463e1a5ba52dea911d62f54b9566d1fa73f28399c2694dbcda8c5f0ed1b07"
+    },
+    "tests/campaign/harness.py": {
+      "bytes": 169862,
+      "sha256": "a4daf18b4ed1e16e2cd0a3f66c93a9f5e029301fe65c51ccaf0b5b7d9cdff1eb"
+    },
+    "tests/campaign/laptop_schedule.py": {
+      "bytes": 4931,
+      "sha256": "02058065001487e59330648a44724d200e1dc6fcc77f04858d7fba3f8202781f"
+    },
+    "tests/campaign/plan.py": {
+      "bytes": 21646,
+      "sha256": "a616a82dbeebfe5041fc55d55733d06c4b0c2af27614884c097ae3b0bb52a3bf"
+    },
+    "tests/campaign/pricing.py": {
+      "bytes": 66239,
+      "sha256": "c5e72ed6b6a0a027077d234fe4a45521819684e854624597de9a9f6fe8aba0a3"
+    },
+    "tests/campaign/probe.py": {
+      "bytes": 2570,
+      "sha256": "5858ad7e97c93e95941965c4c15ae295f147f091c3cedb482d68257a16733433"
+    },
+    "tests/campaign/report.py": {
+      "bytes": 352068,
+      "sha256": "2984d1fb133e4129c44d58177da56910b9a7e83bc44d80b5747cec538a8e1409"
+    },
+    "tests/campaign/runner.py": {
+      "bytes": 49529,
+      "sha256": "732e52bae27aac1c71d3bb3dacfdd7c132592c5ba93b7b4c315e4ddb457572d6"
+    },
+    "tests/campaign/windows_slot_job.py": {
+      "bytes": 10723,
+      "sha256": "a2e76ee9b872ff19bbb261f38cb88a8214e01926cd53165d767e6581ef8300aa"
+    },
+    "tests/envcase.py": {
+      "bytes": 4142,
+      "sha256": "15c0fab3a22eb9be3b3e93370963e75ece2e965adefb9bb58c6e3d2b97ef0c8d"
+    },
+    "tests/usability-evidence.json": {
+      "bytes": 5431,
+      "sha256": "f3cce602034e45086d28ff1d13be4bdca691f26a7676f7e2b5a864d81e3a8bd2"
+    }
+  },
+  "provenance_scope": "The replay verifies report reconstruction from this sanitized derivative. Original process identity, host and launch provenance and raw evidence bytes remain within the separately retained original capture. This replay added no measurement and leaves the formal incomplete verdict in force."
+}
