@@ -668,5 +668,97 @@
     },
     "conclusion": "Pair-order medians differed in sign, and the ABBA contrast median and paired median also differed in sign. These are descriptive measurements of the default Manual path. A gain, parity, overhead bound, comparison against rivals, and performance acceptance remain unestablished."
   },
-  "evidence_availability": "Raw app records, native outputs, physical images, build and timing artifacts, and earlier attempts were retained privately. The digests identify those artifacts without publishing private host, account, execution path, process, handle or wall-clock details."
+  "evidence_availability": "Raw app records, native outputs, physical images, build and timing artifacts, and earlier attempts were retained privately. The digests identify those artifacts without publishing private host, account, execution path, process, handle or wall-clock details.",
+  "ci_access_regression_followup": {
+    "scope": "Test-only follow-up to the creation-time protection repair. The production source prefix before cfg(test) is byte-identical. No protection, default, timing threshold or production writer behavior changed.",
+    "previous_hosted_failures": {
+      "commit": "063420a45b3d0a16ed6ca47426cd06599a51b0b4",
+      "workflow_run": 46223606948,
+      "arm64_job": 141223579963,
+      "x64_job": 141223580200,
+      "each": {
+        "passed": 323,
+        "failed": 1
+      },
+      "failed_test": "diagnostics::tests::optional_stream_error_does_not_drop_later_records",
+      "observation": "The old three false booleans conflated granted access, unexpected native error and a non-live original thread. The prior logs do not prove an effective privilege state or the cause."
+    },
+    "test_contract": "Keep the original writer generation live around each of three fresh OpenThread queries. Observe the original effective token; use the process token only when there is no thread token. Duplicate that token, disable privileges on the duplicate, install and verify it only on the test thread, require all three fresh queries to fail with access denied, then restore and verify the original effective token. Require ambient liveness always and ambient denials as well when it began with zero enabled privileges. No newly granted probe right is used.",
+    "documented_limit": "Windows may grant OpenThread access regardless of the descriptor when SeDebugPrivilege is enabled. The test now records this context. No administrator-resistance claim is made.",
+    "source": {
+      "path": "src/diagnostics.rs",
+      "bytes": 36238,
+      "sha256": "506f964a1ead30b9d40393cb287dc3d665f572702a9024749bf32789db933c6a",
+      "lf_bytes": 35467,
+      "lf_sha256": "bad222de82c6cc5ce587d9d20c3fa5761721f3fe5bdf3d32c2f31ad5e68ae6ef",
+      "unchanged_production_prefix_bytes": 14395,
+      "unchanged_production_prefix_sha256": "745e6591c126f43cdb68bcd49ef631526cafbd1c10ac7cdad3e8bd646a9ca418"
+    },
+    "local_native": {
+      "focused": {
+        "passed": 1,
+        "failed": 0,
+        "filtered_out": 323,
+        "seconds": 0.51
+      },
+      "default_parallel": {
+        "passed": 324,
+        "failed": 0,
+        "ignored": 0,
+        "filtered_out": 0,
+        "seconds": 3.61
+      },
+      "ambient_se_debug_enabled": false,
+      "ambient_enabled_privilege_count": 1,
+      "ambient_fresh_queries": "All three returned access denied with original-thread liveness on both sides.",
+      "scoped_duplicate": "Verified installed duplicate had zero enabled privileges; all three fresh queries returned access denied while original stayed live; prior token restored and checked.",
+      "features": [
+        "testkit"
+      ],
+      "harness": {
+        "bytes": 3619840,
+        "sha256": "c9dcd8aacbdc01acf7ed2ef9b0bfb77b14bf56580319f744028db33664cd57be"
+      }
+    },
+    "workflow_observation": "The two existing native Windows library commands add --nocapture to retain these privilege and access observations. No job or test case is added.",
+    "hosted_revalidation": "Pending the next commit run; local success does not qualify the hosted runners.",
+    "evidence": {
+      "focused_stdout": {
+        "bytes": 4297,
+        "sha256": "933730bf42faa99e5e9bbee2d7cd44b7202fb8321114b38bd34ac8a7d1d6f09d"
+      },
+      "focused_stderr": {
+        "bytes": 1365,
+        "sha256": "bd82c4435822118cdc9ea16ad5166cc99c4694be8f427cef4f9c446049cb51f7"
+      },
+      "focused_result": {
+        "bytes": 214,
+        "sha256": "c78b7d00a29cf6a6142b70368a011b3efa039a1f516106e2be7c8292ff30ef4a"
+      },
+      "parallel_stdout": {
+        "bytes": 30811,
+        "sha256": "ccca902413f1e2a9344bf5dd412b49fd693931a6c3cebddab2ecf9ad805be333"
+      },
+      "parallel_stderr": {
+        "bytes": 6815,
+        "sha256": "bb7de65491a2e6a0fc04d7c3e36f22812e6df13f20c11074712a4bf29c5468fa"
+      },
+      "parallel_result": {
+        "bytes": 188,
+        "sha256": "c97aa8d7b7625bbf180762a2034ac027b9dbad6c314de389c3eb233596494626"
+      },
+      "arm64_failed_ci": {
+        "bytes": 69535,
+        "sha256": "9c3999a9ec8a6f23030da99ff3ef392956b82c4499d9ce6fc9a73e805a8e0989"
+      },
+      "x64_failed_ci": {
+        "bytes": 67765,
+        "sha256": "3d871db77bcd941dcc9f8c42a39cc75b07b156444561761f91c2f4515aeb55d1"
+      },
+      "source_seal": {
+        "bytes": 1559,
+        "sha256": "e73d87dba0a322a9a702fff49434e7970e6285161fbc8725b6d4fcdf8015db24"
+      }
+    }
+  }
 }

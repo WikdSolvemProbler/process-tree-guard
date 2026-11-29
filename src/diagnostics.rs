@@ -505,6 +505,201 @@ mod tests {
         assert_eq!(pending.records.last().unwrap().text, TRUNCATED);
     }
 
+    mod writer_access {
+        use super::*;
+        use crate::sys::windows::{GetCurrentThread, GetLastError, GetTokenInformation, OpenProcessToken, SetLastError, WAIT_TIMEOUT};
+        use std::io;
+        use std::os::windows::io::{FromRawHandle, OwnedHandle};
+
+        const TOKEN_DUPLICATE: u32 = 0x0002;
+        const TOKEN_IMPERSONATE: u32 = 0x0004;
+        const TOKEN_QUERY: u32 = 0x0008;
+        const TOKEN_ADJUST_PRIVILEGES: u32 = 0x0020;
+        const TOKEN_PRIVILEGES: u32 = 3;
+        const TOKEN_STATISTICS: u32 = 10;
+        const ERROR_NO_TOKEN: u32 = 1008;
+        const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
+        const SE_PRIVILEGE_ENABLED: u32 = 2;
+        const SECURITY_IMPERSONATION: u32 = 2;
+        const TOKEN_IMPERSONATION: u32 = 2;
+
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn OpenThread(access: u32, inherit: i32, id: u32) -> Handle;
+        }
+
+        #[link(name = "advapi32")]
+        unsafe extern "system" {
+            fn OpenThreadToken(thread: Handle, rights: u32, as_self: i32, token: *mut Handle) -> i32;
+            fn DuplicateTokenEx(source: Handle, rights: u32, attributes: *mut c_void,
+                level: u32, kind: u32, token: *mut Handle) -> i32;
+            fn AdjustTokenPrivileges(token: Handle, disable_all: i32, new: *const c_void,
+                bytes: u32, previous: *mut c_void, returned: *mut u32) -> i32;
+            fn SetThreadToken(thread: *mut Handle, token: Handle) -> i32;
+            fn LookupPrivilegeValueW(system: *const u16, name: *const u16, luid: *mut [u32; 2]) -> i32;
+        }
+
+        fn thread_token(rights: u32) -> io::Result<Option<OwnedHandle>> {
+            let mut token = std::ptr::null_mut();
+            if unsafe { OpenThreadToken(GetCurrentThread(), rights, 1, &mut token) } != 0 {
+                return Ok(Some(unsafe { OwnedHandle::from_raw_handle(token) }));
+            }
+            match unsafe { GetLastError() } {
+                ERROR_NO_TOKEN => Ok(None),
+                error => Err(io::Error::from_raw_os_error(error as i32)),
+            }
+        }
+
+        fn process_token() -> io::Result<OwnedHandle> {
+            let mut token = std::ptr::null_mut();
+            if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &mut token) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(unsafe { OwnedHandle::from_raw_handle(token) })
+        }
+
+        fn token_info(token: Handle, class: u32) -> io::Result<Vec<u8>> {
+            let mut size = 0;
+            let sized = unsafe { GetTokenInformation(token, class, std::ptr::null_mut(), 0, &mut size) };
+            let error = unsafe { GetLastError() };
+            if sized != 0 || error != ERROR_INSUFFICIENT_BUFFER || size == 0 {
+                return Err(io::Error::other(format!("could not size token information class {class}: {error}")));
+            }
+            let mut data = vec![0u64; (size as usize).div_ceil(8)];
+            let mut returned = 0;
+            if unsafe { GetTokenInformation(token, class, data.as_mut_ptr().cast(), size, &mut returned) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            if returned > size { return Err(io::Error::other("invalid token information extent")); }
+            Ok(unsafe { std::slice::from_raw_parts(data.as_ptr().cast::<u8>(), returned as usize) }.to_vec())
+        }
+
+        fn token_id(token: Handle) -> io::Result<[u8; 8]> {
+            // TOKEN_STATISTICS starts with the token object's locally unique LUID.
+            token_info(token, TOKEN_STATISTICS)?.get(..8).and_then(|bytes| bytes.try_into().ok())
+                .ok_or_else(|| io::Error::other("missing TokenStatistics ID"))
+        }
+
+        fn enabled_privileges(token: Handle) -> io::Result<Vec<[u32; 2]>> {
+            let data = token_info(token, TOKEN_PRIVILEGES)?;
+            // TOKEN_PRIVILEGES is a DWORD count followed by LUID_AND_ATTRIBUTES
+            // entries: the low DWORD, high DWORD and attributes, in that order.
+            let word = |bytes: &[u8]| u32::from_ne_bytes(bytes.try_into().unwrap());
+            let Some((count, entries)) = data.split_first_chunk::<4>() else {
+                return Err(io::Error::other("missing TokenPrivileges count"));
+            };
+            let entries = entries.chunks_exact(12);
+            if !entries.remainder().is_empty() || entries.len() != u32::from_ne_bytes(*count) as usize {
+                return Err(io::Error::other("invalid TokenPrivileges entries"));
+            }
+            let mut enabled: Vec<_> = entries.filter(|entry| word(&entry[8..12]) & SE_PRIVILEGE_ENABLED != 0)
+                .map(|entry| [word(&entry[..4]), word(&entry[4..8])]).collect();
+            enabled.sort_unstable();
+            Ok(enabled)
+        }
+
+        // Each tuple contains the requested rights, the original wait before
+        // the open, the error if it failed, and the original wait after it.
+        fn fresh_opens(original: Handle, tid: u32) -> [(u32, u32, Option<u32>, u32); 3] {
+            [0x0002, 0x0001, 0x0004_0000].map(|right| {
+                let before = unsafe { WaitForSingleObject(original, 0) };
+                let opened = unsafe { OpenThread(right, 0, tid) };
+                let error = if opened.is_null() {
+                    Some(unsafe { GetLastError() })
+                } else {
+                    drop(unsafe { OwnedHandle::from_raw_handle(opened) });
+                    None
+                };
+                (right, before, error, unsafe { WaitForSingleObject(original, 0) })
+            })
+        }
+
+        struct RestoreThreadToken(Option<OwnedHandle>);
+
+        impl Drop for RestoreThreadToken {
+            fn drop(&mut self) {
+                let saved = self.0.as_ref().map_or(std::ptr::null_mut(), raw_handle);
+                if unsafe { SetThreadToken(std::ptr::null_mut(), saved) } == 0 {
+                    // Continuing the test process with the wrong effective token is unsafe.
+                    std::process::abort();
+                }
+            }
+        }
+
+        type FreshOpens = [(u32, u32, Option<u32>, u32); 3];
+
+        fn probe_without_privileges(original: Handle, tid: u32, previous: Option<OwnedHandle>,
+            primary: Option<OwnedHandle>, original_id: [u8; 8], original_enabled: &[[u32; 2]],
+        ) -> io::Result<FreshOpens> {
+            let effective = raw_handle(previous.as_ref().or(primary.as_ref()).expect("original effective token"));
+            let mut copy = std::ptr::null_mut();
+            if unsafe { DuplicateTokenEx(effective, TOKEN_QUERY | TOKEN_IMPERSONATE | TOKEN_ADJUST_PRIVILEGES,
+                std::ptr::null_mut(), SECURITY_IMPERSONATION, TOKEN_IMPERSONATION, &mut copy) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let copy = unsafe { OwnedHandle::from_raw_handle(copy) };
+            let copy_id = token_id(raw_handle(&copy))?;
+            if copy_id == original_id { return Err(io::Error::other("access token was not duplicated")); }
+            let (adjusted, error) = unsafe {
+                SetLastError(0);
+                let ok = AdjustTokenPrivileges(raw_handle(&copy), 1, std::ptr::null(), 0,
+                    std::ptr::null_mut(), std::ptr::null_mut());
+                (ok, GetLastError())
+            };
+            if adjusted == 0 || error != 0 { return Err(io::Error::from_raw_os_error(error as i32)); }
+
+            let had_thread_token = previous.is_some();
+            let restore = RestoreThreadToken(previous);
+            let observed = (|| {
+                if unsafe { SetThreadToken(std::ptr::null_mut(), raw_handle(&copy)) } == 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                let active = thread_token(TOKEN_QUERY)?.ok_or_else(|| io::Error::other("no installed test token"))?;
+                if token_id(raw_handle(&active))? != copy_id || !enabled_privileges(raw_handle(&active))?.is_empty() {
+                    return Err(io::Error::other("installed test token identity or privilege state differs"));
+                }
+                Ok(fresh_opens(original, tid))
+            })();
+            drop(restore);
+            let restored = thread_token(TOKEN_QUERY)?;
+            let restored_effective = restored.as_ref().or(primary.as_ref())
+                .ok_or_else(|| io::Error::other("no restored effective token"))?;
+            if restored.is_some() != had_thread_token || token_id(raw_handle(restored_effective))? != original_id ||
+                enabled_privileges(raw_handle(restored_effective))? != original_enabled {
+                return Err(io::Error::other("effective token or privilege state was not restored"));
+            }
+            observed
+        }
+
+        pub(super) fn check(original: Handle, tid: u32) -> io::Result<(String, io::Result<(bool, String)>)> {
+            let previous = thread_token(TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_IMPERSONATE)?;
+            let primary = if previous.is_none() { Some(process_token()?) } else { None };
+            let effective = raw_handle(previous.as_ref().or(primary.as_ref()).expect("original effective token"));
+            let original_id = token_id(effective)?;
+            let original_enabled = enabled_privileges(effective)?;
+            let mut debug_luid = [0u32; 2];
+            let debug_name: Vec<_> = "SeDebugPrivilege".encode_utf16().chain([0]).collect();
+            if unsafe { LookupPrivilegeValueW(std::ptr::null(), debug_name.as_ptr(), &mut debug_luid) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let original_opens = fresh_opens(original, tid);
+            let ambient_live = original_opens.iter().all(|&(_, before, _, after)|
+                before == WAIT_TIMEOUT && after == WAIT_TIMEOUT);
+            let require_ambient_denial = original_enabled.is_empty();
+            let ambient_ok = ambient_live && (!require_ambient_denial || original_opens.iter()
+                .all(|&(_, _, error, _)| error == Some(5)));
+            let ambient = format!("ambient enabled LUIDs={original_enabled:?}, SeDebugPrivilege enabled={}, ambient denial required={require_ambient_denial}, ambient checks passed={ambient_ok}, original fresh opens={original_opens:?}",
+                original_enabled.contains(&debug_luid));
+            let restricted = probe_without_privileges(original, tid, previous, primary, original_id, &original_enabled)
+                .map(|opens| {
+                    let denied = opens.iter().all(|&(_, before, error, after)|
+                        before == WAIT_TIMEOUT && error == Some(5) && after == WAIT_TIMEOUT);
+                    (ambient_ok && denied, format!("privileges disabled on verified test thread token, fresh opens={opens:?}"))
+                });
+            Ok((ambient, restricted))
+        }
+    }
+
     #[test]
     fn optional_stream_error_does_not_drop_later_records() {
         use crate::sys::windows::{CreateEventW, SetEvent, WAIT_TIMEOUT};
@@ -513,7 +708,6 @@ mod tests {
         #[link(name = "kernel32")]
         unsafe extern "system" {
             fn GetThreadId(thread: Handle) -> u32;
-            fn OpenThread(access: u32, inherit: i32, id: u32) -> Handle;
         }
 
         let directory = crate::test_temp::fresh_dir("ptg-optional-writer");
@@ -547,15 +741,7 @@ mod tests {
         let original = writer.original();
         let live = unsafe { WaitForSingleObject(original, 0) };
         let tid = unsafe { GetThreadId(original) };
-        let denied = [0x0002, 0x0001, 0x0004_0000].map(|right| {
-            let opened = unsafe { OpenThread(right, 0, tid) };
-            if !opened.is_null() {
-                drop(unsafe { OwnedHandle::from_raw_handle(opened) });
-                return false;
-            }
-            std::io::Error::last_os_error().raw_os_error() == Some(5)
-                && unsafe { WaitForSingleObject(original, 0) } == WAIT_TIMEOUT
-        });
+        let access_check = writer_access::check(original, tid);
         let released = unsafe { SetEvent(raw_gate) };
         let terminal = unsafe { WaitForSingleObject(original, 2_000) };
         if terminal != WAIT_OBJECT_0 {
@@ -567,8 +753,12 @@ mod tests {
         }
         assert_eq!(live, WAIT_TIMEOUT, "the grace elapsed while its native writer was held");
         assert_ne!(tid, 0, "identify the original writer through its creator handle");
-        assert_eq!(denied, [true, true, true], "deny fresh suspend, terminate and DACL-write access before any record");
         assert_ne!(released, 0, "release the original worker to write");
+        let (ambient, restricted) = access_check.expect("observe the original effective token and fresh opens");
+        eprintln!("{ambient}");
+        let (denied, restricted) = restricted.expect("observe fresh opens with a privilege-disabled test token");
+        eprintln!("{restricted}");
+        assert!(denied, "deny fresh suspend, terminate and DACL-write access before any record: {restricted}");
         drop(writer);
         drop(file);
         drop(readonly);
