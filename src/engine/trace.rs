@@ -58,11 +58,29 @@ impl Drop for TraceSample {
     }
 }
 
-pub fn trace(stage: &str) {
-    if trace_enabled() {
-        let start = STARTED.get_or_init(std::time::Instant::now);
-        let line = format!("PROCESS_GUARD_TRACE {:>8.2} ms {}", start.elapsed().as_secs_f64() * 1000.0, stage);
+/// A stage sampled before it is safe to format and queue its trace line.
+pub(super) struct TracePoint<'a> {
+    elapsed: std::time::Duration,
+    stage: &'a str,
+}
+
+impl<'a> TracePoint<'a> {
+    pub(super) fn sample(stage: &'a str) -> Option<Self> {
+        trace_enabled().then(|| Self {
+            elapsed: STARTED.get_or_init(std::time::Instant::now).elapsed(),
+            stage,
+        })
+    }
+
+    pub(super) fn append(self) {
+        let line = format!("PROCESS_GUARD_TRACE {:>8.2} ms {}", self.elapsed.as_secs_f64() * 1000.0, self.stage);
         TRACE_LINES.with(|lines| lines.borrow_mut().push(line));
+    }
+}
+
+pub fn trace(stage: &str) {
+    if let Some(point) = TracePoint::sample(stage) {
+        point.append();
     }
 }
 

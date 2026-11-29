@@ -460,6 +460,7 @@ fn run_job_core<D: Decisions>(
     // probes. The probed console is stored here so `finish` can read it.
     let mut console: Option<crate::cli_process::Console> = None;
 
+    let mut started_trace = None;
     let outcome = (|| -> Result<u32, GuardError> {
         unsafe {
             let mut limits = ExtendedLimitInformation::default();
@@ -607,7 +608,7 @@ fn run_job_core<D: Decisions>(
                     return Err(os_error());
                 }
                 started_command = true;
-                trace("child started");
+                started_trace = TracePoint::sample("child started");
                 D::wait(&extension, &waits, |waits| match timing.as_mut() {
                     Some(timing) => wait_fixed(deadline.expect("fixed deadline assigned before launch"), Some(&mut timing.ticks), Some(&mut timing.decision), waits),
                     None => wait_fixed(deadline.expect("fixed deadline assigned before launch"), None, None, waits),
@@ -639,7 +640,7 @@ fn run_job_core<D: Decisions>(
     // Launch and supervision errors using ? can return before a wait status.
     if !grants_sealed { D::seal_grants(&extension); }
     if let Some(timing) = timing.as_mut() { timing.finish(&outcome); }
-    trace("child finished");
+    let finished_trace = TracePoint::sample("child finished");
 
     let mut job_proven_empty = false;
     let mut member_wait_uncertainty = None;
@@ -649,12 +650,13 @@ fn run_job_core<D: Decisions>(
     // allowance from this same absolute deadline at the point of the wait.
     let teardown_deadline = std::time::Instant::now()
         + std::time::Duration::from_millis(u64::from(TEARDOWN_BUDGET_MS));
+    let mut job_trace = None;
     let original_child_cleanup;
     unsafe {
         if assigned {
             job_proven_empty = terminate_and_wait(job, EXIT_TIMEOUT as u32, teardown_deadline,
                 &mut member_wait_uncertainty, &mut member_capture_failure, &mut job_termination_error);
-            trace(if job_proven_empty && member_wait_uncertainty.is_none() && member_capture_failure.is_none() && job_termination_error.is_none() { "job empty" } else { "job cleanup unconfirmed" });
+            job_trace = TracePoint::sample(if job_proven_empty && member_wait_uncertainty.is_none() && member_capture_failure.is_none() && job_termination_error.is_none() { "job empty" } else { "job cleanup unconfirmed" });
         } else if !info.process.is_null() {
             TerminateProcess(info.process, EXIT_GUARD_ERROR as u32);
         }
@@ -688,7 +690,10 @@ fn run_job_core<D: Decisions>(
         // outcome, so the console is present on every run that gets here.
         if let Some(console) = &console { console.finish(first_owner, console_owners.as_deref(), console_windows.as_deref()); }
     }
-    // Optional output is queued only after supervision and Job cleanup finish.
+    // Keep the original timestamps, but format only after Job and root waits and console cleanup.
+    for point in [started_trace, finished_trace, job_trace].into_iter().flatten() {
+        point.append();
+    }
     flush_trace(notice.map(|notice| match notice {
         StopNotice::Timeout(shown) => format!("PROCESS_TIMEOUT: exceeded {} seconds; terminating process tree", format_seconds(shown)),
         StopNotice::OwnerExited => "PROCESS_OWNER_EXITED: terminating process tree".into(),

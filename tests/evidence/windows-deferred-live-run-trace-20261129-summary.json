@@ -1,0 +1,253 @@
+{
+  "schema": "windows-deferred-live-run-trace-evidence-v1",
+  "date": "2026-11-29",
+  "repair": {
+    "patch": {
+      "bytes": 4477,
+      "sha256": "aaf85dfa90219c8904de9bd3171cfdebe973b49c5208f61d22a476f1943f2019"
+    },
+    "pre_post": {
+      "src/engine.rs": {
+        "preimage": {
+          "bytes": 38754,
+          "sha256": "9a9042760c1238dd14c6449733ffa520c94d9b552cac2b0c0ec22406b68c4252"
+        },
+        "postimage": {
+          "bytes": 39044,
+          "sha256": "e3966fa807bd2be096666eded4e77c84042b409e4bdb0dc9651dba8dae0ecabe"
+        }
+      },
+      "src/engine/trace.rs": {
+        "preimage": {
+          "bytes": 3970,
+          "sha256": "aff95d5a808796f1973df598e8a6b54ce5948d7fb5818b9332a1ee958d32c71e"
+        },
+        "postimage": {
+          "bytes": 4422,
+          "sha256": "608778139ee879d387bb2d063f02cacd5e7953f736b2821783130b5d39385609"
+        }
+      }
+    },
+    "scope": "Keep enabled timestamp samples at the original three live-run positions in fixed local storage. Append formatted lines in original order after native cleanup. The trace-off branch adds no Instant sample or heap work at those positions. Native deadlines, stop and wait rules, public flags and defaults are unchanged. Panic output is outside scope."
+  },
+  "build": {
+    "actual_base_commit": "85aa70cee61c003090ce0508f135c32fecca1aa9",
+    "scope": "Actual base plus two q332 working-tree postimages, fresh feature-free Windows x64 MSVC release opt3, no PGO. No later commit relabeling.",
+    "source_inputs_pre_post": 184,
+    "role_inputs_pre_post": 38,
+    "local_dep_info_paths": 79,
+    "dep_info_files": 14,
+    "observed_paths_missing_pre_pin": 0,
+    "retained_image": {
+      "bytes": 851456,
+      "sha256": "ded977e5e474777387c8fe6dc868dc71dc16148bfd66af100227714bb17952c1"
+    },
+    "exit": 0,
+    "lib_testkit": {
+      "pass": 325,
+      "fail": 0,
+      "nested_pass_count_excluded": 1
+    },
+    "focus": {
+      "case": "G85",
+      "pass": 1,
+      "fail": 0,
+      "assertions_passed": 9,
+      "scope": "Feature-free subject with existing testkit fixture. Unread stderr in default and extendable modes, trace and notice on read stderr, trace-off suppression, closed-stderr handling for deadline, native exit and argument error."
+    }
+  },
+  "diagnostic": {
+    "scope": "One balanced default Manual trace-off NO_WINDOW relay case, q304 A versus q333 B. Held bank file identity checked before, active and retired at same subject path. Both trace and timing aliases cleared. Exact expected relay streams on every row.",
+    "A": {
+      "bytes": 849408,
+      "sha256": "19ee99ec114714f518f0b6d6a7ac1cd7f7df2db56e48c896afb730b9445263ce"
+    },
+    "B": {
+      "bytes": 851456,
+      "sha256": "ded977e5e474777387c8fe6dc868dc71dc16148bfd66af100227714bb17952c1"
+    },
+    "outer_exit": 0,
+    "native_exit": 0,
+    "role_postpins": 48,
+    "exposures": 64,
+    "pairs": 32,
+    "blocks": 16,
+    "stream_files_matched": 128,
+    "all_recorded_native_exits_zero": true,
+    "all_final_outer_jobs_zero": true,
+    "cache_prefix_absent_after": true,
+    "statistics": {
+      "arms": {
+        "A": {
+          "elapsed_median_ms": 53.1056,
+          "elapsed_min_ms": 47.7031,
+          "elapsed_max_ms": 192.6176,
+          "nearest_rank_p95_ms": 61.3983,
+          "forced": 2,
+          "cpu_median_ms": 15.625,
+          "peak_median_bytes": 5488640.0
+        },
+        "B": {
+          "elapsed_median_ms": 53.9842,
+          "elapsed_min_ms": 49.2282,
+          "elapsed_max_ms": 124.0481,
+          "nearest_rank_p95_ms": 65.5885,
+          "forced": 2,
+          "cpu_median_ms": 15.625,
+          "peak_median_bytes": 5505024.0
+        }
+      },
+      "paired_B_minus_A_median_ms": 1.19635,
+      "positive": 19,
+      "negative": 13,
+      "zero": 0,
+      "AB_median_ms": 2.71055,
+      "BA_median_ms": -2.6592,
+      "ABBA_block_mean_median_ms": 1.3107,
+      "first_half_pair_median_ms": 0.1505,
+      "second_half_pair_median_ms": 2.26605
+    },
+    "row_fields": [
+      "index",
+      "arm",
+      "elapsed_ms",
+      "arm_cpu_ms",
+      "arm_peak_working_set_bytes",
+      "harness_forced_slot_drain_0_or_1"
+    ],
+    "rows": [
+      [0,"A",192.6176,62.5,5959680,0],
+      [1,"B",124.0481,0.0,5505024,0],
+      [2,"B",49.2282,31.25,5521408,0],
+      [3,"A",58.2691,31.25,5492736,0],
+      [4,"A",52.9059,15.625,5484544,0],
+      [5,"B",54.4058,0.0,5513216,0],
+      [6,"B",49.56,0.0,5505024,0],
+      [7,"A",54.141,15.625,5484544,0],
+      [8,"A",54.2824,15.625,5484544,0],
+      [9,"B",54.9639,31.25,5517312,0],
+      [10,"B",53.7139,31.25,5496832,0],
+      [11,"A",51.5785,15.625,5484544,0],
+      [12,"A",53.1333,15.625,5496832,0],
+      [13,"B",56.2714,15.625,5509120,0],
+      [14,"B",53.9636,15.625,5509120,0],
+      [15,"A",54.2705,15.625,5488640,0],
+      [16,"A",52.8587,15.625,5484544,0],
+      [17,"B",64.9526,31.25,5505024,0],
+      [18,"B",51.9295,15.625,5513216,0],
+      [19,"A",56.1383,15.625,5488640,0],
+      [20,"A",51.4705,15.625,5484544,0],
+      [21,"B",55.1219,15.625,5505024,0],
+      [22,"B",55.5095,31.25,5505024,0],
+      [23,"A",56.735,0.0,5492736,0],
+      [24,"A",47.7031,31.25,5492736,0],
+      [25,"B",65.5885,31.25,5496832,0],
+      [26,"B",51.186,31.25,5509120,0],
+      [27,"A",54.628,31.25,5480448,0],
+      [28,"A",52.6714,31.25,5488640,0],
+      [29,"B",53.2793,0.0,5505024,0],
+      [30,"B",52.0228,15.625,5505024,0],
+      [31,"A",52.6894,0.0,5488640,0],
+      [32,"A",51.6042,15.625,5488640,0],
+      [33,"B",54.0048,15.625,5513216,0],
+      [34,"B",56.1317,15.625,5509120,0],
+      [35,"A",54.6273,15.625,5484544,0],
+      [36,"A",51.0562,15.625,5492736,0],
+      [37,"B",53.3831,15.625,5505024,0],
+      [38,"B",51.1289,15.625,5505024,0],
+      [39,"A",54.8132,15.625,5484544,1],
+      [40,"A",52.0635,15.625,5492736,0],
+      [41,"B",55.084,0.0,5505024,0],
+      [42,"B",58.8028,15.625,5488640,0],
+      [43,"A",53.0779,15.625,5496832,0],
+      [44,"A",53.332,15.625,5484544,0],
+      [45,"B",54.2248,15.625,5513216,0],
+      [46,"B",50.9038,31.25,5513216,0],
+      [47,"A",58.4252,31.25,5488640,0],
+      [48,"A",49.8003,31.25,5513216,0],
+      [49,"B",53.8064,15.625,5505024,0],
+      [50,"B",59.9345,31.25,5505024,1],
+      [51,"A",53.0451,15.625,5496832,0],
+      [52,"A",52.2873,31.25,5484544,0],
+      [53,"B",57.1886,0.0,5521408,0],
+      [54,"B",51.3004,15.625,5500928,0],
+      [55,"A",53.1768,15.625,5492736,1],
+      [56,"A",49.5787,0.0,5484544,0],
+      [57,"B",51.7839,31.25,5509120,1],
+      [58,"B",49.7172,62.5,5505024,0],
+      [59,"A",61.3983,15.625,5484544,0],
+      [60,"A",51.3009,15.625,5484544,0],
+      [61,"B",54.5818,15.625,5500928,0],
+      [62,"B",49.9849,31.25,5500928,0],
+      [63,"A",53.6374,0.0,5500928,0]
+    ],
+    "row_scope": "All acquired rows. Pair k uses rows 2k and 2k+1, AB for even k and BA for odd k. Difference is B minus A. p95 uses nearest rank.",
+    "interpretation": "B paired median was 1.19635 ms higher, with opposite signs for the order-stratified medians. These timings do not establish stable improvement, parity, or a cause. CPU and memory cover the arm only. Forced outer drains earn no natural-cleanup credit."
+  },
+  "limits": "No broad default speed, trace-on performance, other modes, induced failure, descendant completeness or competitive acceptance claim.",
+  "private_originals": {
+    "build": {
+      "ORIGINAL-EXEC-TRACE-001.json": {
+        "bytes": 2776,
+        "sha256": "de6d9bcd2facb1933047f7d8175e8749d5fdda7b07d81201673bb2d310c7002f"
+      },
+      "QUALIFICATION-PLAN-001.json": {
+        "bytes": 44365,
+        "sha256": "09f93a9215b15fbcfd219acdec7aa2efdd2ec32b34e72dbbb52e21caef6d4eed"
+      }
+    },
+    "build_streams": {
+      "build.stdout": {
+        "bytes": 2964,
+        "sha256": "a2d9dfd6314592b3682df8baa6c4c45b488f532f9a335482fbe2ab9db52d4cdb"
+      },
+      "build.stderr": {
+        "bytes": 3675,
+        "sha256": "db51ff223eeb9f965b5ad91587ea0ce73e21906da2e7dd61e71e5800ebb290ce"
+      },
+      "unit.stdout": {
+        "bytes": 30907,
+        "sha256": "e99fbe5e3d33c72d57ed44fb890575985ca105ff6bfdac73721bb51990a96089"
+      },
+      "unit.stderr": {
+        "bytes": 8501,
+        "sha256": "02e749552b37420c2ac0236c77f236588613ebad14963133553b31d5635c5fa5"
+      },
+      "focus.stdout": {
+        "bytes": 1473,
+        "sha256": "7e87df7163ef13a9273edf455d8cf49d1f8bb42f85a3e8c69817137cc0ddd31f"
+      },
+      "focus.stderr": {
+        "bytes": 11174,
+        "sha256": "90ca004edcf79e6d9f6951e8d3bcc0c1fd656089782257c4c55c233330783654"
+      }
+    },
+    "diagnostic": {
+      "PLAN.json": {
+        "bytes": 22410,
+        "sha256": "7f60815d4efc9395dc345eb970c7bac1852a76b84dee76564469aa566f440c27"
+      },
+      "LAUNCH.json": {
+        "bytes": 1971,
+        "sha256": "2d4be39a11f1fb12c41c1a045ee4b5bacfeecf2750f0942deec02c72a291e147"
+      },
+      "NATIVE-COMPLETION.json": {
+        "bytes": 77,
+        "sha256": "b27fbfa5f09e293842857607e09f795ba66b5ebd89953a203358bc345c9d11a0"
+      },
+      "ORIGINAL-EXEC-TRACE-001.json": {
+        "bytes": 2238,
+        "sha256": "3e864528a6d36d7f56fce8b63633dd156277214794064555b857dd47d2af8d94"
+      }
+    },
+    "journal": {
+      "bytes": 83973,
+      "sha256": "56b232672daa0277e64d01bdb45e43839eefe2f34fafae9c9bffcf783465876d"
+    },
+    "rotation": {
+      "bytes": 90939,
+      "sha256": "0263a222aa35b12cafd21e1260489282a759afd66feaab3a28e43b82cc6c9c61"
+    }
+  },
+  "projection_scope": "Original execution traces are unsigned collector records. Process IDs, file identities, host paths and absolute clocks remain private."
+}
