@@ -1,0 +1,171 @@
+{
+  "schema": "windows-current-651-suite-evidence-v1",
+  "date": "2026-11-29",
+  "scope": "One completed existing Windows x64 Python 651-case suite run with isolated current source and six previously qualified testkit-feature role files.",
+  "result": {
+    "discovered": 651,
+    "executed_or_skipped": 651,
+    "unique_outcome_ids": 651,
+    "passed": 647,
+    "skipped": 4,
+    "failed": 0,
+    "errors": 0,
+    "unexpected_successes": 0,
+    "native_exit": 0,
+    "outer_exit": 0,
+    "suite_reported_elapsed_seconds": 779.076
+  },
+  "named_skips": [
+    {
+      "test": "test_campaign_logic.BatteryExitContractTests.test_real_battery_refuses_stale_case_a_without_windows",
+      "reason": "the real cases run their Windows drivers there"
+    },
+    {
+      "test": "test_campaign_logic.CensusConsistencyTests.test_recorded_split_matches_the_derived_split",
+      "reason": "guard binaries are built here; the recorded split is the no-guard Linux run's and the gated families execute on this machine"
+    },
+    {
+      "test": "test_campaign_logic.Round26LandingTests.test_runner_non_unicode_shape_names_its_presentation_limit_here",
+      "reason": "Windows presents the shape as written"
+    },
+    {
+      "test": "test_guard_families.NegativeControlTests.test_missing_binary_raises_binary_missing",
+      "reason": "binaries present; absence control not applicable"
+    }
+  ],
+  "source": {
+    "suite_commit": "4710d441d3c17a8394d3898fec6a509e1736d6c2",
+    "source_files_post_verified": 1327,
+    "archive": {
+      "bytes": 13212489,
+      "sha256": "27be303fb567b93e18ed650a168bc0987541bdbe0d56375ae9f48aef6c41c248"
+    },
+    "source_manifest": {
+      "bytes": 286705,
+      "sha256": "8f3a0aede17ac08deabe791702917c075ff5617ad25d974da7ff9640e3c0f8ed"
+    },
+    "build_commit": "b6c119563394f6d7b9dbc9f528aaccefaee58a91",
+    "archive_bridge": {
+      "declared_build_source_paths_equal_between_archives": 184,
+      "observed_selected_build_source_paths_equal": 64,
+      "earlier_physical_worktree_to_build_archive": {
+        "exact": 164,
+        "newline_only": 20
+      }
+    },
+    "build_scope": "Reused exact b6c Windows feature-testkit build. The suite source changed; no current rebuild was performed. The feature-free q304 executable was excluded."
+  },
+  "binary_roles": {
+    "process-tree-guard.exe": {
+      "bytes": 849408,
+      "sha256": "43a475847bad5c95edb038e282a57ea93edfa8b0f1c94cd51152e3dfa9a5b46c"
+    },
+    "process-tree-guard-deadline.exe": {
+      "bytes": 748032,
+      "sha256": "7e86bd0361b1f516eaa974ba7ca32b85c308c0131ca88c539afd9fcb445f22a9"
+    },
+    "process-tree-guard-gate.exe": {
+      "bytes": 300544,
+      "sha256": "8ee5add476734ebbd8e4a7e2d35000ef9b0783dba86e878f6f93ecc8f91ecea3"
+    },
+    "process-tree-guard-contain.exe": {
+      "bytes": 382976,
+      "sha256": "597d55bc7de9199715a6b6aa2510744ef3fd89def4c5f57766b1ca45fac47184"
+    },
+    "testkit.exe": {
+      "bytes": 667136,
+      "sha256": "2c0a7cc0bebe695132509a39126aceca82846cef0ff36641e5902add1d2c6aba"
+    },
+    "ptg.exe": {
+      "bytes": 849408,
+      "sha256": "43a475847bad5c95edb038e282a57ea93edfa8b0f1c94cd51152e3dfa9a5b46c"
+    }
+  },
+  "runner": {
+    "sha256": "de8c7fb189688b7428bf9dd9759cf5e1f25f24a2b586e26709de44162341d2a1",
+    "bytes": 4169,
+    "method": "Reuse RUN-651.py load_suite and CertificateResult; one full unique 651-case enumeration, no certificate emission. Pin the staged directory through PTG_SUITE_BUILD, run the same five named programs and byte-identical ptg.exe alias, and retain stdin/desktop/ancestor conditional behavior and quiet Windows error mode. Run from archived tests directory with fresh owned scratch and output directories. Python 3.12 uses -I -S -B and an initially absent isolated cache prefix. The tested run reported cache absent afterward. Use finite whole-tree deadlines of 3600 seconds for the suite and 3660 seconds for its outer guard.",
+    "required_empty_fixture_directories": [
+      "tests/campaign/empty-0",
+      "tests/campaign/empty-1",
+      "tests/campaign/empty-2",
+      "tests/campaign/empty-3",
+      "tests/campaign/resolver-cwd"
+    ]
+  },
+  "coverage_limits": "The runner outcome list records whether a case passed or was explicitly skipped. It does not itemize conditional assertions or no-op branches inside passing cases. It does not establish unexercised desktop, interactive, ancestor-gated, or optional behavior, universal native guarantees, mutation coverage, or Windows speed. The suite elapsed time describes execution only. The setup did not force interactive prompts or bypass ordinary guard ancestor checks.",
+  "previous_attempts": {
+    "original_full_suite": {
+      "passed": 640,
+      "failed": 7,
+      "errors": 0,
+      "skipped": 4,
+      "scope": "Earlier suite sources; original failed observations retained privately."
+    },
+    "targeted_repair": {
+      "first": {
+        "passed": 6,
+        "failed": 1
+      },
+      "second": {
+        "passed": 7,
+        "failed": 0
+      },
+      "public_evidence": "windows-battery-readiness-20261129-summary.json",
+      "scope": "Separate bounded repair validation, excluded from current suite counts."
+    }
+  },
+  "outcomes": {
+    "file": "windows-current-full651-20261129-outcomes.jsonl",
+    "rows": 651,
+    "bytes": 79357,
+    "sha256": "96ef1657427090adf7413bac3fa917cc7eaeb2640dea99710e2b66d030e234a2",
+    "fields": [
+      "test",
+      "outcome"
+    ]
+  },
+  "private_observations": {
+    "caller_terminal": {
+      "bytes": 232,
+      "sha256": "361b7f8289274d47865ce5442750a2c00d16597dd53f0b6fb6f7d1e56d551733"
+    },
+    "collector_trace": {
+      "bytes": 10353,
+      "sha256": "03c764dac206d7d69ff0d7adb44868f459f79705dab8ec11a7b15feb1f1cee7b"
+    },
+    "discovery": {
+      "bytes": 66821,
+      "sha256": "da61f05b378335963a54079defe969642b5c91d89847b534aeca6259e0e5f57a"
+    },
+    "result": {
+      "bytes": 133611,
+      "sha256": "8faeda50afe18b441732aef44044d5b88b269bc2549f3a31e00e902fae5a4db8"
+    },
+    "stdout": {
+      "bytes": 1683,
+      "sha256": "fd55bd1817e77f174933d9e1b21ce926a43a6edc5bc40af234a11a71e1b23527"
+    },
+    "stderr": {
+      "bytes": 103436,
+      "sha256": "e3d86188f4a068afbb60419c58392e888ccec3673c074c3956013b7a51c4e1ed"
+    },
+    "runtime_plan": {
+      "bytes": 8025,
+      "sha256": "2413efcf7c6ca49cc6ae6e8f693da908360bcc2f5489fc70b30b2785ebd52594"
+    },
+    "runtime_literal": {
+      "bytes": 4985,
+      "sha256": "92a9505707cc16f26759b0f140a60bc79eaf3abf2938b2756ad2a67606b27628"
+    },
+    "after_run_audit": {
+      "bytes": 6738,
+      "sha256": "24d05a84eb3ce4aeb772432000ab910a6814676b8a09ae86a4c8e8dcb189b235"
+    },
+    "build_receipt": {
+      "bytes": 9366,
+      "sha256": "0bb0627a389fc2a60bcef7a9023a715c5f27eabce15ef1621c863336d7516f5f"
+    },
+    "scope": "Hashes identify retained private records. The original execution trace is a collector record and is unsigned. Raw streams, host paths, process and tool identifiers, and timestamps are excluded from this projection."
+  }
+}

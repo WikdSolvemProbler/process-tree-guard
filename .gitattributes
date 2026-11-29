@@ -32,3 +32,5 @@ tests/evidence/windows-startup-phases-20261129-summary.json -text
 tests/evidence/windows-createprocess-phases-20261129-summary.json -text
 tests/evidence/windows-member-reservation-20261129-summary.json -text
 tests/evidence/windows-battery-readiness-20261129-summary.json -text
+tests/evidence/windows-current-full651-20261129-summary.json -text
+tests/evidence/windows-current-full651-20261129-outcomes.jsonl -text
