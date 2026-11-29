@@ -1,0 +1,365 @@
+{
+  "schema": 1,
+  "scope": "One completed, fixed local Windows x64 engineering diagnostic on canonical production versus the retained fastest rival. Not the comprehensive benchmark, final performance acceptance or a reliability comparison.",
+  "canonical_source": {
+    "commit": "7b7e3a88e6bb974c78ab6777dac7a885378b1b05",
+    "current_head": "240c373cf4060cca95adb9b6441c073d1fabe860",
+    "verification": "git diff of src, Cargo.toml, Cargo.lock and build.rs between these commits was empty; tracked worktree clean. The rejected private supervisor candidate was not used."
+  },
+  "arms": {
+    "A": {
+      "name": "nuewframe/timeout",
+      "version": "1.0.0",
+      "bytes": 1276928,
+      "sha256": "765a364afd529c10b58b7cfa1cd9f13cf955e7a053f1e4a2d467038f064d16e9"
+    },
+    "B": {
+      "name": "process-tree-guard",
+      "bytes": 822784,
+      "sha256": "e3be5ccd52dbd871dff45580d29a3a685f206931bca10cd3d0a288a64e02f78d"
+    }
+  },
+  "method": {
+    "schedule": "32 successive pairs alternating AB and BA, forming 16 ABBA blocks; all 64 exposures retained, including cold starts, outliers and forced drains. No discarded warmup, exclusions or repeat for a favorable result.",
+    "path": "Both retained executable file identities rotate to the same active absolute pathname. Each arm uses its original CLI template.",
+    "mode": "Default Manual, NO_WINDOW; no extra guard flags or extension request.",
+    "workload": "Existing frozen relay0 fixture, regular-file stdin and exact stdout/stderr bytes. Both arms use the same fixture.",
+    "endpoint": "Existing monotonic campaign capture starts before arm argument and I/O preparation and ends after original-process outcome and stream capture/checks, before final Slot Job drain. It is not a pure process-spawn clock.",
+    "resources": "Only the disposable controller and its descendants were restricted to affinity mask0xf000. No RAM or host-idle admission; no user app or priority changes. Kernel, interrupts and background load remain shared.",
+    "limits_seconds": {
+      "subject": 10,
+      "existing_slot": 30,
+      "work_cutoff": 150,
+      "outer": 180
+    },
+    "interpretation": "Descriptive medians and signed paired/order/half/ABBA contrasts. No significance or equivalence margin, pooling with earlier runs, or nonsignificance-as-parity."
+  },
+  "completion": {
+    "native_exit": 0,
+    "outer_exit": 0,
+    "elapsed_seconds": 9.1309594,
+    "planned": 64,
+    "completed": 64,
+    "failed_output_or_exit": 0,
+    "unattempted": 0,
+    "all_output_bytes_matched": true,
+    "all_final_slot_jobs_zero": true
+  },
+  "measurements": {
+    "median_ns": {
+      "A": 50700700,
+      "B": 52528900
+    },
+    "median_paired_B_minus_A_ns": 1949250,
+    "by_order_ns": {
+      "AB": 5576150,
+      "BA": -913300
+    },
+    "by_half_ns": {
+      "first": 2358500,
+      "second": 1949250
+    },
+    "abba_block_mean_median_ns": 966150,
+    "B_faster_pairs": 14,
+    "B_slower_pairs": 18,
+    "ties": 0,
+    "forced": {
+      "A": 3,
+      "B": 6
+    },
+    "cpu_median_ms": {
+      "A": 15.625,
+      "B": 15.625
+    },
+    "peak_median_bytes": {
+      "A": 5812224,
+      "B": 5468160
+    }
+  },
+  "paired_observations_ns": [
+    {
+      "pair": 1,
+      "order": "AB",
+      "A_ns": 409984300,
+      "B_ns": 397298100,
+      "B_minus_A_ns": -12686200
+    },
+    {
+      "pair": 2,
+      "order": "BA",
+      "A_ns": 50716800,
+      "B_ns": 49452700,
+      "B_minus_A_ns": -1264100
+    },
+    {
+      "pair": 3,
+      "order": "AB",
+      "A_ns": 49411500,
+      "B_ns": 58346300,
+      "B_minus_A_ns": 8934800
+    },
+    {
+      "pair": 4,
+      "order": "BA",
+      "A_ns": 47806500,
+      "B_ns": 47139600,
+      "B_minus_A_ns": -666900
+    },
+    {
+      "pair": 5,
+      "order": "AB",
+      "A_ns": 294034500,
+      "B_ns": 54588500,
+      "B_minus_A_ns": -239446000
+    },
+    {
+      "pair": 6,
+      "order": "BA",
+      "A_ns": 50706800,
+      "B_ns": 62634000,
+      "B_minus_A_ns": 11927200
+    },
+    {
+      "pair": 7,
+      "order": "AB",
+      "A_ns": 59625000,
+      "B_ns": 296099400,
+      "B_minus_A_ns": 236474400
+    },
+    {
+      "pair": 8,
+      "order": "BA",
+      "A_ns": 305508400,
+      "B_ns": 1079519100,
+      "B_minus_A_ns": 774010700
+    },
+    {
+      "pair": 9,
+      "order": "AB",
+      "A_ns": 262556300,
+      "B_ns": 51595600,
+      "B_minus_A_ns": -210960700
+    },
+    {
+      "pair": 10,
+      "order": "BA",
+      "A_ns": 48091000,
+      "B_ns": 53474900,
+      "B_minus_A_ns": 5383900
+    },
+    {
+      "pair": 11,
+      "order": "AB",
+      "A_ns": 301948200,
+      "B_ns": 272723000,
+      "B_minus_A_ns": -29225200
+    },
+    {
+      "pair": 12,
+      "order": "BA",
+      "A_ns": 49112500,
+      "B_ns": 47031400,
+      "B_minus_A_ns": -2081100
+    },
+    {
+      "pair": 13,
+      "order": "AB",
+      "A_ns": 46436500,
+      "B_ns": 53822800,
+      "B_minus_A_ns": 7386300
+    },
+    {
+      "pair": 14,
+      "order": "BA",
+      "A_ns": 50476500,
+      "B_ns": 49316800,
+      "B_minus_A_ns": -1159700
+    },
+    {
+      "pair": 15,
+      "order": "AB",
+      "A_ns": 48238000,
+      "B_ns": 348202200,
+      "B_minus_A_ns": 299964200
+    },
+    {
+      "pair": 16,
+      "order": "BA",
+      "A_ns": 50733900,
+      "B_ns": 59972500,
+      "B_minus_A_ns": 9238600
+    },
+    {
+      "pair": 17,
+      "order": "AB",
+      "A_ns": 46173400,
+      "B_ns": 53689000,
+      "B_minus_A_ns": 7515600
+    },
+    {
+      "pair": 18,
+      "order": "BA",
+      "A_ns": 46520900,
+      "B_ns": 50083600,
+      "B_minus_A_ns": 3562700
+    },
+    {
+      "pair": 19,
+      "order": "AB",
+      "A_ns": 46899800,
+      "B_ns": 52006800,
+      "B_minus_A_ns": 5107000
+    },
+    {
+      "pair": 20,
+      "order": "BA",
+      "A_ns": 51056300,
+      "B_ns": 48591100,
+      "B_minus_A_ns": -2465200
+    },
+    {
+      "pair": 21,
+      "order": "AB",
+      "A_ns": 50361000,
+      "B_ns": 56406300,
+      "B_minus_A_ns": 6045300
+    },
+    {
+      "pair": 22,
+      "order": "BA",
+      "A_ns": 58038400,
+      "B_ns": 51087700,
+      "B_minus_A_ns": -6950700
+    },
+    {
+      "pair": 23,
+      "order": "AB",
+      "A_ns": 84428900,
+      "B_ns": 52077300,
+      "B_minus_A_ns": -32351600
+    },
+    {
+      "pair": 24,
+      "order": "BA",
+      "A_ns": 52520300,
+      "B_ns": 49724300,
+      "B_minus_A_ns": -2796000
+    },
+    {
+      "pair": 25,
+      "order": "AB",
+      "A_ns": 50694600,
+      "B_ns": 59801700,
+      "B_minus_A_ns": 9107100
+    },
+    {
+      "pair": 26,
+      "order": "BA",
+      "A_ns": 49115000,
+      "B_ns": 49428300,
+      "B_minus_A_ns": 313300
+    },
+    {
+      "pair": 27,
+      "order": "AB",
+      "A_ns": 50006900,
+      "B_ns": 52980500,
+      "B_minus_A_ns": 2973600
+    },
+    {
+      "pair": 28,
+      "order": "BA",
+      "A_ns": 53355500,
+      "B_ns": 47491900,
+      "B_minus_A_ns": -5863600
+    },
+    {
+      "pair": 29,
+      "order": "AB",
+      "A_ns": 54860500,
+      "B_ns": 87661100,
+      "B_minus_A_ns": 32800600
+    },
+    {
+      "pair": 30,
+      "order": "BA",
+      "A_ns": 50149800,
+      "B_ns": 51074700,
+      "B_minus_A_ns": 924900
+    },
+    {
+      "pair": 31,
+      "order": "AB",
+      "A_ns": 46204300,
+      "B_ns": 50638300,
+      "B_minus_A_ns": 4434000
+    },
+    {
+      "pair": 32,
+      "order": "BA",
+      "A_ns": 52630400,
+      "B_ns": 49419200,
+      "B_minus_A_ns": -3211200
+    }
+  ],
+  "abba_block_contrasts_ns": [
+    -6975150,
+    4133950,
+    -113759400,
+    505242550,
+    -102788400,
+    -15653150,
+    3113300,
+    154601400,
+    5539150,
+    1320900,
+    -452700,
+    -17573800,
+    4710200,
+    -1445000,
+    16862750,
+    611400
+  ],
+  "cleanup_limit": "A had 3 and B had 6 rows requiring the harness Slot Job drain. All nine remain in the timing data and reached active_after0. Their remaining-member identities are unknown; they establish no natural product-cleanup credit. The endpoint does not include final drain time.",
+  "resource_limit": "cpu_ms and peak working set are sampled single-arm-process fields, not whole-tree CPU/peak. Their descriptive medians do not establish resource dominance.",
+  "conclusion": "The observed arm medians were 50.7007 ms for the rival and 52.5289 ms for the guard, a 1.8282 ms gap. The guard was faster in 14 pairs and slower in 18. The paired median was +1.94925 ms and ABBA contrast median +0.96615 ms, but AB and BA paired medians had opposite signs. This run establishes neither a robust speed win nor parity. Speed acceptance remains open.",
+  "evidence": {
+    "plan": {
+      "bytes": 8149,
+      "sha256": "8136a5eb846eacfa2648c79662bbbf8b9c12e85e40625ad70164fdcdf411754f"
+    },
+    "runner": {
+      "bytes": 3531,
+      "sha256": "ae3170f00a3377174c8867ad3d4c3df40cb3a4f072c485c76af36cd42989e7cc"
+    },
+    "custody": {
+      "bytes": 14261,
+      "sha256": "838e3827996cca88169eb0e0ef6eac2ce3fcf12d2d1fbd77f99dd1873ffba740"
+    },
+    "raw_journal": {
+      "bytes": 81697,
+      "sha256": "d69d454fa72a273a04e466a51da2e59ffc56e937ed29da15289cae9dadd33cf9"
+    },
+    "rotation": {
+      "bytes": 85083,
+      "sha256": "c38342bf9baf231f90b0fcc051a39711dd58c78db78c19a8eebf37e51d13b950"
+    },
+    "derived": {
+      "bytes": 5000,
+      "sha256": "49fa29abefcc020bb6b07a73aa142b51cf1b5ccefe8666bbf413aca04b20f5a2"
+    },
+    "runtime_result": {
+      "bytes": 102,
+      "sha256": "0f3ef720af968b7ace9e632d4fef0cc367e12956d8d775d437e89a80930e899e"
+    },
+    "stdout": {
+      "bytes": 42,
+      "sha256": "13879d9a5126e4b130611b4a6731c72ce2ddb50f84d17b06ef273ec071d26f8e"
+    },
+    "stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "reviews": "Two independent Sol agents rehashed the frozen source/roles, raw journal, exact file rotations and all 128 retained streams, and independently reproduced every reported timing calculation. Their scope was this diagnostic only."
+}
