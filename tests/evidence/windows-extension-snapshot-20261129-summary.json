@@ -978,7 +978,17 @@
       ]
     },
     "interpretation": "The candidate arm medians were lower in both observed cohorts. AB and BA paired contrasts reversed sign in both. These descriptive samples establish neither a robust gain, parity, a practical overhead bound nor performance under extension requests. CPU/peak fields cover the arm process, not the full tree. The candidate process peak-working-set median was 12,288 bytes higher in both cohorts; no resource-dominance claim.",
-    "cleanup": "Forced counts were Manual A=4/B=1 and extendable A=3/B=3. Every forced row remains in the primary results and reached a final empty Slot Job after harness drain. Their member identities are unknown; none supplies natural product-cleanup credit. Natural-only and forced subsets are nonrandom descriptive sensitivities, never replacements for all-exposure estimates."
+    "cleanup": "Forced counts were Manual A=4/B=1 and extendable A=3/B=3. Every forced row remains in the primary results and reached a final empty Slot Job after harness drain. Their member identities are unknown; none supplies natural product-cleanup credit. Natural-only and forced subsets are nonrandom descriptive sensitivities, never replacements for all-exposure estimates.",
+    "public_per_exposure_projection": {
+      "file": "windows-extension-snapshot-20261129-exposures.jsonl",
+      "rows": 128,
+      "bytes": 76768,
+      "sha256": "9cdf64ab02707d0ccaec92daa774f6d8d13fb990ceb4e3583c463aff1434ce61",
+      "guide": "windows-extension-snapshot-20261129-exposures.md",
+      "guide_bytes": 2351,
+      "guide_sha256": "ed9efd501057002db6037126b9885e6ac16dd9c2d2e2176df25f39e7006599dc",
+      "scope": "All selected settled observation fields, including forced drains, retain original cohort order. Original durations, process CPU/peak, stream checks and Job drain flags permit independent recomputation. Private identities and absolute clocks are omitted. This is a documented projection, not the original forensic journal. No observations were rerun, excluded or rescored."
+    }
   },
   "preservation": {
     "history": [
@@ -1202,7 +1212,51 @@
           ]
         }
       },
-      "hosted_after_followup": "Pending new publication; initial failed jobs are not rescored."
+      "hosted_after_followup": {
+        "commit": "066037a6da4e444e72cce9f530c1a3ebe627e73d",
+        "ci_run": 46237462470,
+        "all_seven_jobs": "success",
+        "checks": {
+          "x86_64-pc-windows-msvc": 141266558809,
+          "i686-pc-windows-msvc": 141266558904,
+          "aarch64-pc-windows-msvc": 141266558913,
+          "x86_64-pc-windows-gnu": 141266558961
+        },
+        "native_x64": {
+          "job": 141266558630,
+          "library_passed": 324,
+          "library_failed": 0,
+          "seconds": 8.17
+        },
+        "native_arm64": {
+          "job": 141266558870,
+          "library_passed": 324,
+          "library_failed": 0,
+          "seconds": 6.79,
+          "shared_passed": 6,
+          "shared_failed": 0,
+          "shared_filtered": 78,
+          "shared_seconds": 5.58
+        },
+        "minimum_rust": {
+          "job": 141266558883,
+          "status": "success",
+          "linux_client_component_passed": 12,
+          "linux_client_component_failed": 0,
+          "seconds": 2.01
+        },
+        "clippy": {
+          "run": 46237462501,
+          "status": "success"
+        },
+        "codeql": {
+          "run": 46237463930,
+          "status": "success",
+          "all_three_analysis_jobs": "success",
+          "open_main_alerts_at_readback": 0
+        },
+        "scope": "Hosted build/component outcomes on this exact code commit. Earlier failures remain failed; no new performance, complete Linux backend, macOS or general readiness qualification follows."
+      }
     },
     "review": "Two independent Sol agents verified exact five test attributes, absence of callers for the two removed wrappers, unchanged reachable production paths and unchanged G93 source. Source review is separate from the native results.",
     "evidence": {
@@ -1285,6 +1339,18 @@
       "ci_i686_debug": {
         "bytes": 22049,
         "sha256": "c55d6e29d91e1cc0350ec6011b2cc9630e9aa90fc0ec6297d681b1e0319c8453"
+      },
+      "hosted_pass_141266558630": {
+        "bytes": 72243,
+        "sha256": "455a3b07a262a2fb2dc1ca6bd22316ab3bc7964ba6620c93b06baef7a42c7801"
+      },
+      "hosted_pass_141266558870": {
+        "bytes": 77372,
+        "sha256": "e9708e3bcf2862cf97ca0cf20bce9db18af05ffb822be1cc0f8c297109ead305"
+      },
+      "hosted_pass_141266558883": {
+        "bytes": 32518,
+        "sha256": "8d8377ce325b90648c4eb57ad80e299179679fb6c016dc63dac296ffa1d60460"
       }
     }
   }
