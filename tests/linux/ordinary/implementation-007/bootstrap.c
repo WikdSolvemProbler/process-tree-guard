@@ -210,7 +210,7 @@ int ptg220_bootstrap_adopt(struct ptg220_bootstrap *state) {
     if (!original) return -EPROTO;
     result = send_step(state->b_control, state->deadline_ns, PTG220_B_RETIRE, state->w.pid, -1);
     if (result < 0) return result;
-    result = ptg220_join_original(&state->b, state->deadline_ns, &state->b_wait);
+    result = ptg220_join_original_with_timer(&state->b, state->deadline_ns, state->deadline, &state->b_wait);
     state->b_consumed = state->b_wait.frame.called == 1 && state->b_wait.frame.result == 0 &&
         state->b_wait.frame.pid == state->b.pid;
     if (result < 0) return result;

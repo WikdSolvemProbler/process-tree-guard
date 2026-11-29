@@ -1,0 +1,167 @@
+{
+  "schema": "linux-held-adoption-timer-evidence-v1",
+  "date": "2026-11-29",
+  "status": "One source repair, its cross-build and one existing native deadline regression verified.",
+  "repair": {
+    "path": "tests/linux/ordinary/implementation-007/bootstrap.c",
+    "patch": {
+      "bytes": 681,
+      "sha256": "17bd6e3c8dcd0bca2d3a72000d3713b287320019213ff016d77fd4cc28b093f0"
+    },
+    "preimage": {
+      "bytes": 12814,
+      "sha256": "219e11fd607f2b853bc3c5ff6fba58da4f1f7f5a78e5c2bd8278feca85cdbb96"
+    },
+    "postimage": {
+      "bytes": 12842,
+      "sha256": "e1479ab22a46f377aa55e89548db36f3814ffb6ec5925b2977f8f3cd70924382"
+    },
+    "change": "After the authenticated watchdog-ready and bootstrap-retire steps, use the existing timer-borrowing join helper for the original bootstrap process. Pass the held adoption deadline timer and the same absolute cutoff. The helper verifies the timer and preserves exact native wait identity and existing failure propagation. This removes a fresh timer allocation from that adoption join. Rearming can still fail, and the existing rollback handles that error. The bootstrap-consumed, normal-exit, and watchdog adoption checks remain required.",
+    "scope": "The one-line source change applies to the successful adoption path and its join error return. It does not qualify raw bootstrap setup, other rollback joins, or broader custody failures."
+  },
+  "source": {
+    "actual_build_base_commit": "437952dc5f48ccfa31cb9e682cfe2869d8b53bb9",
+    "base_tree": "bb60c6dc154376407c6e3a529862be4a0edfcbfd",
+    "effective_source_sha256": "47c8411740a8cc5e903297ac571f21a9bdc6f7b0a44c883dd65210ff759a429d",
+    "selected_source_roles": 179,
+    "repository_roles": 178,
+    "tracked_tree_and_index_entries": 1353,
+    "package_members": 151,
+    "inventory": {
+      "bytes": 108634,
+      "sha256": "8d79b23c9344233498c8f489a314b81f2ceb32aea4415c4883d4eaf04525ded1"
+    },
+    "scope": "Base commit with the one exact bootstrap postimage applied in the working tree. No later commit is used as build provenance."
+  },
+  "cross_build": {
+    "host": "ARM64 GNU/Linux",
+    "target": "x86_64-unknown-linux-gnu",
+    "toolchain": "Pinned Rust and Cargo 1.88, cross GCC 13.3.0 and authenticated GNU binutils",
+    "recipe": "Locked, offline release; one Cargo build job; fresh package and downstream link; targets were not executed.",
+    "outer_exit": 0,
+    "transport_exit": 0,
+    "manager_exit": 0,
+    "original_worker_terminal": true,
+    "retired_cgroup": true,
+    "native_build_and_inspection_commands": 49,
+    "all_native_exits_zero_with_original_terminal_receipts": true,
+    "verified_original_command_streams": 98,
+    "retained_bundle_members": 135,
+    "retained_bundle": {
+      "bytes": 6499623,
+      "sha256": "04420b2ea55d907c969194a7fa12cef1574e34bcfff62f23fb49f166aa86e42a"
+    },
+    "package": {
+      "bytes": 640348,
+      "sha256": "fac753e2297d7b4250caab0cf640668e11ebde7dbf05a31480282298e88b6049"
+    },
+    "package_inventory_before_after_sha256": "580303f26d206719e7a0a3c03da3b6c38e343c589d64d152ac348f076ac97109",
+    "unchanged_deadline_consumer_source": {
+      "bytes": 2002,
+      "sha256": "eff47812985a12ac6154816de202b73ec08f1ad44dfa425fd2ff814376a372d7"
+    },
+    "fixture_elf": {
+      "bytes": 2935152,
+      "sha256": "0805f1530ffb8a246e28ba5d6d0a6f4174a6d0482672d7356bb99e5351d7a1a6"
+    },
+    "helper_elf": {
+      "bytes": 1220168,
+      "sha256": "d6994812ab583fd644eec0724587a5db66737308ad6f02c5cea4d63cc1efc816"
+    },
+    "elf_scope": "The two exports are static little-endian x86-64 ET_EXEC files with no program interpreter and non-executable stacks. Command count is build and inspection activity, not a count of tests."
+  },
+  "native_regression": {
+    "scope": "Existing offline x86-64 Linux experimental Manual deadline-descendant case with exact exported ELF files.",
+    "typed_outcome": "TimedOut",
+    "caller_wait_exit": 124,
+    "release_to_original_caller_join_seconds": 12.0032787,
+    "original_pidfd_terminal_polls": 5,
+    "custody": "Original caller wait plus five independent terminal polls; the polls do not imply five reaps. Original held cgroup leaf events returned ENODEV; cgroup and deployment retired without assistance.",
+    "original_outer_inner_and_emulator_exits": [
+      0,
+      0,
+      0
+    ],
+    "original_inner_and_emulator_joined": true,
+    "forced_host_stop": false,
+    "retried": false,
+    "immutable_asset_postpins": {
+      "runtime": 106,
+      "firmware": 2,
+      "seed": 1
+    },
+    "writable_disk_vars_scope": "Before/after lstat identities only. Any-Job observation supplements direct no-breakaway inheritance.",
+    "fallback": {
+      "trigger_observed": false,
+      "idle_after_cancel": true,
+      "same_clock_reserve_seconds": 8,
+      "cancel_submission_before_cutoff_seconds": 24.4702325,
+      "cancel_verified_before_expiry_seconds": 32.4226545,
+      "scope": "External witness timer only."
+    },
+    "guest_dumpability_before_after": [
+      2,
+      0
+    ],
+    "emulator_stderr": {
+      "interrupt_vector_0_warning_retained": true,
+      "bytes": 181,
+      "sha256": "b0c9c3b82c19a2ef3de485e90a322263d3e7282e381e98eb716684356ca16b3e"
+    },
+    "coverage": "A successful typed return on the exact source entails the normal bootstrap adoption join, including the borrowed timer helper and original native-status checks. This is a source-bound inference, not per-syscall tracing, induced allocation failure, or rollback coverage.",
+    "private_receipts": {
+      "HOST-RESULT.json": {
+        "bytes": 9005,
+        "sha256": "6e48437937c1ac4bd2c5375d258d636a578a10376bc9b096c61db31a48a19566"
+      },
+      "HOST-CARRIER.json": {
+        "bytes": 408,
+        "sha256": "d11628e1ae315e0805824230f6a3328b783c3f1b4abb4d83228eda8c5e55f586"
+      },
+      "ORIGINAL-BOOT-TRACE-001.json": {
+        "bytes": 1673,
+        "sha256": "baca551d3654d0047638fc12fa4e157e7499c03134e7e7da63d33b2c216f223a"
+      },
+      "PREPARED.json": {
+        "bytes": 18555,
+        "sha256": "49ec2a1de10752e8012f0a5fa4efb34577d2bd7ee5ce5c8eeedc40f55e640120"
+      },
+      "serial.log": {
+        "bytes": 110972,
+        "sha256": "1e9661ec837598194b858f7a42464b4b2019d65f2e6e2d8c797a67f6f8da46fa"
+      }
+    }
+  },
+  "limits": "The default Linux backend remains disabled. This one native case does not qualify other custody paths, failure and rollback cases, Linux readiness, other platforms, or performance.",
+  "retained_private_receipts": {
+    "RESULT.json": {
+      "bytes": 8880663,
+      "sha256": "054ef4a6c13591a3e9bc0889358a984160e2f5b385df9990b4ca695bf6a86cac"
+    },
+    "SSH.stdout": {
+      "bytes": 8831126,
+      "sha256": "a3acae4052a628098613e401ad9b32c9b8357b203b72e606914d5a06edacdf90"
+    },
+    "SSH.stderr": {
+      "bytes": 8084,
+      "sha256": "41fb299b519a6adc2f1e3880d292ac0b9df27ee9ca7e5af16ef2d4faddbfad90"
+    },
+    "ORIGINAL-EXEC-TRACE-001.json": {
+      "bytes": 2677,
+      "sha256": "6e0404b1c2a1070bce4fd726bece81313eb14efd22ad7d8abc382b0fe50afc52"
+    },
+    "SEAL.json": {
+      "bytes": 3616,
+      "sha256": "94ac67912b1561b41219d6421217c4ffff5d75468df225fb3ff4af051dc15910"
+    },
+    "LAUNCH.json": {
+      "bytes": 1918,
+      "sha256": "2afe817dfaa5702630f0ed74aadec82109bee723d83d78f182a77eecf079a06f"
+    },
+    "PREPARATION-RECEIPT-001.json": {
+      "bytes": 8452,
+      "sha256": "90ff640f5b7514b859410b5b6cd790d7f7d76682963542cfd18426dcc2d0858d"
+    }
+  },
+  "privacy": "Full streams and identities are retained privately. The original execution trace is an unsigned collector record. This summary discloses no contact, account, route, machine path, PID, or absolute-clock details."
+}
