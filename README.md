@@ -391,6 +391,7 @@ then used that consumer in a fresh offline x86-64 GNU/Linux VM with an explicitl
 enrolled caller. Its Manual deadline expired with a detached descendant, and
 the original caller reported `Outcome::TimedOut`. The fixture verified
 termination of the original processes and retirement of the held cgroup.
+Additional enrolled native cases cover [owner loss](tests/evidence/linux-x64-ordinary-public-api-owner-loss-20261127-summary.json), [natural exit 124](tests/evidence/linux-ordinary-public-api-natural124-20261128-summary.json), and [a missing executable](tests/evidence/linux-ordinary-public-api-exec-refused-20261128-summary.json). The missing-executable case returned `Outcome::ExecRefused(2)` and left the caller with `ECHILD`, while its owner remained live and the held cgroup emptied before fallback.
 The [earlier single Manual deadline case](tests/evidence/linux-x64-ordinary-library-deadline-20261127-summary.json)
 used a different caller build. Broader runtime contexts, general helper
 installation, default Linux dispatch and performance remain unqualified.

@@ -1,0 +1,137 @@
+{
+  "schema": "process-tree-guard-linux-ordinary-runtime-summary-v1",
+  "result": "one_settled_public_missing_executable_case_passed",
+  "scope": "One offline x86-64 GNU/Linux guest using the opt-in ordinary library and an explicitly enrolled, cooperative Manual caller.",
+  "build": {
+    "retained_crate_source_commit": "d978c327b0e1cc6f0f226fec007b3868a0eac7a1",
+    "private_fixture_source": {
+      "bytes": 2774,
+      "sha256": "c07bd31772c5bfdcfa387b1759b2473df733d1b07bbee6c641807423114adc3a"
+    },
+    "native_build_commands_passed": 48,
+    "original_build_event": {
+      "bytes": 3847,
+      "sha256": "b92fc9267a3992f32b0c7d1038162614346cd65ff46c713444129668379bd200"
+    },
+    "compiled_caller": {
+      "bytes": 2935008,
+      "sha256": "0f0455b8895c74f209588dd2d8cf6315a622866cde8b2c096ac3b6c0c29b0ce1"
+    },
+    "compiled_helper": {
+      "bytes": 1215376,
+      "sha256": "b187c3b8c5674d31428f49e68e9ff093a818976404de35a59ef7af5c361f20d4"
+    },
+    "native_host_binutils": {
+      "ubuntu_package_version": "2.42-4ubuntu2.11",
+      "signed_package_sha256": "09bef0a7169677325806467c3f22311478e0bcc71afa0077f0a1aa77e1721282",
+      "verified_installed_members": [
+        "ar",
+        "ld"
+      ]
+    },
+    "comparison_to_current_source": {
+      "commit": "ef4d5e8905dcb61a1d3acce0fcbcda5e7caf8173",
+      "scope": "Among packaged src/ files and build.rs, differences were confined to four Windows-only source files and six added Linux API rustdoc lines. All 33 flat ordinary implementation inputs matched after LF normalization. Cargo packaging normalized the self-development dependency lock entry. This was a retained-package build, not a fresh build of this commit."
+    },
+    "published_fixture": {
+      "path": "tests/linux/ordinary/public_exec_refused_case.rs",
+      "bytes": 2846,
+      "sha256": "7450eb02b4373a80c32a20262242db36207640640bfcf5a090dafb7d953c94a3",
+      "difference_from_compiled_fixture": "Only the SPDX and copyright comment prefix was added."
+    }
+  },
+  "observations": {
+    "public_outcome": "ExecRefused(2)",
+    "caller_non_consuming_all_child_wait_errno": 10,
+    "original_caller_native_exit": {
+      "code": "CLD_EXITED",
+      "status": 125
+    },
+    "first_original_caller_pidfd_poll": "POLLIN",
+    "original_direct_owner_live_and_identity_unchanged": true,
+    "missing_basename_errno_before_and_after": 2,
+    "same_protected_input_directory": true,
+    "same_held_cgroup": {
+      "recursive_populated_before": 1,
+      "recursive_populated_after": 0,
+      "direct_members_before": "original caller only",
+      "direct_members_after": "empty",
+      "remaining_child_groups": 0
+    },
+    "cgroup_removed": true,
+    "temporary_deployment_retired": true,
+    "cleanup_assistance_used": false,
+    "fallback_timer_triggered": false,
+    "fallback_timer_canceled": true,
+    "original_qemu_exit": 0,
+    "original_qemu_joined": true,
+    "forced_host_stop": false
+  },
+  "relative_observations_ns": {
+    "release_to_original_caller_join": 8170600,
+    "release_to_deployment_retired": 15775900,
+    "fallback_until_original_expiry_after_cancel_verification": 44405450800,
+    "fallback_until_reserve_cutoff_after_cancel_verification": 36405450800
+  },
+  "earlier_failed_attempts": [
+    {
+      "stage": "cross-build startup admission",
+      "outcome": "failed before worker creation or compilation",
+      "result": {
+        "bytes": 2073,
+        "sha256": "a220722cf0e1c12b68b85289df9ab281e777ac552ea9b517abf2bd6e804a0abf"
+      }
+    },
+    {
+      "stage": "cross-build host archiver check",
+      "outcome": "failed before compilation on the earlier host archiver expectation, with the original managed scope retired",
+      "result": {
+        "bytes": 20058,
+        "sha256": "1f95d1df8c7e373fa94bdc6bd1415818f5d68dd47ed54ac8ec1bcc61a3d62232"
+      }
+    },
+    {
+      "stage": "VM preparation",
+      "outcome": "failed before asset creation or QEMU on an inherited materializer digest",
+      "result": {
+        "bytes": 934,
+        "sha256": "0b415029004a92d3f72cc16935c9e5b6216ffe4e054ac92f96ea2fc8794f3300"
+      }
+    }
+  ],
+  "retained_evidence": {
+    "serial": {
+      "bytes": 110186,
+      "sha256": "1c18871cc5e9d7e9ddbfd1bcc43a34dbf1eb864655ed98c2e7e2dd67ff2231fd"
+    },
+    "normalized_serial_frame": {
+      "bytes": 8746,
+      "sha256": "1115d645eee79668d0d736047a69b46bb99ebe1dc37d22b09accb51757d39006"
+    },
+    "original_vm_result": {
+      "bytes": 5433,
+      "sha256": "000fe692d128293508b99779406831cc6122bc67c6ad813edadc3d649c8dd48e"
+    },
+    "host_stage_join": {
+      "bytes": 1997,
+      "sha256": "4f8aeff0a8ef83b5dc3dbc28dbdcc7dd3ce0334c6ffaa70874efecb50d4ac2c7"
+    },
+    "vm_preparation": {
+      "bytes": 19835,
+      "sha256": "3d4b5b7d2f4361d075de6fe0b5185ce9ec77d8009b9a704d46e2c60dc468dda3"
+    },
+    "run_sources": {
+      "bytes": 4237,
+      "sha256": "69a3e5f1fc6c64803be0c57e76410e28cf49247b37e689c7bb4dc098234534cd"
+    },
+    "original_vm_launch": {
+      "bytes": 1521,
+      "sha256": "874c12cb5ab617e520df5767f497dfd867dfad15949796ad5b3b56215a815aa2"
+    }
+  },
+  "limits": [
+    "The public result and settled caller/cgroup observations cover this one missing-executable case. The fixture did not capture a raw execve event or separate native retirement records for the intermediate watchdog, reaper, or pre-exec payload.",
+    "The three earlier failures retain their original outcomes. The case adds no performance result or qualification of general caller contexts, Linux default dispatch, or backend readiness.",
+    "Raw host and guest traces stay private. Their digests identify the retained evidence."
+  ]
+}
