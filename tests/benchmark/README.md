@@ -21,6 +21,10 @@ The public reduced report has a short, offline reproduction procedure with its v
 
 The November 17 Windows capture is available as a numerical replay with every recorded slot. [Replay the Windows measurements](../evidence/windows-campaign-20261117/README.md)
 
+## Windows capture, 29 November 2026
+
+The [full exploratory capture and runnable inputs](windows-20261129-c49a8d2/README.md) include every one of the 1,940 slots and 54 pricing observations. The guard met all 420 measured expectations; the fast NO_WINDOW comparison and CPU-cost checks still leave acceptance unmet. The 41 standing report findings include competitor failures and measurement qualifications, not 41 guard failures. Exact retained subject, fixture and controller binaries accompany numerical observations and source identities. This is a complete capture with an incomplete campaign verdict, not a certificate.
+
 ## Windows capture, 6 November 2026
 
 The campaign recorded all 1,940 planned slots in 56 minutes 53 seconds. The seeded order, 1,680 measured rows, and 1,940 successful slot Job drain receipts verified. The harness reported an incomplete certification with 44 standing losses. The startup comparison was unevaluated under its full eligibility rules, and resource and scaling gates failed. Manual usability remained unevaluated. Host CPU before launch was 22.7–27.8%, so this capture does not establish a quiet-host speed record.

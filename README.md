@@ -377,11 +377,11 @@ the implementation can be refused; the caller must uphold the dynamic safety
 obligations.
 
 `Ok(Outcome::Unconfirmed(_))` reports that the component could not
-establish a complete native outcome. It does not
-establish that descendants and helper actors retired or that the caller has
-recovered exclusive reusable child custody. Keep the surrounding finite owned
-supervision and cleanup context until independent settlement. Do not retry or
-reuse that context merely because the Rust return value is `Ok`.
+establish a complete native outcome. After this result or `Err`, keep the
+surrounding finite owned supervision and cleanup context until independent
+settlement. Before retrying or reusing that context, confirm that descendants
+and helper actors have retired and that the caller has recovered exclusive
+child-wait custody.
 
 The [Cargo build evidence](tests/evidence/linux-ordinary-cargo-build-20261127-summary.json)
 covers compilation, downstream linkage, emitted-code inspection and package
@@ -399,6 +399,8 @@ used a different caller build. Broader runtime contexts, general helper
 installation, default Linux dispatch and performance remain unqualified.
 
 ## Results
+
+The [29 November exploratory Windows capture](tests/benchmark/windows-20261129-c49a8d2/README.md) recorded all 1,940 slots and 54 pricing observations using source `c49a8d2`. The guard met all 420 measured slot expectations. Its fast `NO_WINDOW` median remained 1.1688 ms slower than nuewframe; CPU-cost losses and other qualifications also keep the campaign incomplete. The exact measured subject, fixture and outer launcher, privacy-filtered observations and reproduction guide are published with the capture.
 
 Results of the release test run for 0.5.0, Wednesday, 04NOV2026. The logs are attached to the v0.5.0 release.
 

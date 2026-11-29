@@ -1,0 +1,550 @@
+{
+  "schema": "process-tree-guard.windows-exploratory-campaign.v1",
+  "date": "2026-11-29",
+  "classification": "Complete exploratory capture; incomplete campaign and unmet speed/readiness acceptance",
+  "sut": {
+    "source_commit": "c49a8d254422afb9bfaafbea39bdaf6ae5b19b71",
+    "image": {
+      "bytes": 848384,
+      "sha256": "54db7e7b6fa28b54d9ce3f230780482b9c26d2e5906668361fafed8b7c513e4d"
+    },
+    "features": [],
+    "build": {
+      "rust": "1.98.1",
+      "llvm": "22.1.8",
+      "target": "x86_64-pc-windows-msvc",
+      "msvc": "14.51.36231",
+      "windows_sdk": "10.0.28000.0",
+      "profile": {
+        "opt_level": 3,
+        "lto": true,
+        "codegen_units": 1,
+        "panic": "abort",
+        "strip": true
+      },
+      "command": "cargo build --locked --offline --release --target x86_64-pc-windows-msvc --bin process-tree-guard --no-default-features",
+      "source_archive_sha256": "05336a4817e2869022c257a6678141ea112b78e492e01afecb4dc47cd057e830"
+    }
+  },
+  "controller": {
+    "role": "Independent finite outer launcher; not a comparison arm",
+    "source_commit": "6d3c801057421235c18540f825d871b950418797",
+    "image": {
+      "bytes": 826368,
+      "sha256": "c1597d589dbf4c59e533ddb93f3c69cf4a3627a038f5f0b23151eef630062384"
+    },
+    "timeout_seconds": 6920
+  },
+  "fixture": {
+    "role": "Retained relay/spawn/mark/wide/deep testkit input",
+    "image": {
+      "bytes": 630272,
+      "sha256": "346ca22737701fb5e2a7188d0ad9aadca07a496984ca83c7e34747997324f8a3"
+    },
+    "source_note": "Exact measured bytes are supplied. This publication does not independently establish the fixture binary source-build mapping or a bit-identical rebuild."
+  },
+  "environment": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "cpu": "AMD64 Family 26 Model 96 Stepping 0, AuthenticAMD",
+    "python": "3.12.10",
+    "affinity_mask": "0xf000",
+    "affinity_scope": "Inherited by disposable controller and descendants; not exclusive CPU reservation",
+    "conditions": "Available shared laptop; no idle-CPU/RAM admission and no working-set trims in this run. No concurrent builds or other native test suites. Read-only source/artifact/log inspection occurred during capture.",
+    "comparability": "Different epoch from earlier captures. No cross-epoch causal timing comparison is claimed."
+  },
+  "protocol": {
+    "runner": "Existing direct tests/campaign/harness.py run; no --reduced and no laptop admission mode",
+    "seed": 20261029,
+    "config_sha256": "337334cb5b54ca2335629ec3a5834840372d47b0396c26fc302019355119cb08",
+    "configuration_base": "Frozen staged-260 campaign-sysprims-fast-warn.json; only the guard executable changed from that staged configuration.",
+    "workloads": "Manual fast relay/output, deadline tree cleanup, scale, malformed input; NO_WINDOW and DETACHED are process creation contexts, not fixed versus extension modes",
+    "extension_scope": "No extension requests are measured by this campaign",
+    "slots": {
+      "planned": 1940,
+      "recorded": 1940,
+      "controls": 36,
+      "warmups": 224,
+      "measured": 1680
+    },
+    "pricing_rows": 54,
+    "timing": "Slot Job creation precedes the timer. elapsed_ms starts before argv/I/O preparation and includes execution, arm-only resource sampling, survivor probes and verdict checks. Final outer Slot Job drain is outside elapsed_ms; a failed drain can still overwrite the outcome to infra-failure.",
+    "resources": "CPU and peak working set describe the arm process only, not the whole descendant workload.",
+    "stopping": "Fixed full population, existing per-slot Job failure rule and finite outer deadline; no retries, replacements or exclusions",
+    "configuration_differences_from_c49": [
+      {
+        "field": "/arms/guard/executable",
+        "change": "Use the exact supplied measured guard at its recorded execution path; reconstruction uses the supplied copy in a fresh workspace."
+      },
+      {
+        "field": "/children/kill/args/1",
+        "canonical": "0",
+        "captured": "134217728",
+        "meaning": "CREATE_NO_WINDOW for the testkit kill child; preserve this console condition."
+      }
+    ]
+  },
+  "completion": {
+    "native_exit": 0,
+    "outer_exit": 0,
+    "provisional": false,
+    "official_status": "incomplete",
+    "standing_finding_count": 41,
+    "failed_freeze_gates": 1,
+    "interpretation": "The 41 standing findings include competitor failures and unevaluated/invalid measurement conditions; they are not 41 guard failures."
+  },
+  "measured_outcomes": {
+    "guard": {
+      "ok": 420
+    },
+    "processkit": {
+      "ok": 418,
+      "infra-failure": 2
+    },
+    "nuewframe": {
+      "descendant-survived": 204,
+      "ok": 216
+    },
+    "sysprims": {
+      "ok": 419,
+      "infra-failure": 1
+    }
+  },
+  "successful_slot_medians": {
+    "NO_WINDOW": {
+      "fast": {
+        "guard": {
+          "successful_slots": 90,
+          "median_ms": 55.47195
+        },
+        "processkit": {
+          "successful_slots": 90,
+          "median_ms": 90.0403
+        },
+        "nuewframe": {
+          "successful_slots": 90,
+          "median_ms": 54.30315
+        },
+        "sysprims": {
+          "successful_slots": 90,
+          "median_ms": 57.815650000000005
+        }
+      },
+      "kill": {
+        "guard": {
+          "successful_slots": 90,
+          "median_ms": 2116.1589
+        },
+        "processkit": {
+          "successful_slots": 90,
+          "median_ms": 2174.97625
+        },
+        "nuewframe": {
+          "successful_slots": 0,
+          "median_ms": null
+        },
+        "sysprims": {
+          "successful_slots": 90,
+          "median_ms": 2124.13825
+        }
+      }
+    },
+    "DETACHED": {
+      "fast": {
+        "guard": {
+          "successful_slots": 90,
+          "median_ms": 58.5942
+        },
+        "processkit": {
+          "successful_slots": 90,
+          "median_ms": 218.52825
+        },
+        "nuewframe": {
+          "successful_slots": 90,
+          "median_ms": 200.91604999999998
+        },
+        "sysprims": {
+          "successful_slots": 90,
+          "median_ms": 222.75115
+        }
+      },
+      "kill": {
+        "guard": {
+          "successful_slots": 90,
+          "median_ms": 2092.03255
+        },
+        "processkit": {
+          "successful_slots": 90,
+          "median_ms": 2184.6703
+        },
+        "nuewframe": {
+          "successful_slots": 0,
+          "median_ms": null
+        },
+        "sysprims": {
+          "successful_slots": 90,
+          "median_ms": 2112.32395
+        }
+      }
+    }
+  },
+  "latency_decision": {
+    "no_window_fast_guard_minus_nuewframe_ms": 1.1687999999999974,
+    "scope": "Observed successful-slot medians, n=90 per populated arm/cell. No nuewframe kill slot qualifies. No equivalence, general superiority, intrinsic cost or source-change cause is established."
+  },
+  "cleanup": {
+    "all_recorded_outer_slot_jobs_active_after": 0,
+    "guard_forced_drains": {
+      "total": 45,
+      "warmup_malformed": 6,
+      "measured_fast": 21,
+      "measured_malformed": 18,
+      "context": "NO_WINDOW",
+      "recorded_active_before": 1,
+      "recorded_active_after": 0
+    },
+    "scope": "Forced-drain member identity is unknown; ok does not establish natural cleanup. terminated=false only records no active member reported at the initial drain check."
+  },
+  "incomplete_tree_records": [
+    {
+      "arm": "processkit",
+      "path": "scale",
+      "context": "DETACHED",
+      "rep": 9,
+      "variant": "deep-40",
+      "published_descendants": 37,
+      "required_descendants": 40,
+      "survivor": false,
+      "scope": "survivor=false applies only to the published subset; the complete tree was not established"
+    },
+    {
+      "arm": "sysprims",
+      "path": "scale",
+      "context": "DETACHED",
+      "rep": 11,
+      "variant": "deep-40",
+      "published_descendants": 38,
+      "required_descendants": 40,
+      "survivor": false,
+      "scope": "survivor=false applies only to the published subset; the complete tree was not established"
+    },
+    {
+      "arm": "processkit",
+      "path": "scale",
+      "context": "DETACHED",
+      "rep": 10,
+      "variant": "deep-40",
+      "published_descendants": 34,
+      "required_descendants": 40,
+      "survivor": false,
+      "scope": "survivor=false applies only to the published subset; the complete tree was not established"
+    }
+  ],
+  "resource_comparison": {
+    "rule": "Existing sorted-rank comparison on all measured records, within arm/context/path/variant cells; no pairing by campaign rep",
+    "cpu_failing_units": 26,
+    "cpu_failing_ranks": 83,
+    "peak_working_set_failing_units": 0,
+    "scope": "Observed finite samples and arm-only counters, not a universal resource bound"
+  },
+  "floors": {
+    "NO_WINDOW": {
+      "floor_direct_median_ms": 35.5223,
+      "floor_spawn_median_ms": 28.9973,
+      "agreement": false
+    },
+    "DETACHED": {
+      "floor_direct_median_ms": 17.3519,
+      "floor_spawn_median_ms": 14.2874,
+      "agreement": false
+    },
+    "scope": "Both floor comparisons withheld; no floor distances or causal component prices are promoted"
+  },
+  "pricing": {
+    "statistics": {
+      "console probe + console finish": {
+        "pairs": 9,
+        "median_loaded_minus_baseline_ms": -4.157400000000003,
+        "positive": 0,
+        "negative": 9,
+        "zero": 0,
+        "stamp_readback": {
+          "admitted": true,
+          "defect_count": 0
+        }
+      },
+      "owner verification": {
+        "pairs": 9,
+        "median_loaded_minus_baseline_ms": -13.508100000000002,
+        "positive": 0,
+        "negative": 9,
+        "zero": 0,
+        "stamp_readback": {
+          "admitted": true,
+          "defect_count": 0
+        }
+      },
+      "resolver probe count": {
+        "pairs": 9,
+        "median_loaded_minus_baseline_ms": 0.6813000000000002,
+        "positive": 5,
+        "negative": 4,
+        "zero": 0,
+        "stamp_readback": {
+          "admitted": true,
+          "defect_count": 0
+        }
+      }
+    },
+    "scope": "Each statistic is the median of nine matched loaded-minus-baseline differences. Stamp admission is an attestation from the unchanged existing validator on full private inputs. Negative contrasts and mixed signs are preserved; these are descriptive, not causal savings or physical prices."
+  },
+  "profile_states": {
+    "0": {
+      "dimension": "Correctness and output quality",
+      "state": "observed-passing"
+    },
+    "1": {
+      "dimension": "Latency, throughput, and startup time",
+      "state": "observed-failing"
+    },
+    "2": {
+      "dimension": "CPU, memory, storage, network, energy, and monetary cost",
+      "state": "observed-failing"
+    },
+    "3": {
+      "dimension": "Scaling, concurrency, and resource exhaustion",
+      "state": "observed-failing"
+    },
+    "4": {
+      "dimension": "Reliability, prolonged operation, recovery, and data integrity",
+      "state": "NOT-APPLICABLE"
+    },
+    "5": {
+      "dimension": "Security boundaries and resistance to malformed inputs",
+      "state": "observed-passing"
+    },
+    "6": {
+      "dimension": "Compatibility, portability, installation, and integration",
+      "state": "NOT-APPLICABLE"
+    },
+    "7": {
+      "dimension": "Usability and accessibility for interactive products",
+      "state": "UNEVALUATED"
+    }
+  },
+  "standing_findings": {
+    "nuewframe_scale_survivors": {
+      "warmup": 8,
+      "measured": 24
+    },
+    "infrastructure_failures": 3,
+    "floor_disagreements": 2,
+    "latency_gate": 1,
+    "usability_unevaluated": 1,
+    "cpu_cost_dimension": 1,
+    "scaling_dimension": 1,
+    "total": 41
+  },
+  "rivals": {
+    "processkit": {
+      "version": "0.3.4",
+      "source_tag": "https://github.com/ZelAnton/ProcessKit-CLI/releases/tag/v0.3.4",
+      "sha256": "a79542cfe449f6916921845c2d7e02ea425c496c1a12d6359f7ca6b5f75141bb",
+      "latest_stable_checked": "0.3.4"
+    },
+    "nuewframe": {
+      "version": "1.0.0",
+      "source_tag": "https://github.com/nuewframe/timeout/releases/tag/v1.0.0",
+      "sha256": "765a364afd529c10b58b7cfa1cd9f13cf955e7a053f1e4a2d467038f064d16e9",
+      "latest_stable_checked": "1.0.0"
+    },
+    "sysprims": {
+      "version": "0.2.4",
+      "source_tag": "https://github.com/3leaps/sysprims/releases/tag/v0.2.4",
+      "sha256": "0a3144a6ca7b2df7ee382bbbac85d89f5ed75ee2643e1036356a8eaa4d490867",
+      "latest_stable_checked": "0.5.1",
+      "new_release": "https://github.com/3leaps/sysprims/releases/tag/v0.5.1",
+      "new_release_date": "2026-11-23",
+      "disposition": "Frozen 0.2.4 result retained. 0.5.1 has not been executed in this campaign and requires a separate prospective comparison."
+    }
+  },
+  "source_pins": [
+    {
+      "path": "tests/campaign/arms.py",
+      "bytes": 77487,
+      "sha256": "e7c463e1a5ba52dea911d62f54b9566d1fa73f28399c2694dbcda8c5f0ed1b07",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    },
+    {
+      "path": "tests/campaign/harness.py",
+      "bytes": 169862,
+      "sha256": "a4daf18b4ed1e16e2cd0a3f66c93a9f5e029301fe65c51ccaf0b5b7d9cdff1eb",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    },
+    {
+      "path": "tests/campaign/laptop_analysis.py",
+      "bytes": 10987,
+      "sha256": "874b5006026ffde65230dfbdf3ea0ce8bf4f5482082d08ec7513d08bb4ece7c3",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    },
+    {
+      "path": "tests/campaign/laptop_ancestry.py",
+      "bytes": 7177,
+      "sha256": "c2f079362f632e5fcfd10452300e6ee9279a264a2fa67eb321896cd4c907afb0",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    },
+    {
+      "path": "tests/campaign/laptop_audit.py",
+      "bytes": 13580,
+      "sha256": "6262f6087c2d9053197a09bf24b32238590ebd34584e9c38aea47a874e2e0da9",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    },
+    {
+      "path": "tests/campaign/laptop_barrier.py",
+      "bytes": 26141,
+      "sha256": "e9749e269401b3aef5618ca9846e6cf316f99b895ccfd8f9b346e2eda9f7d670",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    },
+    {
+      "path": "tests/campaign/laptop_census.py",
+      "bytes": 8374,
+      "sha256": "99664378350430fdadee54f57f1f4593511a474d5be43e1614361cc8402c75b1",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    },
+    {
+      "path": "tests/campaign/laptop_launch.py",
+      "bytes": 27604,
+      "sha256": "61f5c8ccdeda55c14868a41c0d6415bf26a9a0848d465d528b46041080753d68",
+      "source": "frozen-laptop_launch.py.txt"
+    },
+    {
+      "path": "tests/campaign/laptop_schedule.py",
+      "bytes": 4931,
+      "sha256": "02058065001487e59330648a44724d200e1dc6fcc77f04858d7fba3f8202781f",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    },
+    {
+      "path": "tests/campaign/laptop_telemetry.py",
+      "bytes": 52228,
+      "sha256": "7755edb317e4966c5fe8f8db7fbccc34a039e24c7ffe77ae75a78559f439253a",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    },
+    {
+      "path": "tests/campaign/laptop_worker.py",
+      "bytes": 10802,
+      "sha256": "71d3d66f8f9a49faf3ce6120a39c9f36107d2e92e33690466b459025a1cb9660",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    },
+    {
+      "path": "tests/campaign/plan.py",
+      "bytes": 21646,
+      "sha256": "a616a82dbeebfe5041fc55d55733d06c4b0c2af27614884c097ae3b0bb52a3bf",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    },
+    {
+      "path": "tests/campaign/pricing.py",
+      "bytes": 66239,
+      "sha256": "c5e72ed6b6a0a027077d234fe4a45521819684e854624597de9a9f6fe8aba0a3",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    },
+    {
+      "path": "tests/campaign/probe.py",
+      "bytes": 2570,
+      "sha256": "5858ad7e97c93e95941965c4c15ae295f147f091c3cedb482d68257a16733433",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    },
+    {
+      "path": "tests/campaign/report.py",
+      "bytes": 352055,
+      "sha256": "92e8f5c1776db8ba1a975bc425ac1f8b130b93ac15e50e5965d7eb93c923e245",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    },
+    {
+      "path": "tests/campaign/runner.py",
+      "bytes": 49529,
+      "sha256": "732e52bae27aac1c71d3bb3dacfdd7c132592c5ba93b7b4c315e4ddb457572d6",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    },
+    {
+      "path": "tests/campaign/windows_payload_observer.py",
+      "bytes": 10650,
+      "sha256": "d4982594d8789e3027156d1a0bff458568177e414c606f09b7101c8bb5de219f",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    },
+    {
+      "path": "tests/campaign/windows_slot_job.py",
+      "bytes": 10723,
+      "sha256": "a2e76ee9b872ff19bbb261f38cb88a8214e01926cd53165d767e6581ef8300aa",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    },
+    {
+      "path": "tests/envcase.py",
+      "bytes": 4142,
+      "sha256": "15c0fab3a22eb9be3b3e93370963e75ece2e965adefb9bb58c6e3d2b97ef0c8d",
+      "source": "canonical c49a8d254422afb9bfaafbea39bdaf6ae5b19b71"
+    }
+  ],
+  "input_checks": {
+    "selected_roles": 29,
+    "all_before_after_matches": true,
+    "scope": "Selected recorded roles, not an assertion that every transitive runtime input was pinned"
+  },
+  "data_exports": {
+    "windows-full-campaign-20261129-slots.jsonl": {
+      "bytes": 1335653,
+      "sha256": "15989660fcd9a71cfbd8efb96782b05abe9239ffec80b720c7fb9c4eaa1ec083"
+    },
+    "windows-full-campaign-20261129-pricing.jsonl": {
+      "bytes": 21769,
+      "sha256": "47501f05c69c10d10dd76a72703ed785868e59a39a05c9c467c5e56ef2e5acbf"
+    }
+  },
+  "original_private_files": {
+    "observations.jsonl": {
+      "bytes": 2380839,
+      "sha256": "9d191061369152a9506aed46e2a24d6e2fce98f646a478b8431ab472f3975e8d"
+    },
+    "pricing-observations.jsonl": {
+      "bytes": 57097,
+      "sha256": "ff6245ee1d336d21fb2f16d9e5013cf4622d542405dd7cf6738250258f7eea49"
+    },
+    "run.json": {
+      "bytes": 295426,
+      "sha256": "2d60ce4ca43a2ec94393929b39ab1652b1f86aab3731efdeb10e99b2bd51b565"
+    },
+    "claim-ledger.json": {
+      "bytes": 68145,
+      "sha256": "58e1af1a315eb783ef84874148fecd495dfc73c9363e649bdf8ea791f406def4"
+    },
+    "report.txt": {
+      "bytes": 121426,
+      "sha256": "6202c7c5835e707a171e92cd5c94c7f8727de4538ceeb10b0b5a8e46e7ef3b10"
+    }
+  },
+  "public_artifacts": {
+    "process-tree-guard.exe": {
+      "bytes": 848384,
+      "sha256": "54db7e7b6fa28b54d9ce3f230780482b9c26d2e5906668361fafed8b7c513e4d"
+    },
+    "controller.exe": {
+      "bytes": 826368,
+      "sha256": "c1597d589dbf4c59e533ddb93f3c69cf4a3627a038f5f0b23151eef630062384"
+    },
+    "testkit.exe": {
+      "bytes": 630272,
+      "sha256": "346ca22737701fb5e2a7188d0ad9aadca07a496984ca83c7e34747997324f8a3"
+    },
+    "frozen-laptop_launch.py.txt": {
+      "bytes": 27604,
+      "sha256": "61f5c8ccdeda55c14868a41c0d6415bf26a9a0848d465d528b46041080753d68"
+    }
+  },
+  "publication_limits": [
+    "Exports retain every slot and pricing row with original numeric values and outcomes; they omit argv, paths, process/file IDs, absolute clocks, host identifiers and unrestricted error text. Tree list counts and stamp admissions are derived attestations.",
+    "Only deterministic matched-output hashes are exported; other stream hashes are withheld. Direct capture retains stream hashes/lengths/match flags, not all original stream bytes.",
+    "Numeric summaries and attested pricing inclusion can be recomputed; raw launch/identity custody, shape stamps, survivor identity, stream bytes and the entire strict certification ledger cannot be independently re-proved from these projections.",
+    "Exact controller, fixture and subject binaries are supplied; same-source rebuilding and new-host timing do not promise byte identity or reproduction of historical milliseconds.",
+    "Original Windows pre-kill census readiness, best-prior speed acceptance, current SysPrims comparison, platform backends and the full certifying public package remain open."
+  ],
+  "reviews": "Two independent Sol reviewers reconciled the complete actual results. Source and publication reviews do not replace measurements or external reproduction."
+}
