@@ -589,5 +589,64 @@
         }
       }
     ]
+  },
+  "full_battery": {
+    "scope": "The complete Windows Rust battery harness ran the retained candidate release image with repository-default timing assertions. The suite includes documentation checks. The documentation view was refreshed for those checks using four current documentation files. The tested runtime and harness images were retained from the preceding build.",
+    "guard": {
+      "bytes": 832000,
+      "sha256": "7925909fc0532ea67571b3c6808ee7851b593a6b38d43691fa81a7a916641fce"
+    },
+    "harness": {
+      "bytes": 2172416,
+      "sha256": "6078b7b342d7679d038cde5a33af883100790670ee50b90b833fba7d8a4a875d"
+    },
+    "native_exit_code": 0,
+    "test_seconds": 107.17,
+    "test_methods": {
+      "passed": 50,
+      "failed": 0,
+      "ignored": 0,
+      "filtered_out": 0
+    },
+    "coverage_limit": "B76 is an informational comparison with a previous guard and was skipped within its test method because PROCESS_GUARD_PREVIOUS was unset. The 50 method results include documentation checks.",
+    "B75": {
+      "sequential_runs": 300,
+      "median_first_50_ms": 31.8,
+      "median_last_50_ms": 31.4,
+      "assertion_passed": true
+    },
+    "B77": {
+      "median_bare_cmd_ms": 14,
+      "median_guarded_cmd_ms": 31.5,
+      "median_overhead_ms": 17.5,
+      "limit_ms": 60,
+      "assertion_passed": true
+    },
+    "timing_scope": "B75 and B77 passed their existing local test thresholds. Historical references and external competitors were outside this battery. Comparative performance acceptance remains open.",
+    "stderr_note": "The native stderr retained the disconnect fixture’s intentional reader panic. The harness and its tests completed successfully.",
+    "evidence": {
+      "native_stdout": {
+        "bytes": 137299,
+        "sha256": "39c3da6f78fb573322a2b4dd9b26d6507edc8af0471671771efdff850338f1ef"
+      },
+      "native_stderr": {
+        "bytes": 195,
+        "sha256": "49bda18e84e1367c17a5e6d052d5cf8edefe7934cfde7eb1d95fa3a91c3d8ab7"
+      },
+      "native_result": {
+        "bytes": 645,
+        "sha256": "6441fff5d82d8f460433c21c8722fa0cddd2802fbfda121a7b3ce85458d6d602"
+      },
+      "documentation_overlay": {
+        "bytes": 1068,
+        "sha256": "2d07c5c74fd2b65af26dc282ce3bb90d1e777d85c4c2746116c9638170a60fdd"
+      },
+      "original_application_event": {
+        "bytes": 6111,
+        "sha256": "8ca29efda29515d8e3e39f97619d07de76ce1757603f6e739b2a377288ae6a40",
+        "exit_code": 0,
+        "elapsed_seconds": 108.2918597
+      }
+    }
   }
 }
