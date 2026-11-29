@@ -1,0 +1,137 @@
+{
+  "schema": "linux-held-settlement-timer-final-join-native-deadline-v1",
+  "date": "2026-11-29",
+  "scope": "One offline native x86-64 Linux guest run through the experimental Manual public API, using the existing enrolled deadline-descendant fixture.",
+  "source": {
+    "cross_build_base_commit": "ce07ecd9fff356a290ef1141bf3018468030c5c6",
+    "working_tree_postimages": {
+      "tests/linux/ordinary/implementation-007/caller.c": {
+        "bytes": 19061,
+        "sha256": "df8b1c2ed4fdcaac2e9816a992511dee1bc50ed546d02cfe4aa8015327ca2e89"
+      },
+      "tests/linux/ordinary/implementation-007/native_control.c": {
+        "bytes": 8595,
+        "sha256": "07f0067004010411f40fecd067c9f411af9674685961e511b0f886d987113297"
+      },
+      "tests/linux/ordinary/implementation-007/native_control.h": {
+        "bytes": 3542,
+        "sha256": "29db847419dc440b00d6763b7e38ec62f2b2ca56a371f1a93b51b2cc0e89b6d9"
+      },
+      "tests/linux/ordinary/implementation-007/native_control_primitives.h": {
+        "bytes": 11456,
+        "sha256": "576931b9091d428acfde14bd2c844580703bbca420d8781b20f35f7192129452"
+      }
+    },
+    "effective_source_sha256": "b8c590d18bacadf04952bc7b6b8efd39269af06a7c00d859d4aeadb4737c8f41",
+    "committed_source_equivalent": "d49e0131b0f27e4dda8e6b81c302c5955a50b717",
+    "subject_images": {
+      "ordinary-fixture.elf": {
+        "bytes": 2935064,
+        "sha256": "e7d96cc7bcef1e907c34ca603817a6f6b13295c7c80ab3b6572777eaa33df71f"
+      },
+      "ordinary-linux-helper.elf": {
+        "bytes": 1220056,
+        "sha256": "561d6ba1d160540ce121446b939657b291f39ccda95046037837428fa51e6b0e"
+      }
+    },
+    "fixture_build_evidence": "The separate q311 cross-build summary covers these two exported ELF identities. This later launch used the retained images."
+  },
+  "outcome": {
+    "typed": "TimedOut",
+    "original_caller_wait_status": 124,
+    "elapsed_release_to_original_join_s": 12.0034224,
+    "measured_interval_scope": "Fixture release to original caller join, not startup or benchmark latency.",
+    "distinct_original_pidfd_terminal_polls": 5,
+    "reap_scope": "The five held descriptors were independently polled terminal. The caller had its own original exit-124 wait; the five polls do not imply five reaps.",
+    "original_leaf_events_errno": 19,
+    "cgroup_removed": true,
+    "deployment_retired": true,
+    "assistance_used": false
+  },
+  "host": {
+    "outer_exit": 0,
+    "inner_guard_exit": 0,
+    "original_emulator_exit": 0,
+    "inner_guard_and_emulator_original_handles_held_and_joined": true,
+    "forced_host_stop": false,
+    "retry": false,
+    "isolated_immutable_asset_postpins": {
+      "runtime": 106,
+      "firmware": 2,
+      "seed": 1,
+      "total": 109
+    },
+    "writable_disk_and_vars_identity": "Before/after lstat identity observations only. Any-Job presence supplements direct no-breakaway inheritance and does not identify an unnamed Job.",
+    "emulator_stderr": "Original 177 bytes retained, including the interrupt vector 0 warning.",
+    "guest_dumpability_before_after": [
+      2,
+      0
+    ]
+  },
+  "external_fallback": {
+    "trigger_observed": false,
+    "canceled_and_idle": true,
+    "cancellation_submitted_before_eight_second_reserve_cutoff_s": 24.4250023,
+    "cancellation_verified_before_expiry_s": 32.3774018,
+    "scope": "Guest witness safeguard, separate from the product held settlement timer."
+  },
+  "bounds": {
+    "asset_preparation_outer": 60,
+    "outer": 300,
+    "inner": 270,
+    "inner_carrier_join": 280,
+    "qemu": 245,
+    "guest_gnu_timeout": 98,
+    "guest_kill_after": 2,
+    "guest_fixture": 85,
+    "product_manual": 12,
+    "vcpu": 2,
+    "guest_memory_mib": 1536
+  },
+  "coverage": {
+    "normal_caller_watchdog_final_join": "Source-bound inference. On these exact cross-built inputs a typed TimedOut success follows the mandatory caller-to-watchdog join using the held timer and checks terminal evidence. The witness does not trace individual timer syscalls or directly observe whether that join blocked.",
+    "optional_caller_reaper_join": "Unasserted.",
+    "authenticated_strictly_earlier_cutoff_rearm": "Unwitnessed.",
+    "fault_injection": "None.",
+    "default_linux_backend": "Remains disabled."
+  },
+  "custody": {
+    "APP-TERMINAL-001.json": {
+      "bytes": 176,
+      "sha256": "5375d073c3723bad7615ad106c93da526ef6122968ef95a917965acfe4472ea9"
+    },
+    "ORIGINAL-EXEC-TRACE-001.json": {
+      "bytes": 2091,
+      "sha256": "3f1c9b86ac4707539889610459f9edeb13cf0882e467f6423e672ea7fac28243"
+    },
+    "HOST-CARRIER.json": {
+      "bytes": 409,
+      "sha256": "52b32fdd68ecd9f9de63bdf0bbb2d1dff633858832027d8f6863e6f048315b4f"
+    },
+    "HOST-RESULT.json": {
+      "bytes": 9008,
+      "sha256": "efa04a3225a01f00a8d80764b75272beb481addcf1594d03b285b2f2e067d944"
+    },
+    "BOOT-ADMISSION-PLAN-001.json": {
+      "bytes": 29561,
+      "sha256": "c301201a2899fbaf2d58a607c5879154dd3672408c529b3f231e7dde7b280296"
+    },
+    "PREPARED.json": {
+      "bytes": 18555,
+      "sha256": "0ce959bd15332fa79744d05dfff2a6d4626e93653a9650f067a660fae5f71c9d"
+    },
+    "serial.log": {
+      "bytes": 112196,
+      "sha256": "228a5deea97fcde5ebc56e11a50fe81c4dcb29da3908a397a3a54a0624f442d4"
+    },
+    "qemu.stdout": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "qemu.stderr": {
+      "bytes": 177,
+      "sha256": "f3efc8425556a7c07899295a66cc87f7a783d93445b3eac93494aa488cb356e7"
+    }
+  },
+  "publication_limits": "The original traces are unsigned collector records. Host paths, account, process and tool identities, clock values, and unique run data stay in the private records. This native regression does not certify every custody branch or establish performance."
+}

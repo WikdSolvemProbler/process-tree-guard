@@ -36,3 +36,8 @@ tests/evidence/windows-current-full651-20261129-summary.json -text
 tests/evidence/windows-current-full651-20261129-outcomes.jsonl -text
 tests/evidence/linux-held-timer-rearm-20261129-summary.json -text
 tests/evidence/linux-held-timer-join-20261129-summary.json -text
+tests/evidence/linux-held-timer-join-native-20261129-summary.json -text
+tests/evidence/windows-current-competitors-q307-20261129-* -text
+tests/benchmark/windows-20261129-q307/** -text whitespace=cr-at-eol,-blank-at-eof
+# Preserve the measured frozen module's captured trailing blank line.
+tests/benchmark/windows-20261129-q307/frozen-laptop_launch.py.txt whitespace=-blank-at-eof

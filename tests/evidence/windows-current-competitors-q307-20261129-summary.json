@@ -1,0 +1,621 @@
+{
+  "schema": "process-tree-guard.windows-exploratory-campaign.v1",
+  "date": "2026-11-29",
+  "classification": "Complete exploratory PC capture. Frozen formal verdict incomplete. No speed acceptance or readiness qualification.",
+  "sut": {
+    "image": {
+      "bytes": 849408,
+      "sha256": "19ee99ec114714f518f0b6d6a7ac1cd7f7df2db56e48c896afb730b9445263ce"
+    },
+    "actual_compilation": "d4daa340a9bc30a5824b6df5beed43ee614c36e1 plus exact q303 postimages, release feature-free. 133 selected production inputs bridge to b6c1195 and 4710d44; no build at either later commit claimed.",
+    "basis": "q304 retained feature-free Cargo artifact; same Windows production inputs carried by the later Linux-only changes. No relabeling to d49."
+  },
+  "fixture": {
+    "bytes": 630272,
+    "sha256": "346ca22737701fb5e2a7188d0ad9aadca07a496984ca83c7e34747997324f8a3"
+  },
+  "controller": {
+    "source_pins": [
+      {
+        "bytes": 77487,
+        "sha256": "e7c463e1a5ba52dea911d62f54b9566d1fa73f28399c2694dbcda8c5f0ed1b07",
+        "name": "arms.py"
+      },
+      {
+        "bytes": 169862,
+        "sha256": "a4daf18b4ed1e16e2cd0a3f66c93a9f5e029301fe65c51ccaf0b5b7d9cdff1eb",
+        "name": "harness.py"
+      },
+      {
+        "bytes": 4931,
+        "sha256": "02058065001487e59330648a44724d200e1dc6fcc77f04858d7fba3f8202781f",
+        "name": "laptop_schedule.py"
+      },
+      {
+        "bytes": 21646,
+        "sha256": "a616a82dbeebfe5041fc55d55733d06c4b0c2af27614884c097ae3b0bb52a3bf",
+        "name": "plan.py"
+      },
+      {
+        "bytes": 66239,
+        "sha256": "c5e72ed6b6a0a027077d234fe4a45521819684e854624597de9a9f6fe8aba0a3",
+        "name": "pricing.py"
+      },
+      {
+        "bytes": 2570,
+        "sha256": "5858ad7e97c93e95941965c4c15ae295f147f091c3cedb482d68257a16733433",
+        "name": "probe.py"
+      },
+      {
+        "bytes": 352068,
+        "sha256": "2984d1fb133e4129c44d58177da56910b9a7e83bc44d80b5747cec538a8e1409",
+        "name": "report.py"
+      },
+      {
+        "bytes": 49529,
+        "sha256": "732e52bae27aac1c71d3bb3dacfdd7c132592c5ba93b7b4c315e4ddb457572d6",
+        "name": "runner.py"
+      },
+      {
+        "bytes": 10723,
+        "sha256": "a2e76ee9b872ff19bbb261f38cb88a8214e01926cd53165d767e6581ef8300aa",
+        "name": "windows_slot_job.py"
+      },
+      {
+        "bytes": 4142,
+        "sha256": "15c0fab3a22eb9be3b3e93370963e75ece2e965adefb9bb58c6e3d2b97ef0c8d",
+        "name": "envcase.py"
+      },
+      {
+        "bytes": 5431,
+        "sha256": "f3cce602034e45086d28ff1d13be4bdca691f26a7676f7e2b5a864d81e3a8bd2",
+        "name": "usability-evidence.json"
+      }
+    ],
+    "delta": "From q291, isolated controller source matches byte-for-byte except the established canonical report correction. Its three lines describe infrastructure cases as unqualified even with a recorded exit. Measurement and classification code unchanged."
+  },
+  "environment": {
+    "os": "Windows",
+    "os_release": "11",
+    "os_version": "10.0.26300",
+    "machine": "AMD64",
+    "python": "3.12.10"
+  },
+  "protocol": {
+    "seed": 20261029,
+    "counts": {
+      "control": 36,
+      "warmup": 224,
+      "measured": 1680
+    },
+    "full_slots": 1940,
+    "pricing_slots": 54,
+    "native_outer_timeout_s": 6920,
+    "existing_limits_seconds": {
+      "outer_tree": 6920,
+      "slot_arm": 30,
+      "fast_subject": 10,
+      "kill_or_scale_subject": 2,
+      "owned_slot_job_drain": 5,
+      "existing_version_probe": 10,
+      "existing_survivor_probe": 10,
+      "pricing_slot_arm": 30
+    },
+    "affinity_mask": "0xf000",
+    "scope": "Full direct existing campaign, global randomization, no CPU/RAM admission. Contexts are launch modes. Recorded successful-slot elapsed time includes in-path checks, including kill and scale survivor probes, and ends before the later outer SlotJob drain."
+  },
+  "completion": {
+    "outer_exit": 0,
+    "native_exit": 0,
+    "nonprovisional": true,
+    "formal_verdict": "incomplete",
+    "standing_findings": 52,
+    "freeze_fail": 0,
+    "freeze_unevaluated": 1
+  },
+  "outcomes": {
+    "warmup": {
+      "guard": {
+        "ok": 56
+      },
+      "nuewframe": {
+        "ok": 30,
+        "descendant-survived": 26
+      },
+      "processkit": {
+        "infra-failure": 1,
+        "ok": 55
+      },
+      "sysprims": {
+        "ok": 52,
+        "exit-mismatch": 3,
+        "infra-failure": 1
+      }
+    },
+    "measured": {
+      "guard": {
+        "ok": 419,
+        "infra-failure": 1
+      },
+      "nuewframe": {
+        "descendant-survived": 204,
+        "ok": 216
+      },
+      "processkit": {
+        "ok": 419,
+        "infra-failure": 1
+      },
+      "sysprims": {
+        "ok": 418,
+        "infra-failure": 2
+      }
+    }
+  },
+  "eligible_latency_groups": {
+    "NO_WINDOW/fast": {
+      "guard": {
+        "planned": 90,
+        "eligible": 90,
+        "median_ms": 54.95465,
+        "outcomes": {
+          "ok": 90
+        }
+      },
+      "nuewframe": {
+        "planned": 90,
+        "eligible": 90,
+        "median_ms": 55.43065,
+        "outcomes": {
+          "ok": 90
+        }
+      },
+      "processkit": {
+        "planned": 90,
+        "eligible": 90,
+        "median_ms": 92.02879999999999,
+        "outcomes": {
+          "ok": 90
+        }
+      },
+      "sysprims": {
+        "planned": 90,
+        "eligible": 90,
+        "median_ms": 59.60765,
+        "outcomes": {
+          "ok": 90
+        }
+      }
+    },
+    "NO_WINDOW/kill": {
+      "guard": {
+        "planned": 90,
+        "eligible": 90,
+        "median_ms": 2103.6848,
+        "outcomes": {
+          "ok": 90
+        }
+      },
+      "nuewframe": {
+        "planned": 90,
+        "eligible": 0,
+        "median_ms": null,
+        "outcomes": {
+          "descendant-survived": 90
+        }
+      },
+      "processkit": {
+        "planned": 90,
+        "eligible": 90,
+        "median_ms": 2176.9483499999997,
+        "outcomes": {
+          "ok": 90
+        }
+      },
+      "sysprims": {
+        "planned": 90,
+        "eligible": 90,
+        "median_ms": 2124.68915,
+        "outcomes": {
+          "ok": 90
+        }
+      }
+    },
+    "DETACHED/fast": {
+      "guard": {
+        "planned": 90,
+        "eligible": 90,
+        "median_ms": 62.95795,
+        "outcomes": {
+          "ok": 90
+        }
+      },
+      "nuewframe": {
+        "planned": 90,
+        "eligible": 90,
+        "median_ms": 181.17835000000002,
+        "outcomes": {
+          "ok": 90
+        }
+      },
+      "processkit": {
+        "planned": 90,
+        "eligible": 90,
+        "median_ms": 212.0784,
+        "outcomes": {
+          "ok": 90
+        }
+      },
+      "sysprims": {
+        "planned": 90,
+        "eligible": 90,
+        "median_ms": 202.2504,
+        "outcomes": {
+          "ok": 90
+        }
+      }
+    },
+    "DETACHED/kill": {
+      "guard": {
+        "planned": 90,
+        "eligible": 90,
+        "median_ms": 2088.6670999999997,
+        "outcomes": {
+          "ok": 90
+        }
+      },
+      "nuewframe": {
+        "planned": 90,
+        "eligible": 0,
+        "median_ms": null,
+        "outcomes": {
+          "descendant-survived": 90
+        }
+      },
+      "processkit": {
+        "planned": 90,
+        "eligible": 90,
+        "median_ms": 2159.83615,
+        "outcomes": {
+          "ok": 90
+        }
+      },
+      "sysprims": {
+        "planned": 90,
+        "eligible": 90,
+        "median_ms": 2114.0441,
+        "outcomes": {
+          "ok": 90
+        }
+      }
+    }
+  },
+  "no_window_fast_detail": {
+    "guard_minus_nuewframe_marginal_ms": -0.476,
+    "same_rep_median_guard_minus_nuewframe_ms": 1.3003,
+    "guard_faster": 41,
+    "guard_slower": 49,
+    "equal": 0,
+    "scope": "Rep is a plan label in global randomization. This descriptive contrast does not establish parity, causal effect or equivalence."
+  },
+  "cleanup": {
+    "guard_rows": 476,
+    "guard_measured_fast_stream_pairs_match": 180,
+    "guard_measured_kills_passed_frozen_oracle": 180,
+    "guard_forced_slot_drains": 45,
+    "all_final_slot_job_zero": true,
+    "scope": "Forced outer cleanup earns no natural-cleanup credit. Unknown members retain unknown individual terminality. No nuewframe measured kill timing was eligible because each of the 180 observed kill rows had a survivor."
+  },
+  "infrastructure_rows": [
+    {
+      "index": 38,
+      "arm": "processkit",
+      "context": "NO_WINDOW",
+      "rep": 3,
+      "variant": "deep-40",
+      "exit_code": 106,
+      "survivor": false,
+      "published": 39,
+      "distinct_published": 39
+    },
+    {
+      "index": 94,
+      "arm": "sysprims",
+      "context": "DETACHED",
+      "rep": 3,
+      "variant": "deep-40",
+      "exit_code": 124,
+      "survivor": false,
+      "published": 38,
+      "distinct_published": 38
+    },
+    {
+      "index": 777,
+      "arm": "guard",
+      "context": "DETACHED",
+      "rep": 9,
+      "variant": "deep-40",
+      "exit_code": 124,
+      "survivor": false,
+      "published": 35,
+      "distinct_published": 35
+    },
+    {
+      "index": 1339,
+      "arm": "processkit",
+      "context": "DETACHED",
+      "rep": 9,
+      "variant": "deep-40",
+      "exit_code": 106,
+      "survivor": false,
+      "published": 39,
+      "distinct_published": 39
+    },
+    {
+      "index": 1354,
+      "arm": "sysprims",
+      "context": "DETACHED",
+      "rep": 11,
+      "variant": "deep-40",
+      "exit_code": 124,
+      "survivor": false,
+      "published": 27,
+      "distinct_published": 27
+    },
+    {
+      "index": 1381,
+      "arm": "sysprims",
+      "context": "NO_WINDOW",
+      "rep": 9,
+      "variant": "deep-40",
+      "exit_code": 124,
+      "survivor": false,
+      "published": 36,
+      "distinct_published": 36
+    }
+  ],
+  "standing_findings": {
+    "infrastructure": 6,
+    "rival_scale_survivors": 32,
+    "rival_exit_mismatch": 7,
+    "floor_disagreement": 2,
+    "unevaluated_freeze_gate": 1,
+    "unevaluated_dimensions": 2,
+    "failed_dimensions": 2
+  },
+  "resource_comparison": {
+    "cpu_failing_units": 27,
+    "cpu_failing_ranks": 62,
+    "peak_working_set_failing_units": 1,
+    "compared_counter_units": 144,
+    "scope": "Existing sorted-rank arm-process counters. They exclude descendant accounting, energy, network, storage and money.",
+    "total_failing_units": 28,
+    "total_failing_ranks": 63,
+    "peak_working_set_failing_ranks": 1,
+    "peak_working_set_finding": {
+      "peer": "nuewframe",
+      "context": "NO_WINDOW",
+      "workload": "malformed",
+      "variant": "empty-command",
+      "rank": 1,
+      "guard_bytes": 5185536,
+      "peer_bytes": 5124096
+    }
+  },
+  "floors": {
+    "observed": {
+      "NO_WINDOW": {
+        "floor-direct": {
+          "n": 9,
+          "median_ms": 58.2284
+        },
+        "floor-spawn": {
+          "n": 9,
+          "median_ms": 45.1884
+        }
+      },
+      "DETACHED": {
+        "floor-direct": {
+          "n": 9,
+          "median_ms": 31.7853
+        },
+        "floor-spawn": {
+          "n": 9,
+          "median_ms": 19.4076
+        }
+      }
+    },
+    "rule": "Floor arms disagree in both contexts, so no floor correction is applied."
+  },
+  "pricing": {
+    "statistics": {
+      "console probe + console finish": {
+        "pairs": 9,
+        "median_loaded_minus_baseline_ms": -10.3978,
+        "positive": 0,
+        "negative": 9,
+        "zero": 0,
+        "item_stamp_admitted": true
+      },
+      "owner verification": {
+        "pairs": 9,
+        "median_loaded_minus_baseline_ms": -11.5284,
+        "positive": 1,
+        "negative": 8,
+        "zero": 0,
+        "item_stamp_admitted": true
+      },
+      "resolver probe count": {
+        "pairs": 9,
+        "median_loaded_minus_baseline_ms": -2.5199,
+        "positive": 4,
+        "negative": 5,
+        "zero": 0,
+        "item_stamp_admitted": true
+      }
+    },
+    "scope": "Each stamp bit is item-level and reflects the unchanged pure checker applied to original private rows. Signed contrasts are noncausal. For owner verification the loaded endpoint launches a guard child through an owner level, while baseline uses direct Popen."
+  },
+  "profile_states": [
+    {
+      "dimension": "Correctness and output quality",
+      "state": "UNEVALUATED"
+    },
+    {
+      "dimension": "Latency, throughput, and startup time",
+      "state": "observed-passing"
+    },
+    {
+      "dimension": "CPU, memory, storage, network, energy, and monetary cost",
+      "state": "observed-failing"
+    },
+    {
+      "dimension": "Scaling, concurrency, and resource exhaustion",
+      "state": "observed-failing"
+    },
+    {
+      "dimension": "Reliability, prolonged operation, recovery, and data integrity",
+      "state": "NOT-APPLICABLE"
+    },
+    {
+      "dimension": "Security boundaries and resistance to malformed inputs",
+      "state": "observed-passing"
+    },
+    {
+      "dimension": "Compatibility, portability, installation, and integration",
+      "state": "NOT-APPLICABLE"
+    },
+    {
+      "dimension": "Usability and accessibility for interactive products",
+      "state": "UNEVALUATED"
+    }
+  ],
+  "rivals": {
+    "nuewframe": {
+      "version": "1.0.0",
+      "bytes": 1276928,
+      "sha256": "765a364afd529c10b58b7cfa1cd9f13cf955e7a053f1e4a2d467038f064d16e9"
+    },
+    "processkit": {
+      "version": "0.3.4",
+      "bytes": 3508736,
+      "sha256": "a79542cfe449f6916921845c2d7e02ea425c496c1a12d6359f7ca6b5f75141bb"
+    },
+    "sysprims": {
+      "version": "0.5.1",
+      "bytes": 7119925,
+      "sha256": "1663257bbfae52b9207e1f4a05a2a978d4e083b5183a0e11784d4e135008797b"
+    }
+  },
+  "data_exports": {
+    "slots": {
+      "file": "windows-current-competitors-q307-20261129-slots.jsonl",
+      "rows": 1940,
+      "bytes": 1336684,
+      "sha256": "e2f066ea7baba88da621755755c8cad83bee9c36bc87ee14801abbdcda2e7418"
+    },
+    "prices": {
+      "file": "windows-current-competitors-q307-20261129-pricing.jsonl",
+      "rows": 54,
+      "bytes": 21520,
+      "sha256": "91b3862a665ab1ac71fec71bb4f0967bafe11dafc0299fc53dee5f4fc4eb52e9"
+    }
+  },
+  "input_checks": {
+    "postroles": 309,
+    "mismatches": 0,
+    "isolated_cache_absent": true,
+    "config": {
+      "bytes": 37004,
+      "sha256": "a3bdfa1cd8492c109d99072548cd0444f47f5fe14edf1c5ed671429ec286a898"
+    },
+    "identity_record": {
+      "bytes": 479,
+      "sha256": "2a9ef200850fc96da24517008409dd68c91842c75c4ade6d1b0390ba0441fc52"
+    }
+  },
+  "private_originals": {
+    "claim-ledger.json": {
+      "bytes": 67815,
+      "sha256": "47203f4b3f40639f30afe926e03e74a65e97203bc86eed856ab7bd1b66bc78e3"
+    },
+    "observations.jsonl": {
+      "bytes": 2354735,
+      "sha256": "bbc265b21dfcde1f80f74852aa29ca152a350033bd6f9ca6b6638d5dd911b210"
+    },
+    "pricing-observations.jsonl": {
+      "bytes": 56019,
+      "sha256": "259aa2e2527b3b2e211c42b577f220990af339487d33b3822d8129ce0dc19726"
+    },
+    "report.txt": {
+      "bytes": 123947,
+      "sha256": "a16b709efbdcf1e2ec46d88cc1d5696937b61c85b754c1dd79c3692eb2533fd7"
+    },
+    "run.json": {
+      "bytes": 295048,
+      "sha256": "f04ab918a694fb6e10e9ea95afa87c4233971ff3ee70cc10d331afe6c9cb4efe"
+    }
+  },
+  "public_artifacts": {
+    "process-tree-guard.exe": {
+      "bytes": 849408,
+      "sha256": "19ee99ec114714f518f0b6d6a7ac1cd7f7df2db56e48c896afb730b9445263ce"
+    },
+    "testkit.exe": {
+      "bytes": 630272,
+      "sha256": "346ca22737701fb5e2a7188d0ad9aadca07a496984ca83c7e34747997324f8a3"
+    },
+    "controller.exe": {
+      "bytes": 826368,
+      "sha256": "c1597d589dbf4c59e533ddb93f3c69cf4a3627a038f5f0b23151eef630062384"
+    },
+    "frozen-laptop_launch.py.txt": {
+      "bytes": 27604,
+      "sha256": "61f5c8ccdeda55c14868a41c0d6415bf26a9a0848d465d528b46041080753d68"
+    },
+    "controller-source/tests/campaign/arms.py": {
+      "bytes": 77487,
+      "sha256": "e7c463e1a5ba52dea911d62f54b9566d1fa73f28399c2694dbcda8c5f0ed1b07"
+    },
+    "controller-source/tests/campaign/harness.py": {
+      "bytes": 169862,
+      "sha256": "a4daf18b4ed1e16e2cd0a3f66c93a9f5e029301fe65c51ccaf0b5b7d9cdff1eb"
+    },
+    "controller-source/tests/campaign/laptop_schedule.py": {
+      "bytes": 4931,
+      "sha256": "02058065001487e59330648a44724d200e1dc6fcc77f04858d7fba3f8202781f"
+    },
+    "controller-source/tests/campaign/plan.py": {
+      "bytes": 21646,
+      "sha256": "a616a82dbeebfe5041fc55d55733d06c4b0c2af27614884c097ae3b0bb52a3bf"
+    },
+    "controller-source/tests/campaign/pricing.py": {
+      "bytes": 66239,
+      "sha256": "c5e72ed6b6a0a027077d234fe4a45521819684e854624597de9a9f6fe8aba0a3"
+    },
+    "controller-source/tests/campaign/probe.py": {
+      "bytes": 2570,
+      "sha256": "5858ad7e97c93e95941965c4c15ae295f147f091c3cedb482d68257a16733433"
+    },
+    "controller-source/tests/campaign/report.py": {
+      "bytes": 352068,
+      "sha256": "2984d1fb133e4129c44d58177da56910b9a7e83bc44d80b5747cec538a8e1409"
+    },
+    "controller-source/tests/campaign/runner.py": {
+      "bytes": 49529,
+      "sha256": "732e52bae27aac1c71d3bb3dacfdd7c132592c5ba93b7b4c315e4ddb457572d6"
+    },
+    "controller-source/tests/campaign/windows_slot_job.py": {
+      "bytes": 10723,
+      "sha256": "a2e76ee9b872ff19bbb261f38cb88a8214e01926cd53165d767e6581ef8300aa"
+    },
+    "controller-source/tests/envcase.py": {
+      "bytes": 4142,
+      "sha256": "15c0fab3a22eb9be3b3e93370963e75ece2e965adefb9bb58c6e3d2b97ef0c8d"
+    },
+    "controller-source/tests/usability-evidence.json": {
+      "bytes": 5431,
+      "sha256": "f3cce602034e45086d28ff1d13be4bdca691f26a7676f7e2b5a864d81e3a8bd2"
+    }
+  },
+  "publication_limits": "Sanitized projections. Raw process/host identities, paths, timings of absolute clock events and identifiers remain private. Projections reproduce the listed statistics and counts; they do not reproduce the full verdict or all host provenance. All raw outcome classes and forced-drain rows are retained."
+}
