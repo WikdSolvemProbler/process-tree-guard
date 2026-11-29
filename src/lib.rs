@@ -93,6 +93,28 @@ impl<T: Copy + Default, const N: usize> SmallList<T, N> {
             self.spill.push(value);
         }
     }
+    /// Guarantee storage before evaluating a fallible value producer.
+    pub(crate) fn try_push_with<E>(
+        &mut self, storage_error: E, before_growth: impl FnOnce() -> Result<(), E>,
+        produce: impl FnOnce() -> Result<T, E>,
+    ) -> Result<(), E> {
+        let inline = self.spill.is_empty();
+        if inline && self.len < N {
+            let value = produce()?;
+            self.inline[self.len] = value;
+            self.len += 1;
+            return Ok(());
+        }
+        let additional = if inline { 64.max(self.len.saturating_add(1)) } else { 1 };
+        if self.spill.capacity() - self.spill.len() < additional {
+            before_growth()?;
+            self.spill.try_reserve(additional).map_err(|_| storage_error)?;
+        }
+        if inline { self.spill.extend_from_slice(&self.inline[..self.len]); }
+        let value = produce()?;
+        self.spill.push(value);
+        Ok(())
+    }
     pub(crate) fn extend_from_slice(&mut self, values: &[T]) { for &value in values { self.push(value); } }
 }
 #[cfg(windows)]

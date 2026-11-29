@@ -1757,6 +1757,51 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
     }
 
     #[test]
+    fn cleanup_member_storage_refusal_keeps_handles_and_does_not_skip_kill() {
+        use std::cell::{Cell, RefCell};
+        let start = Instant::now();
+        let deadline = start + Duration::from_secs(5);
+        let ids: Vec<usize> = (1..=18).collect();
+        let original: Vec<Handle> = (1..=16).map(|id| id as Handle).collect();
+        let storage_error = MemberCaptureFailure::MemberStorageAllocation { retained: 16 };
+        for first in [None, Some(MemberCaptureFailure::Query { win32_error: 6 })] {
+            let order = RefCell::new(Vec::new());
+            let mut retained = HandleList::new();
+            let mut captures = first;
+            let mut termination = None;
+            let opened = Cell::new(0);
+            assert_eq!(begin_job_cleanup(deadline, || start, || Ok(18),
+                |fault| capture_job_members_with_growth(Ok(&ids), &mut retained, fault, |reason| {
+                    assert_eq!(opened.get(), 16);
+                    assert_eq!(reason, storage_error);
+                    order.borrow_mut().push("storage");
+                    Err(reason)
+                }, |id| {
+                    opened.set(opened.get() + 1);
+                    assert!(id <= 16, "must not open an unreservable handle");
+                    Ok(id as Handle)
+                }),
+                || { order.borrow_mut().push("kill"); 1 },
+                &mut captures, &mut termination), None);
+            assert_eq!(order.into_inner(), ["storage", "kill"]);
+            assert_eq!(&*retained, &original[..]);
+            assert_eq!(captures, first.or(Some(storage_error)));
+            assert_eq!(termination, None);
+            assert!(!finalize_cleanup(Ok(0), CleanupObservation {
+                member_capture_failure: captures, ..cleanup_observation()
+            }).1);
+        }
+
+        // The unmodified inline path and the real successful spill both
+        // append only completed entries, in the original enumeration order.
+        let mut retained = HandleList::new();
+        let mut capture_failure = None;
+        capture_job_members(Ok(&ids), &mut retained, &mut capture_failure, |id| Ok(id as Handle));
+        assert_eq!(capture_failure, None);
+        assert!(retained.iter().copied().eq(ids.into_iter().map(|id| id as Handle)));
+    }
+
+    #[test]
     fn cleanup_retains_a_late_native_receipt_without_certifying_it() {
         let start = Instant::now();
         let deadline = start + Duration::from_secs(5);

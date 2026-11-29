@@ -441,7 +441,8 @@ pub(super) fn terminate_and_wait(
     if let Some(empty) = begin_job_cleanup(
         deadline, Instant::now, || active_processes(job),
         |failure| with_cleanup_job_process_ids(job, deadline, |ids| {
-            capture_job_members(ids, &mut members.0, failure,
+            capture_job_members_with_growth(ids, &mut members.0, failure,
+                |_| if Instant::now() >= deadline { Err(MemberCaptureFailure::BudgetExpired) } else { Ok(()) },
                 |id| open_cleanup_member(job, id, deadline));
         }),
         || unsafe { TerminateJobObject(job, code) }, member_capture_failure, job_termination_error,
@@ -514,6 +515,7 @@ pub(super) enum MemberCaptureFailure {
     Query { win32_error: u32 },
     Capacity { assigned: usize, capacity: usize },
     Allocation { capacity: usize },
+    MemberStorageAllocation { retained: usize },
     JobAccountingQuery { win32_error: u32 },
     JobAccountingOverdue { result: Result<u32, u32> },
     IncompleteList { assigned: usize, listed: usize, returned_bytes: usize },
@@ -645,11 +647,22 @@ pub(super) fn open_cleanup_member(
     Err(failure)
 }
 
-/// Keep validated handles in native list order and the first capture fault.
+#[cfg(test)]
 pub(super) fn capture_job_members(
     ids: Result<&[usize], MemberCaptureFailure>,
     members: &mut HandleList,
     failure: &mut Option<MemberCaptureFailure>,
+    capture: impl FnMut(usize) -> Result<Handle, MemberCaptureFailure>,
+) {
+    capture_job_members_with_growth(ids, members, failure, |_| Ok(()), capture);
+}
+
+/// Keep validated handles in native list order and the first capture fault.
+pub(super) fn capture_job_members_with_growth(
+    ids: Result<&[usize], MemberCaptureFailure>,
+    members: &mut HandleList,
+    failure: &mut Option<MemberCaptureFailure>,
+    mut before_growth: impl FnMut(MemberCaptureFailure) -> Result<(), MemberCaptureFailure>,
     mut capture: impl FnMut(usize) -> Result<Handle, MemberCaptureFailure>,
 ) {
     let ids = match ids {
@@ -660,11 +673,12 @@ pub(super) fn capture_job_members(
         }
     };
     for &id in ids {
-        match capture(id) {
-            Ok(handle) => members.push(handle),
-            Err(reason) => {
-                failure.get_or_insert(reason);
-                if reason == MemberCaptureFailure::BudgetExpired { break; }
+        let storage_error = MemberCaptureFailure::MemberStorageAllocation { retained: members.len() };
+        let stored = members.try_push_with(storage_error, || before_growth(storage_error), || capture(id));
+        if let Err(reason) = stored {
+            failure.get_or_insert(reason);
+            if matches!(reason, MemberCaptureFailure::BudgetExpired | MemberCaptureFailure::MemberStorageAllocation { .. }) {
+                break;
             }
         }
     }
