@@ -29,3 +29,4 @@ tests/evidence/windows-current-competitors-20261129-* -text
 tests/benchmark/windows-20261129-dadde440/frozen-laptop_launch.py.txt whitespace=-blank-at-eof
 # Preserve the startup phase diagnostic evidence bytes.
 tests/evidence/windows-startup-phases-20261129-summary.json -text
+tests/evidence/windows-createprocess-phases-20261129-summary.json -text
