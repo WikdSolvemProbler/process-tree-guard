@@ -1,0 +1,81 @@
+{
+  "schema": "linux-ordinary-result-cause-hosted-compile-summary-v1",
+  "scope": "Hosted minimum-Rust release build of the opt-in GNU x86-64 ordinary library and its native helper after the first-stop result consistency repair.",
+  "source": {
+    "pull_request": 16,
+    "head_commit": "0c40e0dd4d96986356be6c43710e16562dae94dc",
+    "tested_pull_request_merge": "92e98db780d2bed7252ae6343983b54396c4b7ef",
+    "merge_target_parent": "c9436e7cf29fd996275adf0910f49ddf7feef32c",
+    "caller_source": {
+      "path": "tests/linux/ordinary/implementation-007/caller.c",
+      "git_blob": "b99ffa5dcf050d7ca8d8cf5aa8f60873c90e9cdd",
+      "bytes": 28011,
+      "sha256": "6494faca85536dafde95bb21403c5a6bcb146c49f5a29f1958084b75d8703adc"
+    },
+    "build_script": {
+      "path": "build.rs",
+      "git_blob": "2b3647e2f36c2253957bbc1ae1e90e1ea110450e",
+      "bytes": 17403,
+      "sha256": "f6cf20960ae73f39f6cb3c799af225ad5990ec2e07a24abf8a2af5872858d26c"
+    },
+    "added_ci_step_workflow": {
+      "path": ".github/workflows/ci.yml",
+      "git_blob": "fb302d9f2041c94b7c5d0b70e71a5d948481c265",
+      "bytes": 11132,
+      "sha256": "119a61c6ac949a185849f698ba9b2bce57a48e5244a0804e93c3209f762bf06e"
+    }
+  },
+  "hosted_compile": {
+    "run": 46500888592,
+    "job": 142138338800,
+    "step": 9,
+    "step_name": "Build the opt-in ordinary Linux library, release",
+    "conclusion": "success",
+    "runner": "ubuntu-24.04",
+    "rustc": "1.88.0",
+    "target": "x86_64-unknown-linux-gnu",
+    "feature": "linux-ordinary-library",
+    "cargo_timeout_seconds": 180,
+    "cargo_reported_seconds": 2.91,
+    "bounded_command": [
+      "timeout",
+      "--signal=KILL",
+      "180s",
+      "cargo",
+      "build",
+      "--release",
+      "--locked",
+      "--offline",
+      "--target",
+      "x86_64-unknown-linux-gnu",
+      "--features",
+      "linux-ordinary-library",
+      "--lib"
+    ],
+    "compiler": "/usr/bin/gcc-13",
+    "archiver": "/usr/bin/ar",
+    "strict_build_checks": "The successful build had to pass the source checks for the x86-64 GNU GCC target, GCC 13.3.0, GNU ar and GNU ld. The build script compiles caller.c with warnings treated as errors, archives the caller objects and statically links the native helper.",
+    "diagnostics": "Two existing manifest edition deprecation warnings were printed. The ordinary build finished successfully."
+  },
+  "prior_local_attempt": {
+    "attempt": "430-001",
+    "outer_exit": 1,
+    "ssh_exit": 255,
+    "scope": "The first-hop connection timed out before remote transfer. No local-packet compiler or runtime result followed. The corrected 430-002 packet remains unrun."
+  },
+  "retained_receipts": {
+    "hosted_decoded_utf8_job_log": {
+      "bytes": 34560,
+      "sha256": "46bd48c49d7ba82b9de1964e9bef208df568bcab0557cf7a90fe38d2ffc25ea4"
+    },
+    "prior_local_original": {
+      "bytes": 234,
+      "sha256": "bb1ded6941bd14ca552fd9c65fcdfae08f58f113e1e5b7c63fc77c5f57e79bda"
+    },
+    "prior_local_result": {
+      "bytes": 1060,
+      "sha256": "eff956dbd45477b7df1bc7a6d8da48298c3579cfbc9029e9dc956f3b244ad432"
+    }
+  },
+  "limits": "Build and link only. No ordinary consumer or helper was run in this step, no malformed result was exercised, and the native positive control for this source is pending."
+}

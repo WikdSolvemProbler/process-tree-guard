@@ -57,3 +57,5 @@ tests/evidence/linux-ordinary-w-result-deadline-20261130-summary.json -text whit
 tests/evidence/windows-manual-endpoint-split-20261130-* -text whitespace=cr-at-eol
 
 tests/evidence/windows-manual-internal-phase-20261130-* -text whitespace=cr-at-eol
+
+tests/evidence/linux-result-cause-hosted-build-20261130-summary.json -text whitespace=cr-at-eol
