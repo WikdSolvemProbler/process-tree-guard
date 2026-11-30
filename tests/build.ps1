@@ -102,7 +102,7 @@ $target = "x86_64-pc-windows-msvc"
 $env:CARGO_TARGET_DIR = Join-Path $PSScriptRoot "build\cargo-target"
 Push-Location $Tree
 try {
-    $cmd = "`"$vcvars`" && cargo build --release --target $target --all-targets"
+    $cmd = "call `"$vcvars`" && cargo build --release --target $target --all-targets"
     $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($cmd))
     & $python.Source -I -S -B (Join-Path $PSScriptRoot "campaign\windows_slot_job.py") --build $BuildDeadlineSeconds $payload
     $native = $LASTEXITCODE

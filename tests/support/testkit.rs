@@ -408,10 +408,26 @@ fn run_hidden_command(args: &[&str], wait_limit_ms: u32) -> i32 {
         startup.cb = std::mem::size_of::<StartupInfo>() as u32;
         startup.desktop = desktop_name.as_mut_ptr();
         startup.flags = STARTF_USESTDHANDLES;
+        // Keep substitutes alive through CreateProcessW without owning the
+        // standard handles borrowed from this process.
+        let mut null_stdio = [None, None, None];
         for (which, slot) in [(-10i32, 0usize), (-11, 1), (-12, 2)] {
-            let handle = GetStdHandle(which as u32);
-            if !handle.is_null() && handle as isize != -1 {
-                SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+            let mut handle = GetStdHandle(which as u32);
+            if handle.is_null() || handle as isize == -1 {
+                let file = match fs::OpenOptions::new().read(slot == 0).write(slot != 0).open(r"\\.\NUL") {
+                    Ok(file) => file,
+                    Err(error) => {
+                        let _ = writeln!(std::io::stderr(), "testkit: cannot open NUL for standard handle {which}: {error}");
+                        return NO_HIDDEN_STATION_EXIT;
+                    }
+                };
+                handle = file.as_raw_handle();
+                null_stdio[slot] = Some(file);
+            }
+            if SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) == 0 {
+                let error = GetLastError();
+                let _ = writeln!(std::io::stderr(), "testkit: cannot inherit standard handle {which} [WinError {error}]");
+                return NO_HIDDEN_STATION_EXIT;
             }
             match slot {
                 0 => startup.std_input = handle,
@@ -426,6 +442,7 @@ fn run_hidden_command(args: &[&str], wait_limit_ms: u32) -> i32 {
             eprintln!("testkit: cannot start the guard [WinError {}]", GetLastError());
             return NO_HIDDEN_STATION_EXIT;
         }
+        drop(null_stdio);
         CloseHandle(info.thread);
         if WaitForSingleObject(info.process, wait_limit_ms) != 0 {
             let terminated = TerminateProcess(info.process, 1);
