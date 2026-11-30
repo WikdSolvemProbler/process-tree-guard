@@ -1,0 +1,1390 @@
+{
+  "schema": "process-tree-guard.windows-exploratory-campaign.v1",
+  "date": "2026-11-30",
+  "classification": "Complete exploratory PC capture. Frozen formal verdict incomplete.",
+  "preregistration": {
+    "commit": "e1d24a5d34b9dfd9f7a2fc9a01963edf9d5393d3",
+    "verified_pushed_before_capture": true,
+    "protocol_file": "windows-current-competitors-20261130-protocol.md",
+    "protocol_sha256": "1b644335a76aead7e1fe5765db577797ce7a7d707d701332f3823b1df4cb5c4a",
+    "pre_capture_rows": 0
+  },
+  "sut": {
+    "source_commit": "8a3a1a88bce64f0f0a312fa47f86cc84d08ceaf0",
+    "target": "x86_64-pc-windows-msvc",
+    "features": [],
+    "bytes": 849408,
+    "sha256": "f9b6bb628c1164ac7c371f5c57a1b4288d689e1909250d26ef4ffdcf9853c94f"
+  },
+  "controller": {
+    "config_sha256": "acfe4d8636e9beb9f9332ecb26b6f8afede7f46c99b98b98b315961f934e6f95",
+    "route": "Existing current direct Windows controller with atomic pricing Jobs",
+    "scope": "The original q307 schedule is repeated. The guard, controller revision and private-station context changed."
+  },
+  "protocol": {
+    "seed": 20261029,
+    "counts": {
+      "control": 36,
+      "warmup": 224,
+      "measured": 1680
+    },
+    "slots": 1940,
+    "pricing": 54,
+    "contexts": [
+      "NO_WINDOW",
+      "DETACHED"
+    ],
+    "affinity_mask": "0xf000",
+    "limits_seconds": {
+      "whole_tree": 7100,
+      "ordinary_carrier_and_streams": 7030,
+      "private_carrier": 7000,
+      "private_carrier_stop_join": 5,
+      "driver_tree": 6920,
+      "slot_arm": 30,
+      "fast_subject": 10,
+      "kill_or_scale_subject": 2,
+      "owned_slot_job_drain": 5,
+      "version_probe": 10,
+      "survivor_probe": 10,
+      "pricing_slot_arm": 30
+    },
+    "scope": "No CPU, AC or RAM admission. Private station uses the carrier's existing nonvisibility check."
+  },
+  "completion": {
+    "outer_exit": 0,
+    "carrier": {
+      "native_exit": 0,
+      "original_handle_retained": true,
+      "original_joined": true,
+      "streams_joined": true,
+      "observation_error": null
+    },
+    "nonprovisional": true,
+    "formal_verdict": "incomplete",
+    "standing_findings": 58,
+    "freeze_fail": 1,
+    "freeze_unevaluated": 2,
+    "original_fixed_order_verified": true
+  },
+  "outcomes": {
+    "slots": {
+      "ok": 1693,
+      "descendant-survived": 230,
+      "infra-failure": 17
+    },
+    "pricing": {
+      "ok": 54
+    },
+    "survivor_rows": {
+      "nuewframe/warmup/scale": 8,
+      "nuewframe/warmup/kill": 18,
+      "nuewframe/measured/kill": 180,
+      "nuewframe/measured/scale": 24
+    }
+  },
+  "eligible_latency_groups": {
+    "NO_WINDOW": {
+      "fast": {
+        "guard": {
+          "rows": 90,
+          "median_ms": 59.5503
+        },
+        "nuewframe": {
+          "rows": 90,
+          "median_ms": 58.6827
+        },
+        "processkit": {
+          "rows": 90,
+          "median_ms": 95.8652
+        },
+        "sysprims": {
+          "rows": 90,
+          "median_ms": 63.51105
+        }
+      },
+      "kill": {
+        "guard": {
+          "rows": 90,
+          "median_ms": 2114.54685
+        },
+        "nuewframe": {
+          "rows": 0,
+          "median_ms": null
+        },
+        "processkit": {
+          "rows": 90,
+          "median_ms": 2187.11245
+        },
+        "sysprims": {
+          "rows": 90,
+          "median_ms": 2131.1946
+        }
+      }
+    },
+    "DETACHED": {
+      "fast": {
+        "guard": {
+          "rows": 90,
+          "median_ms": 79.82935
+        },
+        "nuewframe": {
+          "rows": 90,
+          "median_ms": 216.5221
+        },
+        "processkit": {
+          "rows": 90,
+          "median_ms": 240.9342
+        },
+        "sysprims": {
+          "rows": 90,
+          "median_ms": 280.30435
+        }
+      },
+      "kill": {
+        "guard": {
+          "rows": 90,
+          "median_ms": 2099.99875
+        },
+        "nuewframe": {
+          "rows": 0,
+          "median_ms": null
+        },
+        "processkit": {
+          "rows": 90,
+          "median_ms": 2167.1187
+        },
+        "sysprims": {
+          "rows": 90,
+          "median_ms": 2124.5026
+        }
+      }
+    }
+  },
+  "freeze_gates": [
+    {
+      "context": "NO_WINDOW",
+      "dimension": "fast-path latency",
+      "state": "FAIL"
+    },
+    {
+      "context": "NO_WINDOW",
+      "dimension": "kill-path latency",
+      "state": "PASS"
+    },
+    {
+      "context": "NO_WINDOW",
+      "dimension": "kill-path correctness",
+      "state": "PASS"
+    },
+    {
+      "context": "NO_WINDOW",
+      "dimension": "exit-code correctness",
+      "state": "UNEVALUATED"
+    },
+    {
+      "context": "NO_WINDOW",
+      "dimension": "output correctness",
+      "state": "PASS"
+    },
+    {
+      "context": "DETACHED",
+      "dimension": "fast-path latency",
+      "state": "PASS"
+    },
+    {
+      "context": "DETACHED",
+      "dimension": "kill-path latency",
+      "state": "PASS"
+    },
+    {
+      "context": "DETACHED",
+      "dimension": "kill-path correctness",
+      "state": "PASS"
+    },
+    {
+      "context": "DETACHED",
+      "dimension": "exit-code correctness",
+      "state": "UNEVALUATED"
+    },
+    {
+      "context": "DETACHED",
+      "dimension": "output correctness",
+      "state": "PASS"
+    }
+  ],
+  "fast_no_window_gate": {
+    "guard_median_ms": 59.5503,
+    "nuewframe_median_ms": 58.6827,
+    "guard_minus_nuewframe_ms": 0.8676,
+    "scope": "Independent successful-slot marginal medians. The contrast does not isolate startup cost or attribute a cross-run change."
+  },
+  "cleanup": {
+    "slot_jobs_final_accounting_zero": 1940,
+    "forced_slots": 518,
+    "forced_by_arm": {
+      "floor-direct": 2,
+      "floor-spawn": 9,
+      "nuewframe": 376,
+      "guard": 55,
+      "sysprims": 39,
+      "processkit": 37
+    },
+    "guard_forced_by_path": {
+      "malformed": 24,
+      "fast": 31
+    },
+    "guard_kill_exit124_no_observed_survivor": 198,
+    "measured_guard_kill_exit124_no_observed_survivor": 180,
+    "guard_fast_both_streams_match": 198,
+    "measured_guard_fast_both_streams_match": 180,
+    "pricing_original_terminal_and_final_accounting_zero": 54,
+    "pricing_forced": 45,
+    "pricing_forced_by_probe": {
+      "console-probe-finish": 9,
+      "owner-verification": 18,
+      "resolver-probe-count": 18
+    },
+    "scope": "Forced drain earns no natural cleanup credit. A Job count gives no member identity or original descendant terminality. Pricing records carry a separate original-handle terminal field."
+  },
+  "infrastructure_rows": [
+    {
+      "index": 256,
+      "kind": "warmup",
+      "arm": "guard",
+      "context": "DETACHED",
+      "rep": 3,
+      "variant": "deep-40",
+      "exit_code": 124,
+      "survivor": false,
+      "published_descendant_count": 39,
+      "distinct_published_descendant_count": 39,
+      "reason": "Partial tree presentation"
+    },
+    {
+      "index": 596,
+      "kind": "measured",
+      "arm": "sysprims",
+      "context": "NO_WINDOW",
+      "rep": 10,
+      "variant": "deep-40",
+      "exit_code": 124,
+      "survivor": false,
+      "published_descendant_count": 37,
+      "distinct_published_descendant_count": 37,
+      "reason": "Partial tree presentation"
+    },
+    {
+      "index": 1186,
+      "kind": "measured",
+      "arm": "guard",
+      "context": "DETACHED",
+      "rep": 11,
+      "variant": "deep-40",
+      "exit_code": 124,
+      "survivor": false,
+      "published_descendant_count": 38,
+      "distinct_published_descendant_count": 38,
+      "reason": "Partial tree presentation"
+    },
+    {
+      "index": 1310,
+      "kind": "measured",
+      "arm": "guard",
+      "context": "NO_WINDOW",
+      "rep": 10,
+      "variant": "deep-40",
+      "exit_code": 124,
+      "survivor": false,
+      "published_descendant_count": 26,
+      "distinct_published_descendant_count": 26,
+      "reason": "Partial tree presentation"
+    },
+    {
+      "index": 1339,
+      "kind": "measured",
+      "arm": "processkit",
+      "context": "DETACHED",
+      "rep": 9,
+      "variant": "deep-40",
+      "exit_code": 106,
+      "survivor": false,
+      "published_descendant_count": 29,
+      "distinct_published_descendant_count": 29,
+      "reason": "Partial tree presentation"
+    },
+    {
+      "index": 1354,
+      "kind": "measured",
+      "arm": "sysprims",
+      "context": "DETACHED",
+      "rep": 11,
+      "variant": "deep-40",
+      "exit_code": 124,
+      "survivor": false,
+      "published_descendant_count": 25,
+      "distinct_published_descendant_count": 25,
+      "reason": "Partial tree presentation"
+    },
+    {
+      "index": 1421,
+      "kind": "measured",
+      "arm": "sysprims",
+      "context": "DETACHED",
+      "rep": 9,
+      "variant": "deep-40",
+      "exit_code": 124,
+      "survivor": false,
+      "published_descendant_count": 28,
+      "distinct_published_descendant_count": 28,
+      "reason": "Partial tree presentation"
+    },
+    {
+      "index": 1434,
+      "kind": "measured",
+      "arm": "processkit",
+      "context": "NO_WINDOW",
+      "rep": 9,
+      "variant": "deep-40",
+      "exit_code": 106,
+      "survivor": false,
+      "published_descendant_count": 34,
+      "distinct_published_descendant_count": 34,
+      "reason": "Partial tree presentation"
+    },
+    {
+      "index": 1490,
+      "kind": "measured",
+      "arm": "processkit",
+      "context": "DETACHED",
+      "rep": 3,
+      "variant": "wide-72",
+      "exit_code": 106,
+      "survivor": null,
+      "published_descendant_count": 0,
+      "distinct_published_descendant_count": 0,
+      "reason": "No descendant identity published"
+    },
+    {
+      "index": 1519,
+      "kind": "measured",
+      "arm": "guard",
+      "context": "NO_WINDOW",
+      "rep": 11,
+      "variant": "deep-40",
+      "exit_code": 124,
+      "survivor": false,
+      "published_descendant_count": 37,
+      "distinct_published_descendant_count": 37,
+      "reason": "Partial tree presentation"
+    },
+    {
+      "index": 1592,
+      "kind": "measured",
+      "arm": "processkit",
+      "context": "DETACHED",
+      "rep": 10,
+      "variant": "deep-40",
+      "exit_code": 106,
+      "survivor": false,
+      "published_descendant_count": 22,
+      "distinct_published_descendant_count": 22,
+      "reason": "Partial tree presentation"
+    },
+    {
+      "index": 1733,
+      "kind": "measured",
+      "arm": "processkit",
+      "context": "NO_WINDOW",
+      "rep": 3,
+      "variant": "wide-72",
+      "exit_code": 106,
+      "survivor": null,
+      "published_descendant_count": 0,
+      "distinct_published_descendant_count": 0,
+      "reason": "No descendant identity published"
+    },
+    {
+      "index": 1809,
+      "kind": "measured",
+      "arm": "sysprims",
+      "context": "DETACHED",
+      "rep": 5,
+      "variant": "wide-72",
+      "exit_code": 124,
+      "survivor": null,
+      "published_descendant_count": 0,
+      "distinct_published_descendant_count": 0,
+      "reason": "No descendant identity published"
+    },
+    {
+      "index": 1826,
+      "kind": "measured",
+      "arm": "sysprims",
+      "context": "DETACHED",
+      "rep": 3,
+      "variant": "wide-72",
+      "exit_code": 124,
+      "survivor": null,
+      "published_descendant_count": 0,
+      "distinct_published_descendant_count": 0,
+      "reason": "No descendant identity published"
+    },
+    {
+      "index": 1856,
+      "kind": "measured",
+      "arm": "sysprims",
+      "context": "NO_WINDOW",
+      "rep": 3,
+      "variant": "wide-72",
+      "exit_code": 124,
+      "survivor": null,
+      "published_descendant_count": 0,
+      "distinct_published_descendant_count": 0,
+      "reason": "No descendant identity published"
+    },
+    {
+      "index": 1895,
+      "kind": "measured",
+      "arm": "processkit",
+      "context": "DETACHED",
+      "rep": 11,
+      "variant": "deep-40",
+      "exit_code": 106,
+      "survivor": false,
+      "published_descendant_count": 19,
+      "distinct_published_descendant_count": 19,
+      "reason": "Partial tree presentation"
+    },
+    {
+      "index": 1911,
+      "kind": "measured",
+      "arm": "sysprims",
+      "context": "DETACHED",
+      "rep": 10,
+      "variant": "deep-40",
+      "exit_code": 124,
+      "survivor": false,
+      "published_descendant_count": 23,
+      "distinct_published_descendant_count": 23,
+      "reason": "Partial tree presentation"
+    }
+  ],
+  "scale_presentation": {
+    "deep-40": {
+      "guard": {
+        "attempted": 8,
+        "outcomes": {
+          "ok": 4,
+          "infra-failure": 4
+        },
+        "distinct_published": {
+          "26": 1,
+          "37": 1,
+          "38": 1,
+          "39": 1,
+          "40": 4
+        }
+      },
+      "nuewframe": {
+        "attempted": 8,
+        "outcomes": {
+          "descendant-survived": 8
+        },
+        "distinct_published": {
+          "40": 8
+        }
+      },
+      "processkit": {
+        "attempted": 8,
+        "outcomes": {
+          "ok": 4,
+          "infra-failure": 4
+        },
+        "distinct_published": {
+          "19": 1,
+          "22": 1,
+          "29": 1,
+          "34": 1,
+          "40": 4
+        }
+      },
+      "sysprims": {
+        "attempted": 8,
+        "outcomes": {
+          "ok": 4,
+          "infra-failure": 4
+        },
+        "distinct_published": {
+          "23": 1,
+          "25": 1,
+          "28": 1,
+          "37": 1,
+          "40": 4
+        }
+      }
+    },
+    "wide-72": {
+      "guard": {
+        "attempted": 8,
+        "outcomes": {
+          "ok": 8
+        },
+        "distinct_published": {
+          "72": 8
+        }
+      },
+      "nuewframe": {
+        "attempted": 8,
+        "outcomes": {
+          "descendant-survived": 8
+        },
+        "distinct_published": {
+          "72": 8
+        }
+      },
+      "processkit": {
+        "attempted": 8,
+        "outcomes": {
+          "ok": 6,
+          "infra-failure": 2
+        },
+        "distinct_published": {
+          "0": 2,
+          "72": 6
+        }
+      },
+      "sysprims": {
+        "attempted": 8,
+        "outcomes": {
+          "ok": 5,
+          "infra-failure": 3
+        },
+        "distinct_published": {
+          "0": 3,
+          "72": 5
+        }
+      }
+    }
+  },
+  "standing_findings": {
+    "rival_scale_survivors": 32,
+    "infrastructure": 17,
+    "floor_disagreements": 2,
+    "failed_freeze_gate": 1,
+    "unevaluated_freeze_gate": 2,
+    "unevaluated_dimensions": 2,
+    "failed_dimensions": 2
+  },
+  "resource_comparison": {
+    "compared_counter_units": 144,
+    "failing_units": 26,
+    "failing_ranks": 68,
+    "units_by_counter": {
+      "cpu_ms": 25,
+      "peak_working_set_bytes": 1
+    },
+    "losses": [
+      {
+        "peer": "nuewframe",
+        "counter": "cpu_ms",
+        "path": "kill",
+        "context": "DETACHED",
+        "variant": null,
+        "numeric_per_arm": 90,
+        "failing_ranks": [
+          {
+            "rank": 62,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 63,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 64,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 65,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 66,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 67,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 68,
+            "guard": 31.25,
+            "peer": 15.625
+          }
+        ]
+      },
+      {
+        "peer": "nuewframe",
+        "counter": "cpu_ms",
+        "path": "fast",
+        "context": "DETACHED",
+        "variant": null,
+        "numeric_per_arm": 90,
+        "failing_ranks": [
+          {
+            "rank": 12,
+            "guard": 15.625,
+            "peer": 0
+          },
+          {
+            "rank": 13,
+            "guard": 15.625,
+            "peer": 0
+          },
+          {
+            "rank": 14,
+            "guard": 15.625,
+            "peer": 0
+          },
+          {
+            "rank": 15,
+            "guard": 15.625,
+            "peer": 0
+          },
+          {
+            "rank": 16,
+            "guard": 15.625,
+            "peer": 0
+          },
+          {
+            "rank": 17,
+            "guard": 15.625,
+            "peer": 0
+          },
+          {
+            "rank": 18,
+            "guard": 15.625,
+            "peer": 0
+          },
+          {
+            "rank": 19,
+            "guard": 15.625,
+            "peer": 0
+          },
+          {
+            "rank": 65,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 66,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 67,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 68,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 69,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 70,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 71,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 72,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 73,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 74,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 85,
+            "guard": 46.875,
+            "peer": 31.25
+          },
+          {
+            "rank": 86,
+            "guard": 46.875,
+            "peer": 31.25
+          },
+          {
+            "rank": 87,
+            "guard": 46.875,
+            "peer": 31.25
+          },
+          {
+            "rank": 88,
+            "guard": 46.875,
+            "peer": 31.25
+          },
+          {
+            "rank": 89,
+            "guard": 46.875,
+            "peer": 31.25
+          },
+          {
+            "rank": 90,
+            "guard": 78.125,
+            "peer": 46.875
+          }
+        ]
+      },
+      {
+        "peer": "sysprims",
+        "counter": "cpu_ms",
+        "path": "fast",
+        "context": "DETACHED",
+        "variant": null,
+        "numeric_per_arm": 90,
+        "failing_ranks": [
+          {
+            "rank": 85,
+            "guard": 46.875,
+            "peer": 31.25
+          },
+          {
+            "rank": 90,
+            "guard": 78.125,
+            "peer": 62.5
+          }
+        ]
+      },
+      {
+        "peer": "nuewframe",
+        "counter": "cpu_ms",
+        "path": "malformed",
+        "context": "DETACHED",
+        "variant": "empty-command",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 1,
+            "guard": 15.625,
+            "peer": 0
+          },
+          {
+            "rank": 3,
+            "guard": 31.25,
+            "peer": 15.625
+          }
+        ]
+      },
+      {
+        "peer": "nuewframe",
+        "counter": "peak_working_set_bytes",
+        "path": "malformed",
+        "context": "DETACHED",
+        "variant": "empty-command",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 1,
+            "guard": 5169152,
+            "peer": 5136384
+          }
+        ]
+      },
+      {
+        "peer": "processkit",
+        "counter": "cpu_ms",
+        "path": "malformed",
+        "context": "DETACHED",
+        "variant": "empty-command",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 3,
+            "guard": 31.25,
+            "peer": 15.625
+          }
+        ]
+      },
+      {
+        "peer": "sysprims",
+        "counter": "cpu_ms",
+        "path": "malformed",
+        "context": "DETACHED",
+        "variant": "empty-command",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 1,
+            "guard": 15.625,
+            "peer": 0
+          },
+          {
+            "rank": 2,
+            "guard": 15.625,
+            "peer": 0
+          },
+          {
+            "rank": 3,
+            "guard": 31.25,
+            "peer": 15.625
+          }
+        ]
+      },
+      {
+        "peer": "nuewframe",
+        "counter": "cpu_ms",
+        "path": "kill",
+        "context": "NO_WINDOW",
+        "variant": null,
+        "numeric_per_arm": 90,
+        "failing_ranks": [
+          {
+            "rank": 8,
+            "guard": 15.625,
+            "peer": 0
+          },
+          {
+            "rank": 9,
+            "guard": 15.625,
+            "peer": 0
+          },
+          {
+            "rank": 10,
+            "guard": 15.625,
+            "peer": 0
+          }
+        ]
+      },
+      {
+        "peer": "nuewframe",
+        "counter": "cpu_ms",
+        "path": "malformed",
+        "context": "DETACHED",
+        "variant": "malformed-timeout",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 3,
+            "guard": 31.25,
+            "peer": 15.625
+          }
+        ]
+      },
+      {
+        "peer": "processkit",
+        "counter": "cpu_ms",
+        "path": "malformed",
+        "context": "DETACHED",
+        "variant": "malformed-timeout",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 3,
+            "guard": 31.25,
+            "peer": 15.625
+          }
+        ]
+      },
+      {
+        "peer": "sysprims",
+        "counter": "cpu_ms",
+        "path": "malformed",
+        "context": "DETACHED",
+        "variant": "malformed-timeout",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 3,
+            "guard": 31.25,
+            "peer": 15.625
+          }
+        ]
+      },
+      {
+        "peer": "nuewframe",
+        "counter": "cpu_ms",
+        "path": "malformed",
+        "context": "DETACHED",
+        "variant": "nonexistent-program",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 3,
+            "guard": 31.25,
+            "peer": 15.625
+          }
+        ]
+      },
+      {
+        "peer": "sysprims",
+        "counter": "cpu_ms",
+        "path": "scale",
+        "context": "DETACHED",
+        "variant": "deep-40",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 1,
+            "guard": 15.625,
+            "peer": 0
+          },
+          {
+            "rank": 2,
+            "guard": 31.25,
+            "peer": 0
+          }
+        ]
+      },
+      {
+        "peer": "nuewframe",
+        "counter": "cpu_ms",
+        "path": "malformed",
+        "context": "DETACHED",
+        "variant": "out-of-range-timeout",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 3,
+            "guard": 31.25,
+            "peer": 15.625
+          }
+        ]
+      },
+      {
+        "peer": "sysprims",
+        "counter": "cpu_ms",
+        "path": "malformed",
+        "context": "DETACHED",
+        "variant": "out-of-range-timeout",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 3,
+            "guard": 31.25,
+            "peer": 15.625
+          }
+        ]
+      },
+      {
+        "peer": "sysprims",
+        "counter": "cpu_ms",
+        "path": "malformed",
+        "context": "DETACHED",
+        "variant": "non-unicode-argument",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 3,
+            "guard": 15.625,
+            "peer": 0
+          }
+        ]
+      },
+      {
+        "peer": "nuewframe",
+        "counter": "cpu_ms",
+        "path": "scale",
+        "context": "NO_WINDOW",
+        "variant": "deep-4",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 3,
+            "guard": 31.25,
+            "peer": 15.625
+          }
+        ]
+      },
+      {
+        "peer": "nuewframe",
+        "counter": "cpu_ms",
+        "path": "scale",
+        "context": "NO_WINDOW",
+        "variant": "wide-72",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 1,
+            "guard": 15.625,
+            "peer": 0
+          },
+          {
+            "rank": 2,
+            "guard": 46.875,
+            "peer": 15.625
+          },
+          {
+            "rank": 3,
+            "guard": 46.875,
+            "peer": 15.625
+          }
+        ]
+      },
+      {
+        "peer": "sysprims",
+        "counter": "cpu_ms",
+        "path": "scale",
+        "context": "NO_WINDOW",
+        "variant": "wide-72",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 2,
+            "guard": 46.875,
+            "peer": 31.25
+          }
+        ]
+      },
+      {
+        "peer": "nuewframe",
+        "counter": "cpu_ms",
+        "path": "scale",
+        "context": "DETACHED",
+        "variant": "deep-4",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 2,
+            "guard": 31.25,
+            "peer": 15.625
+          }
+        ]
+      },
+      {
+        "peer": "nuewframe",
+        "counter": "cpu_ms",
+        "path": "malformed",
+        "context": "NO_WINDOW",
+        "variant": "over-long-argument",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 1,
+            "guard": 31.25,
+            "peer": 0
+          },
+          {
+            "rank": 2,
+            "guard": 31.25,
+            "peer": 15.625
+          }
+        ]
+      },
+      {
+        "peer": "sysprims",
+        "counter": "cpu_ms",
+        "path": "malformed",
+        "context": "NO_WINDOW",
+        "variant": "over-long-argument",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 1,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 2,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 3,
+            "guard": 46.875,
+            "peer": 31.25
+          }
+        ]
+      },
+      {
+        "peer": "sysprims",
+        "counter": "cpu_ms",
+        "path": "malformed",
+        "context": "NO_WINDOW",
+        "variant": "empty-command",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 2,
+            "guard": 15.625,
+            "peer": 0
+          }
+        ]
+      },
+      {
+        "peer": "nuewframe",
+        "counter": "cpu_ms",
+        "path": "malformed",
+        "context": "DETACHED",
+        "variant": "over-long-argument",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 3,
+            "guard": 31.25,
+            "peer": 15.625
+          }
+        ]
+      },
+      {
+        "peer": "nuewframe",
+        "counter": "cpu_ms",
+        "path": "scale",
+        "context": "DETACHED",
+        "variant": "wide-72",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 1,
+            "guard": 31.25,
+            "peer": 15.625
+          },
+          {
+            "rank": 2,
+            "guard": 31.25,
+            "peer": 15.625
+          }
+        ]
+      },
+      {
+        "peer": "sysprims",
+        "counter": "cpu_ms",
+        "path": "scale",
+        "context": "DETACHED",
+        "variant": "wide-72",
+        "numeric_per_arm": 3,
+        "failing_ranks": [
+          {
+            "rank": 1,
+            "guard": 31.25,
+            "peer": 15.625
+          }
+        ]
+      }
+    ],
+    "scope": "Independent arm-process CPU and peak working set. No descendant, energy, network, storage or monetary coverage."
+  },
+  "floors": {
+    "observed": {
+      "NO_WINDOW": {
+        "floor-direct": {
+          "rows": 9,
+          "median_ms": 40.1436
+        },
+        "floor-spawn": {
+          "rows": 9,
+          "median_ms": 27.027
+        }
+      },
+      "DETACHED": {
+        "floor-direct": {
+          "rows": 9,
+          "median_ms": 19.3825
+        },
+        "floor-spawn": {
+          "rows": 9,
+          "median_ms": 11.5542
+        }
+      }
+    },
+    "rule": "Both floors disagree. No floor correction in either context."
+  },
+  "pricing": {
+    "descriptive_statistics": {
+      "console-probe-finish": {
+        "pairs": 9,
+        "median_loaded_minus_baseline_ms": -16.611,
+        "positive": 1,
+        "negative": 8,
+        "zero": 0,
+        "item_stamp_admitted": false
+      },
+      "owner-verification": {
+        "pairs": 9,
+        "median_loaded_minus_baseline_ms": -10.1084,
+        "positive": 2,
+        "negative": 7,
+        "zero": 0,
+        "item_stamp_admitted": false
+      },
+      "resolver-probe-count": {
+        "pairs": 9,
+        "median_loaded_minus_baseline_ms": 2.6344,
+        "positive": 6,
+        "negative": 3,
+        "zero": 0,
+        "item_stamp_admitted": false
+      }
+    },
+    "official_admitted_items": 0,
+    "frozen_checker": {
+      "recorded_rows": 54,
+      "unexpected_fields_per_row": [
+        "launch_custody",
+        "slot_job"
+      ],
+      "unexpected_field_observations": 108,
+      "scope": "The producer writes the two fields and the exact frozen checker rejects both as outside its closed field set. Descriptive paired arithmetic preserves the frozen no-price result."
+    }
+  },
+  "profile_states": [
+    {
+      "dimension": "Correctness and output quality",
+      "state": "UNEVALUATED"
+    },
+    {
+      "dimension": "Latency, throughput, and startup time",
+      "state": "observed-failing"
+    },
+    {
+      "dimension": "CPU, memory, storage, network, energy, and monetary cost",
+      "state": "observed-failing"
+    },
+    {
+      "dimension": "Scaling, concurrency, and resource exhaustion",
+      "state": "observed-failing"
+    },
+    {
+      "dimension": "Reliability, prolonged operation, recovery, and data integrity",
+      "state": "NOT-APPLICABLE"
+    },
+    {
+      "dimension": "Security boundaries and resistance to malformed inputs",
+      "state": "observed-passing"
+    },
+    {
+      "dimension": "Compatibility, portability, installation, and integration",
+      "state": "NOT-APPLICABLE"
+    },
+    {
+      "dimension": "Usability and accessibility for interactive products",
+      "state": "UNEVALUATED"
+    }
+  ],
+  "rivals": {
+    "nuewframe": {
+      "version": "1.0.0",
+      "bytes": 1276928,
+      "sha256": "765a364afd529c10b58b7cfa1cd9f13cf955e7a053f1e4a2d467038f064d16e9"
+    },
+    "processkit": {
+      "version": "0.3.4",
+      "bytes": 3508736,
+      "sha256": "a79542cfe449f6916921845c2d7e02ea425c496c1a12d6359f7ca6b5f75141bb"
+    },
+    "sysprims": {
+      "version": "0.5.1",
+      "bytes": 7119925,
+      "sha256": "1663257bbfae52b9207e1f4a05a2a978d4e083b5183a0e11784d4e135008797b"
+    }
+  },
+  "input_checks": {
+    "checked_direct_input_pins": 69,
+    "matched": 69
+  },
+  "data_exports": {
+    "slots": {
+      "file": "windows-current-competitors-20261130-slots.jsonl",
+      "rows": 1940,
+      "bytes": 1336431,
+      "sha256": "cfb1ccf7b832efb961e8e895f0fa5eea40ce546ce6c34b8573917a6ca6d3f0c2"
+    },
+    "pricing": {
+      "file": "windows-current-competitors-20261130-pricing.jsonl",
+      "rows": 54,
+      "bytes": 31567,
+      "sha256": "b384bfb1b80636dcc51ac6b4cb3f84ea30390efc8e5c4b8f3e34c8463a665c62"
+    }
+  },
+  "private_originals": {
+    "PLAN.json": {
+      "bytes": 22658,
+      "sha256": "ea038c3ea141c5e48c3024d249b3959ed9e900339424b362b2b5f075c3cc8b5a"
+    },
+    "LAUNCH.json": {
+      "bytes": 1322,
+      "sha256": "0ac2929bbc35364c2ab7027a636f9b6c5d440b4a270188557af6d2afb4243210"
+    },
+    "RUN.ps1": {
+      "bytes": 3708,
+      "sha256": "bebfad6fa1fbf5272a182a9d34d264ebd49db72ecc3e597f7a57fbd6d4b9ec7d"
+    },
+    "PRE-MEASUREMENT-PUBLICATION-001.json": {
+      "bytes": 265,
+      "sha256": "ae631328275b79b16908c5d59fb60cc8211553579e0d43b72da570684ecfd227"
+    },
+    "PUBLICATION-ORIGINAL-TRACE-001.json": {
+      "bytes": 1351,
+      "sha256": "fa7d05fc253836656f7a4413258b360c7faee1c33118b2b61cbbaa52d0588feb"
+    },
+    "ORIGINAL-EXEC-TRACE-001.json": {
+      "bytes": 205,
+      "sha256": "f34ec3f231b498c6a2afd20789e54b09830b36e89bc5a14f3c96a3a1f9b80926"
+    },
+    "TERMINAL-EXEC-TRACE-001.json": {
+      "bytes": 123,
+      "sha256": "7ea3cfc824baa03f4c9bc6822f8af4f1f9ae2892785ec0241c2059e581ed8f97"
+    },
+    "POST-RUNTIME-PINS-001.json": {
+      "bytes": 36209,
+      "sha256": "16d5d510ef4612ee56b3077a92bc100345d4359e23cd6aff4cc85a9e04a5f744"
+    },
+    "CARRIER.json": {
+      "bytes": 119,
+      "sha256": "1f03e5a4fdfe5b1737e348214b4741067a34c548d7de7d2288587275f9c16ef7"
+    },
+    "driver.stdout": {
+      "bytes": 124909,
+      "sha256": "cdcda2385e54a45b6ff0a4fe66065a9d5c4ef5d77c94716e8406dab41a7db92b"
+    },
+    "driver.stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run.json": {
+      "bytes": 294838,
+      "sha256": "e9a8d627d356ed3700dc368e7c669f36bdf8674ccf31666b4896d9b2e33c975f"
+    },
+    "report.txt": {
+      "bytes": 125177,
+      "sha256": "70adde21550e657d217440eddd685b6a0124f2c73d7927933d52cfcae07dae1e"
+    },
+    "claim-ledger.json": {
+      "bytes": 67531,
+      "sha256": "7b8512679bf1a0a315ecdd709eaed83a6e78df15d1a42e0b9989a0e0c394b6b7"
+    },
+    "observations.jsonl": {
+      "bytes": 2389312,
+      "sha256": "0b5612fae57e6a5655878e6a76accc25a52850e5b27b441ef1d1ae01356e656a"
+    },
+    "pricing-observations.jsonl": {
+      "bytes": 71666,
+      "sha256": "200e1d252a7ba372d4bc302918b224df0c3a851039d33ea574f7b6121c4f29f2"
+    }
+  },
+  "publication_limits": "Complete exploratory population, no readiness or superiority certificate. No OS-wide UI or original descendant claim. Exports omit host paths, process IDs, raw streams, absolute clocks and private arguments. The q307 52 findings and separate five-second pilot remain unchanged."
+}
