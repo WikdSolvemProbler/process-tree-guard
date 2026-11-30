@@ -1,0 +1,223 @@
+{
+  "schema": "process-tree-guard-kernel-object-security-candidate-v1",
+  "base_commit": "e95e9ca8c2634a8322b4df25e4233f5e715646a6",
+  "branch": "work/kernel-object-security-20261130",
+  "status": "EXPERIMENTAL_SELECTED_NATIVE_CORRECTNESS_QUALIFIED_PERFORMANCE_UNMEASURED",
+  "merge_gate": "Not promoted to main. A controlled feature-free matched build and performance contrast, wider correctness revalidation and comprehensive benchmarking remain required.",
+  "change": "The Windows CLI reads its actual process and thread DACLs through GetKernelObjectSecurity into owned aligned storage, then applies the existing deny prefix through SetKernelObjectSecurity. One fallible retry uses the exact kernel-reported DWORD byte requirement. Validate the returned descriptor and ACL extent before copying. Keep masks, ACE construction, original handles and failure before payload.",
+  "preserved": "No owner monitoring, deadline, atomic Job assignment, cleanup, console, default mode or daemon changes. Owner, group and SACL are outside the DACL-only setter request. Returning-library hosts remain outside CLI self-hardening.",
+  "sources": [
+    {
+      "path": "src/cli_process/harden.rs",
+      "tested_bytes": 19978,
+      "tested_sha256": "8b84890f6e1b7779f3efbcdd30b3f1bf22464f0223c0313e85b0b3301d46af42"
+    },
+    {
+      "path": "src/sys/windows.rs",
+      "tested_bytes": 48115,
+      "tested_sha256": "9f8c775a1e8de33b3264cb0bb576bb5fac995eb7e1def46eacf7713ebbe63b97"
+    },
+    {
+      "path": "src/cli_process.rs",
+      "tested_bytes": 41852,
+      "tested_sha256": "ff305c5559d62525e5223f923c0b92ac062bcafca54ebd47a965efe91f0d2ccd"
+    },
+    {
+      "path": "tests/guard.rs",
+      "tested_bytes": 263811,
+      "tested_sha256": "f071c670c7159b96be999e6d8cf13dd082ab2cdf4b19fa3540188aaa90290866"
+    },
+    {
+      "path": "tests/support/suspension.rs",
+      "tested_bytes": 16815,
+      "tested_sha256": "fede03d6a1ff2744c71a6351bfa2b7c13e2e2cdc2aeb09e9d495b9eb5fbc931d"
+    }
+  ],
+  "source_hash_scope": "Exact tested local source bytes. Git checkout newline normalization can change byte hashes; the branch contains the corresponding source changes.",
+  "selected_images": [
+    {
+      "role": "baseline_guard",
+      "bytes": 849408,
+      "sha256": "02bc24dcfe6ae7905dacc31fdf008594180f84f332259696e8b9c586e415605b",
+      "machine": "AMD64"
+    },
+    {
+      "role": "candidate_guard",
+      "bytes": 850944,
+      "sha256": "78ee5a4da54fa9bff24558ada9d6526dc8386f8050c6f166c04e22c38bcbab23",
+      "machine": "AMD64"
+    },
+    {
+      "role": "candidate_testkit",
+      "bytes": 669696,
+      "sha256": "4bdc4bd473b2c0b87993eeb957b32de1294bbd848cd55251eb622322d65d8e98",
+      "machine": "AMD64"
+    },
+    {
+      "role": "g60_observer",
+      "bytes": 3029504,
+      "sha256": "4864ae738d763909fb019efb7ae3c298802c3ba2e9cd888a3982b0734d7f7bf0",
+      "machine": "AMD64"
+    },
+    {
+      "role": "full_unit",
+      "bytes": 3734016,
+      "sha256": "bc91c298ef97e031d6242d5b7785aba1193ba34b6a02faf513a8cc2c42d9e77c",
+      "machine": "AMD64"
+    }
+  ],
+  "full_library": {
+    "native_exit": 0,
+    "passed": 325,
+    "failed": 0,
+    "ignored": 0,
+    "filtered": 0,
+    "original_terminal": true,
+    "elapsed_seconds": 22.14,
+    "original_collector_outer_exit": 1,
+    "original_batch_passed": false,
+    "collector_defect": "The original reader combined the outer running count with a nested child summary. The corrected offline audit uses the first start and terminal complete summary; no native unit tests were rerun for that parser correction.",
+    "offline_audit_passed": true,
+    "audited_input_pins": 28,
+    "offline_reexecuted_product": false
+  },
+  "acl_equivalence": {
+    "filtered_test_native_exit": 0,
+    "paired_cases": 8,
+    "seeds": [
+      "NULL",
+      "explicit empty",
+      "1 ACE",
+      "51 ACE heap"
+    ],
+    "protected_and_unprotected_seeds_verified_by_both_readers": true,
+    "readbacks": [
+      "Exact DACL bytes and ACE order",
+      "DACL control bits from legacy and raw native query",
+      "Owner and group",
+      "Mandatory integrity-label ACL, readable in all eight cells"
+    ],
+    "observed_control_transition": "Both paths produced 0x0004 after hardening from verified 0x1004 or 0x0004 seeds. This matches the legacy behavior; the test does not assert that the protected flag remains set.",
+    "null_versus_empty": "NULL receives four ACEs including fallback allow; explicit empty receives three without that allow."
+  },
+  "live_checks": [
+    {
+      "case": "baseline_g60",
+      "guard_override_role": "baseline_guard",
+      "native_exit": 0,
+      "original_terminal": true,
+      "slot_job": {
+        "active_after": 0,
+        "active_before": 1,
+        "terminated": true
+      },
+      "error": null,
+      "cleanup_error": null
+    },
+    {
+      "case": "candidate_g60",
+      "guard_override_role": "candidate_guard",
+      "native_exit": 0,
+      "original_terminal": true,
+      "slot_job": {
+        "active_after": 0,
+        "active_before": 1,
+        "terminated": true
+      },
+      "error": null,
+      "cleanup_error": null
+    },
+    {
+      "case": "candidate_g96",
+      "guard_override_role": null,
+      "native_exit": 0,
+      "original_terminal": true,
+      "slot_job": {
+        "active_after": 0,
+        "active_before": 1,
+        "terminated": true
+      },
+      "error": null,
+      "cleanup_error": null
+    }
+  ],
+  "live_check_scope": "Both G60 arms used the same observer and TestKit in fresh test processes, with separate pinned baseline/candidate guard selection. Each confirmed two fresh query/sync successes and four separate denied process/primary-thread accesses. The existing eight-worker access check also passed. G96 checks imports for four normal roles, not runtime loader absence.",
+  "custody": "Every original test process was terminal. Outer Jobs in these checks recorded one accounted member, issued forced termination and then reached zero. No natural-retirement credit or attribution of that member identity.",
+  "quiet": "Verified nonvisible private window station, inherited error-mode suppression and redirected windowless parent. This is the tested context, not desktop-wide proof.",
+  "retained_attempts": [
+    {
+      "id": "392 first candidate build",
+      "result": "native build 0 but seven of eight executables reused baseline content; unexecuted and unqualified",
+      "handling": "Preserved complete images/logs. Source timestamps supported cache reuse. A fresh target, verbose compiler records and emitted imports qualified the next actual images."
+    },
+    {
+      "id": "394",
+      "result": "native lib 101, 324 passed and one setup assertion failed",
+      "handling": "The legacy readback reported protected after an unprotected seed request. Later checks were not attempted."
+    },
+    {
+      "id": "395",
+      "result": "filtered native 101",
+      "handling": "Direct raw query confirmed both APIs agreed on the unachieved seed. Failed assertion retained."
+    },
+    {
+      "id": "396",
+      "result": "filtered native 0, all eight actual states verified",
+      "handling": "Explicit test-only descriptor seeding, with both before-state gates and independent legacy apply retained."
+    },
+    {
+      "id": "397",
+      "result": "native full unit 0, collector/outer 1",
+      "handling": "Preserved failed batch. Separate immutable offline audit qualified the completed native 325-test result."
+    },
+    {
+      "id": "398",
+      "result": "outer/native 0, three previously unattempted cases passed",
+      "handling": "Corrected terminal-summary parser, no repeated 325-test execution."
+    }
+  ],
+  "review": "Two independent Sol reviewers approved the same source and independently inspected the selected actual native outcomes. Performance and wider qualification remain open.",
+  "limits": [
+    "No speed comparison or runtime NTMARTA absence proof. Import presence/absence establishes linkage only.",
+    "DACL equivalence cells are owned temporary Jobs; live process/thread checks cover the explicitly requested rights and existing workers.",
+    "Not a full Windows campaign or Linux/macOS qualification; frozen prior benchmark outcomes remain unchanged.",
+    "Raw private logs and plans remain locally retained. This public source and summary do not supply the complete private-desktop launch package."
+  ],
+  "references": [
+    "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-getkernelobjectsecurity",
+    "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-setkernelobjectsecurity",
+    "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-setsecuritydescriptorcontrol"
+  ],
+  "selected_retained_receipts": [
+    {
+      "path": "target/codex-security/windows-kernel-security-seed-repair-396-001/run-001/ORIGINAL-EXEC-TRACE-001.json",
+      "bytes": 102,
+      "sha256": "3c519db916e31d55a980c837487d171e8315c191f9931b4eadcae47787b5cd87"
+    },
+    {
+      "path": "target/codex-security/windows-kernel-security-oracles-397-001/ORIGINAL-EXEC-TRACE-001.json",
+      "bytes": 235,
+      "sha256": "e65a42f6ab2a0a3b119180242e994ffa32466ec3745ad7421b2a48ee3eb589c7"
+    },
+    {
+      "path": "target/codex-security/windows-kernel-security-oracles-397-001/candidate_library.stdout",
+      "bytes": 33415,
+      "sha256": "8bea23935837b477f396d3b76e11510c1e6a0b0f9b5ee49c345a5fcd45e8217c"
+    },
+    {
+      "path": "target/codex-security/windows-kernel-security-oracles-398-001/OFFLINE-AUDIT-001.json",
+      "bytes": 1264,
+      "sha256": "7f3214ae54edf7fc7d5f5b8fb4d85db10ec94360784c282e5a121c4f10c37bf9"
+    },
+    {
+      "path": "target/codex-security/windows-kernel-security-oracles-398-001/ORIGINAL-EXEC-TRACE-001.json",
+      "bytes": 102,
+      "sha256": "6ed8793f4feb923e8604b2611a996e465b4cf5286b787a1000b7ca4690b6831c"
+    },
+    {
+      "path": "target/codex-security/windows-kernel-security-oracles-398-001/RESULT.json",
+      "bytes": 82,
+      "sha256": "aef166bab3ae0d9133a51b9a0aa4a3e5c85f741b73a3c1bca6a86822839d6c11"
+    }
+  ]
+}

@@ -626,14 +626,111 @@ mod tests {
     }
     #[test]
     fn acl_stack_and_heap_are_accepted_by_windows() {
-        use crate::sys::windows::test_api::IsValidAcl;
+        use crate::sys::windows::{
+            GetSecurityDescriptorControl, GetSecurityDescriptorLength, GetSecurityDescriptorSacl,
+            GetKernelObjectSecurity, GetSecurityInfo, LocalFree, test_api::IsValidAcl,
+        };
+        use std::ptr::null_mut;
+
+        const OWNER_GROUP_DACL: u32 = 1 | 2 | DACL_SECURITY_INFORMATION;
+        const LABEL: u32 = 0x10;
+        const DACL_CONTROL: u16 = 0x0004 | 0x0008 | 0x0100 | 0x0400 | 0x1000;
+        const PROTECTED: u32 = 0x8000_0000;
+        const UNPROTECTED: u32 = 0x2000_0000;
+
         struct TestJob(Handle);
         impl Drop for TestJob {
             fn drop(&mut self) { unsafe { CloseHandle(self.0); } }
         }
-        // One ACE fits the stack; 51 ACEs exceed 1024 bytes and force heap
-        // storage both here and when deny_acl prepends its three ACEs.
-        for count in [1usize, 51] {
+        struct Descriptor(*mut c_void);
+        impl Drop for Descriptor {
+            fn drop(&mut self) { unsafe { LocalFree(self.0); } }
+        }
+        impl Descriptor {
+            fn part(&self, address: *mut c_void, header: usize, length: impl FnOnce(&[u8]) -> usize) -> Vec<u8> {
+                let total = unsafe { GetSecurityDescriptorLength(self.0) } as usize;
+                let offset = (address as usize).checked_sub(self.0 as usize).expect("address precedes descriptor");
+                assert!(offset >= 20 && offset <= total && header <= total - offset);
+                let start = unsafe { self.0.cast::<u8>().add(offset) };
+                let part_len = length(unsafe { std::slice::from_raw_parts(start, header) });
+                assert!((header..=total - offset).contains(&part_len));
+                unsafe { std::slice::from_raw_parts(start, part_len) }.to_vec()
+            }
+
+            fn acl(&self, address: *mut c_void) -> Option<Vec<u8>> {
+                (!address.is_null()).then(|| self.part(address, 8, |b| u16::from_le_bytes([b[2], b[3]]) as usize))
+            }
+        }
+
+        #[derive(Debug, PartialEq, Eq)]
+        struct Readback {
+            owner: Vec<u8>,
+            group: Vec<u8>,
+            dacl: Option<Vec<u8>>,
+            control: u16,
+            label: Result<(i32, Option<Vec<u8>>), u32>,
+        }
+        fn read(job: Handle) -> (Descriptor, *mut c_void, Readback) {
+            let (mut owner, mut group, mut dacl, mut raw) = (null_mut(), null_mut(), null_mut(), null_mut());
+            assert_eq!(unsafe { GetSecurityInfo(job, SE_KERNEL_OBJECT, OWNER_GROUP_DACL,
+                &mut owner, &mut group, &mut dacl, null_mut(), &mut raw) }, 0);
+            assert!(!raw.is_null());
+            let descriptor = Descriptor(raw);
+            let (mut control, mut revision) = (0, 0);
+            assert_ne!(unsafe { GetSecurityDescriptorControl(raw, &mut control, &mut revision) }, 0);
+            assert_eq!(revision, 1);
+            assert_ne!(control & 0x8000, 0, "oracle descriptor must be self-relative");
+            let sid = |ptr| descriptor.part(ptr, 8, |b| {
+                assert_eq!(b[0], 1);
+                assert!(b[1] <= 15);
+                8 + usize::from(b[1]) * 4
+            });
+            let mut label_raw = null_mut();
+            let label_error = unsafe { GetSecurityInfo(job, SE_KERNEL_OBJECT, LABEL, null_mut(),
+                null_mut(), null_mut(), null_mut(), &mut label_raw) };
+            let label = if label_error == 0 {
+                assert!(!label_raw.is_null());
+                let desc = Descriptor(label_raw);
+                let (mut label_control, mut label_revision) = (0, 0);
+                assert_ne!(unsafe { GetSecurityDescriptorControl(label_raw, &mut label_control, &mut label_revision) }, 0);
+                assert_eq!(label_revision, 1);
+                assert_ne!(label_control & 0x8000, 0, "label descriptor must be self-relative");
+                let (mut present, mut sacl, mut defaulted) = (0, null_mut(), 0);
+                assert_ne!(unsafe { GetSecurityDescriptorSacl(label_raw, &mut present, &mut sacl, &mut defaulted) }, 0);
+                Ok((present, if present != 0 { desc.acl(sacl) } else { None }))
+            } else {
+                assert!(matches!(label_error, 1 | 5 | 50 | 87 | 1314), "unexpected label query error {label_error}");
+                Err(label_error)
+            };
+            let snapshot = Readback { owner: sid(owner), group: sid(group), dacl: descriptor.acl(dacl),
+                control: control & DACL_CONTROL, label };
+            (descriptor, dacl, snapshot)
+        }
+        fn raw_control(job: Handle) -> u16 {
+            // This is a diagnostic of these held temporary Jobs alone (0 to 54 ACEs).
+            let mut storage = [0u32; 512];
+            let descriptor = storage.as_mut_ptr().cast();
+            let capacity = std::mem::size_of_val(&storage) as u32;
+            let mut needed = 0;
+            let success = unsafe {
+                GetKernelObjectSecurity(job, OWNER_GROUP_DACL, descriptor, capacity, &mut needed)
+            };
+            assert_ne!(success, 0, "raw Job SD query failed: {}", std::io::Error::last_os_error());
+            assert!((20..=capacity).contains(&needed), "raw Job SD extent {needed}");
+            let (mut control, mut revision) = (0, 0);
+            assert_ne!(unsafe { GetSecurityDescriptorControl(descriptor, &mut control, &mut revision) }, 0);
+            assert_eq!(revision, 1);
+            assert_ne!(control & 0x8000, 0, "raw Job SD must be self-relative");
+            control & DACL_CONTROL
+        }
+
+        fn install(job: Handle, acl: *mut c_void, control: u32) -> u32 {
+            unsafe { SetSecurityInfo(job, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION | control,
+                null_mut(), null_mut(), acl, null_mut()) }
+        }
+
+        for seed in [None, Some(0usize), Some(1), Some(51)] {
+            let count = seed.unwrap_or(0);
             let total = 8 + 20 * count;
             let mut original = AclOut::new(total);
             let bytes = original.bytes_mut(total);
@@ -646,23 +743,61 @@ mod tests {
             for n in 0..count {
                 let at = 8 + 20 * n;
                 bytes[at + 2..at + 4].copy_from_slice(&20u16.to_le_bytes());
-                bytes[at + 4..at + 8].copy_from_slice(&GENERIC_ALL.to_le_bytes());
+                let access = if n % 2 == 0 { GENERIC_ALL } else { PROCESS_TERMINATE };
+                bytes[at + 4..at + 8].copy_from_slice(&access.to_le_bytes());
                 bytes[at + 8..at + 20].copy_from_slice(&EVERYONE_SID);
             }
             assert_ne!(unsafe { IsValidAcl(original.as_mut_ptr()) }, 0);
-            let job = TestJob(unsafe { CreateJobObjectW(std::ptr::null_mut(), std::ptr::null()) });
-            assert!(!job.0.is_null());
-            let err = unsafe { SetSecurityInfo(job.0, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION,
-                std::ptr::null_mut(), std::ptr::null_mut(), original.as_mut_ptr(), std::ptr::null_mut()) };
-            assert_eq!(err, 0, "install fixture ACL with {count} ACEs");
-            let mut hardened = deny_acl(job.0, WRITE_DAC)
-                .unwrap_or_else(|e| panic!("build hardened ACL: {}", e.0));
-            assert_eq!(matches!(&hardened, AclOut::Stack(_)), count == 1);
-            assert_eq!((hardened.as_mut_ptr() as usize) % 4, 0);
-            assert_ne!(unsafe { IsValidAcl(hardened.as_mut_ptr()) }, 0);
-            let err = unsafe { SetSecurityInfo(job.0, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION,
-                std::ptr::null_mut(), std::ptr::null_mut(), hardened.as_mut_ptr(), std::ptr::null_mut()) };
-            assert_eq!(err, 0, "apply hardened ACL with {count} preserved ACEs");
+            let seed_ptr = seed.map_or(null_mut(), |_| original.as_mut_ptr());
+            for protection in [PROTECTED, UNPROTECTED] {
+                let legacy = TestJob(unsafe { CreateJobObjectW(null_mut(), std::ptr::null()) });
+                let candidate = TestJob(unsafe { CreateJobObjectW(null_mut(), std::ptr::null()) });
+                assert!(!legacy.0.is_null() && !candidate.0.is_null());
+                for job in [&legacy, &candidate] {
+                    // Both owned Jobs get the same explicit descriptor seed.
+                    // The independent legacy apply route remains below.
+                    unsafe { seed_acl_for_test(job.0, seed_ptr, protection == PROTECTED) }
+                        .unwrap_or_else(|error| panic!("install fixture ACL {seed:?} for {protection:#x}: {}", error.0));
+                }
+                let (_legacy_descriptor, old_dacl, before) = read(legacy.0);
+                let (_, _, candidate_before) = read(candidate.0);
+                let (raw_before, raw_candidate_before) = (raw_control(legacy.0), raw_control(candidate.0));
+                println!("Job DACL seed {seed:?}, request {protection:#x}: before GetSecurityInfo={:#x}/{:#x}; before GetKernelObjectSecurity={raw_before:#x}/{raw_candidate_before:#x}",
+                         before.control, candidate_before.control);
+                assert_eq!(raw_before, raw_candidate_before, "raw descriptor starting controls differ");
+                assert_eq!(before, candidate_before, "native starting states differ");
+                assert_ne!(before.control & 0x0004, 0, "legacy seed DACL must be present");
+                assert_ne!(raw_before & 0x0004, 0, "raw seed DACL must be present");
+                assert_eq!(raw_before & 0x1000 != 0, protection == PROTECTED, "raw protection normalized unexpectedly");
+                assert_eq!(before.control & 0x1000 != 0, protection == PROTECTED, "protection normalized unexpectedly");
+                assert_eq!(before.dacl.as_ref().map(|b| u16::from_le_bytes([b[4], b[5]]) as usize), seed);
+                // The Windows allocation still owns the bounded old DACL.
+                let mut old_acl = unsafe { legacy_deny_acl_for_test(old_dacl, WRITE_DAC) }
+                    .expect("legacy ACL build");
+                let mut new_acl = deny_acl(candidate.0, WRITE_DAC).expect("candidate ACL build");
+                assert_eq!(matches!(&new_acl, AclOut::Stack(_)), count != 51);
+                assert_eq!((new_acl.as_mut_ptr() as usize) % 4, 0);
+                assert_ne!(unsafe { IsValidAcl(new_acl.as_mut_ptr()) }, 0);
+                assert_eq!(install(legacy.0, old_acl.as_mut_ptr(), 0), 0, "apply legacy hardened ACL");
+                harden_object_for_test(candidate.0, WRITE_DAC).expect("apply candidate hardened ACL");
+                let (_, _, old_after) = read(legacy.0);
+                let (_, _, new_after) = read(candidate.0);
+                let (raw_old_after, raw_new_after) = (raw_control(legacy.0), raw_control(candidate.0));
+                println!("Job DACL seed {seed:?}, request {protection:#x}: after GetSecurityInfo={:#x}/{:#x}; after GetKernelObjectSecurity={raw_old_after:#x}/{raw_new_after:#x}",
+                         old_after.control, new_after.control);
+                assert_eq!(raw_old_after, raw_new_after, "raw descriptor final controls differ");
+                assert_eq!(old_after, new_after, "readback differs for seed {seed:?}, protection {protection:#x}");
+                assert_eq!(before.owner, old_after.owner, "DACL update changed owner");
+                assert_eq!(before.group, old_after.group, "DACL update changed group");
+                assert_eq!(before.label, old_after.label, "DACL update changed label coverage or readback");
+                assert_eq!(old_after.dacl.as_ref().map(|b| u16::from_le_bytes([b[4], b[5]]) as usize), Some(seed.map_or(4, |n| n + 3)));
+                println!("paired Job DACL seed {seed:?}, protection {protection:#x}, label {}",
+                         match &before.label {
+                             Ok((_, Some(_))) => "readable with ACL bytes",
+                             Ok((_, None)) => "readable without ACL bytes",
+                             Err(_) => "unavailable",
+                         });
+            }
         }
     }
 

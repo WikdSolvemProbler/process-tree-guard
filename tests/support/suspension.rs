@@ -13,6 +13,9 @@ use super::common::{kill, refuse_prompt_in, wait_limited};
 
 const CREATE_SUSPENDED: u32 = 0x0000_0004;
 const TH32CS_SNAPTHREAD: u32 = 0x0000_0004;
+const PROCESS_SUSPEND_RESUME: u32 = 0x0800;
+const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+const WRITE_DAC: u32 = 0x0004_0000;
 const THREAD_TERMINATE: u32 = 0x0001;
 const THREAD_SUSPEND_RESUME: u32 = 0x0002;
 const THREAD_QUERY_LIMITED_INFORMATION: u32 = 0x0800;
@@ -38,6 +41,9 @@ extern "system" {
     fn Thread32First(snapshot: *mut c_void, entry: *mut ThreadEntry) -> i32;
     fn Thread32Next(snapshot: *mut c_void, entry: *mut ThreadEntry) -> i32;
     fn OpenThread(access: u32, inherit: i32, thread_id: u32) -> *mut c_void;
+    fn OpenProcess(access: u32, inherit: i32, process_id: u32) -> *mut c_void;
+    fn GetProcessId(process: *mut c_void) -> u32;
+    fn GetThreadId(thread: *mut c_void) -> u32;
     fn GetProcessIdOfThread(thread: *mut c_void) -> u32;
     fn WaitForSingleObject(object: *mut c_void, milliseconds: u32) -> u32;
     fn GetModuleHandleW(name: *const u16) -> *mut c_void;
@@ -78,6 +84,53 @@ impl TestGuard {
 
     pub(super) fn release_payload(&mut self) -> io::Result<()> {
         self.child.stdin.take().expect("the payload has a gate pipe").write_all(b"1")
+    }
+
+    pub(super) fn check_guard_hardening(&self) -> io::Result<()> {
+        let original = self.child.as_raw_handle();
+        let supervisor = self.supervisor.as_ref()
+            .ok_or_else(|| io::Error::other("the primary thread was not retained before entry"))?
+            .as_raw_handle();
+        let live = || {
+            require_live(original)?;
+            require_live(supervisor)
+        };
+        live()?;
+        let pid = self.child.id();
+        let tid = unsafe { GetThreadId(supervisor) };
+        if tid == 0 || unsafe { GetProcessId(original) } != pid
+            || unsafe { GetProcessIdOfThread(supervisor) } != pid
+        {
+            return Err(io::Error::other("the original process and primary thread identities disagree"));
+        }
+
+        let open_process = |rights| unsafe { OpenProcess(rights, 0, pid) };
+        let open_thread = |rights| unsafe { OpenThread(rights, 0, tid) };
+        let process = fresh_handle(open_process(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE))?;
+        live()?;
+        let thread = fresh_handle(open_thread(THREAD_QUERY_LIMITED_INFORMATION | SYNCHRONIZE))?;
+        live()?;
+        require_live(process.as_raw_handle())?;
+        require_live(thread.as_raw_handle())?;
+        if unsafe { GetProcessId(process.as_raw_handle()) } != pid
+            || unsafe { GetThreadId(thread.as_raw_handle()) } != tid
+            || unsafe { GetProcessIdOfThread(thread.as_raw_handle()) } != pid
+        {
+            return Err(io::Error::other("fresh query handles do not match the original live identities"));
+        }
+
+        for (operation, access) in [("process suspend", PROCESS_SUSPEND_RESUME), ("process WRITE_DAC", WRITE_DAC)] {
+            live()?;
+            expect_fresh_denial(operation, open_process(access))?;
+            live()?;
+        }
+        for (operation, access) in [("primary thread suspend", THREAD_SUSPEND_RESUME), ("primary thread terminate", THREAD_TERMINATE)] {
+            live()?;
+            expect_fresh_denial(operation, open_thread(access))?;
+            live()?;
+        }
+        println!("G60 original creator process and pre-entry primary thread live at payload gate: 2 fresh query+sync positives and 4 independent access denials");
+        Ok(())
     }
 
     pub(super) fn check_extension_workers(&self) -> io::Result<()> {
@@ -243,6 +296,24 @@ fn check_ntstatus(operation: &str, status: i32) -> io::Result<()> {
     Ok(())
 }
 
+fn fresh_handle(raw: *mut c_void) -> io::Result<OwnedHandle> {
+    if raw.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(unsafe { OwnedHandle::from_raw_handle(raw) })
+}
+
+fn expect_fresh_denial(operation: &str, raw: *mut c_void) -> io::Result<()> {
+    match fresh_handle(raw) {
+        Err(error) if error.raw_os_error() == Some(ERROR_ACCESS_DENIED) => Ok(()),
+        Err(error) => Err(io::Error::other(format!("fresh {operation}: expected access denied, got {error}"))),
+        Ok(handle) => {
+            drop(handle);
+            Err(io::Error::other(format!("fresh {operation} unexpectedly opened")))
+        }
+    }
+}
+
 fn require_live(original: *mut c_void) -> io::Result<()> {
     let wait = unsafe { WaitForSingleObject(original, 0) };
     if wait != WAIT_TIMEOUT {
@@ -315,7 +386,7 @@ fn initial_thread(child: &Child) -> io::Result<OwnedHandle> {
         [] => return Err(io::Error::other("no primary thread for the suspended guard")),
         _ => return Err(io::Error::other("new suspended guard has more than one thread")),
     };
-    let raw = unsafe { OpenThread(THREAD_SUSPEND_RESUME | THREAD_QUERY_LIMITED_INFORMATION, 0, tid) };
+    let raw = unsafe { OpenThread(THREAD_SUSPEND_RESUME | THREAD_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, tid) };
     if raw.is_null() {
         return Err(io::Error::last_os_error());
     }
