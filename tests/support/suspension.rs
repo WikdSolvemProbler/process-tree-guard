@@ -11,6 +11,9 @@ use std::process::{Child, Command, ExitStatus};
 
 use super::common::{kill, refuse_prompt_in, wait_limited};
 
+#[path = "thread_acl_probe.rs"]
+mod thread_acl_probe;
+
 const CREATE_SUSPENDED: u32 = 0x0000_0004;
 const TH32CS_SNAPTHREAD: u32 = 0x0000_0004;
 const THREAD_TERMINATE: u32 = 0x0001;
@@ -18,7 +21,6 @@ const THREAD_SUSPEND_RESUME: u32 = 0x0002;
 const THREAD_QUERY_LIMITED_INFORMATION: u32 = 0x0800;
 const SYNCHRONIZE: u32 = 0x0010_0000;
 const WAIT_TIMEOUT: u32 = 258;
-const ERROR_ACCESS_DENIED: i32 = 5;
 const ERROR_NO_MORE_FILES: i32 = 18;
 
 #[repr(C)]
@@ -126,19 +128,15 @@ impl TestGuard {
             std::thread::sleep(std::time::Duration::from_millis(20));
         };
         for (tid, name, thread) in workers {
-            for (operation, access) in [("suspend", THREAD_SUSPEND_RESUME), ("terminate", THREAD_TERMINATE)] {
-                require_live(thread.as_raw_handle())?;
-                let opened = unsafe { OpenThread(access, 0, tid) };
-                let error = if opened.is_null() {
-                    io::Error::last_os_error()
-                } else {
-                    drop(unsafe { OwnedHandle::from_raw_handle(opened) });
-                    return Err(io::Error::other(format!("fresh {operation} access unexpectedly opened for {name}")));
-                };
-                require_live(thread.as_raw_handle())?;
-                if error.raw_os_error() != Some(ERROR_ACCESS_DENIED) {
-                    return Err(io::Error::other(format!("fresh {operation} access for {name}: expected access denied, got {error}")));
-                }
+            require_live(thread.as_raw_handle())?;
+            let (ambient, restricted) = thread_acl_probe::check(thread.as_raw_handle(), tid,
+                [THREAD_SUSPEND_RESUME, THREAD_TERMINATE])?;
+            println!("G60 {name}: {ambient}");
+            let (denied, observed) = restricted?;
+            println!("G60 {name}: {observed}");
+            require_live(thread.as_raw_handle())?;
+            if !denied {
+                return Err(io::Error::other(format!("fresh access restrictions failed for {name}")));
             }
         }
         require_live(self.child.as_raw_handle())

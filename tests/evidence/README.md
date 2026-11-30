@@ -791,3 +791,11 @@ The four-file repair at dea8b5e fixes the 32-bit Job-list layout and token-query
 ## Linux setup and execution outcome repair build - 2026-11-30
 
 The repaired source completed 45 native build and inspection commands, including the extracted Cargo package and downstream static link. The original local collector remains failed because it selected an obsolete inventory field. A separate offline audit verified the retained command streams, package members and ELF identities without rerunning the build. Neither target program was executed, so native regression qualification remains pending. [Build-only evidence, collector failure and audit](linux-setup-exec-classification-build-20261130-summary.json)
+
+## Windows full-suite attempts - 2026-11-30
+
+The fresh local private-station batch remains failed and incomplete: 325 library functions passed; guard integration passed 81 and failed 3; 94 further integration functions were not reached. The complete hosted CI attempt reported 502 passes and one G60 thread-access failure across the library and four integration suites. G95 and G103 remained conditional. The separate library process reported enabled debug privilege; the failed G60 observer did not record its own token. Neither attempt establishes broad readiness or performance. [Local attempt](windows-current-integration-20261130-summary.json); [original hosted failure](windows-hosted-integration-20261130-failed-summary.json).
+
+## Linux ordinary missing-executable control - 2026-11-30
+
+The repaired ordinary component passed the existing native x86-64 missing-executable control, reporting ExecRefused(2), joining the original caller at exit 125 and retiring the observed cgroup and deployment before the unused fallback. The earlier compile collector failure remains preserved. Setup-failure classification, default activation and performance remain unqualified. [Native control and receipt hashes](linux-exec-outcome-enoent-20261130-summary.json).

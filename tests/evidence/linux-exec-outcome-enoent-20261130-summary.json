@@ -1,0 +1,149 @@
+{
+  "schema": "linux-ordinary-exec-outcome-native-enoent-summary-v1",
+  "scope": "One existing enrolled x86-64 GNU/Linux ordinary Manual control with a missing executable and default descriptors and limits. Same q368 consumer inputs and outcome oracle.",
+  "source": {
+    "commit": "2820f4bad38655baa3f50c201e4d2ae9755d6d94",
+    "effective_source_sha256": "7d6a7ea847181afbc812f2ea27975bcd5b842db80fc3ee8f2220f59940fdde14",
+    "repair_path": "tests/linux/ordinary/implementation-007/lifecycle.c",
+    "repair_bytes": 57121,
+    "repair_sha256": "0e0c7a385075a265bfb11436de1430a4f833890a6a6e6b07c24bc3c9a20324fb",
+    "consumer": {
+      "bytes": 2774,
+      "sha256": "c07bd31772c5bfdcfa387b1759b2473df733d1b07bbee6c641807423114adc3a"
+    },
+    "native_elf_assets": {
+      "ordinary-fixture.elf": {
+        "bytes": 3055872,
+        "sha256": "c773f440271fe0e53467e739e50e911d5476e39f2f49867b71b709ba3a6df4b1"
+      },
+      "ordinary-linux-helper.elf": {
+        "bytes": 1225976,
+        "sha256": "9e5a28251ec61dd493987f29907e546a02cf350460338399ad18b7947d860507"
+      }
+    }
+  },
+  "compile_context": {
+    "local_collector_exit": 1,
+    "original_ssh_exit": 0,
+    "original_manager_exit": 0,
+    "offline_compile_checks_passed": true,
+    "elf_executed_during_compile_or_offline_audit": false
+  },
+  "attempt": {
+    "asset_preparation_exit": 0,
+    "outer_guard_exit": 0,
+    "inner_guard": {
+      "retained": true,
+      "joined": true,
+      "native_exit": 0
+    },
+    "emulator": {
+      "retained": true,
+      "joined": true,
+      "native_exit": 0,
+      "forced_host_stop": false,
+      "direct_no_breakaway": true,
+      "any_job_observed": true,
+      "stderr_nonempty": "warning: Ignoring request for interrupt vector 0"
+    },
+    "retry": false
+  },
+  "guest": {
+    "missing_errno": 2,
+    "reported_outcome": "ExecRefused(2)",
+    "caller_waitid_errno": 10,
+    "original_caller_poll_mask": 1,
+    "consumed_original_caller_cld_exited_status": 125,
+    "original_owner_same_generation_live_at_retirement": true,
+    "same_held_protected_c_empty": true,
+    "cgroup_removed": true,
+    "deployment_retired": true,
+    "pre_stop_assistance_used": false,
+    "release_to_caller_join_ns": 5081600,
+    "release_to_retirement_ns": 10937700,
+    "retirement_before_fallback_trigger_ns": 44657198700,
+    "retirement_before_fallback_reserve_boundary_ns": 36657198700,
+    "fallback_triggered": false,
+    "fallback_canceled": true,
+    "wrapper_exit": 0,
+    "kernel_poweroff": true
+  },
+  "deadlines_seconds": {
+    "outer": 300,
+    "inner": 270,
+    "inner_join": 280,
+    "qemu": 245,
+    "guest": 98,
+    "guest_kill_after": 2,
+    "fixture": 85,
+    "manual": 12
+  },
+  "receipts": {
+    "BOOT-ADMISSION-PLAN-001.json": {
+      "bytes": 28225,
+      "sha256": "8cd5649989a0232d807869370fe9e08b7784ab3cc5705c83b8e7c80e57adaa92"
+    },
+    "BOOT-LAUNCH-001.json": {
+      "bytes": 1035,
+      "sha256": "d67120bb8ddba73f77d44fbf22bcdf5ddca9e03ba02a90173179b3529fdfdb2c"
+    },
+    "BOOT-ADMISSION.json": {
+      "bytes": 896,
+      "sha256": "5309f51c2d4e97c5d8b515947b9b6a09d990597c7168fcf337b121f953decbe1"
+    },
+    "PREPARED.json": {
+      "bytes": 18556,
+      "sha256": "0f256b9b3dcd7435a3af6b332b19ae380157a9f3262661da25b1d4db8284a90a"
+    },
+    "PREPARATION-ORIGINAL-EXEC-TRACE-001.json": {
+      "bytes": 439,
+      "sha256": "6a86413d3f40dd40f660d151ded9ec0a62538efaafb8ed69eb424da029a41b7a"
+    },
+    "HOST-RESULT.json": {
+      "bytes": 4874,
+      "sha256": "90c0e290f8bbd258159958ae48257f2080c1eff9e05b3af1394cfc3d9dd1683d"
+    },
+    "HOST-CARRIER.json": {
+      "bytes": 409,
+      "sha256": "e7a286009e4a29a2104f120710777748447428d200fae84f4bf29fc5943f65ee"
+    },
+    "INNER-INTENT.json": {
+      "bytes": 1096,
+      "sha256": "7caf05200bd4c2ff1d17ce5e0ecef1c0938699cfee7fa520397f8b874b9d48e8"
+    },
+    "original.start.json": {
+      "bytes": 3062,
+      "sha256": "79cbcd9d60768be69e33e65aaacf3ec153ad3bdd45c7d1013e19b445f456c71b"
+    },
+    "serial.log": {
+      "bytes": 109234,
+      "sha256": "37788e5aff51936f2c6842c1d266012e91562d7aaffad8535773cd09670c1408"
+    },
+    "qemu.stdout": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "qemu.stderr": {
+      "bytes": 181,
+      "sha256": "a998fc9cda3719d79b188bdc1c149f4811a11fc64b2a7c7b20cb3a155dbecbcf"
+    },
+    "ORIGINAL-BOOT-EXEC-TRACE-001.json": {
+      "bytes": 309,
+      "sha256": "3fdd2ace0e445249c518beab613381d4d1106d72be329878a89aaf250529e67a"
+    },
+    "AUDIT-BOOT-002.json": {
+      "bytes": 4425,
+      "sha256": "8841e265a7dab26ec3fd65a957ab014b02ce536aab9df196c778c8a7db0098e5"
+    },
+    "COLLECTED.json": {
+      "bytes": 2937,
+      "sha256": "e886de18664724ff489be9f17de46103cddfc4257587ecf9968dffec3f92b155"
+    }
+  },
+  "limits": [
+    "Runtime evidence covers real ENOENT exec refusal in this one configuration. Setup-failure classification remains unqualified.",
+    "The retained witness proves the original caller wait and observed cgroup and deployment retirement in this case. It does not establish that no transient child could ever be born or that every possible process generation was observed.",
+    "Host evidence includes original process handles and direct no-breakaway Job inheritance with Any-Job observations. Unnamed Job identity was not measured.",
+    "Default Linux backend activation, other faults, and performance are outside the evidence."
+  ]
+}
