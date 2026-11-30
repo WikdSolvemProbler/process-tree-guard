@@ -7,16 +7,15 @@
 #         Windows targets, in debug and release, with warnings denied. The check runs on
 #         Linux. It compiles every target and executes none of them.
 # build:  release build of the programs for x86_64-pc-windows-msvc on Windows, then the
-#         library unit tests, then an artifact that holds the four programs.
+#         library unit tests and four integration targets, then a program artifact.
 # build-arm64: release build of the programs for aarch64-pc-windows-msvc on a Windows 11 Arm64
 #         hosted runner, then the library and shared process behavior tests run natively
 #         on Arm64, then an artifact that holds the programs.
 # minimum-rust: the same check with the toolchain named by rust-version in Cargo.toml.
 #               Also builds the opt-in Linux programs and runs the client tests natively.
 #
-# The full integration suite needs Git Bash paths and an interactive desktop session.
-# Run it with `cargo test --release` on a Windows machine that has
-# Git Bash; CONTRIBUTING.md states how.
+# Interactive desktop-prompt checks remain opt-in. CONTRIBUTING.md describes the
+# Windows and Git Bash setup for running the tests locally.
 
 name: ci
 
@@ -184,9 +183,19 @@ jobs:
       - name: Build, release
         run: cargo build --release --locked --target x86_64-pc-windows-msvc --all-targets
 
-      # The library unit tests only; the integration suite is not run here (see the top of this file).
       - name: Test the library, release
         run: cargo test --release --locked --lib -- --nocapture
+
+      - name: Test the Windows x64 integration targets, release
+        shell: pwsh
+        timeout-minutes: 32
+        run: |
+          $cache = Join-Path $env:RUNNER_TEMP ("ptg-integration-cache-" + [Guid]::NewGuid().ToString("N"))
+          if (Test-Path -LiteralPath $cache) { throw "Python bytecode cache path already exists" }
+          $command = 'cargo test --release --locked --target x86_64-pc-windows-msvc --features testkit --test guard --test auto --test battery --test plugins_antigravity --no-fail-fast -- --nocapture --test-threads=1'
+          $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($command))
+          python -I -S -B -X "pycache_prefix=$cache" tests/campaign/windows_slot_job.py --build 1800 $payload
+          exit $LASTEXITCODE
 
       - name: Upload the programs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
