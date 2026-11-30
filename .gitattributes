@@ -47,3 +47,12 @@ tests/evidence/windows-returning-client-lifetime-20261130-summary.json -text whi
 tests/evidence/windows-server-repair-startup-20261130-* -text whitespace=cr-at-eol
 tests/evidence/windows-server-repair-stock-trace-20261130-* -text whitespace=cr-at-eol
 tests/evidence/windows-client-io-custody-20261130-summary.json -text whitespace=cr-at-eol
+
+# Preserve the prospective Manual dispatch comparison inputs.
+tests/benchmark/windows-manual-plain-dispatch-20261130-* -text whitespace=cr-at-eol
+
+# Preserve every observation from the failed Manual dispatch comparison.
+tests/evidence/windows-manual-plain-dispatch-20261130-* -text whitespace=cr-at-eol
+
+tests/evidence/linux-ordinary-w-result-deadline-20261130-summary.json -text whitespace=cr-at-eol
+# Preserve the exact startup-repair diagnostic projections.
