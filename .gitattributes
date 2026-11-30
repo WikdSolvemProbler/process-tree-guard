@@ -40,6 +40,9 @@ tests/evidence/windows-fast-slot-stdio-20261130-summary.json -text whitespace=cr
 # Preserve the repaired Linux deadline qualification bytes.
 tests/evidence/linux-ordinary-result-cause-deadline-20261130-summary.json -text whitespace=cr-at-eol
 
+# Preserve the exact existing owner-loss consumer source.
+tests/linux/ordinary/public_owner_ended_case.rs -text
+
 # Preserve the startup phase diagnostic evidence bytes.
 tests/evidence/windows-startup-phases-20261129-summary.json -text
 tests/evidence/windows-createprocess-phases-20261129-summary.json -text
@@ -72,3 +75,6 @@ tests/evidence/windows-manual-endpoint-split-20261130-* -text whitespace=cr-at-e
 tests/evidence/windows-manual-internal-phase-20261130-* -text whitespace=cr-at-eol
 
 tests/evidence/linux-result-cause-hosted-build-20261130-summary.json -text whitespace=cr-at-eol
+
+tests/evidence/windows-hosted-full652-9c071338-20261130-summary.json -text whitespace=cr-at-eol
+tests/evidence/windows-f8-portable-install-fixture-20261130-summary.json -text whitespace=cr-at-eol

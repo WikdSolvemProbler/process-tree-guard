@@ -197,28 +197,44 @@ class F8AntigravityTests(unittest.TestCase):
         b64 = base64.b64encode(command.encode()).decode()
         return f"{install.wrapper_spelling} --command-b64 {b64}"
 
+    def portable_install_dir(self):
+        # The wrapper must be one unquoted token in every supported shell.
+        # Resolve each base before checking it, as the Rust fixtures do.
+        bases = (tempfile.gettempdir(), os.path.dirname(drv.locate("full")), HERE)
+        for base in bases:
+            try:
+                root = os.path.realpath(base, strict=True)
+                spelling = drv.spelling(root)
+                if spelling.isascii() and all(c.isalnum() or c in ":/._-" for c in spelling):
+                    return tempfile.TemporaryDirectory(dir=root)
+            except OSError:
+                continue
+        self.fail("Antigravity requires a writable install base using only ASCII letters, digits and :/._-")
+
     def test_antigravity_rewrites_a_plain_run_command(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with self.portable_install_dir() as tmp:
             install = Install(tmp)
-            exit_code, out, _, _ = install.hook("antigravity",
-                                                self.call("echo hi"))
-            self.assertEqual(exit_code, 0)
+            exit_code, out, err, _ = install.hook("antigravity",
+                                                  self.call("echo hi"))
+            detail = f"wrapper={install.wrapper_spelling!r} answer={out!r} stderr={err!r}"
+            self.assertEqual(exit_code, 0, detail)
             answer = json.loads(out)
-            self.assertEqual(answer["decision"], "allow")
+            self.assertEqual(answer["decision"], "allow", detail)
             line = answer["overwrite"]["CommandLine"]
-            self.assertEqual(line, self.wrapped(install, "echo hi"))
+            self.assertEqual(line, self.wrapped(install, "echo hi"), detail)
             payload = line.rsplit(" ", 1)[1]
-            self.assertEqual(base64.b64decode(payload), b"echo hi")
+            self.assertEqual(base64.b64decode(payload), b"echo hi", detail)
 
     def test_antigravity_passes_an_already_wrapped_command(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with self.portable_install_dir() as tmp:
             install = Install(tmp)
             command = self.wrapped(install, "echo hi")
-            exit_code, out, _, _ = install.hook("antigravity",
-                                                self.call(command))
-            self.assertEqual(exit_code, 0)
+            exit_code, out, err, _ = install.hook("antigravity",
+                                                  self.call(command))
+            detail = f"wrapper={install.wrapper_spelling!r} answer={out!r} stderr={err!r}"
+            self.assertEqual(exit_code, 0, detail)
             answer = json.loads(out)
-            self.assertEqual(answer, {"decision": "allow"})
+            self.assertEqual(answer, {"decision": "allow"}, detail)
 
     def test_antigravity_allows_other_tools_untouched(self):
         with tempfile.TemporaryDirectory() as tmp:
