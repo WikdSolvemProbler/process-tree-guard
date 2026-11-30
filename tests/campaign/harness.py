@@ -3138,6 +3138,14 @@ def cmd_run(args, *, laptop=None):
             os.fsync(sink.fileno())
     if laptop is not None:
         laptop.finish()
+    for probe_record in probe_records:
+        isolation = probe_record.get("slot_job", {})
+        if isolation.get("error"):
+            meta["pricing_probe_observations"] = len(probe_records)
+            _write_run_json(run_dir, meta, indent=None)
+            print(f"pricing slot Job did not prove cleanup: {isolation}",
+                  file=sys.stderr)
+            return EXIT_SLOT_CLEANUP_FAILURE
     pricing = _pricing_for_render(config, probe_records)
     expected_output = report_mod.expected_output_from_config(config)
     outcome = campaign_outcome(

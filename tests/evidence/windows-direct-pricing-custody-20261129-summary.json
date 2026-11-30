@@ -1,0 +1,93 @@
+{
+  "change": "Non-deferred Windows pricing now launches under the existing atomic per-slot Job and retains its original process handle through bounded cleanup. Unconfirmed cleanup stops further pricing and preserves the failed row.",
+  "date": "2026-11-29",
+  "limits": [
+    "The guard and real competitor binaries, frozen q307 campaign, and deferred laptop pricing route were outside the change.",
+    "Validation used five selected test functions. The Job and original handle checks do not establish individual descendant terminality, desktop-wide visibility or a performance result.",
+    "The post-create custody-error veto was source reviewed. The close-ownership tests check refused close of an existing Job and a terminal original process."
+  ],
+  "native_validation": {
+    "campaign": {
+      "native_exit": 0,
+      "receipts": {
+        "native_exit_file": {
+          "bytes": 1,
+          "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+        },
+        "stderr": {
+          "bytes": 107,
+          "sha256": "da473696396edf7e4fde1b3b623c7938e03d928aa532f066e34c98dcc769bf8b"
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "selection": [
+        "StubRunTests.test_reduced_harness_run_writes_report_and_observations",
+        "OwnerVerificationTimingTests.test_owner_shapes_insert_exactly_one_level",
+        "OwnerVerificationTimingTests.test_pricing_timeout_drains_existing_tree_fixture"
+      ],
+      "tests_passed": 3,
+      "unittest_elapsed_seconds": 19.41
+    },
+    "native_close_ownership": {
+      "native_exit": 0,
+      "receipts": {
+        "native_exit_file": {
+          "bytes": 1,
+          "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+        },
+        "stderr": {
+          "bytes": 105,
+          "sha256": "1577d5d190e511fc338c911de9400f6d3c773f6407bdc2331866cec3b485a5db"
+        },
+        "stdout": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "selection": [
+        "NativeCloseOwnershipTests.test_job_retains_owner_when_native_close_is_refused",
+        "NativeCloseOwnershipTests.test_terminal_process_retains_owner_when_native_close_is_refused"
+      ],
+      "tests_passed": 2,
+      "unittest_elapsed_seconds": 0.056
+    },
+    "native_exit": 0,
+    "original_execution_trace": {
+      "bytes": 467,
+      "sha256": "27fb803ac18f7640b3cecd84fd06707b2e9f49b2695a85aabfef8c9af5b9dd11"
+    }
+  },
+  "qualified_assertions": {
+    "close_ownership": "A protected existing Job handle and a protected terminal original process handle each refused close with Windows error 6. Their owners retained the same handle after refusal, then cleared it after close succeeded. A second close was idempotent. The process case also used the adapter with its default launch options.",
+    "owner_pricing": "The loaded shape inserted one recording launcher. Its recorded price equalled the inner guard lifetime, with the same guard PID and exit as the inner receipt. The outer interval was greater. Baseline inserted zero levels.",
+    "pricing_timeout": "The existing tree fixture hit its 3-second wait. A case-variant environment key selected the intended marker name and both relative marker files appeared in the requested directory. The row stayed an infrastructure failure. At least two processes were accounted before drain, final accounting was zero, and the original process handle was terminal.",
+    "reduced_control": "All 12 control rows in the reduced Windows run asserted final Job accounting zero."
+  },
+  "schema": "ptg-windows-direct-pricing-custody-summary-v1",
+  "source_review": {
+    "independent_reviews": 2,
+    "unresolved_source_objections": 0
+  },
+  "tested_worktree_source_bytes": {
+    "tests/campaign/harness.py": {
+      "bytes": 170251,
+      "sha256": "dba76ef451166bd5cde16d1dbdf3b2c37991b95d6dd111b1d10596002b89294d"
+    },
+    "tests/campaign/pricing.py": {
+      "bytes": 69126,
+      "sha256": "f8800ab6545deee0fa002e84a3fc2d49f8b3b29d5c86a40ed6f9fe54b0390b89"
+    },
+    "tests/campaign/windows_slot_job.py": {
+      "bytes": 22826,
+      "sha256": "bbbf04878a1070348207bc4b91bd49bef4e6a562c387ba3efd6ec0cd5301ccd1"
+    },
+    "tests/tests/test_campaign_logic.py": {
+      "bytes": 1289527,
+      "sha256": "a80f96b62f45e442a60d3f9082e4e80a244b5d5c1bd8d3d9584a34f33ce8b6ed"
+    }
+  },
+  "timing": "The price still uses the process spawn-to-wait bracket or the loaded owner inner bracket as appropriate. Job creation and cleanup lie outside the timed interval. Direct Windows pricing with atomic Job launch is a changed measurement context."
+}

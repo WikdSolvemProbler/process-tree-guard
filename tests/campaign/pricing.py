@@ -362,6 +362,64 @@ def _guard_argv(config, child=None, child_args=None,
     return argv
 
 
+def _time_guard_in_slot(argv, context, env, cwd, record):
+    from windows_slot_job import OriginalProcessCustodyError, SlotJob
+
+    record["launch_custody"] = "atomic-slot-job"
+    record["slot_job"] = {}
+    try:
+        job = SlotJob()
+    except OSError as error:
+        record["slot_job"]["error"] = f"Job setup failed: {error}"
+        record["outcome"] = "infra-failure"
+        record["detail"] = record["slot_job"]["error"]
+        return None
+
+    proc = None
+    start = time.perf_counter_ns()
+    try:
+        try:
+            proc = job.launch(
+                argv, creation_flags(context), stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                cwd=cwd, env=env, hide_window=True)
+            record["exit_code"] = proc.wait(timeout=SLOT_DEADLINE_S)
+            end = time.perf_counter_ns()
+        except subprocess.TimeoutExpired:
+            end = time.perf_counter_ns()
+            record["outcome"] = "infra-failure"
+            record["detail"] = PROBE_TIMEOUT_DETAIL
+        except (OSError, ValueError, TypeError) as error:
+            end = time.perf_counter_ns()
+            record["outcome"] = "infra-failure"
+            operation = "wait" if proc is not None else "spawn"
+            record["detail"] = f"{operation} failed: {error}"
+            if isinstance(error, OriginalProcessCustodyError):
+                record["slot_job"]["error"] = str(error)
+    finally:
+        try:
+            try:
+                job.drain_pricing(proc, record["slot_job"])
+            finally:
+                try:
+                    if proc is not None:
+                        proc.close()
+                finally:
+                    job.close()
+        except (OSError, subprocess.TimeoutExpired) as error:
+            cleanup_error = f"Job cleanup failed: {error}"
+            previous_error = record["slot_job"].get("error")
+            record["slot_job"]["error"] = (
+                f"{previous_error}; {cleanup_error}" if previous_error else cleanup_error)
+            if record["outcome"] is None:
+                record["detail"] = record["slot_job"]["error"]
+            record["outcome"] = "infra-failure"
+    if record["outcome"] is not None:
+        record["elapsed_ms"] = (end - start) / 1e6
+        return None
+    return start, end
+
+
 def _time_guard_run(config, context, child=None, child_args=None,
                     env=None, cwd=None, guard_record_path=None,
                     guard_launcher=None, defer_timeout_cleanup=False):
@@ -401,33 +459,40 @@ def _time_guard_run(config, context, child=None, child_args=None,
     # Apply the same explicit pricing visibility policy to the direct shape
     # and recording launcher, without changing either context's console flags.
     # Preserve old observations; do not relabel or pool their launch contexts.
-    window_kwargs = hidden_helper_kwargs()
-    start = time.perf_counter_ns()
-    try:
-        proc = subprocess.Popen(
-            argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            stdin=subprocess.DEVNULL,
-            creationflags=creation_flags(context), env=env, cwd=cwd,
-            **window_kwargs)
-    except OSError as error:
-        record["outcome"] = "infra-failure"
-        record["detail"] = f"spawn failed: {error}"
-        record["elapsed_ms"] = (time.perf_counter_ns() - start) / 1e6
-        return record
-    try:
-        record["exit_code"] = proc.wait(timeout=SLOT_DEADLINE_S)
-    except subprocess.TimeoutExpired:
-        if not defer_timeout_cleanup:
-            try:
-                proc.kill()
-                proc.wait(timeout=5.0)
-            except (OSError, subprocess.TimeoutExpired):
-                pass
-        record["outcome"] = "infra-failure"
-        record["detail"] = PROBE_TIMEOUT_DETAIL
-        record["elapsed_ms"] = (time.perf_counter_ns() - start) / 1e6
-        return record
-    outer_end_ns = time.perf_counter_ns()
+    if (sys.platform == "win32" and config.get("_windows_slot_jobs")
+            and not defer_timeout_cleanup):
+        bracket = _time_guard_in_slot(argv, context, env, cwd, record)
+        if bracket is None:
+            return record
+        start, outer_end_ns = bracket
+    else:
+        window_kwargs = hidden_helper_kwargs()
+        start = time.perf_counter_ns()
+        try:
+            proc = subprocess.Popen(
+                argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL,
+                creationflags=creation_flags(context), env=env, cwd=cwd,
+                **window_kwargs)
+        except OSError as error:
+            record["outcome"] = "infra-failure"
+            record["detail"] = f"spawn failed: {error}"
+            record["elapsed_ms"] = (time.perf_counter_ns() - start) / 1e6
+            return record
+        try:
+            record["exit_code"] = proc.wait(timeout=SLOT_DEADLINE_S)
+        except subprocess.TimeoutExpired:
+            if not defer_timeout_cleanup:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=5.0)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+            record["outcome"] = "infra-failure"
+            record["detail"] = PROBE_TIMEOUT_DETAIL
+            record["elapsed_ms"] = (time.perf_counter_ns() - start) / 1e6
+            return record
+        outer_end_ns = time.perf_counter_ns()
     outer_elapsed_ms = (outer_end_ns - start) / 1e6
     if guard_record_path is not None:
         record["outer_elapsed_ms"] = outer_elapsed_ms
@@ -626,6 +691,8 @@ def run_pricing_probes(config, guard_fingerprint, reduced=False,
                     if laptop is not None:
                         laptop.retain_pricing_record(record)
                     records.append(record)
+                    if record.get("slot_job", {}).get("error"):
+                        return records
     finally:
         for root, _dirs, files in os.walk(scratch, topdown=False):
             for name in files:

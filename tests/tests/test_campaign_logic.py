@@ -5334,7 +5334,12 @@ class OwnerVerificationTimingTests(unittest.TestCase):
                 key: value for key, value in shapes["loaded"].items()
                 if key != "inserted_levels"
             }
+            config["_windows_slot_jobs"] = sys.platform == "win32"
             timed = pricing_mod._time_guard_run(config, **loaded_kwargs)
+            if sys.platform == "win32":
+                self.assertEqual(timed["launch_custody"], "atomic-slot-job")
+                self.assertEqual(timed["slot_job"]["active_after"], 0)
+                self.assertTrue(timed["slot_job"]["original_terminal"])
             receipt = pricing_mod._read_guard_record(
                 loaded_kwargs["guard_record_path"])
             self.assertEqual(timed["outcome"], "ok", timed)
@@ -5355,6 +5360,39 @@ class OwnerVerificationTimingTests(unittest.TestCase):
                 self.assertEqual(
                     record["inserted_levels"],
                     1 if record["shape"] == "loaded" else 0)
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows slot Job")
+    def test_pricing_timeout_drains_existing_tree_fixture(self):
+        import pricing as pricing_mod
+
+        with tempfile.TemporaryDirectory() as tmp:
+            config = stub_config(tmp)
+            config["_windows_slot_jobs"] = True
+            marker = os.path.join(tmp, "pricing-tree.pid")
+            env = dict(os.environ, PTG_TEST_TREE_MARKER="wrong.pid",
+                       ptg_test_tree_marker=os.path.basename(marker))
+            # Reuse the tree fixture. Its relative marker resolves in cwd,
+            # and its name comes from the final case-equivalent env entry.
+            launcher = [
+                sys.executable, "-I", "-S", "-c",
+                "import os, runpy, sys; "
+                "sys.argv = [sys.argv[1], 'tree', os.environ['PTG_TEST_TREE_MARKER'], '30']; "
+                "runpy.run_path(sys.argv[0], run_name='__main__')",
+                os.path.join(CAMPAIGN, "stubs.py"),
+            ]
+            with mock.patch.object(pricing_mod, "SLOT_DEADLINE_S", 3.0):
+                result = pricing_mod._time_guard_run(
+                    config, "NO_WINDOW", env=env, cwd=tmp,
+                    guard_launcher=launcher,
+                    guard_record_path=os.path.join(tmp, "receipt.json"))
+            self.assertEqual(result["outcome"], "infra-failure", result)
+            self.assertEqual(result["detail"], pricing_mod.PROBE_TIMEOUT_DETAIL)
+            self.assertEqual(result["launch_custody"], "atomic-slot-job")
+            self.assertGreaterEqual(result["slot_job"]["active_before"], 2)
+            self.assertEqual(result["slot_job"]["active_after"], 0)
+            self.assertTrue(result["slot_job"]["original_terminal"])
+            self.assertTrue(os.path.isfile(marker + ".child"))
+            self.assertTrue(os.path.isfile(marker))
 
     def test_sleeping_launcher_does_not_move_the_owner_price(self):
         self._check_sleeping_launcher(live=False)

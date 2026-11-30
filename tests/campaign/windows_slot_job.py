@@ -12,6 +12,7 @@ import subprocess
 import time
 from contextlib import ExitStack
 from ctypes import wintypes
+from functools import cmp_to_key
 
 
 JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION = 1
@@ -23,6 +24,7 @@ PROC_THREAD_ATTRIBUTE_JOB_LIST = 0x0002000D
 EXTENDED_STARTUPINFO_PRESENT = 0x00080000
 CREATE_UNICODE_ENVIRONMENT = 0x00000400
 STARTF_USESTDHANDLES = 0x00000100
+STARTF_USESHOWWINDOW = 0x00000001
 CLEANUP_EXIT_CODE = 0xE0000071
 CLEANUP_TIMEOUT_S = 5.0
 BUILD_MEMBER_CAPTURE_S = 0.250
@@ -140,6 +142,10 @@ UpdateProcThreadAttribute = _bind(
      ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p], wintypes.BOOL)
 DeleteProcThreadAttributeList = _bind(
     "DeleteProcThreadAttributeList", [ctypes.c_void_p], None)
+CompareStringOrdinal = _bind(
+    "CompareStringOrdinal",
+    [wintypes.LPCWSTR, ctypes.c_int, wintypes.LPCWSTR, ctypes.c_int, wintypes.BOOL],
+    ctypes.c_int)
 GetConsoleCP = _bind("GetConsoleCP", [], wintypes.UINT)
 OpenProcess = _bind(
     "OpenProcess", [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD], wintypes.HANDLE)
@@ -194,6 +200,34 @@ def _wait_build_member(member, deadline):
     _cleanup_remaining(deadline)
 
 
+def _compare_env_keys(first, second):
+    # CompareStringOrdinal returns 1/2/3 for less/equal/greater.
+    return _checked(CompareStringOrdinal(first, -1, second, -1, True),
+                    "CompareStringOrdinal(environment keys)") - 2
+
+
+def _environment_block(env):
+    if env is None:
+        return None
+    entries = list(env.items())
+    for key, value in entries:
+        if not isinstance(key, str) or not isinstance(value, str):
+            raise TypeError("environment can only contain strings")
+        if "\0" in key or "\0" in value:
+            raise ValueError("embedded null character in environment")
+        if not key or "=" in key[1:]:
+            raise ValueError("illegal environment variable name")
+    entries.sort(key=cmp_to_key(
+        lambda first, second: _compare_env_keys(first[0], second[0])))
+    # Stable sort keeps the last spelling/value of case-equivalent keys.
+    block = "\0".join(
+        f"{key}={value}" for index, (key, value) in enumerate(entries)
+        if index + 1 == len(entries)
+        or _compare_env_keys(key, entries[index + 1][0]) != 0)
+    # create_unicode_buffer supplies the second NUL, even for an empty block.
+    return ctypes.create_unicode_buffer(block + "\0")
+
+
 class _Process:
     def __init__(self, argv, handle, pid):
         self._argv = argv
@@ -215,6 +249,10 @@ class _Process:
             self._handle = None
 
 
+class OriginalProcessCustodyError(OSError):
+    """Native creation succeeded but the original handle was not published."""
+
+
 class SlotJob:
     def __init__(self, *, retain_build_members=False):
         self._retain_build_members = retain_build_members
@@ -231,7 +269,8 @@ class SlotJob:
             self.close()
             raise
 
-    def launch(self, argv, creationflags, *, stdin, stdout, stderr, cwd=None, command_line=None):
+    def launch(self, argv, creationflags, *, stdin, stdout, stderr, cwd=None,
+               command_line=None, env=None, hide_window=False):
         """Create the original process already in this Job, with the same stdio."""
         if self._handle is None:
             raise OSError("slot Job is closed")
@@ -241,6 +280,7 @@ class SlotJob:
         if "\0" in command_text:
             raise ValueError("embedded null character")
         command = ctypes.create_unicode_buffer(command_text)
+        environment = _environment_block(env)
         process = ProcessInformation()
         try:
             with ExitStack() as resources:
@@ -279,12 +319,15 @@ class SlotJob:
                 startup = StartupInfoEx()
                 startup.info.size = ctypes.sizeof(startup)
                 startup.info.flags = STARTF_USESTDHANDLES
+                if hide_window:
+                    startup.info.flags |= STARTF_USESHOWWINDOW
+                    startup.info.show = subprocess.SW_HIDE
                 startup.info.stdin, startup.info.stdout, startup.info.stderr = stdio
                 startup.attributes = ctypes.cast(attributes, ctypes.c_void_p)
                 flags = creationflags | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT
                 try:
                     _checked(CreateProcessW(
-                        None, command, None, None, True, flags, None, cwd,
+                        None, command, None, None, True, flags, environment, cwd,
                         ctypes.byref(startup.info), ctypes.byref(process)), "CreateProcessW")
                 finally:
                     if process.thread:
@@ -302,9 +345,18 @@ class SlotJob:
                     _winapi.CloseHandle(retained)
                     raise
             return _Process(argv, process.process, process.pid)
-        except BaseException:
+        except BaseException as error:
             if process.process:
-                _winapi.CloseHandle(process.process)
+                try:
+                    _winapi.CloseHandle(process.process)
+                except OSError as close_error:
+                    if isinstance(error, Exception):
+                        raise OriginalProcessCustodyError(
+                            f"post-create failure: {error}; original handle close failed: {close_error}") from error
+                    if hasattr(error, "add_note"):
+                        error.add_note(f"original handle close failed: {close_error}")
+                if isinstance(error, Exception):
+                    raise OriginalProcessCustodyError(f"post-create failure: {error}") from error
             raise
 
     def _active_processes(self):
@@ -336,6 +388,18 @@ class SlotJob:
                 return {"active_before": before, "terminated": bool(before), "active_after": after}
             time.sleep(min(remaining, 0.005))
             after = self._active_processes()
+
+    def drain_pricing(self, original, receipt):
+        """Confirm Job emptiness and the original process under one reserve."""
+        deadline = time.monotonic() + CLEANUP_TIMEOUT_S
+        receipt.update(self.drain(deadline=deadline))
+        receipt["original_terminal"] = None
+        if original is not None:
+            original.wait(timeout=_cleanup_remaining(deadline))
+            receipt["original_terminal"] = True
+        receipt["active_after"] = self._active_processes()
+        if time.monotonic() >= deadline or receipt["active_after"]:
+            raise OSError("pricing Job cleanup could not be confirmed")
 
     def _capture_build_members(self, deadline, retained):
         _cleanup_remaining(deadline)
