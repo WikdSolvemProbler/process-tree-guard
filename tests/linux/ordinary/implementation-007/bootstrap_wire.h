@@ -6,6 +6,7 @@
 #include <sys/types.h>
 #include "waitid_bridge.h"
 #include "owners.h"
+#include "native_control.h"
 
 enum ptg220_bootstrap_step {
     PTG220_BIRTH_W = 1,
@@ -32,6 +33,17 @@ enum ptg220_bootstrap_step {
     PTG220_W_RESULT,
     PTG220_W_FAILURE,
     PTG220_ACK_R_SETTLED,
+    PTG220_START_H,
+    PTG220_H_READY,
+    PTG220_COMMIT_H,
+    PTG220_H_WATCH_W,
+    PTG220_H_WATCH_R,
+    PTG220_B_READY,
+    PTG220_B_HOLDING_R,
+    PTG220_H_START_W,
+    PTG220_H_TIMER_ARMED,
+    PTG220_H_RESULT,
+    PTG220_H_FAILURE,
 };
 
 struct ptg220_bootstrap_packet {
@@ -77,6 +89,8 @@ int ptg220_bootstrap_send(int fd, const struct ptg220_bootstrap_packet *packet, 
 int ptg220_bootstrap_receive(int fd, struct ptg220_bootstrap_message *message);
 int ptg220_bootstrap_receive_observed(int fd, struct ptg220_bootstrap_message *message,
                                      struct ptg220_receive_observation *observation);
+int ptg220_authenticate_sender(const struct ptg220_bootstrap_message *message,
+                              const struct ptg220_birth *original, uid_t uid, gid_t gid);
 /* Uses the authenticated packet sender and keeps specific application proof separate. */
 int ptg220_settlement_packet(const struct ptg220_bootstrap_message *message,
                              enum ptg220_bootstrap_step step, pid_t subject, uint64_t deadline, uint64_t cutoff);

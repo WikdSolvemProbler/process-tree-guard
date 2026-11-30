@@ -4,51 +4,18 @@
 #include "bootstrap.h"
 #include "bootstrap_wire.h"
 #include "evidence.h"
+#include "native_syscall.h"
 
 #include <errno.h>
 #include <signal.h>
 #include <string.h>
 #include <sys/wait.h>
+#include <sys/syscall.h>
+#include <time.h>
 #include <unistd.h>
 
 static void close_fd(int fd) {
     if (fd >= 0) (void)close(fd);
-}
-
-static int hold_reaper(struct ptg220_bootstrap *state, struct ptg220_birth *r) {
-    struct pollfd fds[] = {
-        {.fd = state->w_control, .events = POLLIN}, {.fd = state->deadline, .events = POLLIN},
-        {.fd = state->w.pidfd, .events = POLLIN},
-    };
-    int polled;
-    do polled = ptg220_poll(fds, 3, 1); while (polled == -EINTR);
-    if (polled < 0) return polled;
-    if (fds[1].revents) return -ETIMEDOUT;
-    if (fds[2].revents || !(fds[0].revents & POLLIN)) return -ECHILD;
-    struct ptg220_bootstrap_message msg;
-    int result = ptg220_bootstrap_receive(state->w_control, &msg);
-    if (result < 0) return result;
-    if (msg.sender != state->w.pid || msg.real_uid != state->caller_uid ||
-        msg.packet.step != PTG220_BIRTH_R || msg.packet.deadline_ns != state->deadline_ns ||
-        msg.packet.pid == 0 || msg.packet.pid > INT32_MAX || msg.packet.payload != 0 ||
-        msg.birth_pidfd < 0 || ptg220_pidfd_terminal(msg.birth_pidfd) != 0) {
-        result = -EPROTO;
-    } else {
-        result = ptg220_pidfd_names(msg.birth_pidfd, msg.packet.pid);
-        if (result == 0) result = ptg220_pidfd_terminal(msg.birth_pidfd);
-        if (result > 0) result = -ECHILD;
-    }
-    if (result == 0) {
-        *r = (struct ptg220_birth){.pid = (pid_t)msg.packet.pid, .pidfd = msg.birth_pidfd};
-        msg.birth_pidfd = -1;
-        const struct ptg220_bootstrap_packet acknowledgment = {
-            .version = 1, .step = PTG220_ACK_R, .pid = (uint32_t)r->pid,
-            .deadline_ns = state->deadline_ns,
-        };
-        result = ptg220_bootstrap_send(state->w_control, &acknowledgment, -1);
-    }
-    ptg220_bootstrap_close(&msg);
-    return result;
 }
 
 static int valid_bracket(const struct ptg220_wait_record *record, uint64_t cutoff) {
@@ -91,41 +58,35 @@ static int valid_scope_evidence(const struct ptg220_evidence *evidence,
         cap == earlier + PTG220_SETTLEMENT_NS;
 }
 
-static int read_result(const struct ptg220_bootstrap *state, const struct ptg220_birth *r,
-                       int hard, struct ptg220_result *result, uint64_t *cutoff,
+static int read_result(struct ptg220_intake *state, const struct ptg220_birth *r,
+                       struct ptg220_result *result, uint64_t *cutoff,
                        struct ptg220_evidence *evidence, int *r_retired,
                        struct ptg220_caller_retirement *retirement) {
     struct ptg220_settlement_failure *const failure = &retirement->failure;
 again: ;
-    struct pollfd fds[] = {
-        {.fd = state->w_control, .events = POLLIN}, {.fd = hard, .events = POLLIN},
-        {.fd = state->w.pidfd, .events = POLLIN},
-    };
-    int polled;
-    do polled = ptg220_poll(fds, 3, 1); while (polled == -EINTR);
-    if (polled < 0) return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_RESULT_POLL,
-                                                        polled, *cutoff, 0, NULL);
-    const int expired = fds[1].revents == POLLIN;
-    if (fds[1].revents && !expired) {
+    short events = 0;
+    int polled = ptg220_intake_poll(state, state->watchdog_control, state->watchdog.pidfd,
+                                   state->startup->deadline_ns + PTG220_SETTLEMENT_NS, &events);
+    if (state->cutoff != 0) *cutoff = state->cutoff;
+    const int expired = polled == -ETIMEDOUT;
+    if (polled < 0 && !expired) return ptg220_note_settlement_failure(failure,
+        PTG220_FAILURE_A_RESULT_POLL, polled, *cutoff, 0, NULL);
+    if (!(events & POLLIN)) {
         return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_RESULT_POLL,
-                                               -EPROTO, *cutoff, fds[1].revents, NULL);
-    }
-    if (!(fds[0].revents & POLLIN)) {
-        return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_RESULT_POLL,
-            expired ? -ETIMEDOUT : -ECHILD, *cutoff, fds[0].revents, NULL);
+            expired ? -ETIMEDOUT : -ECHILD, *cutoff, events, NULL);
     }
 
     struct ptg220_bootstrap_message msg;
     struct ptg220_receive_observation observed_receive;
-    int outcome = ptg220_bootstrap_receive_observed(state->w_control, &msg, &observed_receive);
+    int outcome = ptg220_bootstrap_receive_observed(state->watchdog_control, &msg, &observed_receive);
     if (outcome < 0) {
         return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_RESULT_RECEIVE,
             expired ? -ETIMEDOUT : outcome, *cutoff, outcome, &observed_receive);
     }
     if (msg.packet.step == PTG220_W_FAILURE) {
         const uint64_t error = msg.packet.payload;
-        if (msg.sender != state->w.pid || msg.real_uid != state->caller_uid ||
-            msg.packet.pid != (uint32_t)state->w.pid || msg.packet.deadline_ns != state->deadline_ns ||
+        if (ptg220_authenticate_sender(&msg, &state->watchdog, 0, state->startup->original_ids.gid) < 0 ||
+            msg.packet.pid != (uint32_t)state->watchdog.pid || msg.packet.deadline_ns != state->startup->deadline_ns ||
             msg.birth_pidfd < 0 || error == 0 || error > INT32_MAX ||
             msg.packet.cutoff_ns == 0 || msg.packet.cutoff_ns > *cutoff) {
             ptg220_bootstrap_close(&msg);
@@ -139,7 +100,7 @@ again: ;
             return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_SEALED_READ,
                 outcome, *cutoff, 0, &observed_receive);
         }
-        if (observed.deadline != state->deadline_ns ||
+        if (observed.deadline != state->startup->deadline_ns ||
             observed.cutoff != msg.packet.cutoff_ns || observed.watchdog_error != (int)error) {
             return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_SCOPE_MATCH,
                 -EPROTO, *cutoff, 0, &observed_receive);
@@ -147,26 +108,25 @@ again: ;
         *evidence = observed;
         *cutoff = observed.cutoff;
         return expired ? ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_RESULT_POLL,
-            -ETIMEDOUT, *cutoff, fds[1].revents, &observed_receive) : -(int)error;
+            -ETIMEDOUT, *cutoff, events, &observed_receive) : -(int)error;
     }
     if (msg.packet.step == PTG220_R_SETTLED) {
         const uint64_t accepted_cutoff = msg.packet.cutoff_ns;
-        if (*r_retired || msg.sender != r->pid || msg.real_uid != state->caller_uid ||
-            msg.real_gid != getgid() || accepted_cutoff == 0 || accepted_cutoff > *cutoff ||
-            ptg220_settlement_packet(&msg, PTG220_R_SETTLED, r->pid, state->deadline_ns, accepted_cutoff) != 0) {
+        if (*r_retired || msg.sender != r->pid || msg.real_uid != 0 ||
+            msg.real_gid != state->startup->original_ids.gid ||
+            accepted_cutoff == 0 || accepted_cutoff != state->cutoff ||
+            ptg220_settlement_packet(&msg, PTG220_R_SETTLED, r->pid, state->startup->deadline_ns, accepted_cutoff) != 0) {
             ptg220_bootstrap_close(&msg);
             return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_R_ENVELOPE,
                 -EPROTO, *cutoff, 0, &observed_receive);
         }
-        outcome = ptg220_bind_pidfds(r->pidfd, msg.sender_pidfd, (uint32_t)r->pid);
+        outcome = ptg220_authenticate_sender(&msg, r, 0, state->startup->original_ids.gid);
         ptg220_bootstrap_close(&msg);
         if (outcome < 0) {
             return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_R_BIND,
                 outcome, *cutoff, 0, &observed_receive);
         }
         *r_retired = 1;
-        const uint64_t previous_cutoff = *cutoff;
-        *cutoff = accepted_cutoff;
         if (expired) {
             return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_R_ACK_SEND,
                 -ETIMEDOUT, *cutoff, 0, &observed_receive);
@@ -177,16 +137,9 @@ again: ;
             return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_R_ACK_SEND,
                 outcome, *cutoff, 1, &observed_receive);
         }
-        if (*cutoff != previous_cutoff) {
-            const int rearmed = ptg220_rearm_deadline_fd(hard, *cutoff);
-            if (rearmed < 0) {
-                return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_R_REARM,
-                    rearmed, *cutoff, 0, &observed_receive);
-            }
-        }
         const struct ptg220_bootstrap_packet ack = {
             .version = 1, .step = PTG220_ACK_R_SETTLED, .pid = (uint32_t)r->pid,
-            .deadline_ns = state->deadline_ns, .cutoff_ns = *cutoff,
+            .deadline_ns = state->startup->deadline_ns, .cutoff_ns = *cutoff,
         };
         outcome = ptg220_boottime(&retirement->submit_before_ns);
         if (outcome == 0 && retirement->submit_before_ns >= *cutoff) outcome = -ETIMEDOUT;
@@ -194,7 +147,7 @@ again: ;
             return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_R_ACK_SEND,
                 outcome, *cutoff, 2, &observed_receive);
         }
-        outcome = ptg220_bootstrap_send(state->w_control, &ack, -1);
+        outcome = ptg220_bootstrap_send(state->watchdog_control, &ack, -1);
         if (outcome < 0) {
             return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_R_ACK_SEND,
                 outcome, *cutoff, 3, &observed_receive);
@@ -211,9 +164,9 @@ again: ;
     const uint64_t code = msg.packet.payload >> 32;
     const uint32_t value = (uint32_t)msg.packet.payload;
     const struct ptg_wait_frame wait = msg.packet.native_wait;
-    if (!*r_retired || msg.sender != state->w.pid || msg.real_uid != state->caller_uid ||
-        msg.packet.pid != (uint32_t)state->w.pid || msg.packet.step != PTG220_W_RESULT ||
-        msg.packet.deadline_ns != state->deadline_ns || msg.birth_pidfd < 0 ||
+    if (!*r_retired || ptg220_authenticate_sender(&msg, &state->watchdog, 0, state->startup->original_ids.gid) < 0 ||
+        msg.packet.pid != (uint32_t)state->watchdog.pid || msg.packet.step != PTG220_W_RESULT ||
+        msg.packet.deadline_ns != state->startup->deadline_ns || msg.birth_pidfd < 0 ||
         msg.packet.cutoff_ns == 0 || msg.packet.cutoff_ns != *cutoff ||
         code < PTG220_EXITED || code > PTG220_EXEC_REFUSED ||
         wait.called != 1 || wait.result != 0 || wait.pid <= 0 || wait.signo != SIGCHLD ||
@@ -233,8 +186,8 @@ again: ;
         return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_SEALED_READ,
             outcome, *cutoff, 0, &observed_receive);
     }
-    if (observed.deadline != state->deadline_ns || observed.cutoff != *cutoff ||
-        observed.reaper.expected_pid != r->pid || !valid_scope_evidence(&observed, retirement) ||
+    if (observed.deadline != state->startup->deadline_ns || observed.cutoff != *cutoff ||
+        *cutoff != state->cutoff || observed.reaper.expected_pid != r->pid || !valid_scope_evidence(&observed, retirement) ||
         memcmp(&observed.payload.frame, &wait, sizeof(wait)) != 0) {
         return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_SCOPE_MATCH,
             -EPROTO, *cutoff, 0, &observed_receive);
@@ -243,17 +196,206 @@ again: ;
     *result = (struct ptg220_result){.outcome = (enum ptg220_outcome)code, .value = (int)value,
                                    .worker_wait = wait, .evidence_fd = -1};
     return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_RESULT_POLL,
-        expired ? -ETIMEDOUT : 0, *cutoff, fds[1].revents, &observed_receive);
+        expired ? -ETIMEDOUT : 0, *cutoff, events, &observed_receive);
 }
 
-static int archive_result(struct ptg220_result *result, struct ptg220_evidence *evidence,
-                          const struct ptg220_bootstrap *state, int status) {
+
+static int original_exit_zero(const struct ptg220_birth *actor,
+                              const struct ptg220_wait_record *record, uint64_t cutoff) {
+    return valid_bracket(record, cutoff) && ptg220_original_terminal(actor, record) &&
+        record->native_options == (WEXITED | WNOHANG) &&
+        record->frame.uid == 0 && record->frame.code == CLD_EXITED && record->frame.status == 0;
+}
+
+static int normal_root_receipt(const struct ptg220_wait_record *record, uint64_t cutoff) {
+    const struct ptg_wait_frame *const frame = &record->frame;
+    return valid_bracket(record, cutoff) && record->native_options == (WEXITED | WNOHANG) &&
+        record->expected_pid > 0 && frame->pid == record->expected_pid && frame->result == 0 &&
+        frame->call_errno == 0 && frame->signal_errno == 0 && frame->signo == SIGCHLD &&
+        frame->uid == 0 && frame->code == CLD_EXITED && frame->status == 0;
+}
+
+static int exact_empty(const struct ptg220_wait_record *record, uint64_t cutoff, int peek) {
+    const struct ptg_wait_frame *const frame = &record->frame;
+    return valid_bracket(record, cutoff) && record->expected_pid == 0 &&
+        record->native_options == (WEXITED | WNOHANG | __WALL | (peek ? WNOWAIT : 0)) &&
+        frame->result == -1 && frame->call_errno == ECHILD && frame->pid == 0 && frame->signo == 0 &&
+        frame->signal_errno == 0 && frame->code == 0 && frame->uid == 0 && frame->status == 0;
+}
+
+static int report_intake(const struct ptg220_intake *h, const struct ptg220_result *result,
+                         struct ptg220_evidence *evidence, int status) {
     evidence->final_error = status < 0 ? -status : 0;
-    evidence->bootstrap = state->b_wait;
-    evidence->watchdog = state->w_wait;
-    const int archived = ptg220_evidence_seal(evidence);
-    if (archived >= 0) result->evidence_fd = archived;
-    return status == 0 && archived < 0 ? archived : status;
+    const int sealed = ptg220_evidence_seal(evidence);
+    if (sealed < 0 && status == 0) status = sealed;
+    const struct ptg220_bootstrap_packet packet = {
+        .version = 1, .step = status == 0 ? PTG220_H_RESULT : PTG220_H_FAILURE,
+        .pid = (uint32_t)h->self.pid, .deadline_ns = h->startup->deadline_ns,
+        .cutoff_ns = evidence->cutoff,
+        .payload = status == 0 ? ((uint64_t)result->outcome << 32) | (uint32_t)result->value :
+            (uint64_t)-status,
+        .native_wait = status == 0 ? result->worker_wait : (struct ptg_wait_frame){0},
+    };
+    const int sent = ptg220_bootstrap_send(h->startup->channel, &packet, sealed);
+    close_fd(sealed);
+    return status < 0 ? status : sent;
+}
+
+int ptg220_coordinate(struct ptg220_intake *h, int status) {
+    uint64_t cutoff = h->startup->deadline_ns + PTG220_SETTLEMENT_NS;
+    struct ptg220_result result = {.outcome = PTG220_UNCONFIRMED, .evidence_fd = -1};
+    struct ptg220_evidence evidence = {.version = PTG220_EVIDENCE_VERSION,
+        .deadline = h->startup->deadline_ns, .cutoff = cutoff};
+    struct ptg220_caller_retirement retirement = {0};
+    int r_retired = 0;
+    if (status == 0) status = ptg220_intake_hold_reaper(h);
+    if (status < 0) {
+        (void)ptg220_note_settlement_failure(&retirement.failure, PTG220_FAILURE_A_R_BIRTH,
+                                            status, cutoff, 0, NULL);
+    } else {
+        status = read_result(h, &h->reaper, &result, &cutoff, &evidence, &r_retired, &retirement);
+    }
+    /* Even a failed communication path must not block discovery of an existing earlier C. */
+    if (status < 0 && h->cutoff == 0 && h->watchdog.pidfd >= 0) {
+        short unused;
+        (void)ptg220_intake_poll(h, -1, h->watchdog.pidfd, cutoff, &unused);
+    }
+    if (h->cutoff != 0) cutoff = h->cutoff;
+    evidence.cutoff = cutoff;
+    if (status == -ETIMEDOUT && r_retired) (void)ptg220_signal_original(h->watchdog.pidfd);
+    if (h->watchdog.pidfd >= 0) {
+        const int joined = ptg220_join_original_with_timer(&h->watchdog, cutoff, h->join_timer, &evidence.watchdog);
+        if (status == 0 && joined < 0) status = joined;
+        if (status == 0 && !original_exit_zero(&h->watchdog, &evidence.watchdog, cutoff)) status = -EUCLEAN;
+    }
+    if (status == 0 && (h->reaper.pidfd < 0 || ptg220_pidfd_terminal(h->reaper.pidfd) != 1)) status = -EUCLEAN;
+    if (h->boundary.pidfd >= 0 && h->cutoff != 0) {
+        const int joined = ptg220_join_original_with_timer(&h->boundary, cutoff, h->join_timer, &evidence.bootstrap);
+        if (status == 0 && joined < 0) status = joined;
+        if (status == 0 && !original_exit_zero(&h->boundary, &evidence.bootstrap, cutoff)) status = -EUCLEAN;
+    }
+    /* Keep exact A as the final subreaper in failures. H never waits on a
+       sentinel that still needs H to exit before it can retire. */
+    if (h->cutoff != 0 && h->timer_verified_ns != 0) {
+        const int drained = ptg220_intake_drain(h, cutoff, &evidence.intake_empty);
+        if (status == 0 && drained < 0) status = drained;
+        if (status == 0 && !exact_empty(&evidence.intake_empty, cutoff, 0)) status = -EUCLEAN;
+    }
+    if (status == 0 && (h->cutoff == 0 || h->timer_verified_ns == 0 || h->boundary.pidfd < 0 ||
+                        h->cutoff_failure < 0 || h->timer_verified_ns >= cutoff)) status = -EUCLEAN;
+    evidence.intake_timer_verified_ns = h->timer_verified_ns;
+    if (h->cutoff_failure < 0) {
+        (void)ptg220_note_settlement_failure(&evidence.intake_failure, PTG220_FAILURE_H_CUTOFF_TRANSFER,
+                                            h->cutoff_failure, cutoff, 0, NULL);
+    }
+    if (status < 0 && retirement.failure.stage == PTG220_FAILURE_NONE && evidence.watchdog_error == 0) {
+        (void)ptg220_note_settlement_failure(&retirement.failure, PTG220_FAILURE_H_FINAL_JOIN,
+                                            status, cutoff, 0, NULL);
+    }
+    evidence.caller_retirement = retirement;
+    return report_intake(h, &result, &evidence, status);
+}
+
+static int read_intake_result(const struct ptg220_bootstrap *state, int hard,
+                              struct ptg220_result *result, struct ptg220_evidence *evidence,
+                              uint64_t *cutoff) {
+    struct pollfd fds[] = {
+        {.fd = state->channel, .events = POLLIN}, {.fd = hard, .events = POLLIN},
+        {.fd = state->intake.pidfd, .events = POLLIN},
+    };
+    int status;
+    do status = ptg220_poll(fds, 3, 1); while (status == -EINTR);
+    if (status < 0) return status;
+    if (fds[1].revents) return fds[1].revents == POLLIN ? -ETIMEDOUT : -EPROTO;
+    if (!(fds[0].revents & POLLIN)) return -ECHILD;
+
+    struct ptg220_bootstrap_message msg;
+    status = ptg220_bootstrap_receive(state->channel, &msg);
+    if (status < 0) return status;
+    const struct ptg220_bootstrap_packet packet = msg.packet;
+    const uint64_t code = packet.payload >> 32;
+    const uint32_t value = (uint32_t)packet.payload;
+    const struct ptg_wait_frame *wait = &packet.native_wait;
+    const int failure = packet.step == PTG220_H_FAILURE;
+    status = ptg220_authenticate_sender(&msg, &state->intake, 0, getgid());
+    if (status == 0 && (packet.deadline_ns != state->deadline_ns || !packet.cutoff_ns ||
+        packet.cutoff_ns > *cutoff || packet.pid != (uint32_t)state->intake.pid ||
+        packet.owner.pid || packet.owner.ppid || packet.owner.start_ticks || packet.descriptor_count)) {
+        status = -EPROTO;
+    }
+    if (status == 0 && failure && (!packet.payload || packet.payload > INT32_MAX || wait->called)) {
+        status = -EPROTO;
+    }
+    if (status == 0 && !failure && (packet.step != PTG220_H_RESULT || msg.birth_pidfd < 0 ||
+        code < PTG220_EXITED || code > PTG220_EXEC_REFUSED ||
+        wait->called != 1 || wait->result != 0 || wait->pid <= 0 || wait->signo != SIGCHLD ||
+        (code == PTG220_EXITED && (wait->code != CLD_EXITED || value != (uint32_t)wait->status || value > 255)) ||
+        (code == PTG220_SIGNALED && ((wait->code != CLD_KILLED && wait->code != CLD_DUMPED) ||
+                                   value != (uint32_t)wait->status || value == 0 || value >= NSIG)) ||
+        (code == PTG220_EXEC_REFUSED && (!value || value > INT32_MAX)))) status = -EPROTO;
+    if (status == 0) *cutoff = packet.cutoff_ns;
+    if (status == 0 && msg.birth_pidfd >= 0) {
+        struct ptg220_evidence observed;
+        status = ptg220_evidence_read(msg.birth_pidfd, &observed);
+        if (status == 0 && (observed.deadline != state->deadline_ns || observed.cutoff != *cutoff ||
+            observed.final_error != (failure ? (int)value : 0))) status = -EPROTO;
+        if (status == 0 && !failure && (observed.intake_failure.stage != PTG220_FAILURE_NONE ||
+            !observed.intake_timer_verified_ns || observed.intake_timer_verified_ns >= *cutoff ||
+            observed.intake_timer_verified_ns > observed.caller_retirement.authenticated_ns ||
+            !valid_scope_evidence(&observed, &observed.caller_retirement) ||
+            !normal_root_receipt(&observed.bootstrap, *cutoff) ||
+            !normal_root_receipt(&observed.watchdog, *cutoff) ||
+            !exact_empty(&observed.intake_empty, *cutoff, 0) ||
+            memcmp(&observed.payload.frame, wait, sizeof(*wait)) != 0)) status = -EPROTO;
+        if (status == 0) *evidence = observed;
+    }
+    ptg220_bootstrap_close(&msg);
+    if (status < 0) return status;
+    if (failure) return -(int)value;
+    *result = (struct ptg220_result){.outcome = (enum ptg220_outcome)code, .value = (int)value,
+                                   .worker_wait = *wait, .evidence_fd = -1};
+    return 0;
+}
+
+static int observe_caller_empty(uint64_t cutoff, struct ptg220_wait_record *record) {
+    *record = (struct ptg220_wait_record){.native_options = WEXITED | WNOHANG | WNOWAIT | __WALL};
+    unsigned char raw[PTG_WAIT_NATIVE_CAPACITY] = {0};
+    record->before_error = ptg220_boottime(&record->before_ns);
+    const int waited = ptg220_wait_adopted(1, &record->frame, raw);
+    record->after_error = ptg220_boottime(&record->after_ns);
+    memcpy(record->siginfo, raw, sizeof(record->siginfo));
+    if (waited != -ECHILD) return waited < 0 ? waited : -EUCLEAN;
+    return exact_empty(record, cutoff, 1) ? 0 : -ETIME;
+}
+
+/* An unexpected child vetoes a positive result even if the later sweep
+   completes. Keep the first actual adopted wait and the final observation. */
+static int drain_unexpected_adoption(int hard, uint64_t cutoff, struct ptg220_evidence *evidence) {
+    int status = ptg220_rearm_deadline_fd(hard, cutoff);
+    if (status < 0) return status;
+    for (;;) {
+        uint64_t now;
+        status = ptg220_boottime(&now);
+        if (status < 0) return status;
+        if (now >= cutoff) return -ETIMEDOUT;
+        struct ptg220_wait_record *const record = &evidence->caller_drain;
+        const int waited = ptg220_record_exclusive_reap(record);
+        if (waited == -ECHILD) return exact_empty(record, cutoff, 0) ? 0 : -ETIME;
+        if (waited == -EINTR) continue;
+        if (waited < 0) return waited;
+        if (waited == 1) {
+            if (evidence->caller_adoptees == 0) evidence->caller_first_adoptee = *record;
+            if (evidence->caller_adoptees == UINT32_MAX) return -EOVERFLOW;
+            ++evidence->caller_adoptees;
+            continue;
+        }
+        struct pollfd bound = {.fd = hard, .events = POLLIN};
+        struct timespec capped = {.tv_nsec = 50000000};
+        const long polled = native(SYS_ppoll, (long)&bound, 1, (long)&capped, 0, sizeof(uint64_t));
+        if (polled == -EINTR) continue;
+        if (polled < 0) return (int)polled;
+        if (bound.revents) return bound.revents == POLLIN ? -ETIMEDOUT : -EPROTO;
+    }
 }
 
 int ptg220_run(const char *path, char *const argv[], char *const envp[],
@@ -299,66 +441,55 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
                                     owner_mode, request, &descriptors, hard, &state);
     close_fd(request);
     ptg220_descriptor_drop(&descriptors);
-    if (status == 0) status = ptg220_bootstrap_adopt(&state);
+    if (status == 0) status = ptg220_bootstrap_commit(&state);
+    enum ptg220_failure_stage failure_stage = PTG220_FAILURE_A_INTAKE_RESULT;
+    if (status == 0) status = read_intake_result(&state, hard, result, &evidence, &cutoff);
 
-    if (!state.adopted) {
-        const int retired = ptg220_bootstrap_rollback(&state, hard);
-        close_fd(hard);
-        if (retired < 0) status = retired;
-        result->guard_errno = status < 0 ? -status : EPROTO;
-        (void)archive_result(result, &evidence, &state, -result->guard_errno);
-        close_fd(state.b.pidfd);
-        close_fd(state.w.pidfd);
-        return -result->guard_errno;
+    if (!state.granted && state.intake.pidfd >= 0) {
+        /* No protected birth is authorized. Signal only the exact original.
+           The credential transition may already prohibit A's signal. */
+        (void)ptg220_signal_original(state.intake.pidfd);
     }
-
-    struct ptg220_birth r = {.pidfd = -1};
-    status = hold_reaper(&state, &r);
-    int r_retired = 0;
-    struct ptg220_caller_retirement retirement = {0};
-    if (status < 0) {
-        (void)ptg220_note_settlement_failure(&retirement.failure, PTG220_FAILURE_A_R_BIRTH,
-                                            status, cutoff, 0, NULL);
-    }
-    if (status == 0) status = read_result(&state, &r, hard, result, &cutoff, &evidence, &r_retired, &retirement);
-    if (status == -ETIMEDOUT && r_retired) (void)ptg220_signal_original(state.w.pidfd);
-    close_fd(state.b_control);
-    close_fd(state.w_control);
+    close_fd(state.channel);
     close_fd(state.deadline);
-
-    /* W and R retain their own original stop authority past the adoption
-       boundary. A must not kill one on a read failure before its first stop. */
-    const int w_terminal = ptg220_join_original_with_timer(&state.w, cutoff, hard, &state.w_wait);
-    if (status == 0 && w_terminal < 0) status = w_terminal;
-    if (status == 0 && (state.w_wait.frame.code != CLD_EXITED || state.w_wait.frame.status != 0 ||
-                        r.pidfd < 0 || ptg220_pidfd_terminal(r.pidfd) != 1)) status = -EUCLEAN;
-    if (ptg220_original_terminal(&state.w, &state.w_wait) && r.pidfd >= 0) {
-        struct ptg_wait_frame r_wait;
-        unsigned char peek_bytes[PTG_WAIT_NATIVE_CAPACITY];
-        const int r_owned = ptg220_peek_original(&r, &r_wait, peek_bytes);
-        if (r_owned >= 0) {
-            if (w_terminal == 0) {
-                (void)ptg220_join_original_with_timer(&r, cutoff, hard, &evidence.reaper);
-            } else {
-                (void)ptg220_record_original_reap(&r, &evidence.reaper);
+    if (state.intake.pidfd >= 0) {
+        const int joined = ptg220_join_original_with_timer(&state.intake, cutoff, hard, &evidence.intake);
+        if (status == 0 && joined < 0) {
+            status = joined;
+            failure_stage = PTG220_FAILURE_A_INTAKE_JOIN;
+        }
+        if (status == 0 && !original_exit_zero(&state.intake, &evidence.intake, cutoff)) {
+            status = -EUCLEAN;
+            failure_stage = PTG220_FAILURE_A_INTAKE_JOIN;
+        }
+        if (!ptg220_original_terminal(&state.intake, &evidence.intake)) {
+            if (status < 0) (void)ptg220_record_original_reap(&state.intake, &evidence.intake);
+        }
+        if (ptg220_original_terminal(&state.intake, &evidence.intake)) {
+            const int empty = observe_caller_empty(cutoff, &evidence.caller_empty);
+            if (status == 0 && empty < 0) {
+                status = empty;
+                failure_stage = PTG220_FAILURE_A_INTAKE_JOIN;
             }
-            if (status == 0) status = -EUCLEAN;
-        } else if (r_owned != -ECHILD && status == 0) status = r_owned;
+            if (empty < 0 && evidence.caller_empty.frame.call_errno != ECHILD) {
+                evidence.caller_drain_error = drain_unexpected_adoption(hard, cutoff, &evidence);
+            }
+        }
     }
+    close_fd(state.intake.pidfd);
     close_fd(hard);
-    struct ptg_wait_frame remaining;
-    unsigned char raw[PTG_WAIT_NATIVE_CAPACITY];
-    if (ptg220_wait_adopted(1, &remaining, raw) != -ECHILD && status == 0) status = -EUCLEAN;
-    close_fd(state.b.pidfd);
-    close_fd(state.w.pidfd);
-    close_fd(r.pidfd);
+
     evidence.cutoff = cutoff;
-    if (status < 0 && retirement.failure.stage == PTG220_FAILURE_NONE && evidence.watchdog_error == 0) {
-        (void)ptg220_note_settlement_failure(&retirement.failure, PTG220_FAILURE_A_TERMINAL_JOIN,
+    evidence.final_error = status < 0 ? -status : 0;
+    if (status < 0 && evidence.intake_failure.stage == PTG220_FAILURE_NONE &&
+        evidence.caller_retirement.failure.stage == PTG220_FAILURE_NONE &&
+        evidence.watchdog_error == 0) {
+        (void)ptg220_note_settlement_failure(&evidence.intake_failure, failure_stage,
                                             status, cutoff, 0, NULL);
     }
-    evidence.caller_retirement = retirement;
-    status = archive_result(result, &evidence, &state, status);
+    const int sealed = ptg220_evidence_seal(&evidence);
+    if (sealed >= 0) result->evidence_fd = sealed;
+    if (status == 0 && sealed < 0) status = sealed;
     if (status < 0) {
         result->outcome = PTG220_UNCONFIRMED;
         result->guard_errno = -status;

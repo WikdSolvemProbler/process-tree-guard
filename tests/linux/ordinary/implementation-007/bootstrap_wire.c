@@ -24,7 +24,14 @@ int ptg220_bootstrap_receive(int fd, struct ptg220_bootstrap_message *message) {
 
 int ptg220_bootstrap_receive_observed(int fd, struct ptg220_bootstrap_message *message,
                                      struct ptg220_receive_observation *observation) {
-    return wire_receive_impl(fd, message, observation, PTG220_ACK_R_SETTLED);
+    return wire_receive_impl(fd, message, observation, PTG220_H_FAILURE);
+}
+
+int ptg220_authenticate_sender(const struct ptg220_bootstrap_message *message,
+                              const struct ptg220_birth *original, uid_t uid, gid_t gid) {
+    if (original->pid <= 0 || original->pidfd < 0 || message->sender != original->pid ||
+        message->real_uid != uid || message->real_gid != gid || message->sender_pidfd < 0) return -EPROTO;
+    return ptg220_bind_pidfds(original->pidfd, message->sender_pidfd, (uint32_t)original->pid);
 }
 
 int ptg220_settlement_packet(const struct ptg220_bootstrap_message *message,

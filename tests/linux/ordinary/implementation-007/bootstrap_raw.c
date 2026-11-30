@@ -31,35 +31,19 @@ static int exec_fixed_helper(int held_image, int control) {
         *--first = (char)('0' + value % 10);
         value /= 10;
     } while (value != 0);
-    char *const arguments[] = {(char *)"ordinary-linux-helper", (char *)"--internal-v1", first, NULL};
+    char *const arguments[] = {(char *)"ordinary-linux-helper", (char *)"--internal-v2", first, NULL};
     char *const environment[] = {NULL};
     const long inherited = native(SYS_fcntl, control, F_SETFD, 0, 0, 0);
     if (inherited < 0) return (int)inherited;
     const long result = native(SYS_execveat, held_image, (long)"", (long)arguments,
                                (long)environment, AT_EMPTY_PATH);
-    /* A returning exec always enters the pre-exec failure path and exits W. */
+    /* A returning exec always enters the pre-exec failure path and exits H. */
     (void)native(SYS_fcntl, control, F_SETFD, FD_CLOEXEC, 0, 0);
     return result < 0 ? (int)result : -EPROTO;
 }
 
-struct w_stub {
-    uint64_t deadline;
-    pid_t b;
-    uid_t uid;
-    int timer;
-    int settlement_timer;
-    int b_pidfd;
-    int a_channel;
-    int b_wake;
-    int w_wake;
-    int image;
-    int w_channel;
-};
-
-long ptg220_raw_clone_b(const struct clone_args *args, size_t size,
+long ptg220_raw_clone_h(const struct clone_args *args, size_t size,
                         const struct ptg220_bootstrap_child *child, uintptr_t stack_top);
-long ptg220_raw_clone_w(const struct clone_args *args, size_t size, const struct w_stub *child,
-                        uintptr_t stack_top);
 
 /* On x86-64 clone3 the child returns with RAX=0 and its new stack. The
    kernel preserves RDX, so the child can pass the copied context to the
@@ -95,116 +79,42 @@ __asm__(
     ".cfi_endproc\n"
     ".size \\name, .-\\name\n"
     ".endm\n"
-    "ptg220_clone_branch ptg220_raw_clone_b, ptg220_raw_b_child\n"
-    "ptg220_clone_branch ptg220_raw_clone_w, ptg220_raw_w_child\n"
+    "ptg220_clone_branch ptg220_raw_clone_h, ptg220_raw_h_child\n"
     ".purgem ptg220_clone_branch\n"
     ".popsection\n"
 );
 
 __attribute__((used, noinline))
-static _Noreturn void ptg220_raw_w_child(const struct w_stub *child) {
-    if (control_arm_parent_death(child->b, child->b_pidfd, child->deadline) < 0) leave(125);
-    if (native(SYS_close, child->settlement_timer, 0, 0, 0, 0) < 0) leave(125);
-    wire_close_fd(child->a_channel);
-    wire_close_fd(child->b_wake);
-    struct ptg220_bootstrap_message permit;
-    if (receive_step(child->w_wake, child->timer, &child->b_pidfd, 1, child->b, child->uid,
-                     child->deadline, PTG220_COMMIT_W_EXEC, &permit) < 0) leave(125);
-    const int valid = permit.birth_pidfd == -1 &&
-        permit.packet.pid == (uint32_t)native(SYS_getpid, 0, 0, 0, 0, 0);
-    wire_close(&permit);
-    if (!valid) leave(125);
-    wire_close_fd(child->w_wake);
-    wire_close_fd(child->b_pidfd);
-    (void)exec_fixed_helper(child->image, child->w_channel);
+static _Noreturn void ptg220_raw_h_child(const struct ptg220_bootstrap_child *child) {
+    const int armed = control_arm_parent_death(child->caller, child->caller_pidfd, child->deadline_ns);
+    if (armed < 0) leave(125);
+    if (native(SYS_close, child->parent_control, 0, 0, 0, 0) < 0 ||
+        native(SYS_close, child->parent_settlement_timer, 0, 0, 0, 0) < 0) leave(125);
+    /* Only the fixed helper authenticates and consumes START_H. */
+    struct pollfd fds[] = {
+        {.fd = child->child_control, .events = POLLIN},
+        {.fd = child->parent_timer, .events = POLLIN},
+        {.fd = child->caller_pidfd, .events = POLLIN},
+    };
+    int polled;
+    do polled = control_poll(fds, 3, 1); while (polled == -EINTR);
+    uint64_t now;
+    if (polled < 0 || fds[0].revents != POLLIN || fds[1].revents || fds[2].revents ||
+        control_boottime(&now) < 0 || now >= child->deadline_ns ||
+        native(SYS_close, child->parent_timer, 0, 0, 0, 0) < 0) leave(125);
+    /* The setuid exec clears PDEATHSIG. Intake must independently recheck A. */
+    (void)exec_fixed_helper(child->image, child->child_control);
     leave(125);
 }
 
-__attribute__((used, noinline))
-static _Noreturn void ptg220_raw_b_child(const struct ptg220_bootstrap_child *child) {
-    const uint64_t deadline = child->deadline_ns;
-    const int *owners = child->owners;
-    int status = control_arm_parent_death(child->caller, owners[0], deadline);
-    if (status < 0) leave(125);
-    wire_close_fd(child->parent_bootstrap);
-    wire_close_fd(child->parent_helper);
-    wire_close_fd(child->parent_timer);
-    if (native(SYS_close, child->parent_settlement_timer, 0, 0, 0, 0) < 0) leave(125);
-    const int timer = control_deadline_fd(deadline);
-    if (timer < 0) leave(125);
-    const int self = control_open_self_pidfd();
-    const pid_t b = (pid_t)native(SYS_getpid, 0, 0, 0, 0, 0);
-    int wake[2];
-    if (self < 0 || wire_pair(wake) < 0) leave(125);
-    /* W polls the invocation timer until exec. B alone may rearm this timer. */
-    const int settlement_timer = control_deadline_fd(deadline + PTG220_SETTLEMENT_NS);
-    if (settlement_timer < 0) leave(125);
-    status = control_disarm_parent_death(child->caller, owners[0], deadline);
-    if (status < 0) leave(125);
-
-    const struct w_stub newborn = {
-        .deadline = deadline, .b = b, .uid = child->uid, .timer = timer,
-        .settlement_timer = settlement_timer, .b_pidfd = self,
-        .a_channel = child->child_bootstrap, .b_wake = wake[0], .w_wake = wake[1],
-        .image = child->image, .w_channel = child->child_helper,
-    };
-    struct ptg220_birth w = {.pidfd = -1};
+int ptg220_bootstrap_spawn(struct ptg220_birth *intake, const struct ptg220_bootstrap_child *child) {
+    *intake = (struct ptg220_birth){.pidfd = -1};
     const struct clone_args args = {
-        .flags = CLONE_PIDFD, .pidfd = (uintptr_t)&w.pidfd, .exit_signal = SIGCHLD,
-        .stack = (uintptr_t)child->w_stack, .stack_size = child->stack_size,
+        .flags = CLONE_PIDFD, .pidfd = (uintptr_t)&intake->pidfd, .exit_signal = SIGCHLD,
+        .stack = (uintptr_t)child->stack, .stack_size = child->stack_size,
     };
-    const long started = ptg220_raw_clone_w(&args, sizeof(args), &newborn,
+    const long started = ptg220_raw_clone_h(&args, sizeof(args), child,
                                             args.stack + args.stack_size);
-    if (started <= 0) leave(125);
-    w.pid = (pid_t)started;
-    const int channels = child->child_bootstrap;
-    const unsigned int count = child->owner_count;
-    const pid_t a = child->caller;
-    const uid_t uid = child->uid;
-    wire_close_fd(wake[1]);
-    wire_close_fd(child->child_helper);
-    wire_close_fd(child->image);
-    status = send_step(channels, deadline, PTG220_BIRTH_W, w.pid, w.pidfd);
-    if (status == 0) {
-        struct ptg220_bootstrap_message accepted;
-        status = receive_step(channels, timer, owners, count, a, uid, deadline,
-                              PTG220_COMMIT_W_EXEC, &accepted);
-        if (status == 0) {
-            if (accepted.packet.pid != (uint32_t)w.pid || accepted.birth_pidfd >= 0) status = -EPROTO;
-            wire_close(&accepted);
-        }
-    }
-    if (status == 0) status = send_step(wake[0], deadline, PTG220_COMMIT_W_EXEC, w.pid, -1);
-    wire_close_fd(wake[0]);
-    if (status == 0) {
-        struct ptg220_bootstrap_message release;
-        status = receive_step(channels, timer, owners, count, a, uid, deadline, PTG220_B_RETIRE, &release);
-        if (status == 0) {
-            const int valid = release.packet.pid == (uint32_t)w.pid && release.birth_pidfd == -1;
-            wire_close(&release);
-            if (valid && control_pidfd_terminal(w.pidfd) == 0) leave(0);
-        }
-    }
-    /* B has first-stop authority until the successful original retirement. */
-    (void)control_signal_original(w.pidfd);
-    uint64_t selected;
-    if (control_boottime(&selected) < 0) leave(125);
-    if (selected > deadline) selected = deadline;
-    if (selected > UINT64_MAX - PTG220_SETTLEMENT_NS) leave(125);
-    struct ptg220_wait_record terminal = {0};
-    (void)control_join_original_rearmed(&w, selected + PTG220_SETTLEMENT_NS,
-                                        settlement_timer, &terminal);
-    leave(125);
-}
-
-int ptg220_bootstrap_spawn(struct ptg220_birth *b, const struct ptg220_bootstrap_child *child) {
-    *b = (struct ptg220_birth){.pidfd = -1};
-    const struct clone_args args = {
-        .flags = CLONE_PIDFD, .pidfd = (uintptr_t)&b->pidfd, .exit_signal = SIGCHLD,
-        .stack = (uintptr_t)child->b_stack, .stack_size = child->stack_size,
-    };
-    const long started = ptg220_raw_clone_b(&args, sizeof(args), child,
-                                            args.stack + args.stack_size);
-    if (started > 0) b->pid = (pid_t)started;
+    if (started > 0) intake->pid = (pid_t)started;
     return (int)started;
 }

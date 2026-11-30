@@ -18,13 +18,14 @@ static int protocol_fd(const char *text) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3 || strcmp(argv[1], "--internal-v1") != 0) return 125;
+    if (argc != 3 || strcmp(argv[1], "--internal-v2") != 0) return 125;
     const int channel = protocol_fd(argv[2]);
     if (channel < 0 || fcntl(channel, F_SETFD, FD_CLOEXEC) < 0) return 125;
     struct ptg220_helper_startup start;
-    int result = ptg220_helper_take_adopted(channel, &start);
+    struct ptg220_terminal_timer terminal = PTG220_TERMINAL_TIMER_INIT;
+    int result = ptg220_helper_take_intake(channel, &start, &terminal);
     if (result == 0) {
-        result = ptg220_supervise(&start);
+        result = ptg220_supervise(&start, &terminal);
         ptg220_helper_drop_startup(&start);
     }
     (void)close(channel);

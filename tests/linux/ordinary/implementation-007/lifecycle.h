@@ -5,6 +5,7 @@
 #include "helper_startup.h"
 #include "native_control.h"
 #include "owners.h"
+#include "evidence.h"
 
 enum ptg220_outcome {
     PTG220_UNCONFIRMED = 0,
@@ -25,8 +26,41 @@ struct ptg220_result {
 
 _Static_assert(sizeof(struct ptg220_result) == 56, "private Rust/C result ABI");
 
-/* Only called by the fixed helper after authenticated startup and adoption. */
-int ptg220_supervise(struct ptg220_helper_startup *startup);
+struct scope;
+
+struct ptg220_intake {
+    struct ptg220_helper_startup *startup;
+    struct scope *scope;
+    struct ptg220_terminal_timer *terminal;
+    struct ptg220_birth self;
+    struct ptg220_birth boundary;
+    struct ptg220_birth watchdog;
+    struct ptg220_birth reaper;
+    int boundary_control;
+    int watchdog_control;
+    int watchdog_custody;
+    int reaper_custody;
+    int hard;
+    int inspection;
+    int notification;
+    int join_timer;
+    int children;
+    int watch_notification;
+    int watch_watchdog;
+    int watch_reaper;
+    uint64_t next_inspection;
+    uint64_t cutoff;
+    uint64_t timer_verified_ns;
+    int cutoff_failure;
+};
+
+int ptg220_supervise(struct ptg220_helper_startup *startup, struct ptg220_terminal_timer *terminal);
+int ptg220_coordinate(struct ptg220_intake *intake, int startup_status);
+int ptg220_intake_poll(struct ptg220_intake *intake, int channel, int peer, uint64_t phase_limit,
+                       short *channel_events);
+int ptg220_intake_hold_reaper(struct ptg220_intake *intake);
+int ptg220_intake_drain(struct ptg220_intake *intake, uint64_t cutoff,
+                        struct ptg220_wait_record *empty);
 
 /* Native private entry consumed after OriginalInvocation capture. */
 int ptg220_run(const char *path, char *const argv[], char *const envp[],

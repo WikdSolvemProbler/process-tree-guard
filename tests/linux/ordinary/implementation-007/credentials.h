@@ -14,6 +14,8 @@ struct ptg220_ids {
 int ptg220_check_ordinary_ids(void);
 
 int ptg220_restrict_privileged_helper(struct ptg220_ids *original);
+int ptg220_separate_helper_ids(void);
+int ptg220_drop_fence_capabilities(void);
 int ptg220_restore_soft_stack(const struct rlimit *original);
 /* Call only in the gated P child. Any error permanently forbids its exec. */
 int ptg220_restore_payload_ids(const struct ptg220_ids *original);
