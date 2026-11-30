@@ -1,0 +1,88 @@
+{
+  "schema": "linux-ordinary-w-result-enoent-compatibility-v1",
+  "date": "2026-11-30",
+  "scope": "One repeat of the existing ordinary x86-64 GNU/Linux ENOENT control with the W_RESULT receiver repair. No scenario or outcome-oracle change.",
+  "source_commit": "8667737b350c05662f9a7784e72d452f43b2b1cd",
+  "build_evidence": "linux-ordinary-w-result-validation-build-20261130-summary.json",
+  "images": {
+    "consumer_sha256": "aa870a4ef88b17ba888781681874c5bb49274b65389c1bc5cbd4757a5cdd2b40",
+    "helper_sha256": "14c57b24b4700cdf2f82b0d500f89d245073b96c89e6034fa206a1375a2a8641"
+  },
+  "result": {
+    "outer_exit": 0,
+    "inner_exit": 0,
+    "inner_original_joined": true,
+    "emulator_exit": 0,
+    "emulator_original_joined": true,
+    "forced_host_stop": false,
+    "retry": false,
+    "reported_outcome": "ExecRefused(2)",
+    "caller_waitid_errno": 10,
+    "original_caller_cld_exited_status": 125,
+    "owner_same_generation_live": true,
+    "same_held_cgroup_observed_empty": true,
+    "cgroup_removed": true,
+    "deployment_retired": true,
+    "pre_stop_assistance_used": false,
+    "release_to_original_join_ns": 8044400,
+    "release_to_observed_retirement_ns": 28539900
+  },
+  "bounds_seconds": {
+    "windows_outer": 300,
+    "windows_inner": 270,
+    "inner_join": 280,
+    "emulator": 245,
+    "guest": 98,
+    "guest_kill_after": 2,
+    "fixture": 85,
+    "manual": 12
+  },
+  "review": {
+    "independent_sol_actual_reviews": 2,
+    "unresolved_objections": 0
+  },
+  "receipts": {
+    "BOOT-ADMISSION-PLAN-001.json": {
+      "bytes": 10050,
+      "sha256": "0d4946dcbb902c2a805cc4cdb457aaf8650a0d6f8ff7b717d133cec8c7ffc8d5"
+    },
+    "BOOT-ADMISSION.json": {
+      "bytes": 902,
+      "sha256": "162397987f1a5a07a4f3fc00c3bb05e035324bf8417e96c660e39b72a2618500"
+    },
+    "PREPARED.json": {
+      "bytes": 18589,
+      "sha256": "f6aa1e8492ae45a6fd8a664d73fa02f752880c0f30dad0cb47ad39ebaf73a5bf"
+    },
+    "HOST-RESULT.json": {
+      "bytes": 4871,
+      "sha256": "e6d186affe1ac590a0040fee35610fe1a57ae4789147fef11f817897392726d1"
+    },
+    "HOST-CARRIER.json": {
+      "bytes": 408,
+      "sha256": "ef8565a459888f5f2a4ebea537dd1a90a91dc1b5b5f9931da3bf438e9a5bf00f"
+    },
+    "serial.log": {
+      "bytes": 110151,
+      "sha256": "6e22db148d8f3adeaccf4f9c7af9c9f52d644d6c26348e5d3cee087571b5b995"
+    },
+    "qemu.stdout": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "qemu.stderr": {
+      "bytes": 172,
+      "sha256": "09ce846a76536c7312b170fc5ccb93a5cfd20d8759e989a1cde0b1a0a4b75de2"
+    },
+    "ORIGINAL-BOOT-EXEC-TRACE-001.json": {
+      "bytes": 235,
+      "sha256": "557919b5cd6b03d2c684438efc7df3e3437b8473f0f33fc5f394ed1fcc32682b"
+    }
+  },
+  "limits": [
+    "Ordinary ENOENT compatibility only. No malformed reserved-field injection, setup-error, high-descriptor or watchdog-loss qualification.",
+    "Observed cgroup retirement and original caller wait in this one case do not establish every possible process generation or broader Linux backend readiness.",
+    "No performance comparison or default Linux backend activation.",
+    "Exact transport and environment originals remain private. Hashes do not replace independently accessible raw evidence."
+  ]
+}

@@ -1,0 +1,5 @@
+slot,context,image,pair_order,paired_slot,original_exit,job_before,job_forced,job_after,broad_elapsed_ns,visible_trace_ns,outside_visible_span_ns,start_ctms,run_ctms,resolved_executable_ctms,job_ready_ctms,child_started_ctms,child_finished_ctms,job_empty_ctms,b_minus_a_broad_ns_on_b,b_minus_a_visible_ns_on_b,b_minus_a_outside_visible_span_ns_on_b
+0,NO_WINDOW,A,AB,1,0,0,false,0,150532100,29660000,120872100,0,6,6,13,1125,2965,2966,,,
+1,NO_WINDOW,B,AB,0,0,0,false,0,84726800,19670000,65056800,0,6,6,13,1117,1966,1967,-65805300,-9990000,-55815300
+2,NO_WINDOW,B,BA,3,0,0,false,0,55221200,18310000,36911200,0,3,4,11,1057,1830,1831,-1386900,-1780000,393100
+3,NO_WINDOW,A,BA,2,0,0,false,0,56608100,20090000,36518100,0,3,4,10,1153,2007,2009,,,

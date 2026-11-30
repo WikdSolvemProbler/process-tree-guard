@@ -1,0 +1,14 @@
+# Windows guard startup after the server cancellation repair
+
+This prospective fast-path diagnostic compares main `7aceebdf0b73b283eae37623b2954fe018ed2c81` (A) with PR 14 `5c4f81874ed7b100927c8e5eb505e3e62d499174` (B). Both images use the same feature-free x64 MSVC release opt3 build, locked offline, at the same source, target and Cargo-home paths. Bind the original build receipts and exact image hashes before capture. Each exact image must first pass the existing G60 rights witness with the same observer, original-handle and cleanup checks. Forced harness cleanup earns no product cleanup credit. This Windows comparison leaves the separate Linux repair outside its scope.
+
+Run the existing Manual fast relay with the pinned TestKit, byte-exact file streams, exit zero and per-slot Job custody. Both images rotate through one executable pathname in one nonvisible private station, with the existing working directory, argv and affinity mask `0xf000`. Use no CPU, RAM, idle or AC admission threshold. Run NO_WINDOW followed by DETACHED. Each context begins with one unscored B conditioner, followed by these two fixed superblocks in order.
+
+- BBAA, BAAB, ABBA, AABB
+- BBAA, ABBA, BAAB, AABB
+
+Keep the actual predecessor across superblocks. This yields 64 measured exposures, 32 matched A/B pairs and two conditioners. Match B minus A within context, superblock, predecessor and period. Retain every attempted slot, stream, native result and rotation record. Stop at the first invalid custody or correctness check or insufficient remaining budget, and mark the fixed suffix unattempted. No retries, replacement rows or exclusions.
+
+The existing elapsed interval includes slot setup, the original guard wait, resource accounting and stream readback. It ends before the later outer Job drain. Record forced drain separately. Retain the 10-second subject deadline, 30-second slot, five-second drain and 36-second admission reserve. Enclosing caps remain 595 seconds for the driver, 600 plus five for the station and its stop/join, 620 for the host carrier and stream EOF, and 640 for the whole tree.
+
+Require all 66 exposures, original custody and relay oracles before analysis. Report all 32 signed contrasts in order, separate arm distributions and context-specific medians and signs. Advance to further work only if the median B-minus-A contrast is nonpositive in each context overall and in every context × predecessor × period stratum. A positive median in any required stratum, mixed evidence, or an incomplete capture establishes no consistent gain. Zero differences establish neither an improvement nor equivalence. A consistent result supports this scoped follow-up only and leaves the existing protection and campaign verdicts in force. A separate deep-40 cohort uses the existing scale slot path and does not enter this fast-path analysis.

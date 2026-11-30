@@ -1,0 +1,51 @@
+{
+  "captured_exposures": 0,
+  "common_build": {
+    "features": [],
+    "opt_level": 3,
+    "profile": "release",
+    "target": "x86_64-pc-windows-msvc"
+  },
+  "g60": {
+    "audit": {
+      "bytes": 6106,
+      "sha256": "2ef45e25d25c15d96f6823a7deb274db0cb6b0e0c0420118d6caf7eef35fd821"
+    },
+    "cases_passed": 2,
+    "original_carrier_exit": 0,
+    "original_outer_exit": 0,
+    "scope": "Exact-image witness. Each harness Job forcibly drained one accounted member to zero. No natural-cleanup claim."
+  },
+  "image_roles": {
+    "A": "main",
+    "B": "PR 14"
+  },
+  "images": {
+    "A": {
+      "bytes": 849408,
+      "sha256": "c33eb09a19674058980f5b63f9682129a05117bd62ae8c8ec82e3f400f295873",
+      "source_commit": "7aceebdf0b73b283eae37623b2954fe018ed2c81"
+    },
+    "B": {
+      "bytes": 838144,
+      "sha256": "e77802c846a371cb4edcf9b0ea21939e4cd7ec5e24dd0f489e4f2502f8bedb3f",
+      "source_commit": "5c4f81874ed7b100927c8e5eb505e3e62d499174"
+    }
+  },
+  "protocol": {
+    "bytes": 2856,
+    "sha256": "bd653bf239881995fb99dfab0c98a00a3b3e522876251a0c6271f16c84f60c0b"
+  },
+  "protocol_commit": "8d079d13da3cc2dca922e7310bfa7b43ce11e0ed",
+  "schema": "windows-server-repair-startup-image-binding-v1",
+  "sealed_timing": {
+    "launch": {
+      "bytes": 1513,
+      "sha256": "cb04f5c4ffe73d05fee92fb280c07262833f603857d227deb4f9c53705c2ce7a"
+    },
+    "plan": {
+      "bytes": 28055,
+      "sha256": "39000f13b878206d8e9f8f9187e9198062146c8237ca5d8a81d1112e420b7385"
+    }
+  }
+}

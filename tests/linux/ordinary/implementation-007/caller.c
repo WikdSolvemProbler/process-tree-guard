@@ -168,6 +168,8 @@ again: ;
         msg.packet.pid != (uint32_t)state->watchdog.pid || msg.packet.step != PTG220_W_RESULT ||
         msg.packet.deadline_ns != state->startup->deadline_ns || msg.birth_pidfd < 0 ||
         msg.packet.cutoff_ns == 0 || msg.packet.cutoff_ns != *cutoff ||
+        msg.packet.owner.pid || msg.packet.owner.ppid || msg.packet.owner.start_ticks ||
+        msg.packet.descriptor_count ||
         code < PTG220_EXITED || code > PTG220_EXEC_REFUSED ||
         wait.called != 1 || wait.result != 0 || wait.pid <= 0 || wait.signo != SIGCHLD ||
         (code == PTG220_EXITED && (wait.code != CLD_EXITED || value != (uint32_t)wait.status ||
