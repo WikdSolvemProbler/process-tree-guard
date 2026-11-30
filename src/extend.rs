@@ -60,6 +60,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 mod client;
 mod codec;
 mod descriptor;
+#[cfg(test)]
+mod lease;
 mod log;
 mod serve;
 mod server;
