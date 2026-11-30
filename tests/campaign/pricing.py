@@ -1075,6 +1075,39 @@ def pricing_stamp_defects(records, *, platform=None):
             "working_directory", "pathext", "current_folder_rule"}
         if probe == "owner-verification" and shape == "loaded":
             constructed |= {"guard_pid", "outer_elapsed_ms"}
+        custody_fields = {"launch_custody", "slot_job"}
+        if custody_fields & record.keys():
+            expect("launch_custody", "atomic-slot-job")
+            job = record.get("slot_job")
+            fields = {"active_before", "active_after", "terminated", "original_terminal"}
+            valid = isinstance(job, dict) and job.keys() <= fields | {"error"}
+            if valid:
+                before = job.get("active_before")
+                valid = (
+                    all(type(job[key]) is int and 0 <= job[key] <= 0xffffffff
+                        for key in ("active_before", "active_after") if key in job)
+                    and ("terminated" not in job or
+                         (type(job["terminated"]) is bool and
+                          (before is None or job["terminated"] == bool(before))))
+                    and ("original_terminal" not in job or
+                         job["original_terminal"] is None or
+                         job["original_terminal"] is True)
+                    and ("error" not in job or
+                         isinstance(job["error"], str) and bool(job["error"]))
+                )
+                if record.get("outcome") == "ok":
+                    valid = (valid and job.keys() == fields
+                             and job["active_after"] == 0
+                             and job["original_terminal"] is True)
+            if not valid:
+                found.append({
+                    "probe": probe, "shape": shape, "rep": record.get("rep"),
+                    "field": "slot_job",
+                    "expected": "paired direct Windows Job custody; successful rows "
+                                "require a terminal original, zero active and no error",
+                    "actual": job,
+                })
+            constructed |= custody_fields
         for field in sorted(set(record) - constructed):
             found.append({
                 "probe": probe, "shape": shape,
