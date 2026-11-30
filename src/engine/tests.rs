@@ -1391,6 +1391,12 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
     fn cleanup_confirmed_proofs_preserve_all_original_dword_codes() {
         for code in [0, 1, 37, 124, 125, u32::MAX] {
             assert_eq!(finalize_cleanup(Ok(code), cleanup_observation()), (Ok(code), true));
+            for status in [ExtensionShutdown::PipeIoUnconfirmed, ExtensionShutdown::WorkersUnconfirmed] {
+                let pending = extension_cleanup_outcome(Ok(code), status);
+                let error = finalize_cleanup(pending, cleanup_observation()).0.expect_err("unknown extension cleanup vetoes the original outcome");
+                assert!(error.message().contains("extension service cleanup could not be confirmed"));
+                assert!(error.message().contains(&format!("original run exit code {code}")));
+            }
             assert_eq!(finalize_cleanup(Ok(code), CleanupObservation {
                 child_exited: false, original_child_wait: Some(WAIT_OBJECT_0),
                 original_child_wait_in_budget: true, ..cleanup_observation()

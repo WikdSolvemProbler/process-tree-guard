@@ -1325,7 +1325,8 @@
         Shared {
             state: Mutex::new(State::new(base_deadline, 3600.0)), cap_seconds: 3600.0, log: Log { sinks: Vec::new(), file_sink: None, blocked: Arc::new(AtomicBool::new(false)), only: None }, job: job as usize, wake: 0,
             base_deadline, prepublication_notices_due: AtomicU64::new(started.saturating_add(BACKSTOP_WAKE_MS)),
-            publication: snapshot::Publication::new(), stopping: AtomicBool::new(false), serving: AtomicUsize::new(0),
+            publication: snapshot::Publication::new(), stopping: AtomicBool::new(false),
+            io_unconfirmed: AtomicBool::new(false), serving: AtomicUsize::new(0),
         }
     }
 
@@ -1615,9 +1616,9 @@
         let mut extension = Extension {
             shared: Arc::new(shared), pipes: [std::ptr::null_mut(); INSTANCES as usize],
             stop: std::ptr::null_mut(), port: std::ptr::null_mut(), wake: std::ptr::null_mut(),
-            servers: Vec::new(), monitor: None, accountant: None, started: start, channel: String::new(), shutdown_done: false,
+            servers: Vec::new(), monitor: None, accountant: None, started: start, channel: String::new(), shutdown_status: None,
         };
-        extension.shutdown();
+        assert_eq!(extension.shutdown(std::time::Instant::now() + Duration::from_secs(1)), ExtensionShutdown::Confirmed);
         let lines = lines.lock().unwrap();
         assert_eq!(lines.len(), 4);
         assert!(lines[2].contains("3 more refused"));
@@ -1787,23 +1788,42 @@
         let duplicate = back.duplicate_for_test(None);
         let sealed_duplicate = back.duplicate_for_test(None);
         assert_ne!(unsafe { SetEvent(handle) }, 0);
-        let ReplySubmission::Submitted(permit, true) = io.submit_write(&shared, Some(back), || {
+        let ReplySubmission::Submitted(permit, true) = io.submit_write(&shared, Some(back), |reset| {
+            assert_eq!(reset, Ok(()));
             assert_eq!(unsafe { WaitForSingleObject(handle, 0) }, WAIT_TIMEOUT, "original reset before submission");
             // Model completion of the winning write while its worker still
             // owns settlement. The event and reset operation are real.
             assert_ne!(unsafe { SetEvent(handle) }, 0);
-            assert!(matches!(io.submit_write(&shared, Some(duplicate), || -> bool { panic!("duplicate wrote") }),
+            assert!(matches!(io.submit_write(&shared, Some(duplicate), |_| -> bool { panic!("duplicate wrote") }),
                              ReplySubmission::Stale(Refusal::NoHold)));
             assert_eq!(unsafe { WaitForSingleObject(handle, 0) }, WAIT_OBJECT_0, "stale call did not reset the event");
             shared.seal_grants();
-            assert!(matches!(io.submit_write(&shared, Some(sealed_duplicate), || -> bool { panic!("sealed duplicate wrote") }),
+            assert!(matches!(io.submit_write(&shared, Some(sealed_duplicate), |_| -> bool { panic!("sealed duplicate wrote") }),
                              ReplySubmission::Stale(Refusal::Ended)));
             assert_eq!(unsafe { WaitForSingleObject(handle, 0) }, WAIT_OBJECT_0, "sealed call did not reset the event");
             true
         }) else { panic!("the original write was permitted") };
         assert_eq!(shared.lock().complete_grant(permit, true).disposition, GrantDisposition::Effective);
-        assert!(matches!(io.submit_write(&shared, None, || unsafe { WaitForSingleObject(handle, 0) }),
+        assert!(matches!(io.submit_write(&shared, None, |reset| {
+            assert_eq!(reset, Ok(()));
+            unsafe { WaitForSingleObject(handle, 0) }
+        }),
                          ReplySubmission::Ungated(WAIT_TIMEOUT)), "an ordinary release reply still resets its event");
+
+        let shared = shared_run(std::ptr::null_mut());
+        let back = reserve_test_grant(&shared, 10);
+        let original_key = back.key();
+        let ReplySubmission::Submitted(permit, result) = io.submit_write(&shared, Some(back), |reset| {
+            assert_eq!(reset, Ok(()));
+            Err(IoFailure::Unconfirmed)
+        }) else { panic!("the original write was permitted") };
+        let Err(permit) = settle_submitted(&shared, permit, result) else {
+            panic!("unconfirmed I/O must preserve its original permit without settling it");
+        };
+        // A later exact receipt can still settle the same permit. The
+        // uncertainty path reported neither delivery nor withdrawal.
+        assert_eq!(shared.lock().complete_grant(permit, true).disposition, GrantDisposition::Effective);
+        assert_eq!(shared.lock().hold_until(original_key.0, original_key.1, original_key.2), Some(60_010));
     }
 
     thread_local! {
@@ -2040,18 +2060,18 @@
                 let pipe = CreateNamedPipeW(wide(&name).as_ptr(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
                     PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS, 1, 512, 512, 0, std::ptr::null_mut());
                 assert!(pipe != INVALID_HANDLE, "make the pipe");
-                let event = CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null());
                 let stop = CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null());
                 let (client, stamp, before, after);
                 if client_first {
                     // The client is there before the server calls: the server learns of it at once, which is later than the connect.
                     before = clock();
                     client = open_client(&name);
-                    stamp = accept(pipe, event, stop);
+                    stamp = ServerRequest::new(None).expect("owned pipe event").accept(pipe, stop).expect("settled accept");
                     after = clock();
                 } else {
-                    let (p, e, s) = (pipe as usize, event as usize, stop as usize);
-                    let server = std::thread::spawn(move || accept(p as Handle, e as Handle, s as Handle));
+                    let (p, s) = (pipe as usize, stop as usize);
+                    let server = std::thread::spawn(move || ServerRequest::new(None).expect("owned pipe event")
+                        .accept(p as Handle, s as Handle).expect("settled accept"));
                     std::thread::sleep(Duration::from_millis(150));
                     before = clock();
                     client = open_client(&name);
@@ -2066,22 +2086,20 @@
                 assert!(!me.started_before(me.created - 1), "and one that began after the stamp does not pass");
                 drop(client);
                 CloseHandle(pipe);
-                CloseHandle(event);
                 CloseHandle(stop);
             }
             // With no client, the wait ends when it is told to stop, and there is no stamp.
             let name = format!("{}test-{}-{}-stop", PIPE_PREFIX, std::process::id(), tick());
             let pipe = CreateNamedPipeW(wide(&name).as_ptr(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
                 PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS, 1, 512, 512, 0, std::ptr::null_mut());
-            let event = CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null());
             let stop = CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null());
-            let (p, e, s) = (pipe as usize, event as usize, stop as usize);
-            let server = std::thread::spawn(move || accept(p as Handle, e as Handle, s as Handle));
+            let (p, s) = (pipe as usize, stop as usize);
+            let server = std::thread::spawn(move || ServerRequest::new(None).expect("owned pipe event")
+                        .accept(p as Handle, s as Handle).expect("settled accept"));
             std::thread::sleep(Duration::from_millis(100));
             SetEvent(stop);
             assert_eq!(server.join().expect("the server thread"), None);
             CloseHandle(pipe);
-            CloseHandle(event);
             CloseHandle(stop);
         }
     }
@@ -2274,15 +2292,19 @@
             let pipe = CreateNamedPipeW(wide(&name).as_ptr(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
                 PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS, 1, 512, 512, 0, std::ptr::null_mut());
             assert!(pipe != INVALID_HANDLE, "make the pipe");
-            let event = CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null());
             let stop = CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null());
             let client = std::fs::OpenOptions::new().read(true).write(true).open(&name).expect("connect to the pipe");
-            assert!(accept(pipe, event, stop).is_some());
+            let request = ServerRequest::new(None).expect("owned pipe event");
+            assert!(request.accept(pipe, stop).expect("settled accept").is_some());
             assert!(!client_gone(pipe), "a client that waits for its reply, with its end open, is there");
+            let pending = request.start_read(pipe);
+            assert_eq!(pending, Ok(None), "the exact read is natively pending before stop");
+            assert_ne!(SetEvent(stop), 0);
+            assert!(matches!(request.finish(pipe, stop, pending, READ_MS), Err(IoFailure::Native(WAIT_TIMEOUT))),
+                "the canceled original read must reach a terminal result");
             drop(client);
             assert!(client_gone(pipe), "one that has closed its end is gone");
             CloseHandle(pipe);
-            CloseHandle(event);
             CloseHandle(stop);
         }
     }

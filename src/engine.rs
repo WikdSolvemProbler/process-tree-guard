@@ -6,7 +6,7 @@
 
 use crate::auth;
 use crate::extend::{
-    enclosed, millis, next_token, not_started_text, open_log, register_start, release, Extension, Log, Settings,
+    enclosed, millis, next_token, not_started_text, open_log, register_start, release, Extension, ExtensionShutdown, Log, Settings,
     Token, BACKSTOP_WAKE_MS, CHANNEL_VARIABLE, DEFAULT_MAX_EXTENSION, LOG_FLUSH_MS,
 };
 #[cfg(test)]
@@ -44,7 +44,7 @@ type HandleList = SmallList<Handle, 16>;
 /// The one teardown budget of a run, in milliseconds: what
 /// terminating the job did not spend of it is all the wait on the
 /// child that follows may spend.
-const TEARDOWN_BUDGET_MS: u32 = 5000;
+pub(crate) const TEARDOWN_BUDGET_MS: u32 = 5000;
 
 
 /// Seconds as text, in the form `format_seconds_into` writes. The
@@ -283,8 +283,9 @@ trait Decisions {
     fn note_not_started(ext: &Self::Ext, approved: bool, error: &GuardError);
     /// Seal grant authorization when the run stops, without waiting on a worker.
     fn seal_grants(ext: &Self::Ext);
+    fn extension_io_unconfirmed(_ext: &Self::Ext) -> bool { false }
     /// End the extension of the run, after its tree is gone.
-    fn shutdown(ext: Self::Ext);
+    fn shutdown(ext: Self::Ext, deadline: std::time::Instant) -> ExtensionShutdown;
 }
 
 /// The decisions of a run that can carry an exception: they ask for its
@@ -324,10 +325,18 @@ impl Decisions for AskingDecisions {
             extension.seal_grants();
         }
     }
-    fn shutdown(ext: Self::Ext) {
-        if let Some(mut extension) = ext {
-            extension.shutdown();
+    fn extension_io_unconfirmed(ext: &Self::Ext) -> bool {
+        ext.as_ref().is_some_and(Extension::io_unconfirmed)
+    }
+    fn shutdown(ext: Self::Ext, deadline: std::time::Instant) -> ExtensionShutdown {
+        let Some(mut extension) = ext else { return ExtensionShutdown::Confirmed; };
+        let status = extension.shutdown(deadline);
+        if status != ExtensionShutdown::Confirmed {
+            // The process-owning CLI will reclaim the original resources
+            // together at native exit. Live workers may still borrow them.
+            std::mem::forget(extension);
         }
+        status
     }
 }
 
@@ -352,7 +361,7 @@ impl Decisions for UnaskingDecisions {
     fn elapsed(_ext: &Self::Ext, seconds: f64) -> f64 { seconds }
     fn note_not_started(_ext: &Self::Ext, _approved: bool, _error: &GuardError) {}
     fn seal_grants(_ext: &Self::Ext) {}
-    fn shutdown(_ext: Self::Ext) {}
+    fn shutdown(_ext: Self::Ext, _deadline: std::time::Instant) -> ExtensionShutdown { ExtensionShutdown::Confirmed }
 }
 
 /// A run with a mode that can carry an exception: the decisions above ask for
@@ -619,6 +628,9 @@ fn run_job_core<D: Decisions>(
 
             D::seal_grants(&extension);
             grants_sealed = true;
+            if D::extension_io_unconfirmed(&extension) {
+                return Err(GuardError("extension pipe I/O completion could not be confirmed".into()));
+            }
             match status {
                 WAIT_TIMEOUT => {
                     // An extendable run reports the time it ran, since its deadline moved.
@@ -678,14 +690,26 @@ fn run_job_core<D: Decisions>(
         log.finish(LOG_FLUSH_MS);
     }
     if let Err(error) = &outcome {
-        if !started_command {
+        if !started_command && !D::extension_io_unconfirmed(&extension) {
             let approved = mode.extendable.as_ref().is_some_and(|settings| settings.exception.is_some());
             D::note_not_started(&extension, approved, error);
         }
     }
-    // Finish channel shutdown before releasing the Job handle its workers borrow.
-    D::shutdown(extension);
-    if process_cli && !job_proven_empty { unsafe { CloseHandle(job) }; }
+    // The existing Job stop and original-child join run first. A worker
+    // with unconfirmed retirement can still borrow the original Job handle.
+    let extension_status = D::shutdown(extension, teardown_deadline);
+    if process_cli && assigned && !job_proven_empty && extension_status == ExtensionShutdown::WorkersUnconfirmed {
+        // Native process exit supplies kill-on-close without closing a Job
+        // handle a live worker can still touch. Optional audit output and
+        // the best-effort console pass cannot precede this fallback.
+        unsafe { TerminateProcess(GetCurrentProcess(), EXIT_GUARD_ERROR as u32); }
+        std::process::abort();
+    }
+    if process_cli && !job_proven_empty && extension_status != ExtensionShutdown::WorkersUnconfirmed {
+        unsafe { CloseHandle(job) };
+    }
+    if extension_status != ExtensionShutdown::Confirmed { notice = None; }
+    let outcome = extension_cleanup_outcome(outcome, extension_status);
     if process_cli && !info.process.is_null() {
         // A created process is only ever reached past the probe inside the
         // outcome, so the console is present on every run that gets here.
@@ -713,6 +737,15 @@ fn run_job_core<D: Decisions>(
     }
     if let Some(timing) = timing { timing.emit(); }
     outcome
+}
+
+fn extension_cleanup_outcome(outcome: Result<u32, GuardError>, status: ExtensionShutdown) -> Result<u32, GuardError> {
+    if status == ExtensionShutdown::Confirmed { return outcome; }
+    let original = match outcome {
+        Ok(code) => format!("original run exit code {code}"),
+        Err(error) => format!("original run error: {}", error.message()),
+    };
+    Err(GuardError(format!("extension service cleanup could not be confirmed ({status:?}). {original}")))
 }
 
 #[cfg(test)]

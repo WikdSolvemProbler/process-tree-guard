@@ -30,8 +30,8 @@ pub(super) struct Progress {
 }
 
 /// What a sink's thread runs when it is started: the receiving end of the
-/// queue, the writing closure and its idle companion, the signal that the
-/// thread has ended, and the thread's name. A sink is made with these held,
+/// queue, the writing closure and its idle companion, and the thread's
+/// name. A sink is made with these held,
 /// not with a thread: the thread starts on the first line queued, so a run
 /// that records nothing starts no log thread at all.
 pub(super) struct Pending {
@@ -41,7 +41,6 @@ pub(super) struct Pending {
     /// the outcome of a later line must never stand in for it.
     pub(super) write: Box<dyn FnMut(&str) -> bool + Send>,
     pub(super) idle: Option<Idle>,
-    pub(super) done: std::sync::mpsc::Sender<()>,
     pub(super) name: String,
 }
 
@@ -54,7 +53,6 @@ pub(super) struct Sink {
     pub(super) queued: AtomicUsize,
     pub(super) progress: Arc<(Mutex<Progress>, Condvar)>,
     pub(super) dropped: Arc<AtomicUsize>,
-    pub(super) finished: Mutex<Receiver<()>>,
     pub(super) thread: Mutex<Option<JoinHandle<()>>>,
     /// The thread's starting materials, until the first line queued starts it.
     pub(super) pending: Mutex<Option<Pending>>,
@@ -88,11 +86,10 @@ impl Sink {
 
     pub(super) fn start_with(name: &str, write: Box<dyn FnMut(&str) -> bool + Send>, idle: Option<Idle>, capacity: usize) -> Result<Sink, GuardError> {
         let (sender, lines) = sync_channel::<Arc<str>>(capacity);
-        let (done, finished) = std::sync::mpsc::channel();
         let dropped = Arc::new(AtomicUsize::new(0));
         let progress = Arc::new((Mutex::new(Progress { written: 0, failed: 0 }), Condvar::new()));
-        let pending = Pending { lines, write, idle, done, name: name.into() };
-        Ok(Sink { queue: Mutex::new(Some(sender)), queued: AtomicUsize::new(0), progress, dropped, finished: Mutex::new(finished), thread: Mutex::new(None), pending: Mutex::new(Some(pending)), started: AtomicBool::new(false), protection_failed: AtomicBool::new(false) })
+        let pending = Pending { lines, write, idle, name: name.into() };
+        Ok(Sink { queue: Mutex::new(Some(sender)), queued: AtomicUsize::new(0), progress, dropped, thread: Mutex::new(None), pending: Mutex::new(Some(pending)), started: AtomicBool::new(false), protection_failed: AtomicBool::new(false) })
     }
 
     /// Start the sink's thread, the first time a line is queued for it. The
@@ -138,7 +135,7 @@ impl Sink {
             if !matches!(gate.recv(), Ok(true)) {
                 return;
             }
-            let Pending { lines, mut write, mut idle, done, .. } = pending;
+            let Pending { lines, mut write, mut idle, .. } = pending;
             let mut before_first = prestart;
             loop {
                 let line = match (before_first, idle.as_mut()) {
@@ -147,10 +144,7 @@ impl Sink {
                             before_first = false;
                             line
                         }
-                        Err(_) => {
-                            let _ = done.send(());
-                            return;
-                        }
+                        Err(_) => return,
                     },
                     (false, None) => match lines.recv() {
                         Ok(line) => line,
@@ -188,7 +182,6 @@ impl Sink {
             if let Some(idle) = idle.as_mut() {
                 idle(true);
             }
-            let _ = done.send(());
         });
         match spawned {
             Ok(thread) => {
@@ -293,6 +286,10 @@ impl Sink {
     /// Stop taking lines and wait, at most `wait_ms`, for the ones queued to be written.
     /// A thread still stuck in a write is left to end with the process.
     pub(super) fn finish(&self, wait_ms: u64) {
+        self.finish_before(Instant::now() + Duration::from_millis(wait_ms));
+    }
+
+    fn finish_before(&self, deadline: Instant) {
         if relock(&self.pending).take().is_some() {
             // The thread was never started, so no line was ever queued for
             // it: there is nothing to wait for.
@@ -302,9 +299,10 @@ impl Sink {
         if relock(&self.queue).take().is_none() {
             return;
         }
-        if relock(&self.finished).recv_timeout(Duration::from_millis(wait_ms)).is_ok() {
-            if let Some(thread) = relock(&self.thread).take() {
-                let _ = thread.join();
+        let mut slot = relock(&self.thread);
+        if slot.as_ref().is_some_and(|worker| super::server::worker_terminal_until(worker, deadline)) {
+            if let Some(worker) = slot.take() {
+                let _ = worker.join();
             }
         }
     }
@@ -660,6 +658,13 @@ impl Log {
     pub(crate) fn finish(&self, wait_ms: u64) {
         for sink in self.sinks.iter().rev() {
             sink.finish(wait_ms);
+        }
+    }
+
+    pub(super) fn finish_before(&self, deadline: Instant) {
+        for sink in self.sinks.iter().rev() {
+            let cap = Instant::now() + Duration::from_millis(LOG_FLUSH_MS);
+            sink.finish_before(deadline.min(cap));
         }
     }
 }

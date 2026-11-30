@@ -139,7 +139,8 @@ pub(super) fn submit_reply<R>(shared: &Shared, grant: Option<Withdraw>, submit: 
     }
 }
 
-/// Finish an overlapped operation on `pipe`: wait for it at most `timeout_ms`, the
+/// Finish an overlapped operation of the returning client:
+/// wait for it at most `timeout_ms`, the
 /// first handle of `wait` being the event it signals and any other a reason to stop
 /// waiting, and cancel it and wait for the cancellation otherwise. The bytes moved, or
 /// the Windows error (`WAIT_TIMEOUT` when it was cancelled). `started` is true when
@@ -172,48 +173,218 @@ pub(super) fn finish_io(pipe: Handle, overlapped: &mut Overlapped, started: bool
     Ok(transferred)
 }
 
-impl Io {
-    /// Finish an overlapped operation on the pipe: at most `timeout_ms`, or until
-    /// the service is stopped.
-    pub(super) fn finish(&self, overlapped: &mut Overlapped, started: bool, observed: u32, timeout_ms: u32) -> Result<u32, u32> {
-        finish_io(self.pipe, overlapped, started, observed, &[self.event, self.stop], timeout_ms)
-    }
+// A cancellation request has a short, separate settlement reserve. It does
+// not renew the connection's read/reply allowance or the guard's Job deadline.
+const CANCEL_SETTLE_MS: u64 = 50;
+const ERROR_IO_INCOMPLETE: u32 = 996;
 
-    /// The client's message, waiting for it at most `timeout_ms`.
-    pub(super) fn read(&self, timeout_ms: u32) -> Message {
-        let mut buffer = [0u8; 64];
-        let mut overlapped = Overlapped::with_event(self.event);
-        unsafe { ResetEvent(self.event) };
-        let mut read = 0u32;
-        let started = unsafe { ReadFile(self.pipe, buffer.as_mut_ptr() as *mut c_void, buffer.len() as u32, &mut read, &mut overlapped) } != 0;
-        match self.finish(&mut overlapped, started, read, timeout_ms) {
-            Ok(n) => Message::Bytes(MessageBytes { buffer, length: n as u8 }),
-            Err(ERROR_MORE_DATA) => Message::TooLong,
-            Err(_) => Message::Silent,
-        }
-    }
+#[derive(Debug)]
+pub(super) enum IoFailure {
+    Native(u32),
+    Unconfirmed,
+}
 
-    /// Send the reply and wait, at most `timeout_ms`, for the client to take it. The pipe has no
-    /// outgoing buffer, so the write completes only when the client has read the message; one
-    /// that is not read in time is cancelled, and nothing of it is left for the client to read.
-    /// A submitted reply reports whether the client took it. A refused
-    /// grant returns before writing, with only its own cancellation authority.
-    fn write(&self, shared: &Shared, reply: &Reply, timeout_ms: u32, grant: Option<Withdraw>) -> ReplySubmission<bool> {
-        let bytes = encode_reply(reply);
-        let mut overlapped = Overlapped::with_event(self.event);
-        let mut written = 0u32;
-        self.submit_write(shared, grant, || {
-            let started = unsafe { WriteFile(self.pipe, bytes.as_ptr() as *const c_void, bytes.len() as u32, &mut written, &mut overlapped) } != 0;
-            self.finish(&mut overlapped, started, written, timeout_ms) == Ok(bytes.len() as u32)
+struct NativeRequest {
+    overlapped: Overlapped,
+    bytes: [u8; 64],
+    transferred: u32,
+}
+
+// Four service instances, each with at most 104 bytes of native request
+// storage, one event and one original pipe. No replacement after uncertainty.
+const _: () = assert!(std::mem::size_of::<NativeRequest>() <= 104);
+
+/// One stable native request and exclusive manual-reset event per serve
+/// thread. The allocation stays at the same address even when its Rust owner
+/// moves. Only this worker starts requests and accesses completed buffers.
+pub(super) struct ServerRequest<'a> {
+    event: Handle,
+    native: Option<Box<std::cell::UnsafeCell<NativeRequest>>>,
+    pending: std::cell::Cell<bool>,
+    service: Option<(&'a Shared, Handle)>,
+}
+
+impl<'a> ServerRequest<'a> {
+    pub(super) fn new(service: Option<(&'a Shared, Handle)>) -> Option<Self> {
+        let event = unsafe { CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null()) };
+        if event.is_null() { return None; }
+        Some(Self {
+            event,
+            native: Some(Box::new(std::cell::UnsafeCell::new(NativeRequest {
+                overlapped: Overlapped::with_event(event),
+                bytes: [0; 64],
+                transferred: 0,
+            }))),
+            pending: std::cell::Cell::new(false),
+            service,
         })
     }
 
-    pub(super) fn submit_write<R>(&self, shared: &Shared, grant: Option<Withdraw>, write: impl FnOnce() -> R) -> ReplySubmission<R> {
+    fn native(&self) -> *mut NativeRequest {
+        self.native.as_ref().expect("owned request").get()
+    }
+
+    fn prepare(&self) {
+        assert!(!self.pending.get(), "request still pending");
+        let native = self.native();
+        unsafe {
+            (*native).overlapped = Overlapped::with_event(self.event);
+            (*native).transferred = 0;
+        }
+        self.pending.set(true);
+    }
+
+    // The last call was the native initiation. A false return with an error
+    // other than ERROR_IO_PENDING does not leave this request in flight.
+    fn started(&self, ready: bool) -> Result<Option<u32>, u32> {
+        if ready {
+            self.pending.set(false);
+            return Ok(Some(unsafe { (*self.native()).transferred }));
+        }
+        let error = unsafe { GetLastError() };
+        if error == ERROR_IO_PENDING {
+            Ok(None)
+        } else {
+            self.pending.set(false);
+            Err(error)
+        }
+    }
+
+    // Called only after the original request's exclusive event signaled.
+    fn reap(&self, pipe: Handle) -> Result<u32, IoFailure> {
+        let native = self.native();
+        let ready = unsafe { GetOverlappedResult(pipe, &raw mut (*native).overlapped, &raw mut (*native).transferred, 0) };
+        if ready != 0 {
+            self.pending.set(false);
+            return Ok(unsafe { (*native).transferred });
+        }
+        let error = unsafe { GetLastError() };
+        if error == ERROR_IO_INCOMPLETE { return Err(IoFailure::Unconfirmed); }
+        self.pending.set(false);
+        Err(IoFailure::Native(error))
+    }
+
+    fn wait_until(deadline: u64, waits: &[Handle]) -> u32 {
+        crate::engine::wait_with_deadline(|| deadline.checked_sub(tick()).filter(|left| *left != 0), None, waits)
+    }
+
+    fn cancel(&self, pipe: Handle) -> Result<u32, IoFailure> {
+        let deadline = tick().saturating_add(CANCEL_SETTLE_MS);
+        // Neither a successful cancellation request nor ERROR_NOT_FOUND
+        // establishes which outcome the original I/O actually reached.
+        unsafe { CancelIoEx(pipe, &raw mut (*self.native()).overlapped) };
+        if Self::wait_until(deadline, &[self.event]) != WAIT_OBJECT_0 {
+            return Err(IoFailure::Unconfirmed);
+        }
+        match self.reap(pipe) {
+            Err(IoFailure::Native(_)) => Err(IoFailure::Native(WAIT_TIMEOUT)),
+            result => result,
+        }
+    }
+
+    pub(super) fn start_read(&self, pipe: Handle) -> Result<Option<u32>, u32> {
+        if unsafe { ResetEvent(self.event) } == 0 { return Err(unsafe { GetLastError() }); }
+        self.prepare();
+        let native = self.native();
+        let ready = unsafe {
+            ReadFile(pipe, (&raw mut (*native).bytes).cast(), 64,
+                &raw mut (*native).transferred, &raw mut (*native).overlapped) != 0
+        };
+        self.started(ready)
+    }
+
+    pub(super) fn finish(&self, pipe: Handle, stop: Handle, started: Result<Option<u32>, u32>, timeout_ms: u32) -> Result<u32, IoFailure> {
+        if let Some(count) = started.map_err(IoFailure::Native)? { return Ok(count); }
+        let deadline = tick().saturating_add(u64::from(timeout_ms));
+        if Self::wait_until(deadline, &[self.event, stop]) == WAIT_OBJECT_0 {
+            match self.reap(pipe) {
+                Err(IoFailure::Unconfirmed) => {}
+                result => return result,
+            }
+        }
+        self.cancel(pipe)
+    }
+
+    /// The time at which this worker first learned of the connection.
+    pub(super) fn accept(&self, pipe: Handle, stop: Handle) -> Result<Option<u64>, IoFailure> {
+        if unsafe { ResetEvent(self.event) } == 0 { return Ok(None); }
+        self.prepare();
+        let ready = unsafe { ConnectNamedPipe(pipe, &raw mut (*self.native()).overlapped) } != 0;
+        match self.started(ready) {
+            Ok(Some(_)) | Err(ERROR_PIPE_CONNECTED) => Ok(Some(filetime_now())),
+            Err(_) => Ok(None),
+            Ok(None) => {
+                let waits = [self.event, stop];
+                if unsafe { WaitForMultipleObjects(2, waits.as_ptr(), 0, INFINITE) } == WAIT_OBJECT_0 {
+                    let connected_at = filetime_now();
+                    match self.reap(pipe) {
+                        Ok(_) => return Ok(Some(connected_at)),
+                        Err(IoFailure::Native(_)) => return Ok(None),
+                        Err(IoFailure::Unconfirmed) => {}
+                    }
+                }
+                match self.cancel(pipe) {
+                    Err(IoFailure::Unconfirmed) => Err(IoFailure::Unconfirmed),
+                    _ => Ok(None),
+                }
+            }
+        }
+    }
+}
+
+impl Drop for ServerRequest<'_> {
+    fn drop(&mut self) {
+        if self.pending.get() {
+            // The process-owning CLI retains the original pipe and ends
+            // service on this path. Preserve this event and native allocation
+            // until its terminal exit. Each instance can reach this only once.
+            std::mem::forget(self.native.take());
+            if let Some((shared, stop)) = self.service {
+                stop_on_unconfirmed(shared, stop);
+            }
+        } else {
+            unsafe { CloseHandle(self.event) };
+        }
+    }
+}
+
+impl Io {
+    pub(super) fn read(&self, request: &ServerRequest<'_>, timeout_ms: u32) -> Result<Message, IoFailure> {
+        let started = request.start_read(self.pipe);
+        match request.finish(self.pipe, self.stop, started, timeout_ms) {
+            Ok(n) if n <= 64 => Ok(Message::Bytes(MessageBytes { buffer: unsafe { (*request.native()).bytes }, length: n as u8 })),
+            Err(IoFailure::Native(ERROR_MORE_DATA)) => Ok(Message::TooLong),
+            Err(IoFailure::Unconfirmed) => Err(IoFailure::Unconfirmed),
+            _ => Ok(Message::Silent),
+        }
+    }
+
+    /// Only completion of the original write can establish delivery of its
+    /// reply. A late success racing cancellation still carries that authority.
+    fn write(&self, request: &ServerRequest<'_>, shared: &Shared, reply: &Reply, timeout_ms: u32, grant: Option<Withdraw>) -> ReplySubmission<Result<bool, IoFailure>> {
+        let bytes = encode_reply(reply);
+        self.submit_write(shared, grant, |reset| {
+            reset.map_err(IoFailure::Native)?;
+            request.prepare();
+            let native = request.native();
+            unsafe { (&mut (*native).bytes)[..bytes.len()].copy_from_slice(&bytes); }
+            let ready = unsafe {
+                WriteFile(self.pipe, (&raw const (*native).bytes).cast(), bytes.len() as u32,
+                    &raw mut (*native).transferred, &raw mut (*native).overlapped) != 0
+            };
+            match request.finish(self.pipe, self.stop, request.started(ready), timeout_ms) {
+                Ok(n) => Ok(n == bytes.len() as u32),
+                Err(IoFailure::Native(_)) => Ok(false),
+                Err(IoFailure::Unconfirmed) => Err(IoFailure::Unconfirmed),
+            }
+        })
+    }
+
+    pub(super) fn submit_write<R>(&self, shared: &Shared, grant: Option<Withdraw>, write: impl FnOnce(Result<(), u32>) -> R) -> ReplySubmission<R> {
         submit_reply(shared, grant, || {
-            // A refused or stale attempt must not clear a winning write's
-            // completion event. Only the authorized submission prepares it.
-            unsafe { ResetEvent(self.event) };
-            write()
+            // Only an authorized submission may clear its completion event.
+            let reset = if unsafe { ResetEvent(self.event) } != 0 { Ok(()) } else { Err(unsafe { GetLastError() }) };
+            write(reset)
         })
     }
 }
@@ -233,37 +404,6 @@ pub(super) fn stopped_serving(shared: &Shared) {
     // its waited standard-error fallback when the audit file's sink
     // refused it.
     shared.log.push_decision_waited(&line, RECORD_MS);
-}
-
-/// Wait for a client to connect to `pipe` (or for `stop`). When one has, the moment this
-/// thread learns of it, taken as soon as it does, in the units of a process's creation time:
-/// the client connected at that moment or earlier, and how much earlier is the time this
-/// thread took to run (the whole time since the connect when the client was there before the
-/// call). None when the wait ended without a client.
-pub(super) fn accept(pipe: Handle, event: Handle, stop: Handle) -> Option<u64> {
-    let mut overlapped = Overlapped::with_event(event);
-    unsafe { ResetEvent(event) };
-    if unsafe { ConnectNamedPipe(pipe, &mut overlapped) } != 0 {
-        return Some(filetime_now());
-    }
-    match unsafe { GetLastError() } {
-        ERROR_PIPE_CONNECTED => Some(filetime_now()),
-        ERROR_IO_PENDING => {
-            let handles = [event, stop];
-            let mut transferred = 0u32;
-            if unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, INFINITE) } == WAIT_OBJECT_0 {
-                let connected_at = filetime_now();
-                (unsafe { GetOverlappedResult(pipe, &mut overlapped, &mut transferred, 0) } != 0).then_some(connected_at)
-            } else {
-                unsafe {
-                    CancelIoEx(pipe, &mut overlapped);
-                    GetOverlappedResult(pipe, &mut overlapped, &mut transferred, 1);
-                }
-                None
-            }
-        }
-        _ => None,
-    }
 }
 
 /// The instances that have no serve thread yet, as a fixed list in
@@ -339,16 +479,24 @@ fn spawn_next(shared: &Arc<Shared>, rank: usize, pipe: usize, stop: usize, rest:
 /// this thread. The thread started here is joined before this one ends, so
 /// shutdown's join of the first thread joins them all.
 pub(super) fn serve(shared: Arc<Shared>, rank: usize, pipe: Handle, stop: Handle, mut rest: Rest) {
-    let event = unsafe { CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null()) };
-    if event.is_null() {
+    let Some(request) = ServerRequest::new(Some((&shared, stop))) else {
         stopped_serving(&shared);
         return;
-    }
+    };
+    let io = Io { pipe, event: request.event, stop };
     let mut failures = 0;
     let mut gave_up = false;
     let mut child: Option<JoinHandle<()>> = None;
     while !shared.stopping.load(Ordering::SeqCst) {
-        if let Some(connected_at) = accept(pipe, event, stop) {
+        let accepted = match request.accept(pipe, stop) {
+            Ok(accepted) => accepted,
+            Err(_) => {
+                stop_on_unconfirmed(&shared, stop);
+                break;
+            }
+        };
+        if let Some(connected_at) = accepted {
+            if shared.stopping.load(Ordering::SeqCst) { break; }
             failures = 0;
             if child.is_none() && rest.len > 0 {
                 if let Some(started) = spawn_next(&shared, rank + 1, rest.slots[0], stop as usize, rest.tail()) {
@@ -356,7 +504,14 @@ pub(super) fn serve(shared: Arc<Shared>, rank: usize, pipe: Handle, stop: Handle
                     rest.len = 0;
                 }
             }
-            handle_client_ranked(&shared, &Io { pipe, event, stop }, connected_at, rank);
+            if let Err(permit) = handle_client_ranked(&shared, &io, &request, connected_at, rank) {
+                // A submitted write can still complete successfully. Its
+                // authority stays unresolved and can neither be spent again
+                // nor passed to the withdrawal path.
+                std::mem::forget(permit);
+                stop_on_unconfirmed(&shared, stop);
+                break;
+            }
         } else {
             // A wait that ended because the service is stopping has
             // nothing to retry and no client to disconnect: counting
@@ -377,7 +532,6 @@ pub(super) fn serve(shared: Arc<Shared>, rank: usize, pipe: Handle, stop: Handle
         }
         unsafe { DisconnectNamedPipe(pipe) };
     }
-    unsafe { CloseHandle(event) };
     if gave_up {
         stopped_serving(&shared);
     }
@@ -386,12 +540,34 @@ pub(super) fn serve(shared: Arc<Shared>, rank: usize, pipe: Handle, stop: Handle
     }
 }
 
+fn stop_on_unconfirmed(shared: &Shared, stop: Handle) {
+    shared.io_unconfirmed.store(true, Ordering::SeqCst);
+    shared.seal_grants();
+    shared.stopping.store(true, Ordering::SeqCst);
+    unsafe {
+        SetEvent(stop);
+        SetEvent(shared.wake as Handle);
+    }
+}
+
+pub(super) fn settle_submitted(
+    shared: &Shared, permit: PermittedGrant, result: Result<bool, IoFailure>,
+) -> Result<(bool, SettledGrant), PermittedGrant> {
+    match result {
+        Err(IoFailure::Unconfirmed) => Err(permit),
+        result => {
+            let delivered = result.unwrap_or(false);
+            Ok((delivered, shared.complete_original(permit, delivered)))
+        }
+    }
+}
+
 /// Serve one connection. Who the client is, and what the run makes of it, is settled before
 /// a byte of its message is waited for, and the time spent on a connection is bounded: a
 /// client that stalls costs this instance at most a few hundred milliseconds, is charged
 /// to its share of the rate limit like any request, and cannot keep the other instances
 /// from serving the rest.
-fn handle_client_ranked(shared: &Shared, io: &Io, connected_at: u64, rank: usize) {
+fn handle_client_ranked(shared: &Shared, io: &Io, request: &ServerRequest<'_>, connected_at: u64, rank: usize) -> Result<(), Option<PermittedGrant>> {
     let mut id = 0u32;
     if unsafe { GetNamedPipeClientProcessId(io.pipe, &mut id) } == 0 {
         id = 0;
@@ -405,14 +581,14 @@ fn handle_client_ranked(shared: &Shared, io: &Io, connected_at: u64, rank: usize
             if let Some(line) = line {
                 shared.log.push_decision_waited(&line, RECORD_MS);
             }
-            return;
+            return Ok(());
         }
         (Some(_), true) => (REFUSED_READ_MS, REFUSED_TAKE_MS),
         (None, _) => (READ_MS, TAKE_MS),
     };
-    let message = io.read(read_ms);
+    let message = io.read(request, read_ms).map_err(|_| None)?;
     if shared.stopping.load(Ordering::SeqCst) {
-        return;
+        return Ok(());
     }
     if let (Message::Silent, None) = (&message, &arrival.shut) {
         // The client was let in and sent nothing: it has used a request of its share, and the
@@ -437,7 +613,7 @@ fn handle_client_ranked(shared: &Shared, io: &Io, connected_at: u64, rank: usize
             // line of this server does.
             shared.log.push_decision_waited(&line, RECORD_MS);
         }
-        return;
+        return Ok(());
     }
     // The client is still there, with its end open, or it is refused as not verified.
     // The peek is paid only for a message the decision can read the
@@ -479,10 +655,10 @@ fn handle_client_ranked(shared: &Shared, io: &Io, connected_at: u64, rank: usize
             }
         }
     }
-    match io.write(shared, &reply, take_ms, back) {
-        ReplySubmission::Submitted(permit, delivered) => {
+    match io.write(request, shared, &reply, take_ms, back) {
+        ReplySubmission::Submitted(permit, result) => {
             // Until delivery a shorter renewal leaves the old deadline in effect.
-            let settled = shared.complete_original(permit, delivered);
+            let (delivered, settled) = settle_submitted(shared, permit, result).map_err(Some)?;
             let back = settled.details();
             if settled.disposition == GrantDisposition::Effective {
                 if !delivered || back.shortens_on_delivery() {
@@ -503,10 +679,14 @@ fn handle_client_ranked(shared: &Shared, io: &Io, connected_at: u64, rank: usize
             let withdrawn = withdrawn_before_reply_line(unix_ms_now(), settled.details());
             shared.log.push_decision_waited(&withdrawn, RECORD_MS);
             let refusal = Reply::Refused { refusal, cap: shared.cap_seconds };
-            let _ = io.write(shared, &refusal, take_ms, None);
+            if let ReplySubmission::Ungated(Err(IoFailure::Unconfirmed)) = io.write(request, shared, &refusal, take_ms, None) {
+                return Err(None);
+            }
         }
         // A stale attempt has no authority over the original connection.
-        ReplySubmission::Ungated(_delivered) => {}
+        ReplySubmission::Ungated(Err(IoFailure::Unconfirmed)) => return Err(None),
+        ReplySubmission::Ungated(_) => {}
         ReplySubmission::Stale(_refusal) => {}
     }
+    Ok(())
 }

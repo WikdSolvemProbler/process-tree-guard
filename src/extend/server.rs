@@ -12,7 +12,7 @@ use crate::sys::windows::{
 
     CreateEventW, CreateIoCompletionPort, Handle, INVALID_HANDLE, PostQueuedCompletionStatus,
 
-    SetEvent, SetInformationJobObject, checked, os_error, secure_random_16,
+    SetEvent, SetInformationJobObject, WAIT_OBJECT_0, checked, os_error, raw_handle, secure_random_16,
 
 };
 /// What the run asks of its channel: the cap and the audit file. `exception` is set when the
@@ -21,6 +21,21 @@ pub struct Settings {
     pub max_seconds: f64,
     pub log_path: Option<std::sync::Arc<Path>>,
     pub exception: Option<Exception>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ExtensionShutdown {
+    Confirmed,
+    PipeIoUnconfirmed,
+    WorkersUnconfirmed,
+}
+
+pub(super) fn worker_terminal_until(thread: &JoinHandle<()>, deadline: Instant) -> bool {
+    let handle = raw_handle(thread);
+    crate::engine::wait_with_deadline(|| {
+        let left = deadline.saturating_duration_since(Instant::now()).as_millis() as u64;
+        (left != 0).then_some(left)
+    }, None, &[handle]) == WAIT_OBJECT_0
 }
 
 /// A running channel: the instances of the pipe, the threads that serve them and watch the job, and the deadline.
@@ -36,11 +51,8 @@ pub struct Extension {
     pub(super) started: u64,
     /// The name of the channel, for `PROCESS_TREE_GUARD_CHANNEL`.
     pub channel: String,
-    /// Whether `shutdown` has already run: it is called explicitly
-    /// at the end of a run and again by `Drop`, and the second call
-    /// must not repeat the first's work (its clock read for the
-    /// final notices, its lock passes and its log finish).
-    pub(super) shutdown_done: bool,
+    /// Shutdown is attempted once and retains that attempt's outcome.
+    pub(super) shutdown_status: Option<ExtensionShutdown>,
 }
 
 /// The channel name of a run: the pipe prefix and 32 hexadecimal
@@ -143,11 +155,12 @@ impl Extension {
             wake: wake as usize,
             publication: snapshot::Publication::new(),
             stopping: AtomicBool::new(false),
+            io_unconfirmed: AtomicBool::new(false),
             serving: AtomicUsize::new(server_count),
         });
         // From here on a failure drops the extension, which closes whatever exists.
         let mut extension = Extension {
-            shared: shared.clone(), pipes: [std::ptr::null_mut(); INSTANCES as usize], stop, port: std::ptr::null_mut(), wake, servers: Vec::new(), monitor: None, accountant: None, started, channel, shutdown_done: false,
+            shared: shared.clone(), pipes: [std::ptr::null_mut(); INSTANCES as usize], stop, port: std::ptr::null_mut(), wake, servers: Vec::new(), monitor: None, accountant: None, started, channel, shutdown_status: None,
         };
         let for_note = shared.clone();
         let made = (|| -> Result<(), GuardError> {
@@ -226,6 +239,9 @@ impl Extension {
 
 
     pub(crate) fn observe_deadline(&self) -> snapshot::Remaining {
+        // A pipe fault must wake the supervisor out of even a live hold.
+        // The engine checks the fault before classifying the native wait.
+        if self.io_unconfirmed() { return snapshot::Remaining::Expired; }
         self.shared.publication.remaining(self.shared.base_deadline, self.shared.job as Handle)
     }
 
@@ -256,37 +272,50 @@ impl Extension {
         self.shared.seal_grants();
     }
 
+    pub(crate) fn io_unconfirmed(&self) -> bool {
+        self.shared.io_unconfirmed.load(Ordering::SeqCst)
+    }
+
     /// Seconds since the run began.
     pub fn elapsed_seconds(&self) -> f64 {
         tick().saturating_sub(self.started) as f64 / 1000.0
     }
 
-    /// Stop the threads, cancel what they wait for and close the handles.
-    pub fn shutdown(&mut self) {
-        if self.shutdown_done {
-            return;
-        }
-        self.shutdown_done = true;
+    /// Signal stop and use only the remainder of the tree's existing
+    /// teardown deadline to join every original worker.
+    pub(crate) fn shutdown(&mut self, deadline: Instant) -> ExtensionShutdown {
+        if let Some(status) = self.shutdown_status { return status; }
+        self.shutdown_status = Some(ExtensionShutdown::WorkersUnconfirmed);
         self.seal_grants();
         self.shared.stopping.store(true, Ordering::SeqCst);
         unsafe {
-            if !self.stop.is_null() {
-                SetEvent(self.stop);
-            }
-            for pipe in &self.pipes {
-                if !pipe.is_null() {
-                    CancelIoEx(*pipe, std::ptr::null_mut());
+            if !self.stop.is_null() && SetEvent(self.stop) == 0 {
+                // Ordinarily the stop event wakes each worker to cancel its
+                // own original request. Try the retained handles if signaling fails.
+                for pipe in &self.pipes {
+                    if !pipe.is_null() {
+                        CancelIoEx(*pipe, std::ptr::null_mut());
+                    }
                 }
             }
             if !self.port.is_null() {
                 PostQueuedCompletionStatus(self.port, 0, 0, std::ptr::null_mut());
             }
         }
-        // The stop event and completion packet wake the pipe and port waits. Join
-        // every producer before the final audit pass and before closing its handles.
-        // A serve thread started by another is joined by the thread that started it.
+        // An original thread handle must signal before its Rust join. A
+        // serve thread started by another is joined by the thread that started it.
+        for thread in self.servers.iter().chain(self.monitor.iter()).chain(self.accountant.iter()) {
+            if !worker_terminal_until(thread, deadline) {
+                return ExtensionShutdown::WorkersUnconfirmed;
+            }
+        }
         for thread in self.servers.drain(..).chain(self.monitor.take()).chain(self.accountant.take()) {
             let _ = thread.join();
+        }
+        if self.io_unconfirmed() {
+            // Worker retirement does not settle its last native I/O.
+            self.shutdown_status = Some(ExtensionShutdown::PipeIoUnconfirmed);
+            return ExtensionShutdown::PipeIoUnconfirmed;
         }
         {
             let mut state = self.shared.lock();
@@ -297,7 +326,7 @@ impl Extension {
         }
         // The last lines get a moment to be written. A destination that does not take
         // them (a standard error nobody reads) is left behind: the process is about to end.
-        self.shared.log.finish(LOG_FLUSH_MS);
+        self.shared.log.finish_before(deadline);
         unsafe {
             for pipe in &mut self.pipes {
                 if !pipe.is_null() {
@@ -312,11 +341,25 @@ impl Extension {
                 }
             }
         }
+        self.shutdown_status = Some(ExtensionShutdown::Confirmed);
+        ExtensionShutdown::Confirmed
     }
 }
 
 impl Drop for Extension {
     fn drop(&mut self) {
-        self.shutdown();
+        if self.shutdown_status.is_none() {
+            // Partial construction releases its gated workers without
+            // permission to enter their bodies. There is no launched child.
+            let deadline = Instant::now() + Duration::from_millis(u64::from(crate::engine::TEARDOWN_BUDGET_MS));
+            if self.shutdown(deadline) != ExtensionShutdown::Confirmed {
+                // Retain the partial graph if an original worker does not
+                // retire. None of its gated bodies was authorized to run.
+                std::mem::forget((
+                    self.shared.clone(), self.pipes, self.stop, self.port, self.wake,
+                    std::mem::take(&mut self.servers), self.monitor.take(), self.accountant.take(),
+                ));
+            }
+        }
     }
 }

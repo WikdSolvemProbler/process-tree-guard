@@ -812,6 +812,7 @@ pub(super) struct Shared {
     pub(super) wake: usize,
     pub(super) publication: snapshot::Publication,
     pub(super) stopping: AtomicBool,
+    pub(super) io_unconfirmed: AtomicBool,
     /// Serve threads running: one at the start of the run, and one more for
     /// each instance a connection has called into service, up to INSTANCES.
     pub(super) serving: AtomicUsize,

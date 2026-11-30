@@ -93,7 +93,7 @@ impl Drop for DeadlineTimer {
 /// rechecks the interrupt deadline after a backward system-clock adjustment.
 /// Failure to create or arm the timer refuses supervision instead of silently
 /// changing to a suspend-excluding relative deadline.
-pub(super) fn wait_with_deadline(remaining: impl FnMut() -> Option<u64>, wake: Option<Handle>, waits: &[Handle]) -> u32 {
+pub(crate) fn wait_with_deadline(remaining: impl FnMut() -> Option<u64>, wake: Option<Handle>, waits: &[Handle]) -> u32 {
     wait_with_deadline_observed(remaining, wake, waits, None)
 }
 
