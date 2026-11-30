@@ -1,0 +1,110 @@
+{
+  "schema": "windows-hosted-existing-suite-pass-summary-v1",
+  "source": {
+    "head_commit": "8a3a1a88bce64f0f0a312fa47f86cc84d08ceaf0",
+    "base_commit": "f76b2a900cef8735c975f88d6d92fbd499f0bcf0",
+    "tested_merge_commit": "c73ec51cbfa5c3b19bf241b12ac429c1360ad029"
+  },
+  "run": {
+    "url": "https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46426431260",
+    "job_id": 141874479213,
+    "architecture": "Windows x64 MSVC",
+    "job_conclusion": "success",
+    "integration_exit": 0,
+    "integration_command": "cargo test --release --locked --target x86_64-pc-windows-msvc --features testkit --test guard --test auto --test battery --test plugins_antigravity --no-fail-fast -- --nocapture --test-threads=1",
+    "controller": "Existing Windows Job helper with a 1,800-second whole-tree cap, a 32-minute step and a 45-minute job."
+  },
+  "reported_outer_libtest": {
+    "suites": [
+      {
+        "suite": "library",
+        "passed": 325,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 0,
+        "seconds": 6.66
+      },
+      {
+        "suite": "auto",
+        "passed": 22,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 0,
+        "seconds": 44.53
+      },
+      {
+        "suite": "battery",
+        "passed": 50,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 0,
+        "seconds": 93.6
+      },
+      {
+        "suite": "guard",
+        "passed": 84,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 0,
+        "seconds": 466.03
+      },
+      {
+        "suite": "plugins_antigravity",
+        "passed": 22,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 0,
+        "seconds": 16.91
+      }
+    ],
+    "passed": 503,
+    "failed": 0,
+    "ignored": 0,
+    "filtered": 0
+  },
+  "nested_libtest": {
+    "reported_passes": 1,
+    "filtered": 324,
+    "included_in_outer_total": false
+  },
+  "g60": {
+    "worker_roles": {
+      "extension-log-stderr": 1,
+      "extension-log-file": 1,
+      "extension-server": 4,
+      "extension-monitor": 1,
+      "extension-accounting": 1
+    },
+    "verified_workers": 8,
+    "rights": [
+      "THREAD_SUSPEND_RESUME",
+      "THREAD_TERMINATE"
+    ],
+    "ambient_SeDebugPrivilege_enabled": true,
+    "ambient_open_successes": 16,
+    "verified_privilege_disabled_open_denials": 16,
+    "native_error_WIN32_ACCESS_DENIED": 5,
+    "held_original_pre_and_post_wait_code": 258,
+    "thread_control_called": false
+  },
+  "conditional_not_asserted": [
+    "G95",
+    "G103"
+  ],
+  "scope_limits": [
+    "The function totals include their existing conditional scope. The two desktop-prompt checks require an opt-in absent from this hosted run.",
+    "This is a scoped hosted Windows x64 result. Prior local and hosted failures remain their original failed attempts.",
+    "G60 qualifies the logged fresh-access and held-worker liveness checks. Natural whole-tree cleanup, other platforms and benchmark performance have separate evidence."
+  ],
+  "receipts": {
+    "WINDOWS-INTEGRATION-CI-141874479213.log": {
+      "bytes": 644311,
+      "sha256": "fd5798f53db1f52ea9d0f0c36548caf1df897bc7020f7929ebb91afd0bbfde12"
+    },
+    "WINDOWS-INTEGRATION-CI-141856081595.log": {
+      "bytes": 636762,
+      "sha256": "ea9168fe8f151279ebe1b8f1b4d9e97f2bf281a030663890da4f40a1f39eaa70",
+      "role": "Earlier failed hosted attempt, unchanged"
+    }
+  }
+}

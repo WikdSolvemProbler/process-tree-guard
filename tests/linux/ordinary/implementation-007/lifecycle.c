@@ -246,11 +246,14 @@ static _Noreturn void run_payload(struct ptg220_helper_startup *start, struct sc
         const long native_result = native(SYS_execve, (long)start->request.path,
                                           (long)start->request.argv, (long)start->request.envp,
                                           0, 0);
-        result = native_result < 0 ? (int)native_result : -EPROTO;
+        if (native_result < 0) {
+            scope->exec_errno = (int)-native_result;
+            atomic_store_explicit(&scope->exec_stage, 2, memory_order_release);
+        } else {
+            /* A successful exec cannot return to this image. */
+            atomic_store_explicit(&scope->exec_stage, 0, memory_order_release);
+        }
     }
-    const int failure = -result;
-    scope->exec_errno = failure;
-    atomic_store_explicit(&scope->exec_stage, 2, memory_order_release);
     leave(125);
 }
 

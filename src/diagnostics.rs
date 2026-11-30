@@ -685,7 +685,7 @@ mod tests {
             let original_opens = fresh_opens(original, tid);
             let ambient_live = original_opens.iter().all(|&(_, before, _, after)|
                 before == WAIT_TIMEOUT && after == WAIT_TIMEOUT);
-            let require_ambient_denial = original_enabled.is_empty();
+            let require_ambient_denial = !original_enabled.contains(&debug_luid);
             let ambient_ok = ambient_live && (!require_ambient_denial || original_opens.iter()
                 .all(|&(_, _, error, _)| error == Some(5)));
             let ambient = format!("ambient enabled LUIDs={original_enabled:?}, SeDebugPrivilege enabled={}, ambient denial required={require_ambient_denial}, ambient checks passed={ambient_ok}, original fresh opens={original_opens:?}",
