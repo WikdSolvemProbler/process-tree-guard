@@ -1,0 +1,218 @@
+{
+  "schema": "windows-hosted-full-suite-success-summary-v1",
+  "status": "Completed Windows x64 counted-once suite with 648 passes and four expected skips.",
+  "workflow": {
+    "platform": "GitHub-hosted Windows x64",
+    "pull_request": 15,
+    "run_id": 46523829457,
+    "run_attempt": 1,
+    "run_conclusion": "success",
+    "completed_successful_jobs": 7,
+    "job_id": 142219425209,
+    "job_conclusion": "success",
+    "pull_request_head": "6cf5f4fcdbf42000d32b91dac5690d4bd0e74d1d",
+    "tested_checkout": "006401c70c57ac6b19b1a96b6fcbb450f2d2f74a",
+    "release_build_upload_suite_and_evidence_steps": [
+      7,
+      8,
+      9,
+      10
+    ],
+    "clippy_run_id": 46523829560,
+    "clippy_conclusion": "success"
+  },
+  "counted_once_suite": {
+    "native_exit": 0,
+    "elapsed_seconds": 399.588,
+    "outcomes": {
+      "total": 652,
+      "pass": 648,
+      "fail": 0,
+      "skip": 4,
+      "error": 0
+    },
+    "unique_certificates": 652,
+    "all_certificates_bound_to_tested_checkout": true,
+    "skipped": [
+      "test_campaign_logic.BatteryExitContractTests.test_real_battery_refuses_stale_case_a_without_windows",
+      "test_campaign_logic.CensusConsistencyTests.test_recorded_split_matches_the_derived_split",
+      "test_campaign_logic.Round26LandingTests.test_runner_non_unicode_shape_names_its_presentation_limit_here",
+      "test_guard_families.NegativeControlTests.test_missing_binary_raises_binary_missing"
+    ],
+    "custody_scope": "The Windows Slot Job helper ran the command with the existing 1,200-second cap. The archive carries native status, cases and image receipts. Custody evidence is limited to those reported results."
+  },
+  "history": {
+    "previous_hosted_failure": {
+      "file": "windows-hosted-full652-9c071338-20261130-summary.json",
+      "checkout": "ae10cca03680824695bed8b68f70f2aaeace2fb5",
+      "native_exit": 1,
+      "outcomes": {
+        "pass": 646,
+        "fail": 2,
+        "skip": 4
+      },
+      "same_case_id_set_and_skips": true,
+      "changed_case_ids_now_passing": [
+        "test_coverage_families.F8AntigravityTests.test_antigravity_passes_an_already_wrapped_command",
+        "test_coverage_families.F8AntigravityTests.test_antigravity_rewrites_a_plain_run_command"
+      ]
+    },
+    "previous_local_failure": {
+      "file": "windows-current-full652-20261130-summary.json",
+      "source_commit": "94553dd8be80d543d9eb5dc9eb2d3fbf424dad35",
+      "outcomes": {
+        "pass": 638,
+        "fail": 10,
+        "skip": 4
+      },
+      "formerly_failing_cases_verified_passing": 10
+    },
+    "scope": "The earlier outcomes remain preserved for their own tested trees and environments."
+  },
+  "earlier_cargo_steps": {
+    "separately_reported_library": {
+      "passed": 328,
+      "failed": 0,
+      "ignored": 0,
+      "filtered": 0
+    },
+    "separately_reported_integration": {
+      "auto": 22,
+      "battery": 50,
+      "guard": 84,
+      "plugins_antigravity": 22,
+      "failed": 0,
+      "ignored": 0,
+      "filtered": 0
+    },
+    "scope": "Separate Rust test receipts outside the counted-once suite total."
+  },
+  "suite_inputs": {
+    "staged": [
+      {
+        "binary": "process-tree-guard.exe",
+        "bytes": 865280,
+        "sha256": "7fb76f82432d2fc82bad7688e8fc4728533023a82cd4e19c559f9b27fd02aee8"
+      },
+      {
+        "binary": "process-tree-guard-deadline.exe",
+        "bytes": 763392,
+        "sha256": "8972b11fa3903486c5843b079229dd69a0ab6cf08fe883b2187bfebac8737865"
+      },
+      {
+        "binary": "process-tree-guard-gate.exe",
+        "bytes": 297984,
+        "sha256": "e28bf704df3ab0e5a26c5ea2dbde7bcf07a639416338834452a5896c5c375c8a"
+      },
+      {
+        "binary": "process-tree-guard-contain.exe",
+        "bytes": 382464,
+        "sha256": "c1662e39cb58bea8d9b8dc0f6d07c90a422218e23e033a49ea2aa9359ded450c"
+      },
+      {
+        "binary": "ptg.exe",
+        "bytes": 865280,
+        "sha256": "d72647f8863ab585925cc498ed556ec18342402da527466dc9af13e28dbce991"
+      },
+      {
+        "binary": "testkit.exe",
+        "bytes": 673280,
+        "sha256": "54febae361b010f14c6140fe6e617c94c376babcdbf7e794b40d443c4076d2ec"
+      }
+    ],
+    "reported_post_hash_matches": 6
+  },
+  "shipping_artifact": {
+    "artifact_id": 15429651915,
+    "zip": {
+      "bytes": 1614026,
+      "sha256": "238269f43d737eb5169f525c77efc8ee204e47e2e5a43d40e869eb24659dbe2f",
+      "entries": 5
+    },
+    "windows_target": "x86_64-pc-windows-msvc",
+    "final_cargo_release_program_features": [],
+    "verified_against_pre_upload_log_and_suite_inputs": true,
+    "inspected_archive_images_executed": false,
+    "images": [
+      {
+        "binary": "process-tree-guard.exe",
+        "bytes": 865280,
+        "sha256": "7fb76f82432d2fc82bad7688e8fc4728533023a82cd4e19c559f9b27fd02aee8",
+        "machine": "AMD64",
+        "optional_header": "PE32+"
+      },
+      {
+        "binary": "process-tree-guard-deadline.exe",
+        "bytes": 763392,
+        "sha256": "8972b11fa3903486c5843b079229dd69a0ab6cf08fe883b2187bfebac8737865",
+        "machine": "AMD64",
+        "optional_header": "PE32+"
+      },
+      {
+        "binary": "process-tree-guard-gate.exe",
+        "bytes": 297984,
+        "sha256": "e28bf704df3ab0e5a26c5ea2dbde7bcf07a639416338834452a5896c5c375c8a",
+        "machine": "AMD64",
+        "optional_header": "PE32+"
+      },
+      {
+        "binary": "process-tree-guard-contain.exe",
+        "bytes": 382464,
+        "sha256": "c1662e39cb58bea8d9b8dc0f6d07c90a422218e23e033a49ea2aa9359ded450c",
+        "machine": "AMD64",
+        "optional_header": "PE32+"
+      },
+      {
+        "binary": "ptg.exe",
+        "bytes": 865280,
+        "sha256": "d72647f8863ab585925cc498ed556ec18342402da527466dc9af13e28dbce991",
+        "machine": "AMD64",
+        "optional_header": "PE32+"
+      }
+    ]
+  },
+  "suite_artifact": {
+    "artifact_id": 15429533009,
+    "zip": {
+      "bytes": 581079,
+      "sha256": "71f97b91edda475ffb2f2cd4a55ad5f524f076e18662eba20b733da948b4fd36",
+      "entries": 659
+    },
+    "extracted_entry_bytes_verified": 659,
+    "raw_receipts": {
+      "suite_index": {
+        "bytes": 1134,
+        "sha256": "8c49bf7f4d1a75b648c3c1a240f1e1533cfad14387e9204d69dfbfd7888274b6"
+      },
+      "suite_input_image_manifest": {
+        "bytes": 1134,
+        "sha256": "b25f09c8fad1d23a5ff878d8713ca5f0b4cbf51f146b3cebc53d78090abfd942"
+      },
+      "suite_post_image_manifest": {
+        "bytes": 305,
+        "sha256": "00c12bd60031dbb53269118d6a97af62a2fcc5545ad320b1fa9053f881e0eb46"
+      },
+      "checkout_receipt": {
+        "bytes": 41,
+        "sha256": "6ff2704ce79aaedeb637a93a14994c98d20b2a795e49353348bf2a39218d05b2"
+      },
+      "native_exit_receipt": {
+        "bytes": 3,
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+      },
+      "suite_stdout": {
+        "bytes": 218,
+        "sha256": "1bd26c55f85526ed76434be4dc84a3d88187b442f068777d1bc329f053dcfd3e"
+      },
+      "suite_stderr": {
+        "bytes": 771,
+        "sha256": "95213b07cc2eaa84d0c8cab35e0c64e292f7839e38a70773d6906e7f572d1260"
+      },
+      "shipping_verification": {
+        "bytes": 1403,
+        "sha256": "6642c90ca5a5fe932235d8669373fa16076a3655ffb2a93760d1c1c850416c40"
+      }
+    }
+  },
+  "scope": "Hosted regression-suite results and shipping byte identities for the specified job. The certificate index carries a historical SysPrims 0.2.4 reference label. Scope excludes fresh rival measurements, comparative benchmarks and win rates."
+}
