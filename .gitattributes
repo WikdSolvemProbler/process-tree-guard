@@ -40,6 +40,9 @@ tests/evidence/windows-fast-slot-stdio-20261130-summary.json -text whitespace=cr
 # Preserve the repaired Linux deadline qualification bytes.
 tests/evidence/linux-ordinary-result-cause-deadline-20261130-summary.json -text whitespace=cr-at-eol
 
+# Preserve the prospective client-integration comparison inputs.
+tests/benchmark/windows-client-integration-bisection-20261130-* -text whitespace=cr-at-eol
+
 # Preserve the startup phase diagnostic evidence bytes.
 tests/evidence/windows-startup-phases-20261129-summary.json -text
 tests/evidence/windows-createprocess-phases-20261129-summary.json -text
