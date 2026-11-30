@@ -1,0 +1,135 @@
+{
+  "schema": "linux-protected-intake-watchdog-loss-build-attempt-v1",
+  "scope": "Build-attempt evidence only for an experimental x86-64 GNU/Linux ordinary Manual fixture. No fault-test outcome.",
+  "attempts": {
+    "377": {
+      "attempted": false,
+      "disposition": "Automated security review stopped authoring of the proposed fault-test packet on possible cybersecurity risk. No fault test ran and no product outcome was observed."
+    },
+    "376-001": {
+      "attempted": false,
+      "disposition": "Source review held dispatch because the nested guest command still named the preceding actor payload length and digest.",
+      "recipe": {
+        "bytes": 13464,
+        "sha256": "bb5749f0e7bc9a9bd911cb821a4bdf9020cfcac93fcbfc02a07122e612c0792c"
+      },
+      "launch": {
+        "bytes": 1956,
+        "sha256": "eb9c33b70293f70f78b5509b68a75525e2fb7a1169e51d84810b1d64ad18842f"
+      }
+    },
+    "376-002": {
+      "attempted": true,
+      "outer_exit": 1,
+      "ssh_exit": 125,
+      "carrier_timed_out": false,
+      "carrier_elapsed_seconds": 110.5,
+      "status": "failed",
+      "failure_stage": "Final guest coordinator evidence check retained the preceding ExecRefused consumer pin and rejected the correct watchdog-loss consumer. The local carrier then failed on the nonzero SSH result.",
+      "expected_by_stale_check": {
+        "bytes": 2774,
+        "sha256": "c07bd31772c5bfdcfa387b1759b2473df733d1b07bbee6c641807423114adc3a"
+      }
+    }
+  },
+  "source": {
+    "archive_base_commit": "85aa70cee61c003090ce0508f135c32fecca1aa9",
+    "reconstruction": "The build used the recorded base and sealed protected-intake revision 004 source overlays. It did not use a checkout of the later main commit. The 16 overlay postimages match the 16 current repository files byte for byte.",
+    "protected_intake_revision": 4,
+    "current_checked_overlay_roles": 16,
+    "repository_roles": 178,
+    "effective_roles": 179,
+    "input_effective_inventory_sha256": "59379ba15db917bfe80f3ce0ae86763f23d7e5f52fdbf3299a52465f97ac4b03",
+    "final_effective_inventory_sha256": "59379ba15db917bfe80f3ce0ae86763f23d7e5f52fdbf3299a52465f97ac4b03",
+    "private_consumer": {
+      "bytes": 2036,
+      "sha256": "143ced68faf57a35e5957d7c225aa9a4ce5f5dff5aadff8315bf65aaa0afcc26"
+    }
+  },
+  "compile": {
+    "worker_reported_passed": true,
+    "native_commands": 45,
+    "original_command_terminals_confirmed": 45,
+    "native_commands_exit_zero": 45,
+    "retained_command_streams": 90,
+    "package_members": 151,
+    "archive": {
+      "bytes": 6507184,
+      "expanded_wire_bytes": 23256522,
+      "members": 127,
+      "sha256": "da19161fb663db6977427349de4eb4bb2f003406783e865dfcfafab7bab25393"
+    },
+    "archive_members_digest_verified": 127,
+    "linked_image_metadata": {
+      "caller": {
+        "bytes": 3060192,
+        "sha256": "26dd4614984e10c70f683304b4ad01f70ec8d574cd28cddccf05ed2a581f5909"
+      },
+      "helper": {
+        "bytes": 1226232,
+        "sha256": "f04e382f862d2f8ffa113e7ce00ba1ad110cb78b52b7c771759fbf5f676acd3e"
+      }
+    },
+    "candidate_executed": false,
+    "linked_images_extracted_for_this_report": false
+  },
+  "custody": {
+    "original_guest_ceiling_seconds": 200,
+    "actual_residual_manager_scope_seconds": 178,
+    "original_worker_terminal": true,
+    "original_scope_manager_exit": 0,
+    "held_cgroup_retirement_errno": {
+      "name": "ENODEV",
+      "number": 19
+    },
+    "terminal_unit_load_state": "not-found",
+    "failed_acquisition_cancellation_invoked": false
+  },
+  "receipts": {
+    "ORIGINAL-EXEC-TRACE-001.json": {
+      "bytes": 551,
+      "sha256": "4c1f37709c27734840a4ba7336416e0bc72e02b050df400648460bc147b53475"
+    },
+    "RESULT.json": {
+      "bytes": 8889679,
+      "sha256": "138c509e258e62f43d0390b3773374946bbd803f0c98ee7f7ac54ddcfc2bfe41"
+    },
+    "SSH.stdout": {
+      "bytes": 8840530,
+      "sha256": "7a71fd94d47057b6dcc5afa1e48e2ae7ffa729df1671a7bd32c97db6d89969f1"
+    },
+    "SSH.stderr": {
+      "bytes": 8084,
+      "sha256": "41fb299b519a6adc2f1e3880d292ac0b9df27ee9ca7e5af16ef2d4faddbfad90"
+    },
+    "SOURCE-INVENTORY-001.json": {
+      "bytes": 110420,
+      "sha256": "12b040b32659407c326b6268b7c780d6dad3a3c0a68d156b054ab659f0bf3947"
+    },
+    "OWNED-SOURCE-004.json": {
+      "bytes": 6341,
+      "sha256": "c6b1073eb172bde77a41262c9511d5fc523fc87ea468e2828f91bc4c53b859a5"
+    },
+    "PROTECTED-INTAKE-004.patch": {
+      "bytes": 109237,
+      "sha256": "7df96b0c1525da1ce5d09190ece29a29092243f48a9c04d11c93841a304cb634"
+    },
+    "consumer.rs": {
+      "bytes": 2036,
+      "sha256": "143ced68faf57a35e5957d7c225aa9a4ce5f5dff5aadff8315bf65aaa0afcc26"
+    },
+    "LAUNCH.json": {
+      "bytes": 1956,
+      "sha256": "3603124fe54c4dfeb34cf5479f7c902850b2b8f6912cf3d150c35249e9d7a4bc"
+    },
+    "SEAL.json": {
+      "bytes": 4144,
+      "sha256": "f5748c0c659f1e857cf1f1822ca71ff6b6420a0551f8cd5e8c9867992acf9427"
+    },
+    "RECIPE.json": {
+      "bytes": 13464,
+      "sha256": "5ac5902bb49cc469b3a3f51c19e5e20bd05a45f4c76a31ad6775efc20518d0f5"
+    }
+  },
+  "limits": "Native command and artifact records establish compilation and link observations. The outer attempt remains failed. The proposed fault case was never run. No native watchdog-loss, product cleanup, security, default activation, or performance conclusion follows. Host paths, raw process identifiers, routes, and absolute clocks are omitted."
+}
