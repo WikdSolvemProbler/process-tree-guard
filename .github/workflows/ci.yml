@@ -144,6 +144,15 @@ jobs:
             --target x86_64-unknown-linux-gnu --features linux-separate-service \
             --bin process-tree-guard-client -- --test-threads=1
 
+      - name: Build the opt-in ordinary Linux library, release
+        timeout-minutes: 4
+        env:
+          PTG_ORDINARY_CC: /usr/bin/gcc-13
+          PTG_ORDINARY_AR: /usr/bin/ar
+        run: |
+          timeout --signal=KILL 180s cargo build --release --locked --offline \
+            --target x86_64-unknown-linux-gnu --features linux-ordinary-library --lib
+
       - name: Record native Linux program checksums
         working-directory: target/x86_64-unknown-linux-gnu/release
         timeout-minutes: 1
