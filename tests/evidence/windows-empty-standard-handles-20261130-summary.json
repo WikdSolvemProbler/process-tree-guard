@@ -1,0 +1,488 @@
+{
+  "schema": "process-tree-guard-windows-empty-standard-handles-v1",
+  "base_commit": "2517a5f255bdab077cc5c47332ee0a7768ca894f",
+  "status": "SOURCE_CONTRACT_REPAIR_WITH_FIVE_SELECTED_NATIVE_CASES_PASSED",
+  "problem": "The process-owning Windows CLI kept STARTF_USESTDHANDLES when no valid standard handles were selected, while setting bInheritHandles false. That violates the documented startup contract. No native failure of the prior image was established here.",
+  "change": "Clear STARTF_USESTDHANDLES for every empty selection, extending the existing returning-library behavior to the CLI. Keep supplied and partial slots, console probe/flags, atomic Job assignment, suspended creation, original handles, owners, deadlines and cleanup. Correct the B46 description of its existing discarded streams.",
+  "sources": [
+    {
+      "path": "src/engine.rs",
+      "bytes": 38967,
+      "sha256": "0efd1b419e7b5694b69b343576ff79bb101f82c7f383a3147620034c6a351f3d"
+    },
+    {
+      "path": "tests/battery.rs",
+      "bytes": 131851,
+      "sha256": "f00644d27745a53045832221a53851f8cc5f9db705a59ea029ad5f0485181654"
+    },
+    {
+      "path": "tests/guard.rs",
+      "bytes": 263675,
+      "sha256": "3a1cbdf379be8d6a3319d22b758ee731e4689583c21fe3d53a125d852e80f838"
+    },
+    {
+      "path": "tests/support/testkit.rs",
+      "bytes": 87992,
+      "sha256": "2e14ad29cce30252b570dc5fddde26fa07e42ab180009c0eef711a7e9f6e0a61"
+    },
+    {
+      "path": "tests/common/mod.rs",
+      "bytes": 61734,
+      "sha256": "dab8086a4e85acc6ea5e58f47afd2d96daed46f6e57b7a5d9215164cf709f943"
+    },
+    {
+      "path": "Cargo.toml",
+      "bytes": 3230,
+      "sha256": "4aa19a553f786f260653150f8cbdaf0227f13c6ac216efad63c3edc7a1c01388"
+    },
+    {
+      "path": "Cargo.lock",
+      "bytes": 214,
+      "sha256": "69fd90e3c63ee27bfba8e7d91bd23a1d979c7f17756610f2757bfc3c3ff04644"
+    }
+  ],
+  "references": [
+    {
+      "url": "https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/ns-processthreadsapi-startupinfow",
+      "basis": "STARTF_USESTDHANDLES requires inheritable handles and true bInheritHandles; omitted flag permits OS defaults."
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw",
+      "basis": "The caller must supply valid standard-handle fields; the native creation call does not validate them."
+    }
+  ],
+  "rejected_optimization": "Current engine has no payload DACL hardening to remove after CreateProcessW. The earlier hardening operates on the guard itself. No creation-time payload security descriptor was added.",
+  "build_attempts": [
+    {
+      "id": "387-001",
+      "root_exit": 1,
+      "carrier_exit": 98,
+      "original_joined": true,
+      "streams_joined": true,
+      "disposition": "Preserved private-station 120-second timeout. Six generated images copied to FIRST-BUILD-IMAGES before cache reuse. B46 comment/label changed after launch; post-input comparison records that sole changed pinned source. This attempt does not qualify a complete build or frozen source set."
+    },
+    {
+      "id": "388-001",
+      "root_exit": 1,
+      "carrier_exit": 125,
+      "original_joined": true,
+      "streams_joined": true,
+      "disposition": "The existing windows_slot_job CLI accepts only the fixed --build 1800 argument. This --build 200 invocation was rejected before the Cargo command. Preserved without rescore."
+    },
+    {
+      "id": "388-002",
+      "root_exit": 0,
+      "carrier_exit": 0,
+      "original_joined": true,
+      "streams_joined": true,
+      "cargo_reported_duration": "2m 10s",
+      "changed_post_pins": 0,
+      "disposition": "Successful cached resume of the same all-targets release build after both earlier attempts were terminal. Existing helper function imported with explicit 200-second build deadline; windowless redirected carrier host cap215 and outer tree guard240. The pinned set is a direct input census, not all transitive executable code or Python bytecode provenance.",
+      "checked_direct_input_pins": 153
+    }
+  ],
+  "build_command": "cargo +stable-x86_64-pc-windows-msvc build --release --offline --locked --jobs 1 --target x86_64-pc-windows-msvc --features testkit --all-targets (explicit manifest and retained target directory, through call vcvars64.bat)",
+  "images": [
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-387-001\\retained-target\\x86_64-pc-windows-msvc\\release/process-tree-guard.exe",
+      "bytes": 849408,
+      "sha256": "e3cc5051ff6fc19fc5a64f4d0e11d3583a1ab20c317ec16c0777c35dd212e243"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-387-001\\retained-target\\x86_64-pc-windows-msvc\\release/testkit.exe",
+      "bytes": 669696,
+      "sha256": "d8494119a26c60b8ac973cb546f22563fe9d4ac08a1f245a62dd8cc231f8df2a"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-387-001\\retained-target\\x86_64-pc-windows-msvc\\release/deps/guard-b80c4cff700f365c.exe",
+      "bytes": 3024384,
+      "sha256": "9cda76646b9c300ef46a9db1e302684809a6e07894deae5492c626b70af31c9b"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-387-001\\retained-target\\x86_64-pc-windows-msvc\\release/deps/battery-0dcc423cb0dbb502.exe",
+      "bytes": 2166272,
+      "sha256": "0fe73ce62cb230e6cfbd4c76facbd5c6dd3439f14d818974575c08f185179e71"
+    }
+  ],
+  "qualification": {
+    "root_exit": 0,
+    "root_elapsed_seconds": 5.4005109,
+    "carrier": {
+      "native_exit": 0,
+      "original_handle_retained": true,
+      "original_joined": true,
+      "streams_joined": true,
+      "observation_error": null
+    },
+    "result": {
+      "attempted": [
+        "g43_handles",
+        "g43_code_deadline",
+        "b45_b50",
+        "g25_owner",
+        "cli_absent"
+      ],
+      "passed": true
+    },
+    "station": {
+      "private_nonvisible_station": true
+    },
+    "matched_post_pins": 18,
+    "cases": [
+      {
+        "case": "g43_handles",
+        "cleanup_error": null,
+        "cleanup_native_exit": 0,
+        "error": null,
+        "native_exit": 0,
+        "original_terminal": true,
+        "slot_job": {
+          "active_after": 0,
+          "active_before": 1,
+          "terminated": true
+        }
+      },
+      {
+        "case": "g43_code_deadline",
+        "cleanup_error": null,
+        "cleanup_native_exit": 0,
+        "error": null,
+        "native_exit": 0,
+        "original_terminal": true,
+        "slot_job": {
+          "active_after": 0,
+          "active_before": 1,
+          "terminated": true
+        }
+      },
+      {
+        "case": "b45_b50",
+        "cleanup_error": null,
+        "cleanup_native_exit": 0,
+        "error": null,
+        "native_exit": 0,
+        "original_terminal": true,
+        "slot_job": {
+          "active_after": 0,
+          "active_before": 1,
+          "terminated": true
+        }
+      },
+      {
+        "case": "g25_owner",
+        "cleanup_error": null,
+        "cleanup_native_exit": 0,
+        "error": null,
+        "native_exit": 0,
+        "original_terminal": true,
+        "slot_job": {
+          "active_after": 0,
+          "active_before": 1,
+          "terminated": true
+        }
+      },
+      {
+        "case": "cli_absent",
+        "cleanup_error": null,
+        "cleanup_native_exit": 37,
+        "error": null,
+        "native_create": {
+          "error": null,
+          "return": 1
+        },
+        "native_exit": 37,
+        "original_terminal": true,
+        "payload_slots": [
+          "console-default",
+          "console-default",
+          "console-default"
+        ],
+        "requested_startup": {
+          "creation_flags": 525320,
+          "inherit_handles": false,
+          "startup_flags": 0,
+          "stdio": [
+            0,
+            0,
+            0
+          ]
+        },
+        "slot_job": {
+          "active_after": 0,
+          "active_before": 0,
+          "terminated": false
+        }
+      }
+    ],
+    "native_payload_shape": "present=[true, true, true] supplied=[false, false, false] file_types=[2, 2, 2] console_cp=437 console_modes=[Some(503), Some(3), Some(3)] slots=[\"console-default\", \"console-default\", \"console-default\"] child_set_event=false",
+    "endpoints": "Four existing integration functions each reported one passing libtest and empty stderr. The direct CLI retained original exit37, requested DETACHED_PROCESS plus atomic JOB_LIST, default startup without standard-handle inheritance; its TestKit payload classified three native console-default handles.",
+    "cleanup": "Each original process was natively terminal. The outer runner issued forced termination in four integration Jobs after observing one accounted member in each, then observed zero. The direct CLI outer Job was zero before and after drain without force. No natural retirement credit for forced cases or identity attribution for the accounted members.",
+    "quiet": "Private nonvisible station verified before the first test; inherited error-mode suppression and redirected windowless outer carrier. This is the tested private execution context, not a desktop-wide observation.",
+    "isolation": "Fresh absent pycache_prefix with -I -S -B -X; exact carrier and plan hashes checked by the outer command before invocation. Earlier unrun sealed packet retained separately."
+  },
+  "review": "Two independent Sol agents approved the same exact production hunk and the final sealed run and actual scope with zero unresolved objections.",
+  "limits": [
+    "No old-image A/B reproduction was run. The source precondition violation is established separately from the passing repaired-image observations.",
+    "Neither the guard live standard-handle table nor the internal zero-selection branch was instrumented. The direct case establishes requested startup and observed payload defaults.",
+    "No latency comparison, speed acceptance, full campaign rerun, Linux or macOS qualification follows from these selected cases.",
+    "Frozen q307 rows, q382 failed batch and all other prior failures remain unchanged. Overall benchmark and superiority requirements remain open.",
+    "Private plans, local paths and raw logs are retained locally. This summary and the existing test source do not constitute a standalone reproduction of the private-desktop driver."
+  ],
+  "receipts": [
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-387-001/FIRST-BUILD-IMAGES.json",
+      "bytes": 1625,
+      "sha256": "e4d424a9037b454c4c29454f47539feaa88de8512a122931233c541745776d82"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-387-001/LAUNCH.json",
+      "bytes": 455,
+      "sha256": "e4af045ef2c8ba1fe26a8e3922d37f70be5d4edff2da8ff121baafea1dbea338"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-387-001/ORIGINAL-EXEC-TRACE-001.json",
+      "bytes": 555,
+      "sha256": "3e39863d410a7ac1bc06fa0c6cacb77b002cf1a2cafa70eb476b133d81044fb5"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-387-001/PLAN.json",
+      "bytes": 33454,
+      "sha256": "9cc4a5dff8db75803349810d4b1cf6d4fba2932722c7f455fc87dcf0a74be510"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-387-001/POST-INPUT-DIFFERENCES.json",
+      "bytes": 174,
+      "sha256": "972b0c8e86a2a721eba4f5ff0fc501954673aac7029303f7ef02c20c0f725382"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-387-001/RESULT.json",
+      "bytes": 120,
+      "sha256": "4fdc4d7e541265c702274d494e8736135fb3a61c8dbef0cf783894b0c4ca0168"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-387-001/RUN.ps1",
+      "bytes": 3352,
+      "sha256": "93978aa8cdd5e757ab12ad181aa2786c25b9d5b05e75d0be80f2e29a87f3c652"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-387-001/stderr",
+      "bytes": 455,
+      "sha256": "1b73ac47d144d87b3bd94e0baf011a693a149d1936eb2ea2fe5cd882aedee0c1"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-387-001/stdout",
+      "bytes": 298,
+      "sha256": "3f85a2005cff9a1bd908048526aa8ddc0e75bd037c20b5b74f84b6b1425a049c"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-388-001/LAUNCH.json",
+      "bytes": 455,
+      "sha256": "2f669d62ba10bf6500dda4643bd7b26330d235f79f46495a10c7d1b2a9d93ba0"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-388-001/ORIGINAL-EXEC-TRACE-001.json",
+      "bytes": 140,
+      "sha256": "45e930e5601806673a2fe440fadbff0e539c0ab1c04c1eadeaa74a6675d5b186"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-388-001/PLAN.json",
+      "bytes": 35319,
+      "sha256": "4a5a7faebe9aee73a3e60bfe6ac34770d5538e317a02ffd75d8a91160a9d3d0d"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-388-001/RESULT.json",
+      "bytes": 121,
+      "sha256": "b6324b4ac4dff03929b2d70742af6804f6acd165f05eb177fb15bf17baa1bd65"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-388-001/RUN.ps1",
+      "bytes": 3352,
+      "sha256": "32504746bfc8f0fa4180b264fc7315b1be56795641a3b42313a667a218ce057a"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-388-001/stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-388-001/stdout",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-388-002/BUILD.py",
+      "bytes": 357,
+      "sha256": "498fa2573aa2b765a2a0833a1c48ddc8018b07354a80b30be233e7c660352313"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-388-002/LAUNCH.json",
+      "bytes": 455,
+      "sha256": "30a0e77ac195525550e5fec54bd1ad300e7e0a51e1b292e5f64be0a0ee800a4e"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-388-002/ORIGINAL-EXEC-TRACE-001.json",
+      "bytes": 566,
+      "sha256": "58add5456e25a4ed82088feba15f282a03acc1594bbdd83840465168e1eb6e5b"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-388-002/PLAN.json",
+      "bytes": 35704,
+      "sha256": "3a1d272237df451ebe5f4c8a62b125be2b6a34dc3c4095e6227a084097839f99"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-388-002/RESULT.json",
+      "bytes": 119,
+      "sha256": "1f03e5a4fdfe5b1737e348214b4741067a34c548d7de7d2288587275f9c16ef7"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-388-002/RUN.ps1",
+      "bytes": 3352,
+      "sha256": "32504746bfc8f0fa4180b264fc7315b1be56795641a3b42313a667a218ce057a"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-388-002/stderr",
+      "bytes": 390,
+      "sha256": "253f744ae4867103864b9c16a8ccbf1b41a4776a2dafcf26fbf137d8938df0c1"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-build-388-002/stdout",
+      "bytes": 298,
+      "sha256": "3f85a2005cff9a1bd908048526aa8ddc0e75bd037c20b5b74f84b6b1425a049c"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/b45_b50.case.json",
+      "bytes": 202,
+      "sha256": "bc97be854718d8b329e1105dfee0a8c36b562bd05b2ac12567dabe91916df8ed"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/b45_b50.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/b45_b50.stdout",
+      "bytes": 522,
+      "sha256": "926e7520093347b5ddf8d33fa5e653017dc37293743e82c01fcee6de4d5b6828"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/CARRIER.json",
+      "bytes": 119,
+      "sha256": "1f03e5a4fdfe5b1737e348214b4741067a34c548d7de7d2288587275f9c16ef7"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/cli_absent.case.json",
+      "bytes": 446,
+      "sha256": "0ffc1bbb29bf57e02d04c01dd5edd8a03c70d07b33c18aa579b1602e8d29c9a0"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/driver.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/driver.stdout",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/g25_owner.case.json",
+      "bytes": 204,
+      "sha256": "50175715dad3b3cba1946bf1f7f5a5cf5e582e8c6039bb891a72ae9431fc0fd8"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/g25_owner.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/g25_owner.stdout",
+      "bytes": 162,
+      "sha256": "5f670d66086a338a7fb705a4da7761e1a5f47b0a82a270a02b13c2c7a0d8402e"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/g43_code_deadline.case.json",
+      "bytes": 212,
+      "sha256": "7fe3afca842f8e08bde95860aa90e29e74f781135d3850150dae95a8b3e2669d"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/g43_code_deadline.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/g43_code_deadline.stdout",
+      "bytes": 342,
+      "sha256": "dca73e5e1a015a266829b866dab4435e00e91b1a690db83148d96170f9a535b5"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/g43_handles.case.json",
+      "bytes": 206,
+      "sha256": "ddfbb909dd0f36a897bb657ed5b52fe7de2485420668f3af00aba87ade59e583"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/g43_handles.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/g43_handles.stdout",
+      "bytes": 1497,
+      "sha256": "28512273af41d9f5455225e2cb17bf06d8320fa7ff8773b7bba62590293007e5"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/LAUNCH-UNRUN-001.json",
+      "bytes": 467,
+      "sha256": "92670455a161fd4ef7a1aaafdf6289c752d572fb6ae2615787e9289be2e36557"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/LAUNCH.json",
+      "bytes": 1267,
+      "sha256": "9f2cdcbaba97b2f5f5e99a389139ed575f7c755c84113d5ec4f172728362cf8f"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/ORIGINAL-EXEC-TRACE-001.json",
+      "bytes": 111,
+      "sha256": "a3aacd0bbba3220c1cbd47878493b3bb1cd93e91495da073073d7fbbebe5d7f5"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/PLAN-DRAFT-001.json",
+      "bytes": 3054,
+      "sha256": "95b51dd9f0abe1a0a22a191403b3dbc63fb4dcc13a18b56db3559bea1d26010d"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/PLAN-UNRUN-001.json",
+      "bytes": 7806,
+      "sha256": "a81d12122717ab24cae89fc49c00dca1e86bb6c539029dda83992e80f1b7210d"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/PLAN.json",
+      "bytes": 7769,
+      "sha256": "cbfa022f385677074211f07e49bb395e03a8ad73fdb0d809ee7649cd98402d7d"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/QUALIFICATION.py",
+      "bytes": 6512,
+      "sha256": "30f164fa2a4f52a4068301ddc236947c8cc696495afe1f9c17718deaab410ca2"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/RESULT.json",
+      "bytes": 106,
+      "sha256": "a6c89b8d6c33a8655e604e70a5dbe8cf7b6c3e3227245ae972a4ce55500aac67"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/RUN.ps1",
+      "bytes": 3383,
+      "sha256": "996595791aa5be57013fa497fa7bc1a6b04d0f5d5e1fe174146f01f3c0f8a433"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/shape.txt",
+      "bytes": 250,
+      "sha256": "be31e9d6751b1940a68e822753918baa6a97258a094ee43cd55fc0f3a683f8eb"
+    },
+    {
+      "path": "target\\codex-security\\windows-empty-stdio-qualification-389-001/STATION.json",
+      "bytes": 37,
+      "sha256": "42255a7060c49ce3c7a1739d5dd194c26fc3026aa5567dd2c807c19bffd33951"
+    }
+  ]
+}

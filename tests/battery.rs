@@ -208,12 +208,12 @@ fn b45_to_b50_streams() {
     let result = guarded("10", &[testkit(), "stdin-empty"]);
     checks.check("B45", "stdin from NUL", result.code == 0 && result.out().contains("True"), format!("{} stdout {:?}", detail(&result), result.out().trim()));
 
-    // The guard has no console and no real standard handles.
+    // Detached startup with all three streams discarded through Stdio::null().
     let mut command = Command::new(guard());
     command.args(["--timeout", "10", "--", testkit(), "exit", "3"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     command.creation_flags(0x8); // DETACHED_PROCESS
     let code = run_status(command, 30);
-    checks.check("B46", "guard with no console and no std handles", code == 3, format!("exit {}", code));
+    checks.check("B46", "detached guard with discarded standard streams", code == 3, format!("exit {}", code));
 
     let size: u64 = 200 * 1024 * 1024;
     let command = guard_cmd(&["--timeout", "60", "--", testkit(), "out-bytes", &size.to_string()]);

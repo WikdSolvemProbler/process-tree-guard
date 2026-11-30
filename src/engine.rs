@@ -544,11 +544,14 @@ fn run_job_core<D: Decisions>(
             // Attribute preparation precedes the fixed clock anchor. Failure,
             // including unsupported JOB_LIST, never falls back to a launch gap.
             let mut job_list = [job];
-            // Returning hosts may own unrelated inheritable handles.
-            // Limit this launch to the standard handles selected above.
-            if !process_cli && inherited_count == 0 {
+            // An empty selection uses Windows' standard-handle defaults with
+            // inheritance disabled. STARTF_USESTDHANDLES requires inherited
+            // handles, including for a process-owning CLI invocation.
+            if inherited_count == 0 {
                 startup.startup.flags &= !STARTF_USESTDHANDLES;
             }
+            // Returning hosts may own unrelated inheritable handles.
+            // Limit this launch to the standard handles selected above.
             let restrict = Some(&mut inherited[..inherited_count]);
             let mut attribute_stack = [AttributeBlock([0; 16]); 8];
             let mut attributes = JobAttributeList::new(&mut attribute_stack, &mut job_list, restrict, !process_cli)?;
