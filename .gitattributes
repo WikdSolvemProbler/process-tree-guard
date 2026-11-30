@@ -46,3 +46,4 @@ tests/benchmark/windows-20261129-q307/frozen-laptop_launch.py.txt whitespace=-bl
 tests/evidence/windows-returning-client-lifetime-20261130-summary.json -text whitespace=cr-at-eol
 tests/evidence/windows-server-repair-startup-20261130-* -text whitespace=cr-at-eol
 tests/evidence/windows-server-repair-stock-trace-20261130-* -text whitespace=cr-at-eol
+tests/evidence/windows-client-io-custody-20261130-summary.json -text whitespace=cr-at-eol

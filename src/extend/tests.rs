@@ -2426,12 +2426,19 @@
     #[test]
     fn a_client_that_has_closed_its_end_of_the_pipe_is_gone() {
         unsafe {
+            use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+            let make_pipe = |name: &str| {
+                let pipe = CreateNamedPipeW(wide(name).as_ptr(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
+                    PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS, 1, 512, 512, 0, std::ptr::null_mut());
+                assert!(pipe != INVALID_HANDLE, "make the pipe");
+                OwnedHandle::from_raw_handle(pipe)
+            };
             let name = format!("{}test-{}-{}-gone", PIPE_PREFIX, std::process::id(), tick());
-            let pipe = CreateNamedPipeW(wide(&name).as_ptr(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
-                PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS, 1, 512, 512, 0, std::ptr::null_mut());
-            assert!(pipe != INVALID_HANDLE, "make the pipe");
+            let server = make_pipe(&name);
+            let pipe = server.as_raw_handle();
             let stop = CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null());
-            use std::os::windows::io::{FromRawHandle, OwnedHandle};
+            assert!(!stop.is_null(), "make the stop event");
+            let _stop_owner = OwnedHandle::from_raw_handle(stop);
             let client = OwnedHandle::from_raw_handle(connect(&name).expect("connect").expect("existing pipe"));
             let request = ServerRequest::new(None).expect("owned pipe event");
             assert!(request.accept(pipe, stop).expect("settled accept").is_some());
@@ -2441,10 +2448,19 @@
             assert_ne!(SetEvent(stop), 0);
             assert!(matches!(request.finish(pipe, stop, pending, READ_MS), Err(IoFailure::Native(WAIT_TIMEOUT))),
                 "the canceled original read must reach a terminal result");
-            assert_cancelled_client_test(client);
+            assert_cancelled_client_test(client, true);
             assert!(client_gone(pipe), "one that has closed its end is gone");
-            CloseHandle(pipe);
-            CloseHandle(stop);
+            // A disconnected instance needs a new accept before a client
+            // can reopen it. Use a fresh listening instance for the V1 leg.
+            drop(server);
+            let name = format!("{name}-v1");
+            let server = make_pipe(&name);
+            let pipe = server.as_raw_handle();
+            assert_ne!(crate::sys::windows::ResetEvent(stop), 0);
+            let client = OwnedHandle::from_raw_handle(connect(&name).expect("connect").expect("existing pipe"));
+            assert!(request.accept(pipe, stop).expect("settled second accept").is_some());
+            assert_cancelled_client_test(client, false);
+            assert!(client_gone(pipe), "the V1 original has been reclaimed");
         }
     }
 

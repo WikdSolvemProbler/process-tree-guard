@@ -8,15 +8,11 @@ use super::*;
 
 use crate::sys::windows::{
 
-    CloseHandle, CreateEventW, CreateFileW, ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY,
-
-    FILE_FLAG_OVERLAPPED, GetLastError, Handle, INVALID_HANDLE, OPEN_EXISTING, Overlapped,
-
-    PIPE_READMODE_MESSAGE, ReadFile, ResetEvent, SECURITY_SQOS_PRESENT, SetNamedPipeHandleState,
-
-    WAIT_TIMEOUT, WaitNamedPipeW, WriteFile, checked, error_for, os_error, wide,
-
+    CreateFileW, ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY, FILE_FLAG_OVERLAPPED, GetLastError,
+    Handle, INVALID_HANDLE, OPEN_EXISTING, SECURITY_SQOS_PRESENT, WAIT_TIMEOUT,
+    WaitNamedPipeW, error_for, os_error, wide,
 };
+use std::os::windows::io::{FromRawHandle, OwnedHandle};
 // ---------------------------------------------------------------------- the client
 
 mod lease_exchange;
@@ -172,73 +168,6 @@ pub(super) fn client_error(code: u32) -> GuardError {
     }
 }
 
-/// The one overlapped event of a thread's exchanges, closed when the
-/// thread ends, so a host thread that ends takes no handle with it. An
-/// exchange is thread-confined by construction: it is made, waited on
-/// and finished inside one `exchange` call on one thread, exchanges on
-/// one thread are sequential, and no path inside an exchange — the
-/// write, `finish_io` and the read — calls back into an exchange, so
-/// the event is never shared between concurrent exchanges and never
-/// carries an operation that is still in flight when `exchange`
-/// returns (`finish_io` settles its operation before it returns).
-struct ExchangeEvent(Handle);
-
-impl Drop for ExchangeEvent {
-    fn drop(&mut self) {
-        if !self.0.is_null() {
-            unsafe { CloseHandle(self.0) };
-        }
-    }
-}
-
-thread_local! {
-    static EXCHANGE_EVENT: std::cell::RefCell<Option<ExchangeEvent>> = const { std::cell::RefCell::new(None) };
-}
-
-/// The handle of this thread's exchange event, creating it on the
-/// thread's first exchange only. The slot's borrow is released before
-/// the exchange itself, so only the handle is carried into it.
-fn exchange_event() -> Result<Handle, GuardError> {
-    EXCHANGE_EVENT.with(|slot| {
-        let mut slot = slot.borrow_mut();
-        if let Some(event) = slot.as_ref() {
-            return Ok(event.0);
-        }
-        let event = unsafe { CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null()) };
-        if event.is_null() {
-            return Err(os_error());
-        }
-        *slot = Some(ExchangeEvent(event));
-        Ok(event)
-    })
-}
-
-/// Send `request` on the open channel and read the reply, each step for at most
-/// `REPLY_MS`: a run that no longer answers is refused here, not waited for.
-pub(super) fn exchange(pipe: Handle, request: &[u8]) -> Result<Reply, GuardError> {
-    unsafe {
-        let mut mode = PIPE_READMODE_MESSAGE;
-        checked(SetNamedPipeHandleState(pipe, &mut mode, std::ptr::null_mut(), std::ptr::null_mut()))?;
-        let event = exchange_event()?;
-        // A completed read of an earlier exchange on this thread leaves
-        // the manual-reset event signalled, where a fresh event starts
-        // unsignalled, so it is reset before the write as well as
-        // between the write and the read.
-        ResetEvent(event);
-        let mut overlapped = Overlapped::with_event(event);
-        let mut written = 0u32;
-        let started = WriteFile(pipe, request.as_ptr() as *const c_void, request.len() as u32, &mut written, &mut overlapped) != 0;
-        finish_io(pipe, &mut overlapped, started, written, &[event], REPLY_MS).map_err(client_error)?;
-        ResetEvent(event);
-        let mut overlapped = Overlapped::with_event(event);
-        let mut reply = [0u8; REPLY_SIZE];
-        let mut read = 0u32;
-        let started = ReadFile(pipe, reply.as_mut_ptr() as *mut c_void, reply.len() as u32, &mut read, &mut overlapped) != 0;
-        let length = finish_io(pipe, &mut overlapped, started, read, &[event], REPLY_MS).map_err(client_error)?;
-        decode_reply(&reply[..length as usize]).ok_or_else(not_understood)
-    }
-}
-
 /// Ask the enclosing extendable run to hold the deadline of `target` for `seconds`
 /// from now. Refused with the reason when the run says no. The seconds are sent as
 /// they are, whatever they are: the run refuses an invalid or excessive request and
@@ -257,9 +186,8 @@ pub(crate) fn request_held(target: Target, token: Token, seconds: f64) -> Result
 /// Send one request to the channel `name`. None when the channel is not there.
 pub(super) fn ask(name: &str, target: Target, token: Token, seconds: f64) -> Result<Option<(Grant, u32)>, GuardError> {
     let Some(pipe) = connect(name)? else { return Ok(None) };
-    let outcome = exchange(pipe, &encode_request(target, token, seconds));
-    unsafe { CloseHandle(pipe) };
-    match outcome? {
+    let pipe = unsafe { OwnedHandle::from_raw_handle(pipe) };
+    match lease_exchange::legacy_exchange(pipe, &encode_request(target, token, seconds))? {
         Reply::Granted { seconds, until_unix_ms, held } => {
             // `decode_reply` has kept the time in range; the sum is checked all the same, since a panic here is a crash.
             let until = UNIX_EPOCH.checked_add(Duration::from_millis(until_unix_ms)).ok_or_else(not_understood)?;

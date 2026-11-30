@@ -29,9 +29,14 @@ pub(super) const TOKEN_BITS: u32 = 56;
 /// A token no other call of this process has used: the next number, from 1.
 pub(super) fn next_token() -> Result<Token, GuardError> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |token| {
-        (token < 1 << TOKEN_BITS).then(|| token + 1)
-    }).map_err(|_| GuardError("extension call tokens exhausted".into()))
+    let mut token = NEXT.load(Ordering::Relaxed);
+    while token < (1u64 << TOKEN_BITS) {
+        match NEXT.compare_exchange_weak(token, token + 1, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return Ok(token),
+            Err(observed) => token = observed,
+        }
+    }
+    Err(GuardError("extension call tokens exhausted".into()))
 }
 
 pub(super) fn encode_request(target: Target, token: Token, seconds: f64) -> [u8; REQUEST_SIZE] {

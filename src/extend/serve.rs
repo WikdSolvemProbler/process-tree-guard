@@ -139,40 +139,6 @@ pub(super) fn submit_reply<R>(shared: &Shared, grant: Option<Withdraw>, submit: 
     }
 }
 
-/// Finish an overlapped operation of the returning client:
-/// wait for it at most `timeout_ms`, the
-/// first handle of `wait` being the event it signals and any other a reason to stop
-/// waiting, and cancel it and wait for the cancellation otherwise. The bytes moved, or
-/// the Windows error (`WAIT_TIMEOUT` when it was cancelled). `started` is true when
-/// the call completed at once, and the call is the last one made before this.
-/// `observed` is the count that call itself wrote into its caller's out-variable:
-/// when `started` is true the operation is already complete and counted, so that
-/// count is the answer and no reap is paid to learn it again.
-pub(super) fn finish_io(pipe: Handle, overlapped: &mut Overlapped, started: bool, observed: u32, wait: &[Handle], timeout_ms: u32) -> Result<u32, u32> {
-    let mut transferred = 0u32;
-    if !started {
-        let error = unsafe { GetLastError() };
-        if error != ERROR_IO_PENDING {
-            return Err(error);
-        }
-        if unsafe { WaitForMultipleObjects(wait.len() as u32, wait.as_ptr(), 0, timeout_ms) } != WAIT_OBJECT_0 {
-            // The operation may have completed in the instant before it was cancelled, and then it is done.
-            let completed = unsafe {
-                CancelIoEx(pipe, overlapped);
-                GetOverlappedResult(pipe, overlapped, &mut transferred, 1)
-            };
-            return if completed != 0 { Ok(transferred) } else { Err(WAIT_TIMEOUT) };
-        }
-    }
-    if started {
-        return Ok(observed);
-    }
-    if unsafe { GetOverlappedResult(pipe, overlapped, &mut transferred, 0) } == 0 {
-        return Err(unsafe { GetLastError() });
-    }
-    Ok(transferred)
-}
-
 // A cancellation request has a short, separate settlement reserve. It does
 // not renew the connection's read/reply allowance or the guard's Job deadline.
 pub(super) const CANCEL_SETTLE_MS: u64 = 50;
