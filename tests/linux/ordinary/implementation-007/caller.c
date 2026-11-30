@@ -25,7 +25,8 @@ static int valid_bracket(const struct ptg220_wait_record *record, uint64_t cutof
 }
 
 static int valid_scope_evidence(const struct ptg220_evidence *evidence,
-                                const struct ptg220_caller_retirement *retirement) {
+                                const struct ptg220_caller_retirement *retirement,
+                                uint64_t outcome, uint32_t value) {
     const uint64_t cap = evidence->cutoff;
     const struct ptg220_native_action *kill = &evidence->controller_stop[1].kill;
     const struct ptg220_native_action *retire = &evidence->retire;
@@ -52,10 +53,25 @@ static int valid_scope_evidence(const struct ptg220_evidence *evidence,
         retirement->submit_before_ns > evidence->watchdog_ack_ns ||
         peek->after_ns > evidence->watchdog_ack_ns || evidence->watchdog_ack_ns > reaped->before_ns ||
         evidence->watchdog_failure.stage != PTG220_FAILURE_NONE) return 0;
-    const uint64_t observed = evidence->controller_stop[evidence->stop_owner - 1].observed_ns;
+    const struct ptg220_stop_evidence *const first_stop =
+        &evidence->controller_stop[evidence->stop_owner - 1];
+    const uint64_t observed = first_stop->observed_ns;
     const uint64_t earlier = observed < evidence->deadline ? observed : evidence->deadline;
-    return observed != 0 && earlier <= UINT64_MAX - PTG220_SETTLEMENT_NS &&
-        cap == earlier + PTG220_SETTLEMENT_NS;
+    if (observed == 0 || earlier > UINT64_MAX - PTG220_SETTLEMENT_NS ||
+        cap != earlier + PTG220_SETTLEMENT_NS) return 0;
+
+    /* A natural stop may be refined by the payload wait or exec result. */
+    switch (outcome) {
+        case PTG220_EXITED:
+        case PTG220_SIGNALED:
+        case PTG220_EXEC_REFUSED:
+            return first_stop->cause == PTG220_EXITED;
+        case PTG220_TIMED_OUT:
+        case PTG220_OWNER_ENDED:
+            return first_stop->cause == outcome && value == 0;
+        default:
+            return 0;
+    }
 }
 
 static int read_result(struct ptg220_intake *state, const struct ptg220_birth *r,
@@ -189,7 +205,8 @@ again: ;
             outcome, *cutoff, 0, &observed_receive);
     }
     if (observed.deadline != state->startup->deadline_ns || observed.cutoff != *cutoff ||
-        *cutoff != state->cutoff || observed.reaper.expected_pid != r->pid || !valid_scope_evidence(&observed, retirement) ||
+        *cutoff != state->cutoff || observed.reaper.expected_pid != r->pid ||
+        !valid_scope_evidence(&observed, retirement, code, value) ||
         memcmp(&observed.payload.frame, &wait, sizeof(wait)) != 0) {
         return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_SCOPE_MATCH,
             -EPROTO, *cutoff, 0, &observed_receive);
@@ -344,7 +361,7 @@ static int read_intake_result(const struct ptg220_bootstrap *state, int hard,
         if (status == 0 && !failure && (observed.intake_failure.stage != PTG220_FAILURE_NONE ||
             !observed.intake_timer_verified_ns || observed.intake_timer_verified_ns >= *cutoff ||
             observed.intake_timer_verified_ns > observed.caller_retirement.authenticated_ns ||
-            !valid_scope_evidence(&observed, &observed.caller_retirement) ||
+            !valid_scope_evidence(&observed, &observed.caller_retirement, code, value) ||
             !normal_root_receipt(&observed.bootstrap, *cutoff) ||
             !normal_root_receipt(&observed.watchdog, *cutoff) ||
             !exact_empty(&observed.intake_empty, *cutoff, 0) ||

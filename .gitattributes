@@ -27,6 +27,9 @@ tests/evidence/windows-version-link-total-factor-20261129-summary.json -text
 tests/benchmark/windows-20261129-dadde440/** -text
 tests/evidence/windows-current-competitors-20261129-* -text
 tests/benchmark/windows-20261129-dadde440/frozen-laptop_launch.py.txt whitespace=-blank-at-eof
+# Preserve the repaired Linux deadline qualification bytes.
+tests/evidence/linux-ordinary-result-cause-deadline-20261130-summary.json -text whitespace=cr-at-eol
+
 # Preserve the startup phase diagnostic evidence bytes.
 tests/evidence/windows-startup-phases-20261129-summary.json -text
 tests/evidence/windows-createprocess-phases-20261129-summary.json -text

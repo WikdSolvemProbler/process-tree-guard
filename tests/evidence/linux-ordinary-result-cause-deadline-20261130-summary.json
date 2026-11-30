@@ -1,0 +1,172 @@
+{
+  "schema": "linux-x64-ordinary-result-cause-deadline-summary-v1",
+  "scope": "One positive control of the first-stop result consistency repair in the enrolled ordinary Linux GNU x86-64 Manual component. An offline WHPX guest ran the existing 12-second deadline case with a descendant in a separate session.",
+  "attempt": 432,
+  "source": {
+    "pull_request": 16,
+    "hosted_head": "5575ee067fb4808d92222054fde592265c1a70c1",
+    "tested_hosted_merge": "1ced74f4ba7bf2cbf2b81ab8af0d2792c4b757d1",
+    "caller_source": {
+      "git_blob": "b99ffa5dcf050d7ca8d8cf5aa8f60873c90e9cdd",
+      "sha256": "6494faca85536dafde95bb21403c5a6bcb146c49f5a29f1958084b75d8703adc"
+    },
+    "public_deadline_consumer_source": {
+      "git_blob": "7d931ddc964f8f086d3a359d1d482baa6db3c900",
+      "bytes": 2002,
+      "sha256": "eff47812985a12ac6154816de202b73ec08f1ad44dfa425fd2ff814376a372d7"
+    },
+    "hosted_source_binding_sha256": "1c3c2f598894b1d25e06f1916a5d91d3076d2d9b034f1bc5ee96d20b133a5dfb",
+    "linked_images": {
+      "public_api_deadline_consumer": {
+        "bytes": 3058536,
+        "sha256": "b97badc4c64eded7184b4520a7e3d2265cdc92fc37e305b64f55659c8c13c1b5"
+      },
+      "ordinary_linux_helper": {
+        "bytes": 1231528,
+        "sha256": "a6542391744d4362ffc649bed3453e1390c5f18ea104fb9ae9aea19783e83c6b"
+      }
+    }
+  },
+  "hosted_compile_and_export": {
+    "run": 46512494970,
+    "job": 142179240501,
+    "compile_step": 9,
+    "upload_step": 12,
+    "conclusion": "success",
+    "rustc": "1.88.0",
+    "gcc": "13.3.0",
+    "binutils": "2.42",
+    "target": "x86_64-unknown-linux-gnu",
+    "feature": "linux-ordinary-library",
+    "target_executed_in_ci": false,
+    "artifact": {
+      "id": 15423183985,
+      "bytes": 1711218,
+      "sha256": "d30e4e7faacabb5131f1a6f80f0ad865f2ffb2ca172a37e4407799dfe1432d08",
+      "files": 5
+    },
+    "build_receipt": {
+      "bytes": 3943,
+      "sha256": "73f7d51ed40cd8c4d3ded4d5073b0b1495d7db6a433eb6e815c3184b3e6d91da"
+    },
+    "cargo_build_receipt": {
+      "bytes": 2156,
+      "sha256": "2b1da622722ce8fd7fc4a32101e236c647c36805006785f22577c0c21b0ac8ed"
+    },
+    "sha256_manifest": {
+      "bytes": 347,
+      "sha256": "08a3c3d57a17331835b150451ac17e9d944b10cb1877527d46864523cbf71477"
+    },
+    "native_toolchain_scope": "The hosted build used a native x86-64 toolchain. It is a separate build from the earlier ARM-hosted cross-build."
+  },
+  "original_host_run": {
+    "outer_guard_exit": 0,
+    "original_inner_guard_handle_retained": true,
+    "original_inner_guard_joined": true,
+    "original_inner_guard_exit": 0,
+    "collector_status": "one_native_ordinary_public_api_x86_64_deadline_descendant_passed",
+    "original_emulator_handle_retained": true,
+    "original_emulator_joined": true,
+    "original_emulator_exit": 0,
+    "forced_host_stop": false,
+    "retry": false,
+    "immutable_vm_inputs_rechecked": 109,
+    "writable_disk_and_firmware_stat_identity_unchanged": true,
+    "emulator_stderr_warning": "Ignoring request for interrupt vector 0"
+  },
+  "native_guest_observation": {
+    "requested_manual_deadline_seconds": 12,
+    "public_api_outcome": "TimedOut",
+    "original_caller_wait": "CLD_EXITED",
+    "original_caller_exit": 124,
+    "release_to_first_held_ns": 75962300,
+    "release_to_original_caller_join_ns": 12002485900,
+    "release_to_deployment_retirement_ns": 12010161500,
+    "live_original_pidfd_roles": [
+      "caller",
+      "intake",
+      "boundary",
+      "watchdog",
+      "reaper",
+      "payload",
+      "detached descendant"
+    ],
+    "first_original_pidfd_polls_with_pollin": 7,
+    "credentials": {
+      "caller_payload_and_detached_descendant": "UID 2000 with empty permitted, effective, inheritable and ambient capabilities.",
+      "boundary": "UID 0 with empty permitted, effective, inheritable and ambient capabilities.",
+      "intake_watchdog_and_reaper": "UID 0 with CAP_SETUID as the only permitted and effective capability, with empty inheritable and ambient capabilities."
+    },
+    "placement": "The ordinary payload and detached descendant occupied one live protected leaf. The caller and four protected actors occupied its parent.",
+    "original_held_leaf_terminal_errno": "ENODEV",
+    "protected_parent_removed": true,
+    "enrolled_deployment_retired": true,
+    "pre_stop_assistance_used": false,
+    "fallback_triggered": false,
+    "fallback_cancellation_verified_before_trigger_ns": 32496702500,
+    "fallback_cancellation_verified_before_8_second_reserve_boundary_ns": 24496702500,
+    "framed_guest_transcript": {
+      "bytes": 13270,
+      "sha256": "9991d29e7492425543ff2fc6b0b5eabdae241a1503909508d303f36bd85575ec"
+    },
+    "guest_wrapper_exit": 0,
+    "kernel_poweroff_observed": true
+  },
+  "prior_attempts": {
+    "local_compile_430_001": "Outer guard exited 1 after SSH exited 255 during the first-hop connection attempt. No remote payload transfer or compile result was established.",
+    "local_compile_430_002": "Corrected packet retained unrun.",
+    "historical_baseline": "The documented deadline cases at attempts 360 and 428 covered earlier source. The original 360 host collector failure and separate offline replay remain unchanged."
+  },
+  "original_receipts": {
+    "PREPARATION-ORIGINAL-EXEC-TRACE-001.json": {
+      "bytes": 383,
+      "sha256": "ffec9a55a3b810ab763effa9eebe2ef493238d94da14d414031b551faed76dcd"
+    },
+    "PREPARED.json": {
+      "bytes": 18595,
+      "sha256": "64a30740ef2883bd3b11087aa186e958295ebccb07d6bd40420acbc4436381e0"
+    },
+    "BOOT-ADMISSION-PLAN-001.json": {
+      "bytes": 29694,
+      "sha256": "4b316fcdeab13b707e657323114d21cb56b29256dfc78eb3beaeb2d807455858"
+    },
+    "BOOT-ORIGINAL-EXEC-TRACE-001.json": {
+      "bytes": 328,
+      "sha256": "17029d544d9817bc36cb0c42312e78c66b5d1d928e4fd5f0a84052074d8959c9"
+    },
+    "HOST-CARRIER.json": {
+      "bytes": 409,
+      "sha256": "6ed27c8394cf6bc91b1e05953f1a9aba81ac86c9a7c2bc7742dd5d26285433b1"
+    },
+    "HOST-RESULT.json": {
+      "bytes": 12013,
+      "sha256": "3e465c6244dc0504aadec7810a9bcd75d34035cc24d69e5d024ffe3adcda209e"
+    },
+    "serial.log": {
+      "bytes": 114549,
+      "sha256": "b9b102a89460cbe72fafa3d12a33c053c2a37506c532880f1bd16622dccf5d1c"
+    },
+    "qemu.stdout": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "qemu.stderr": {
+      "bytes": 188,
+      "sha256": "a650423f8e26afa7e1be87a37ed322a4632d0648e4935b633cef8fe815ce1fb5"
+    },
+    "HOSTED-JOB-DECODED-001.log": {
+      "bytes": 37171,
+      "sha256": "76cfacf9c3ed103b11bd3dcbafc3a9b2c538e3361fb6848d8ae87b2da3b13612"
+    },
+    "HOSTED-BUILD-PROVENANCE-001.json": {
+      "bytes": 2752,
+      "sha256": "ff301ecb5f637ef0360d5d7b6993c4afea1a0abca846edfc20f08d09e9e2a692"
+    },
+    "STATIC-VERIFICATION-001.json": {
+      "bytes": 3014,
+      "sha256": "08ab165b82d61111032cf5abefadebfce041a3fa34619b912a68e6896435b055"
+    }
+  },
+  "limits": "This run covers the positive TimedOut outcome and its recorded cleanup only. It does not exercise a contradictory result envelope, a malformed sealed result, an injected fault, a hostile workload, default Linux activation, another enrollment environment, or comparative speed.",
+  "provenance": "Digest references identify retained original records. Raw serial, process and file identity records, host inventory and transport details remain private."
+}
