@@ -787,3 +787,7 @@ Code 0788c87 produced five feature-free release programs and a separately built 
 ## Windows native ABI and token fixes
 
 The four-file repair at dea8b5e fixes the 32-bit Job-list layout and token-query failure allocation, and repairs a two-line PE decoder in the existing test harness. Both architectures passed 316 native library tests. A separate follow-up passed G96 and G56 on both targets, G28 on x64, and both Clippy invocations, with warnings retained. Earlier failed batches remain failed and recorded. General cleanup readiness and performance remain open. [Source mapping, outcomes and preserved failures](windows-native-abi-token-20261125-summary.json).
+
+## Linux setup and execution outcome repair build - 2026-11-30
+
+The repaired source completed 45 native build and inspection commands, including the extracted Cargo package and downstream static link. The original local collector remains failed because it selected an obsolete inventory field. A separate offline audit verified the retained command streams, package members and ELF identities without rerunning the build. Neither target program was executed, so native regression qualification remains pending. [Build-only evidence, collector failure and audit](linux-setup-exec-classification-build-20261130-summary.json)

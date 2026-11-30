@@ -1,0 +1,105 @@
+{
+  "schema": "linux-ordinary-exec-classification-build-summary-v1",
+  "source_commit": "2820f4bad38655baa3f50c201e4d2ae9755d6d94",
+  "source_tree": "714cdebb6913eed60ae3bdd6aa611744464b7523",
+  "repair": {
+    "path": "tests/linux/ordinary/implementation-007/lifecycle.c",
+    "bytes": 57121,
+    "sha256": "0e0c7a385075a265bfb11436de1430a4f833890a6a6e6b07c24bc3c9a20324fb",
+    "scope": "The native payload publishes ExecRefused only when the actual execve syscall returns an error. Ordinary setup failures remain unconfirmed. Cutoff and cleanup ownership are unchanged."
+  },
+  "original_local_attempt": {
+    "exit": 1,
+    "status": "failed",
+    "reason": "The collector requested the old staged field of the authenticated consumer role; the active inventory used effective.",
+    "ssh_exit": 0,
+    "ssh_timeout": false,
+    "ssh_elapsed_seconds": 58.922
+  },
+  "retained_native_compile": {
+    "manager_exit": 0,
+    "original_worker_terminal": true,
+    "owned_scope_retired_events_errno": 19,
+    "commands_exit_zero": 45,
+    "original_command_terminals": 45,
+    "artifact_executions": 0,
+    "source_roles": 179,
+    "effective_source_sha256": "7d6a7ea847181afbc812f2ea27975bcd5b842db80fc3ee8f2220f59940fdde14",
+    "package_members": 151,
+    "compiler_and_inspection_commands": true,
+    "existing_private_enoent_consumer": {
+      "bytes": 2774,
+      "sha256": "c07bd31772c5bfdcfa387b1759b2473df733d1b07bbee6c641807423114adc3a"
+    },
+    "retained_bundle": {
+      "bytes": 6506958,
+      "sha256": "bd4cb1a1e0a646fd9ef9669b4372e4c1f84e9d5a110c504c0829b994e6497144"
+    },
+    "compiled_package": {
+      "bytes": 645404,
+      "sha256": "f50dec2213102ac6de7e6289e2139753e8c2d73d1943c141457a24a13f0eaa63"
+    },
+    "elf_images": {
+      "ordinary-downstream.elf": {
+        "bytes": 3055872,
+        "sha256": "c773f440271fe0e53467e739e50e911d5476e39f2f49867b71b709ba3a6df4b1",
+        "elf_type": 2,
+        "architecture": "x86_64",
+        "has_interpreter": false
+      },
+      "ordinary-linux-helper.elf": {
+        "bytes": 1225976,
+        "sha256": "9e5a28251ec61dd493987f29907e546a02cf350460338399ad18b7947d860507",
+        "elf_type": 2,
+        "architecture": "x86_64",
+        "has_interpreter": false
+      }
+    }
+  },
+  "offline_verification": {
+    "checks_passed": true,
+    "verified_command_streams": 90,
+    "verified_bundle_members": 127,
+    "source_packages_compared": true,
+    "scope": "A read-only audit verified the remaining native checks with the current inventory field. The original failed collector status remains unchanged. No separate offline process exit is claimed."
+  },
+  "private_receipt_hashes": {
+    "ORIGINAL-EXEC-TRACE-001.json": {
+      "bytes": 314,
+      "sha256": "051f4fd2f2757da4961a63c7ee8bb3980e83c138c7d9407ddd9d524d661e9fed"
+    },
+    "RESULT.json": {
+      "bytes": 8888379,
+      "sha256": "2a77d8441be196cffe0bb9ace82a8e6a2980225fbacf4e25d180f88db469083e"
+    },
+    "SSH.stdout": {
+      "bytes": 8839276,
+      "sha256": "c8de9cf5de844e4c870200c0617429feb80d1500230bd3ab3cffbbb32099f697"
+    },
+    "SSH.stderr": {
+      "bytes": 8084,
+      "sha256": "41fb299b519a6adc2f1e3880d292ac0b9df27ee9ca7e5af16ef2d4faddbfad90"
+    },
+    "SOURCE-INVENTORY-001.json": {
+      "bytes": 101973,
+      "sha256": "08f5a42682be3d173e98114a0030e5fee4c7b8d800b23ac9948bf7b89b3212a7"
+    },
+    "LAUNCH.json": {
+      "bytes": 2003,
+      "sha256": "2538b8476d651c010dae6b94d5e777dc943c46de781fc98e70ffee0e90e71d3e"
+    },
+    "SEAL.json": {
+      "bytes": 4346,
+      "sha256": "5c4fe02d49f0f43ca595c05456a1922127e567066bc438b655f616df31f6aa23"
+    },
+    "OFFLINE-ACTUAL-AUDIT-001.json": {
+      "bytes": 1858,
+      "sha256": "17ef754bbded6f0336449ad78ba67ec1582df79b934974862015bb4c539af54e"
+    }
+  },
+  "limits": [
+    "This is compile and link evidence only. The native ELF images were never executed by this build or audit.",
+    "The ordinary ENOENT runtime and post-release setup-failure runtime remain unqualified for this repair. Default Linux dispatch remains disabled.",
+    "The 45 commands are build and inspection commands. No coverage of unrelated fault scenarios, CLI readiness, or performance follows."
+  ]
+}
