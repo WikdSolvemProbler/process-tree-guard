@@ -8816,6 +8816,44 @@ class Round22NeighbourTests(unittest.TestCase):
         evidence = pricing_mod.prices_from_observations(records)
         self.assertIsNone(evidence)
 
+        records = pricing_records(diffs)
+        job = {"active_before": 1, "active_after": 0, "terminated": True,
+               "original_terminal": True}
+        custody = {"launch_custody": "atomic-slot-job", "slot_job": job}
+        self.assertEqual(pricing_mod.pricing_stamp_defects(records), {})
+        for record in records:
+            record.update(custody)
+        self.assertEqual(pricing_mod.pricing_stamp_defects(records), {})
+        self.assertEqual(set(pricing_mod.prices_from_observations(records)["items"]),
+                         set(report_mod.EXPENSIVE_CLASS))
+
+        victim = records[0]
+        item = victim["item"]
+        for delta, missing, field in (
+                ({}, "slot_job", "slot_job"),
+                ({}, "launch_custody", "launch_custody"),
+                ({"launch_custody": "unknown"}, None, "launch_custody"),
+                *[({"slot_job": dict(job, **change)}, None, "slot_job")
+                  for change in ({"active_before": True}, {"active_before": -1},
+                                 {"active_before": 2**32}, {"active_after": 1},
+                                 {"terminated": False}, {"original_terminal": 1},
+                                 {"original_terminal": None}, {"error": "cleanup"},
+                                 {"unknown": True})]):
+            with self.subTest(delta=delta, missing=missing):
+                changed = dict(victim, **delta)
+                if missing:
+                    changed.pop(missing)
+                sample = [changed, *records[1:]]
+                defects = pricing_mod.pricing_stamp_defects(sample)
+                self.assertIn(field, {d["field"] for d in defects[item]})
+                self.assertNotIn(item, pricing_mod.prices_from_observations(sample)["items"])
+
+        failed = dict(victim, outcome="infra-failure",
+                      slot_job={"error": "Job cleanup failed"})
+        self.assertEqual(pricing_mod.pricing_stamp_defects([failed]), {})
+        self.assertNotIn(item, pricing_mod.prices_from_observations(
+            [failed, *records[1:]])["items"])
+
 
 class Round23NeighbourTests(unittest.TestCase):
     """Round-23 adjudication: one step past round 22 — the
