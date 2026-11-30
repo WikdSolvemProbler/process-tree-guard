@@ -17,6 +17,31 @@
       "sha256": "fa33164a2b4ca996e44671367c2be4e64ceb09d9c25f250101406fca9c9f6f0c"
     }
   },
+  "source_git_blobs": {
+    "commit": "f065da229073f107e9f03116fe83d1fd6ed84a45",
+    "files": {
+      "tests/build.ps1": {
+        "bytes": 11926,
+        "sha256": "05587fdbde6109d34a30cfabb939d11de5d5f6464ee1abe3c037c5e514d6a2ec",
+        "relationship_to_qualified_worktree": "CRLF normalized to LF only"
+      },
+      "tests/campaign/windows_slot_job.py": {
+        "bytes": 19770,
+        "sha256": "fa33164a2b4ca996e44671367c2be4e64ceb09d9c25f250101406fca9c9f6f0c",
+        "relationship_to_qualified_worktree": "identical"
+      },
+      "tests/tests/test_campaign_logic.py": {
+        "bytes": 1286846,
+        "sha256": "d2d22f133f05b3c39d408e58f9503d79e05d5432afb06a9bfbe74aa9da8573f4",
+        "relationship_to_qualified_worktree": "identical"
+      }
+    },
+    "normalization": "Git stores tests/build.ps1 with LF line endings. The committed blob matches the tested worktree bytes after replacement of CRLF with LF. Both Python blobs are byte-identical to the tested worktree. The source_postimages field records the exact tested worktree bytes.",
+    "retained_normalization_receipt": {
+      "bytes": 735,
+      "sha256": "d64c8312c6bce7ea4aa7e83025c23f737017bdf63739aca6e37a6d11682dc946"
+    }
+  },
   "repair": {
     "predecessor": "The old build timeout used PID-based taskkill followed by an unbounded WaitForExit.",
     "current": "The build adapter creates the original command inside a Kill-on-Close Job at process creation. The build-only drain retains the original process and opens verified Job member handles from one bounded pre-stop snapshot. Capture failure cannot suppress the stop request. Cleanup requires the retained handles to signal and a final active-process count of zero. An unconfirmed cleanup returns 125.",
