@@ -31,6 +31,10 @@ tests/benchmark/windows-20261129-dadde440/frozen-laptop_launch.py.txt whitespace
 tests/evidence/windows-returning-client-lifetime-20261130-summary.json -text whitespace=cr-at-eol
 tests/evidence/windows-client-io-custody-20261130-summary.json -text whitespace=cr-at-eol
 
+# Preserve exact current qualification and shipping artifact records.
+tests/evidence/windows-shipping-artifact-provenance-20261130-summary.json -text whitespace=cr-at-eol
+tests/evidence/windows-current-full652-20261130-summary.json -text whitespace=cr-at-eol
+
 # Preserve the startup phase diagnostic evidence bytes.
 tests/evidence/windows-startup-phases-20261129-summary.json -text
 tests/evidence/windows-createprocess-phases-20261129-summary.json -text
