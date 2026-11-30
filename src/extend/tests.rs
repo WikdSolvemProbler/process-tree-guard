@@ -874,6 +874,7 @@
 
     #[test]
     fn a_sink_thread_started_behind_its_gate_writes_the_line_that_started_it() {
+        use crate::extend::lease::{observe_ipc_retirement, IpcWitness, IPC_NONCE_ENV};
         use crate::sys::windows::{
             ExtendedLimitInformation, GetStdHandle, KILL_ON_JOB_CLOSE, PeekNamedPipe,
             SetInformationJobObject, STD_ERROR_HANDLE, STD_INPUT_HANDLE, TerminateProcess,
@@ -882,9 +883,11 @@
         use crate::sys::windows::test_api::SetStdHandle;
         use std::io::{Read, Write};
         use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+        use std::os::windows::process::CommandExt;
         use std::process::{Child, Command, Stdio};
 
         const CHILD: &str = "PTG_UNIT_STDERR_TARGET_CHILD";
+        const LEASE_IPC: &str = "PTG_UNIT_LEASE_IPC";
         const CHILD_WAIT_MS: u32 = 15_000;
 
         fn fail_without_unwinding(code: u32) -> ! {
@@ -999,19 +1002,22 @@
             // Only this exact child test changes its table, and only after the
             // parent has assigned its kill-on-close Job and released this gate.
             let input = unsafe { GetStdHandle(STD_INPUT_HANDLE) };
-            let until = std::time::Instant::now() + Duration::from_millis(CHILD_WAIT_MS as u64);
+            let until = tick().saturating_add(u64::from(CHILD_WAIT_MS));
             loop {
                 let mut available = 0;
                 if unsafe { PeekNamedPipe(input, std::ptr::null_mut(), 0, std::ptr::null_mut(), &mut available, std::ptr::null_mut()) } == 0 {
                     panic!("inspect child launch gate: {}", std::io::Error::last_os_error());
                 }
                 if available != 0 { break; }
-                assert!(std::time::Instant::now() < until, "child launch gate deadline");
+                assert!(tick() < until, "child launch gate deadline");
                 std::thread::sleep(Duration::from_millis(10));
             }
             let mut go = [0];
             std::io::stdin().read_exact(&mut go).expect("read child launch gate");
             assert_eq!(go, *b"1");
+            if let Some(lease) = std::env::var_os(IPC_NONCE_ENV) {
+                observe_ipc_retirement(lease.to_str().expect("text lease nonce"), until);
+            }
             child_target_check();
             return;
         }
@@ -1043,21 +1049,58 @@
         }
         let module = module_path!().split_once("::").expect("test module path").1;
         let test = format!("{module}::a_sink_thread_started_behind_its_gate_writes_the_line_that_started_it");
-        let child = Command::new(std::env::current_exe().expect("this test executable"))
-            .args(["--exact", &test, "--nocapture", "--test-threads=1"])
+        let witness = if std::env::var_os(LEASE_IPC).as_deref() == Some(std::ffi::OsStr::new("1")) {
+            let answer = IpcWitness::new().expect("prepare optional lease IPC observation");
+            if answer.is_none() {
+                println!("Lease IPC NotQualified: mapping region query unavailable");
+            }
+            answer
+        } else {
+            println!("Lease IPC NotQualified: optional observation not requested");
+            None
+        };
+        let observed_ipc = witness.is_some();
+        let mut command = Command::new(std::env::current_exe().expect("this test executable"));
+        command.args(["--exact", &test, "--nocapture", "--test-threads=1"])
             .env(CHILD, format!("{}-{}", std::process::id(), tick()))
-            .stdin(Stdio::piped()).stdout(Stdio::inherit()).stderr(Stdio::inherit())
-            .spawn().expect("spawn isolated target test");
+            .env_remove(IPC_NONCE_ENV).env_remove(LEASE_IPC)
+            .creation_flags(crate::sys::windows::CREATE_NO_WINDOW)
+            .stdin(Stdio::piped()).stdout(Stdio::inherit()).stderr(Stdio::inherit());
+        if let Some(witness) = witness.as_ref() {
+            command.env(IPC_NONCE_ENV, witness.nonce_text());
+        }
+        let deadline = tick().saturating_add(u64::from(CHILD_WAIT_MS));
+        let child = command.spawn().expect("spawn isolated target test");
         let mut worker = ChildInJob { child, job: Some(job) };
         if unsafe { AssignProcessToJobObject(worker.job.as_ref().unwrap().as_raw_handle(), worker.child.as_raw_handle()) } == 0 {
             panic!("assign isolated child before releasing gate: {}", std::io::Error::last_os_error());
         }
         worker.child.stdin.take().expect("child launch pipe").write_all(b"1").expect("release child");
-        let terminal = unsafe { WaitForSingleObject(worker.child.as_raw_handle(), CHILD_WAIT_MS) };
+        let original = worker.child.as_raw_handle();
+        let wait = |handles: &[Handle]| crate::engine::wait_with_deadline(
+            || deadline.checked_sub(tick()).filter(|remaining| *remaining != 0), None, handles,
+        );
+        if let Some(witness) = witness {
+            let ready = wait(&[witness.ready(), original]);
+            let wait_error = (ready == crate::sys::windows::WAIT_FAILED).then(std::io::Error::last_os_error);
+            assert_eq!(ready, WAIT_OBJECT_0, "child readiness on the original view: {wait_error:?}");
+            assert_eq!(unsafe { WaitForSingleObject(original, 0) }, WAIT_TIMEOUT, "original child still owns its read-only view");
+            assert!(tick() < deadline, "readiness was observed before the parent deadline");
+            witness.retire();
+        }
+        let terminal = if observed_ipc {
+            wait(&[original])
+        } else {
+            unsafe { WaitForSingleObject(original, CHILD_WAIT_MS) }
+        };
         let terminal_error = (terminal == crate::sys::windows::WAIT_FAILED).then(std::io::Error::last_os_error);
         assert_eq!(terminal, WAIT_OBJECT_0, "isolated child deadline/native wait: {terminal_error:?}");
         let status = worker.child.wait().expect("reap terminal child");
         assert!(status.success(), "isolated captured-target test failed: {status}");
+        if observed_ipc {
+            assert!(tick() < deadline, "original child joined before the parent deadline");
+            println!("Lease IPC Qualified: original child observed live and retired on one read-only view");
+        }
     }
 
     #[test]

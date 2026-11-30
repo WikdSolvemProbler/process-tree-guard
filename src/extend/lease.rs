@@ -5,9 +5,9 @@
 
 use super::descriptor::{current_user_sid, security_descriptor};
 use crate::sys::windows::{
-    error_for, os_error, raw_handle, secure_random_16, wide, Bool, FreeLibrary, GetCurrentProcess,
+    error_for, os_error, raw_handle, secure_random_16, wide, Bool, CreateEventW, FreeLibrary, GetCurrentProcess,
     GetLastError, GetProcAddress, Handle, INVALID_HANDLE, LoadLibraryExW, LocalFree,
-    LOAD_LIBRARY_SEARCH_SYSTEM32, SecurityAttributes, SetLastError,
+    LOAD_LIBRARY_SEARCH_SYSTEM32, SecurityAttributes, SetEvent, SetLastError,
 };
 use crate::GuardError;
 use std::ffi::c_void;
@@ -73,12 +73,13 @@ extern "system" {
     fn OpenFileMappingW(access: u32, inherit: Bool, name: *const u16) -> Handle;
     fn MapViewOfFile(mapping: Handle, access: u32, high_offset: u32, low_offset: u32, bytes: usize) -> *mut c_void;
     fn UnmapViewOfFile(address: *const c_void) -> Bool;
+    fn OpenEventW(access: u32, inherit: Bool, name: *const u16) -> Handle;
     fn VirtualQuery(address: *const c_void, info: *mut MemoryBasic, bytes: usize) -> usize;
 }
 
-fn region_query() -> Result<QueryRegion, GuardError> {
+fn region_query() -> Result<QueryRegion, u32> {
     static QUERY: OnceLock<Result<QueryRegion, u32>> = OnceLock::new();
-    (*QUERY.get_or_init(|| unsafe {
+    *QUERY.get_or_init(|| unsafe {
         let name = wide("api-ms-win-core-memory-l1-1-4.dll");
         let module = LoadLibraryExW(name.as_ptr(), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32);
         if module.is_null() {
@@ -92,7 +93,7 @@ fn region_query() -> Result<QueryRegion, GuardError> {
         }
         // Retain this one system module reference for the function pointer.
         Ok(std::mem::transmute::<*const c_void, QueryRegion>(address))
-    })).map_err(error_for)
+    })
 }
 
 fn mapping_name(nonce: [u8; 16]) -> [u16; NAME_LEN] {
@@ -160,7 +161,7 @@ impl View {
 
     fn validate_reader(&self) -> Result<(), GuardError> {
         let address = self.address.as_ptr();
-        let query = region_query()?;
+        let query = region_query().map_err(error_for)?;
         let mut region = MaybeUninit::<MemoryRegion>::zeroed();
         let mut bytes = 0;
         let ok = unsafe { query(GetCurrentProcess(), address, MEMORY_REGION_INFO, region.as_mut_ptr(), size_of::<MemoryRegion>(), &mut bytes) };
@@ -257,22 +258,103 @@ impl ServerLease {
         Ok(Self { view, retired: AtomicBool::new(false) })
     }
 
-    pub(super) fn is_live(&self) -> bool {
-        if self.retired.load(Ordering::Acquire) {
-            return false;
-        }
+    fn load_state(&self) -> u8 {
         // This view was validated and is still owned. Only the documented
         // small Relaxed load is allowed on its read-only page. The fence
         // supplies acquisition. Neither view accesses mixed widths.
         let byte = unsafe { self.view.address.cast::<AtomicU8>().as_ref() };
         let state = byte.load(Ordering::Relaxed);
         fence(Ordering::Acquire);
-        if state != LIVE {
+        state
+    }
+
+    pub(super) fn is_live(&self) -> bool {
+        if self.retired.load(Ordering::Acquire) {
+            return false;
+        }
+        if self.load_state() != LIVE {
             self.retired.store(true, Ordering::Release);
             return false;
         }
         !self.retired.load(Ordering::Acquire)
     }
+}
+
+// These helpers add one observation to the existing exact-test child.
+// They are not used by the pipe client or hold ledger.
+pub(super) const IPC_NONCE_ENV: &str = "PTG_UNIT_LEASE_IPC_NONCE";
+
+pub(super) struct IpcWitness {
+    caller: ClientLease,
+    ready: OwnedHandle,
+    nonce_text: String,
+}
+
+fn ipc_ready_name(nonce: &str) -> Vec<u16> {
+    wide(&format!("Local\\process-tree-guard-call-ready-{nonce}"))
+}
+
+impl IpcWitness {
+    pub(super) fn new() -> Result<Option<Self>, GuardError> {
+        const ERROR_MOD_NOT_FOUND: u32 = 126;
+        const ERROR_PROC_NOT_FOUND: u32 = 127;
+        match region_query() {
+            Ok(_) => {}
+            Err(ERROR_MOD_NOT_FOUND | ERROR_PROC_NOT_FOUND) => return Ok(None),
+            Err(error) => return Err(error_for(error)),
+        }
+        let caller = ClientLease::new()?;
+        let name = mapping_name(caller.nonce());
+        let nonce_text = String::from_utf16(&name[NAME_PREFIX.len()..NAME_LEN - 1])
+            .expect("mapping nonce is ASCII");
+        let event_name = ipc_ready_name(&nonce_text);
+        let ready = unsafe {
+            SetLastError(0);
+            let handle = CreateEventW(null_mut(), 1, 0, event_name.as_ptr());
+            let error = GetLastError();
+            if handle.is_null() { return Err(error_for(error)); }
+            let event = OwnedHandle::from_raw_handle(handle);
+            if error == ERROR_ALREADY_EXISTS {
+                return Err(GuardError("extension lease test readiness event already exists".into()));
+            }
+            event
+        };
+        Ok(Some(Self { caller, ready, nonce_text }))
+    }
+
+    pub(super) fn nonce_text(&self) -> &str { &self.nonce_text }
+
+    pub(super) fn ready(&self) -> Handle { raw_handle(&self.ready) }
+
+    pub(super) fn retire(self) {
+        // Drop retires and unmaps the writer. The child retains its own view.
+        drop(self.caller);
+    }
+}
+
+pub(super) fn observe_ipc_retirement(nonce_text: &str, deadline: u64) {
+    const EVENT_MODIFY_STATE: u32 = 0x0002;
+    assert!(nonce_text.len() == 32 && nonce_text.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')),
+        "strict lease test nonce");
+    let mut nonce = [0; 16];
+    for (index, byte) in nonce.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&nonce_text[2 * index..2 * index + 2], 16).expect("hex nonce byte");
+    }
+
+    let lease = ServerLease::open(nonce).expect("child opens the original read-only lease");
+    assert!(lease.is_live(), "child observes the published live byte before readiness");
+    let name = ipc_ready_name(nonce_text);
+    let ready = unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr()) };
+    assert!(!ready.is_null(), "open original readiness event: {}", os_error());
+    let ready = unsafe { OwnedHandle::from_raw_handle(ready) };
+    assert_ne!(unsafe { SetEvent(raw_handle(&ready)) }, 0, "signal original readiness event");
+    while lease.is_live() {
+        assert!(super::tick() < deadline, "child view did not observe retirement before its deadline");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(super::tick() < deadline, "retirement was observed before the child deadline");
+    assert_eq!(lease.load_state(), RETIRED, "child observes retirement on the same mapped byte");
+    assert!(!lease.is_live(), "child retains its retired observation");
 }
 
 #[test]

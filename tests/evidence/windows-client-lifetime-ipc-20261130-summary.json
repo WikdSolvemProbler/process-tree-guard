@@ -1,0 +1,93 @@
+{
+  "schema": "windows-client-lifetime-ipc-native-v1",
+  "date": "2026-11-30",
+  "base_commit": "fd5e9f743d25edcf3fb43388c24c5381db48f20b",
+  "scope": "One opt-in cross-process lifetime observation in the existing bounded audit fixture. Test-only; production client and wire routing remain unchanged.",
+  "source": {
+    "src/extend/lease.rs": {
+      "bytes": 17564,
+      "sha256": "0e6852d8338ac15f0bd965cc0d4f715faf2cd9a9461a6bb3bb053268076c93c7"
+    },
+    "src/extend/tests.rs": {
+      "bytes": 146236,
+      "sha256": "e633804bca5d7825c02de8a85a29e415b3abc111bbf903e54050eca3f8c18cae"
+    },
+    "registration": "cfg(test) only"
+  },
+  "native": {
+    "target": "x86_64-pc-windows-msvc",
+    "rustc": "1.98.1",
+    "msvc": "14.51.36231",
+    "sdk": "10.0.28000.0",
+    "selector": "extend::tests::a_sink_thread_started_behind_its_gate_writes_the_line_that_started_it",
+    "opt_in": "PTG_UNIT_LEASE_IPC=1",
+    "original_outer_exit": 0,
+    "original_build_test_command_exit": 0,
+    "original_handle_retained": true,
+    "original_joined": true,
+    "timed_out": false,
+    "outer_tests_passed": 1,
+    "outer_tests_failed": 0,
+    "outer_tests_filtered": 327,
+    "outer_reported_seconds": 0.18,
+    "nested_child_tests_passed": 1,
+    "nested_child_reported_seconds": 0.1,
+    "counts_note": "The nested child is part of the one outer fixture, not an additional independent test.",
+    "build_reported_seconds": 103,
+    "qualification_marker_count": 1,
+    "not_qualified_marker_count": 0,
+    "producer_bytes": 3771904,
+    "producer_sha256": "a3af93302d18ca6b8a808526efe0fb2ceaa902dc20757e0df8419351550e7992",
+    "producer_archived_before_further_builds": true
+  },
+  "observed": [
+    "The existing child was assigned to its original kill-on-close Job before its gate was released.",
+    "One child opened the validated read-only view, observed LIVE, then observed RETIRED on that same retained view after the parent retired and dropped its writer.",
+    "The original child completed successfully and the existing audit assertions passed before the sole qualification marker."
+  ],
+  "bounds": {
+    "outer_seconds": 600,
+    "build_test_join_seconds": 580,
+    "fixture_absolute_deadline_seconds": 15
+  },
+  "reviews": {
+    "independent_sol_source_reviews": 2,
+    "independent_sol_native_reviews": 2,
+    "unresolved_objections_in_scope": 0
+  },
+  "receipts": {
+    "SOURCE-PINS-002.json": {
+      "bytes": 2300,
+      "sha256": "9782761fe10630d2ee76f01818cfa27787d5942be7154a085713af77116db8e7"
+    },
+    "SOURCE-001-TO-002.patch": {
+      "bytes": 13693,
+      "sha256": "941ad7b70058e51aaa7f010d2891126407d29fb5f4761294a29e2e51f238aaee"
+    },
+    "IPC-001.cmd": {
+      "bytes": 1552,
+      "sha256": "07fa894438871631013553aa25c0f6c88255c0717a605dcc33b86bafcb753f6b"
+    },
+    "IPC-001.json": {
+      "bytes": 380,
+      "sha256": "a54570bc9f0e8fbced62e629659c00192eea40ac8144aadc282f0866c5f7ab14"
+    },
+    "IPC-001.stdout": {
+      "bytes": 1067,
+      "sha256": "4e872da1cdd4a0127b15c34c30f3055695611f2eb24b65ad92c892564c97b181"
+    },
+    "IPC-001.stderr": {
+      "bytes": 993,
+      "sha256": "d87d26f753412272ca556e17fa7535b441822a1c8111d04165c20849c6144272"
+    },
+    "IPC-001-EXEC-TRACE.json": {
+      "bytes": 1948,
+      "sha256": "326e3e798a9dff607cd61dd0a11dc684dc7050b9dc312c228ac4a524154b6a99"
+    }
+  },
+  "limits": [
+    "This is one Windows x64 cross-process observation in one session, not a proof of all ABI or process-lifetime behavior.",
+    "The mapping primitive remains test-gated. Production cancellation, authenticated V2 wire routing and final deadline enforcement are not repaired by this test.",
+    "No performance, comprehensive readiness or repository-wide completion claim. Raw machine records remain private; hashes alone do not provide independently accessible raw evidence."
+  ]
+}
