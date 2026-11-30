@@ -79,6 +79,7 @@ pub(super) struct Original {
     pub(super) process: Process,
     pub(super) retired: AtomicBool,
     lease: Option<super::lease::ServerLease>,
+    pub(super) lease_image: Option<String>,
 }
 
 // Process methods borrow a synchronized, query-only Windows handle. The
@@ -92,13 +93,18 @@ impl std::ops::Deref for Original {
 
 impl Original {
     pub(super) fn new(process: Process, lease: Option<super::lease::ServerLease>) -> Self {
-        Self { process, retired: AtomicBool::new(false), lease }
+        let lease_image = lease.as_ref().map(|_| process.image());
+        Self { process, retired: AtomicBool::new(false), lease, lease_image }
     }
 
     pub(super) fn has_lease(&self) -> bool { self.lease.is_some() }
 
     pub(super) fn lease_is_live(&self) -> bool {
         self.lease.as_ref().is_none_or(super::lease::ServerLease::is_live)
+    }
+
+    pub(super) fn lease_retired(&self) -> bool {
+        self.lease.as_ref().is_some_and(super::lease::ServerLease::retirement_observed)
     }
 }
 

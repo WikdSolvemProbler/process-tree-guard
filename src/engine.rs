@@ -6,8 +6,8 @@
 
 use crate::auth;
 use crate::extend::{
-    enclosed, millis, next_token, not_started_text, open_log, register_start, release, Extension, ExtensionShutdown, Log, Settings,
-    Token, BACKSTOP_WAKE_MS, CHANNEL_VARIABLE, DEFAULT_MAX_EXTENSION, LOG_FLUSH_MS,
+    enclosed, millis, not_started_text, open_log, register_library_start, register_start, Extension, ExtensionShutdown, Log, Settings,
+    BACKSTOP_WAKE_MS, CHANNEL_VARIABLE, DEFAULT_MAX_EXTENSION, LOG_FLUSH_MS,
 };
 #[cfg(test)]
 use crate::extend::BACKSTOP_MS;
@@ -119,19 +119,6 @@ pub fn run_library_job(argv: &[String], seconds: f64, raw_tail: Option<&str>, wa
 /// so its run cannot carry an exception.
 pub fn run_contained_job(argv: &[String], seconds: f64, raw_tail: Option<&str>) -> Result<u32, GuardError> {
     run_job_plain_parent(argv, seconds, raw_tail, false, &RunMode { require_channel: true, ..RunMode::default() }, None)
-}
-
-/// Ends the hold that the start of a library call made on the enclosing run, when the call
-/// returns. The hold is the call's own (its token), so a call that overlaps it, on another
-/// thread of the same process, keeps its hold.
-struct EndHold(Option<Token>);
-
-impl Drop for EndHold {
-    fn drop(&mut self) {
-        if let Some(token) = self.0 {
-            let _ = release(token);
-        }
-    }
 }
 
 /// Run `argv` in a new job object with a deadline of `seconds`. With
@@ -409,11 +396,14 @@ fn run_job_core<D: Decisions>(
     D::enclosed(mode, &executable)?;
     // Started inside an extendable run, the guard asks it for this deadline first; a
     // refusal (over the cap, a rate limit, no verified place in the job) ends it here.
-    let token = if mode.library { next_token() } else { 0 };
-    let held = register_start(seconds, mode.require_channel, token)?;
-    // A guard program ends with its command, and its hold with it. A library call returns to a
-    // process that goes on, so the hold is ended when the call returns, whatever the outcome.
-    let _end = EndHold((held && mode.library).then_some(token));
+    // The returning call keeps this exact lease until scope exit. Drop
+    // retires it on every return or unwind without a second exchange.
+    let (held, _lease) = if mode.library {
+        let lease = register_library_start(seconds, mode.require_channel)?;
+        (lease.is_some(), lease)
+    } else {
+        (register_start(seconds, mode.require_channel, 0)?, None)
+    };
 
     // Every cap over the default is an exception that was built with the means to ask for it. A
     // caller that builds settings with a large cap and no exception gets no run, not a run with

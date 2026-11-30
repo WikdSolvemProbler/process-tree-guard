@@ -325,6 +325,7 @@ impl Extension {
         }
         {
             let mut state = self.shared.lock();
+            self.shared.service_lease_retirements(&mut state);
             for line in state.notices_lazy(tick(), true, &mut || unix_ms_now()) {
                 self.shared.log.push(&line);
             }

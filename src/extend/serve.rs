@@ -175,7 +175,7 @@ pub(super) fn finish_io(pipe: Handle, overlapped: &mut Overlapped, started: bool
 
 // A cancellation request has a short, separate settlement reserve. It does
 // not renew the connection's read/reply allowance or the guard's Job deadline.
-const CANCEL_SETTLE_MS: u64 = 50;
+pub(super) const CANCEL_SETTLE_MS: u64 = 50;
 const ERROR_IO_INCOMPLETE: u32 = 996;
 
 #[derive(Debug)]

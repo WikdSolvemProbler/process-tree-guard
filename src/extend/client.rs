@@ -19,6 +19,11 @@ use crate::sys::windows::{
 };
 // ---------------------------------------------------------------------- the client
 
+mod lease_exchange;
+pub(crate) use lease_exchange::register_library_start;
+#[cfg(test)]
+pub(super) use lease_exchange::assert_cancelled_client_test;
+
 pub(super) fn valid_channel(name: &str) -> bool {
     name.strip_prefix(PIPE_PREFIX).is_some_and(|rest| rest.len() == 32 && rest.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
 }
@@ -299,14 +304,6 @@ pub(crate) fn enclosed() -> bool {
     let Ok(Some(name)) = channel_from_environment() else { return false };
     let wide_name = wide_name(&name);
     unsafe { WaitNamedPipeW(wide_name.as_ptr(), 1) != 0 || GetLastError() != ERROR_FILE_NOT_FOUND }
-}
-
-/// End the hold `token` of the calling process on the enclosing run: what a library call
-/// does when it returns, since the process that made it goes on and the hold was for the
-/// call. Its other holds, the ones of calls that overlap it among them, stand. It moves
-/// the deadline earlier or not at all.
-pub(crate) fn release(token: Token) -> Result<(), GuardError> {
-    request_held(Target::Release, token, 0.0).map(|_| ())
 }
 
 #[cfg(test)]

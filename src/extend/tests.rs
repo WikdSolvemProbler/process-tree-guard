@@ -171,10 +171,7 @@
 
         let token = (1 << TOKEN_BITS) - 1;
         let nonce = [0xab; 16];
-        let mut leased = [0; 40];
-        leased[..REQUEST_SIZE].copy_from_slice(&encode_request(Target::Caller, token, 1.0));
-        leased[..8].copy_from_slice(b"PTGERQ02");
-        leased[REQUEST_SIZE..].copy_from_slice(&nonce);
+        let mut leased = encode_lease_request(token, 1.0, nonce);
         let decoded = decode_wire_request(&leased).expect("the exact leased request");
         assert_eq!((decoded.target, decoded.token, decoded.seconds, decoded.nonce), (Target::Caller, token, 1.0, Some(nonce)));
         assert!(decode_request(&leased).is_none() && decode_wire_request(&leased[..39]).is_none());
@@ -191,6 +188,16 @@
         assert_eq!(&bytes[8..REPLY_SIZE], &encode_reply(&refusal)[8..]);
         assert_eq!(&bytes[REPLY_SIZE..reply_size], &nonce);
         assert!(decode_reply(&bytes[..reply_size]).is_none());
+        assert!(matches!(decode_lease_reply(&bytes[..reply_size], nonce),
+            Some(Reply::Refused { refusal: Refusal::Unverified, cap: 10.0 })));
+        assert!(decode_lease_reply(&bytes[..reply_size], [0; 16]).is_none());
+        assert!(decode_lease_reply(&bytes[..reply_size - 1], nonce).is_none());
+        bytes[REPLY_SIZE - 1] = 1;
+        assert!(decode_lease_reply(&bytes[..reply_size], nonce).is_none(), "refusal receipt has a reserved zero word");
+        assert!(decode_lease_reply(&granted, nonce).is_none(), "a legacy reply cannot resolve the lookup");
+        let bad_held = ReplyRoute::LookupResolved(nonce).encode(
+            &Reply::Granted { seconds: 5.0, until_unix_ms: 123, held: 77 }, &mut bytes);
+        assert!(decode_lease_reply(&bytes[..bad_held], nonce).is_none(), "V2 grant holds only its own caller");
     }
 
     #[test]
@@ -2260,7 +2267,7 @@
 
     #[test]
     fn a_token_is_next_to_none_that_this_process_has_used() {
-        let (first, second) = (next_token(), next_token());
+        let (first, second) = (next_token().unwrap(), next_token().unwrap());
         assert!(first != 0 && second != 0 && first != second, "{} {}", first, second);
     }
 
@@ -2424,7 +2431,8 @@
                 PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS, 1, 512, 512, 0, std::ptr::null_mut());
             assert!(pipe != INVALID_HANDLE, "make the pipe");
             let stop = CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null());
-            let client = std::fs::OpenOptions::new().read(true).write(true).open(&name).expect("connect to the pipe");
+            use std::os::windows::io::{FromRawHandle, OwnedHandle};
+            let client = OwnedHandle::from_raw_handle(connect(&name).expect("connect").expect("existing pipe"));
             let request = ServerRequest::new(None).expect("owned pipe event");
             assert!(request.accept(pipe, stop).expect("settled accept").is_some());
             assert!(!client_gone(pipe), "a client that waits for its reply, with its end open, is there");
@@ -2433,7 +2441,7 @@
             assert_ne!(SetEvent(stop), 0);
             assert!(matches!(request.finish(pipe, stop, pending, READ_MS), Err(IoFailure::Native(WAIT_TIMEOUT))),
                 "the canceled original read must reach a terminal result");
-            drop(client);
+            assert_cancelled_client_test(client);
             assert!(client_gone(pipe), "one that has closed its end is gone");
             CloseHandle(pipe);
             CloseHandle(stop);

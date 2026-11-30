@@ -27,9 +27,11 @@ pub(crate) type Token = u64;
 pub(super) const TOKEN_BITS: u32 = 56;
 
 /// A token no other call of this process has used: the next number, from 1.
-pub(crate) fn next_token() -> Token {
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    NEXT.fetch_add(1, Ordering::SeqCst) & ((1 << TOKEN_BITS) - 1)
+pub(super) fn next_token() -> Result<Token, GuardError> {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |token| {
+        (token < 1 << TOKEN_BITS).then(|| token + 1)
+    }).map_err(|_| GuardError("extension call tokens exhausted".into()))
 }
 
 pub(super) fn encode_request(target: Target, token: Token, seconds: f64) -> [u8; REQUEST_SIZE] {
@@ -57,8 +59,30 @@ pub(super) fn decode_request(bytes: &[u8]) -> Option<(Target, Token, f64)> {
 
 const LEASE_REQUEST_MAGIC: u64 = u64::from_le_bytes(*b"PTGERQ02");
 const LEASE_REPLY_MAGIC: u64 = u64::from_le_bytes(*b"PTGERP02");
-const LEASE_REQUEST_SIZE: usize = REQUEST_SIZE + 16;
+pub(super) const LEASE_REQUEST_SIZE: usize = REQUEST_SIZE + 16;
 const LEASE_REPLY_SIZE: usize = REPLY_SIZE + 16;
+
+pub(super) fn encode_lease_request(token: Token, seconds: f64, nonce: [u8; 16]) -> [u8; LEASE_REQUEST_SIZE] {
+    let mut bytes = [0; LEASE_REQUEST_SIZE];
+    bytes[..REQUEST_SIZE].copy_from_slice(&encode_request(Target::Caller, token, seconds));
+    bytes[..8].copy_from_slice(&LEASE_REQUEST_MAGIC.to_le_bytes());
+    bytes[REQUEST_SIZE..].copy_from_slice(&nonce);
+    bytes
+}
+
+pub(super) fn decode_lease_reply(bytes: &[u8], nonce: [u8; 16]) -> Option<Reply> {
+    if bytes.len() != LEASE_REPLY_SIZE || word(bytes, 0) != LEASE_REPLY_MAGIC
+        || bytes[REPLY_SIZE..] != nonce {
+        return None;
+    }
+    let mut v1: [u8; REPLY_SIZE] = bytes[..REPLY_SIZE].try_into().ok()?;
+    v1[..8].copy_from_slice(&REPLY_MAGIC.to_le_bytes());
+    match decode_reply(&v1)? {
+        reply @ Reply::Granted { seconds, held: 0, .. } if seconds > 0.0 => Some(reply),
+        reply @ Reply::Refused { .. } if word(bytes, 4) == 0 => Some(reply),
+        _ => None,
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct WireRequest {

@@ -8,31 +8,25 @@ use crate::sys::windows::{
     GetProcAddress, GetSecurityInfo, Handle, LoadLibraryExW, LocalFree,
     DACL_SECURITY_INFORMATION, LOAD_LIBRARY_SEARCH_SYSTEM32,
 };
-use super::descriptor::sid_text;
+use super::descriptor::{current_user_sid, security_descriptor, sid_text};
+use crate::sys::windows::{secure_random_16, INVALID_HANDLE, SecurityAttributes, SetLastError};
 #[cfg(test)]
-use super::descriptor::{current_user_sid, security_descriptor};
-#[cfg(test)]
-use crate::sys::windows::{
-    secure_random_16, CreateEventW, INVALID_HANDLE, SecurityAttributes, SetEvent, SetLastError,
-};
+use crate::sys::windows::{CreateEventW, SetEvent};
 use crate::GuardError;
 use std::ffi::c_void;
 use std::mem::{size_of, MaybeUninit};
 use std::os::windows::io::{FromRawHandle, OwnedHandle};
 use std::ptr::{null_mut, NonNull};
-use std::sync::atomic::{fence, AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{fence, AtomicU8, Ordering};
 use std::sync::OnceLock;
 
 const NAME_PREFIX: &[u8] = b"Local\\process-tree-guard-call-";
 const NAME_LEN: usize = NAME_PREFIX.len() + 32 + 1;
 const STATE_BYTES: usize = 1;
-#[cfg(test)]
 const RETIRED: u8 = 0;
 const LIVE: u8 = 1;
 
-#[cfg(test)]
 const ERROR_ALREADY_EXISTS: u32 = 183;
-#[cfg(test)]
 const FILE_MAP_WRITE: u32 = 0x0002;
 const FILE_MAP_READ: u32 = 0x0004;
 const SECTION_READER: u32 = FILE_MAP_READ | 0x0002_0000; // READ_CONTROL
@@ -81,16 +75,17 @@ type QueryRegion = unsafe extern "system" fn(
 #[cfg(test)]
 #[link(name = "kernel32")]
 extern "system" {
-    fn CreateFileMappingW(file: Handle, attributes: *const SecurityAttributes, protect: u32, high: u32, low: u32, name: *const u16) -> Handle;
     fn OpenEventW(access: u32, inherit: Bool, name: *const u16) -> Handle;
 }
 
+type CreateMapping = unsafe extern "system" fn(Handle, *const SecurityAttributes, u32, u32, u32, *const u16) -> Handle;
 type OpenMapping = unsafe extern "system" fn(u32, Bool, *const u16) -> Handle;
 type MapView = unsafe extern "system" fn(Handle, u32, u32, u32, usize) -> *mut c_void;
 type UnmapView = unsafe extern "system" fn(*const c_void) -> Bool;
 type QueryPage = unsafe extern "system" fn(*const c_void, *mut MemoryBasic, usize) -> usize;
 
 struct MappingApi {
+    create: CreateMapping,
     open: OpenMapping,
     map: MapView,
     unmap: UnmapView,
@@ -120,6 +115,7 @@ fn mapping_api() -> Result<&'static MappingApi, GuardError> {
     static API: OnceLock<Result<MappingApi, u32>> = OnceLock::new();
     API.get_or_init(|| bind_system("kernel32.dll", |module| unsafe {
         Ok(MappingApi {
+            create: std::mem::transmute::<*const c_void, CreateMapping>(symbol(module, c"CreateFileMappingW")?),
             open: std::mem::transmute::<*const c_void, OpenMapping>(symbol(module, c"OpenFileMappingW")?),
             map: std::mem::transmute::<*const c_void, MapView>(symbol(module, c"MapViewOfFile")?),
             unmap: std::mem::transmute::<*const c_void, UnmapView>(symbol(module, c"UnmapViewOfFile")?),
@@ -181,15 +177,14 @@ fn mapping_name(nonce: [u8; 16]) -> [u16; NAME_LEN] {
     name
 }
 
-#[cfg(test)]
 fn section_policy(sid: &str) -> String {
     // OWNER RIGHTS prevents an independent same-user open from gaining
     // implicit DACL write access. The owner is explicit even when elevated.
     format!("O:{sid}D:P(D;;0x{OWNER_RIGHTS_DENY:08x};;;S-1-3-4)(A;;0x{SECTION_READER:08x};;;{sid})")
 }
 
-#[cfg(test)]
 fn create_section(nonce: [u8; 16], backing: Handle, protection: u32, policy: &str) -> Result<OwnedHandle, GuardError> {
+    let api = mapping_api()?;
     let descriptor = security_descriptor(policy)?;
     let attributes = SecurityAttributes {
         length: size_of::<SecurityAttributes>() as u32,
@@ -199,7 +194,7 @@ fn create_section(nonce: [u8; 16], backing: Handle, protection: u32, policy: &st
     let name = mapping_name(nonce);
     unsafe {
         SetLastError(0);
-        let handle = CreateFileMappingW(backing, &attributes, protection, 0, STATE_BYTES as u32, name.as_ptr());
+        let handle = (api.create)(backing, &attributes, protection, 0, STATE_BYTES as u32, name.as_ptr());
         let error = GetLastError();
         LocalFree(descriptor);
         if handle.is_null() {
@@ -381,13 +376,14 @@ impl Drop for View {
     }
 }
 
-#[cfg(test)]
-pub(super) struct ClientLease {
+pub(crate) struct ClientLease {
     nonce: [u8; 16],
     view: View,
 }
 
-#[cfg(test)]
+// Moving the unique owner leaves the mapped atomic byte at its native address.
+unsafe impl Send for ClientLease {}
+
 impl ClientLease {
     pub(super) fn new() -> Result<Self, GuardError> {
         let mut nonce = [0; 16];
@@ -419,7 +415,6 @@ impl ClientLease {
     }
 }
 
-#[cfg(test)]
 impl Drop for ClientLease {
     fn drop(&mut self) {
         self.retire();
@@ -428,7 +423,7 @@ impl Drop for ClientLease {
 
 pub(super) struct ServerLease {
     view: View,
-    retired: AtomicBool,
+    observed: AtomicU8,
 }
 
 // This owner can move between workers. Its validated mapping stays read-only,
@@ -447,7 +442,7 @@ impl ServerLease {
         validate_section_security(&section, expected_sid)?;
         let view = View::map(api, section, FILE_MAP_READ)?;
         view.validate_reader()?;
-        Ok(Self { view, retired: AtomicBool::new(false) })
+        Ok(Self { view, observed: AtomicU8::new(LIVE) })
     }
 
     #[cfg(test)]
@@ -465,16 +460,19 @@ impl ServerLease {
         state
     }
 
-    pub(super) fn is_live(&self) -> bool {
-        if self.retired.load(Ordering::Acquire) {
-            return false;
+    fn observe(&self) -> u8 {
+        let previous = self.observed.load(Ordering::Acquire);
+        if previous != LIVE { return previous; }
+        let state = self.load_state();
+        if state != LIVE {
+            let _ = self.observed.compare_exchange(LIVE, state, Ordering::AcqRel, Ordering::Acquire);
         }
-        if self.load_state() != LIVE {
-            self.retired.store(true, Ordering::Release);
-            return false;
-        }
-        !self.retired.load(Ordering::Acquire)
+        self.observed.load(Ordering::Acquire)
     }
+
+    pub(super) fn is_live(&self) -> bool { self.observe() == LIVE }
+
+    pub(super) fn retirement_observed(&self) -> bool { self.observe() == RETIRED }
 }
 
 // These helpers add one observation to the existing exact-test child.
