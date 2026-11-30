@@ -1,0 +1,127 @@
+{
+  "schema": "linux-x64-ordinary-protected-intake-natural-exit-compile-summary-v1",
+  "scope": "Offline Cargo packaging, ordinary Rust library compilation, downstream linking and artifact inspection for x86-64 GNU/Linux.",
+  "attempt": 361,
+  "source": {
+    "base_git_commit": "85aa70cee61c003090ce0508f135c32fecca1aa9",
+    "protected_intake_revision": 4,
+    "protected_intake_c_or_header_source_members": 16,
+    "reference_compile_attempt": 358,
+    "protected_intake_source_changes": false,
+    "only_source_delta": "Use the unchanged public Manual natural-exit consumer from attempt 330 in place of the deadline consumer.",
+    "private_natural_exit_consumer": {
+      "bytes": 2017,
+      "sha256": "76b2d11ef0979466a6026fcd01d83ced0bb4d71afb7d345cf1003a91fe729203"
+    },
+    "repository_source_members": 178,
+    "total_source_members": 179,
+    "input_source_inventory_sha256": "6d84f07de382e5fbc91c77d915cd20c01b45b22e2b4fdfb31d75bbd1b477538c",
+    "final_source_inventory_sha256": "6d84f07de382e5fbc91c77d915cd20c01b45b22e2b4fdfb31d75bbd1b477538c"
+  },
+  "original_host_collector": {
+    "status": "FAILED",
+    "original_exit": 1,
+    "timed_out": false,
+    "elapsed_seconds": 55.594,
+    "description": "After receiving the remote result, the collector compared the new 2,017-byte natural-exit consumer against the previous 2,002-byte deadline consumer hash and failed the assertion.",
+    "stale_expected_deadline_consumer": {
+      "bytes": 2002,
+      "sha256": "eff47812985a12ac6154816de202b73ec08f1ad44dfa425fd2ff814376a372d7"
+    }
+  },
+  "remote_build": {
+    "status": "CARGO_EXTRACTED_ORDINARY_PACKAGE_LINKED",
+    "original_ssh_exit": 0,
+    "original_manager_exit": 0,
+    "original_worker_terminal": true,
+    "worker_reported_passed": true,
+    "original_compile_scope_retired": true,
+    "original_compile_scope_events_errno": "ENODEV",
+    "command_receipts": 45,
+    "command_exits_zero": 45,
+    "command_original_terminals_confirmed": 45,
+    "retained_stdout_stderr_streams": 90,
+    "cargo_package": {
+      "bytes": 645082,
+      "sha256": "e01aff7a2aff9a426d6621e4f64c87cedcbc45df55a41b112608d5c5f4cb6dab",
+      "members": 151,
+      "extracted_inventory_sha256_before": "5dcacc3d2cecabf9273cdc1bf2de53fc31f046d544782d54068e9487a0ede993",
+      "extracted_inventory_sha256_after": "5dcacc3d2cecabf9273cdc1bf2de53fc31f046d544782d54068e9487a0ede993"
+    },
+    "retained_export": {
+      "bytes": 6502126,
+      "expanded_wire_bytes": 23230730,
+      "members": 127,
+      "sha256": "626e1ae5d7c743bae087057154676ca7ae6e405842b859e855f0cb875969ded5"
+    },
+    "original_guest_ceiling_seconds": 200,
+    "observed_manager_runtime_limit_seconds": 180,
+    "candidate_executed": false
+  },
+  "offline_postcheck": {
+    "status": "passed",
+    "method": "Verify the retained remote result against the sealed source inventory. Apply the remaining host postchecks using the correct natural-exit fixture pin. Extract and verify the two linked ELF files from the retained archive.",
+    "original_collector_result_preserved": true,
+    "remote_build_repeated": false,
+    "linked_images": {
+      "public_api_natural_exit_consumer": {
+        "bytes": 3054656,
+        "sha256": "0a4e86cf84db533bdf549f441cf97dc15bb67fbedad727a4855584f2f72d15e0",
+        "architecture": "x86-64",
+        "elf_type": "ET_EXEC",
+        "dynamic_interpreter_present": false
+      },
+      "ordinary_linux_helper": {
+        "bytes": 1226176,
+        "sha256": "d2cb7ef890e2c9b89b0a422b75f2ae6df5739b432aa84e5a08fa50ea519a3055",
+        "architecture": "x86-64",
+        "elf_type": "ET_EXEC",
+        "dynamic_interpreter_present": false
+      }
+    }
+  },
+  "qualification": {
+    "status": "pending as of the compile attempt",
+    "planned_enrolled_case": "Exercise the linked images through the ordinary public Manual API and verify typed Outcome::Exited(124) for natural payload exit.",
+    "evidence_limit": "This receipt verifies compilation, linking and artifact identity. Natural-exit settlement and distinction from typed timeout require separate native evidence. The build used the 180-second manager cap and leaves the shortened allowance path source-reviewed only."
+  },
+  "original_and_derived_receipts": {
+    "original_collector_result": {
+      "bytes": 8882247,
+      "sha256": "7da32dac233b1c8d34b4074cd301f0f952edce43931724e639774028d5693460"
+    },
+    "original_terminal_trace": {
+      "bytes": 312,
+      "sha256": "bdbec9fc253cac39d9a2de6ecae09465b6b7ab3eec66a07b4c1ef69e59337e45"
+    },
+    "original_collector_program": {
+      "bytes": 6584,
+      "sha256": "7e9504735c80f54e129c660c0a474b841f3a81ec034d7d04c73e7f23ec11c058"
+    },
+    "effective_source_inventory": {
+      "bytes": 110028,
+      "sha256": "4ea8eb712397e4f5fe4184c810585b75ac8e31236aa1c43bb5d935a36fe41122"
+    },
+    "protected_intake_source_manifest": {
+      "bytes": 6341,
+      "sha256": "c6b1073eb172bde77a41262c9511d5fc523fc87ea468e2828f91bc4c53b859a5"
+    },
+    "consumer_origin": {
+      "bytes": 248,
+      "sha256": "514debfaf8fcd833418d908fb0f704ed93bbd50f085727ee132f450d9c42b659"
+    },
+    "compile_preparation": {
+      "bytes": 3435,
+      "sha256": "2f8970bfd71ccb81aeea83d6e90251b3a3eaad7863d5ae554735c84984ad2844"
+    },
+    "offline_postcheck_program": {
+      "bytes": 4861,
+      "sha256": "17cfbe7b0b9c4d9e08a4f2edc0fc09fd2f4f864fc13f6a6b2ecdd5adc7ebc557"
+    },
+    "offline_postcheck_result": {
+      "bytes": 1032,
+      "sha256": "3b96ec010b665e25f97527f95354ae263d635b34a484abafa65c2d550c035e1e"
+    }
+  },
+  "provenance": "Digest references identify retained original and derived receipts. This summary omits transport endpoints, host identities, absolute paths and process identity records."
+}
