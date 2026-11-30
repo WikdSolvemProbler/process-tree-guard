@@ -787,3 +787,11 @@ Code 0788c87 produced five feature-free release programs and a separately built 
 ## Windows native ABI and token fixes
 
 The four-file repair at dea8b5e fixes the 32-bit Job-list layout and token-query failure allocation, and repairs a two-line PE decoder in the existing test harness. Both architectures passed 316 native library tests. A separate follow-up passed G96 and G56 on both targets, G28 on x64, and both Clippy invocations, with warnings retained. Earlier failed batches remain failed and recorded. General cleanup readiness and performance remain open. [Source mapping, outcomes and preserved failures](windows-native-abi-token-20261125-summary.json).
+
+## Windows kernel-object API candidate - 2026-11-30
+
+The preregistered comparison completed one B conditioning exposure and all 64 measured Manual relay exposures on the exact feature-free baseline and candidate images. Both images passed the live G60 rights checks beforehand. All 130 stream files, 65 custody receipts and 91 pinned inputs reconciled after capture.
+
+The candidate's median was 45.91745 ms versus 46.55575 ms for the baseline, but the balanced matched median was -0.219625 ms with eight sets in each direction. The candidate had a lower p95 and a higher maximum, and the current-image comparison changed direction with the predecessor. This does not establish consistent improvement or equivalence; the candidate remains experimental. Forced outer Job drainage is reported separately.
+
+[Preregistered protocol](windows-kernel-security-manual-20261130-protocol.md) | [Full summary and limitations](windows-kernel-security-manual-20261130-summary.json) | [All 65 privacy-filtered observations](windows-kernel-security-manual-20261130-observations.csv)

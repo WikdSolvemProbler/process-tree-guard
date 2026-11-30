@@ -1,0 +1,545 @@
+{
+  "schema": "windows-kernel-security-manual-transition-balanced-summary-v1",
+  "preregistration": {
+    "commit": "05d4d8b58aa87df85ad012ede93c22651e5a1534",
+    "remote_ref_confirmed": true,
+    "public_path": "tests/evidence/windows-kernel-security-manual-20261130-protocol.md",
+    "public_blob": "3c5b5ff0c96c92c7b1eef7c6f6ad1386395ba0ab",
+    "public_file_sha256": "bc7ef091418cfaeffb5b2a56cc35f7af5c62a9a8e0ef246c482fa586df9c734a",
+    "plan_sha256": "c8705392190221f8623e0bc9855725dc5a979c1c5d96c07214b6028f464af4af",
+    "launch_sha256": "3e2f7a58f3d0cda70ef3d293088c338ad82d8003403449d51f6acc9823121ec6"
+  },
+  "attempt": {
+    "original_exit_code": 0,
+    "outer_wall_seconds": 6.1399149,
+    "post_inputs_verified": 91,
+    "carrier": {
+      "native_exit": 0,
+      "original_handle_retained": true,
+      "original_joined": true,
+      "streams_joined": true,
+      "observation_error": null
+    },
+    "nonvisible_private_station": true,
+    "driver_stderr_bytes": 0,
+    "conditioning_exposures": 1,
+    "measured_exposures": 64,
+    "streams_verified": 130,
+    "rotation_receipts_verified": 65,
+    "no_capture_repeat": true
+  },
+  "subject": {
+    "default_manual": true,
+    "context": "NO_WINDOW",
+    "command": "fixed file-backed relay with exit 0",
+    "banks": {
+      "A": {
+        "bytes": 849408,
+        "sha256": "9e651182f3d4a84cb9c345fc5b6cbb23136323d3bd822cfb5411b3405a0fcc7e",
+        "source_commit": "e95e9ca8c2634a8322b4df25e4233f5e715646a6"
+      },
+      "B": {
+        "bytes": 850944,
+        "sha256": "409a414f334fc6a84b2b88fe0177837768ab5c6239122bb241ac12f6a2c7e6b9",
+        "source_commit": "7256e79cc2a9fff81e1dbc45e7d5ea51109113be"
+      }
+    }
+  },
+  "receipts": {
+    "ORIGINAL-EXEC-TRACE-001.json": {
+      "bytes": 229,
+      "sha256": "5acdd3a94611de0369592b6f46feafc590f10b178017ae56f23fd765b2896e92"
+    },
+    "NATIVE-COMPLETION.json": {
+      "bytes": 119,
+      "sha256": "1f03e5a4fdfe5b1737e348214b4741067a34c548d7de7d2288587275f9c16ef7"
+    },
+    "POST-CAPTURE-CHECK-001.json": {
+      "bytes": 393,
+      "sha256": "b45c6a2e122760e0dd1c1bc0e8cca3687ab3469df585548971b6f5e0759e0eee"
+    },
+    "PRE-MEASUREMENT-PUBLICATION-001.json": {
+      "bytes": 647,
+      "sha256": "55ae76f1f39521f0e6b2ce70870fbdaccdf632cc12ea7d2da1ae2232168cf9b2"
+    },
+    "STATION.json": {
+      "bytes": 37,
+      "sha256": "42255a7060c49ce3c7a1739d5dd194c26fc3026aa5567dd2c807c19bffd33951"
+    },
+    "conditioning.jsonl": {
+      "bytes": 1519,
+      "sha256": "6ecd47f770f140bf571e2d25d4657a9ca440401329cf2361d131b04e95784340"
+    },
+    "observations.jsonl": {
+      "bytes": 94851,
+      "sha256": "651bd00269d50fa6334e83fee85a8b5dbf71c36a77972c0e30c5dafa5120dd8c"
+    },
+    "rotation.json": {
+      "bytes": 90410,
+      "sha256": "01a21b8eec95e80c8943422feece115215206dff59451baf62ffbc1f938db12b"
+    }
+  },
+  "observations": {
+    "filename": "windows-kernel-security-manual-20261130-observations.csv",
+    "rows": 65,
+    "bytes": 4771,
+    "sha256": "60790ea6d2a32a7ac47a69df04074a4500b4c024f79728f0ef1581b6fa633901"
+  },
+  "conditioning": {
+    "index": 0,
+    "kind": "conditioning",
+    "image": "B",
+    "previous_image": null,
+    "transition": null,
+    "measured_index": null,
+    "superblock": null,
+    "block": null,
+    "period": null,
+    "elapsed_ns": 164996200,
+    "cpu_ms": 15.625,
+    "peak_working_set_bytes": 5840896,
+    "job_active_before": 0,
+    "job_active_after": 0,
+    "job_forced": false,
+    "stdout_match": true,
+    "stderr_match": true
+  },
+  "elapsed_and_resources_by_image": {
+    "A": {
+      "n": 32,
+      "median_elapsed_ns": 46555750.0,
+      "p95_elapsed_ns_nearest_rank": 100377100,
+      "max_elapsed_ns": 102681600,
+      "median_cpu_ms": 15.625,
+      "median_peak_working_set_bytes": 5488640.0,
+      "forced_job_drains": 5
+    },
+    "B": {
+      "n": 32,
+      "median_elapsed_ns": 45917450.0,
+      "p95_elapsed_ns_nearest_rank": 57442300,
+      "max_elapsed_ns": 148042300,
+      "median_cpu_ms": 7.8125,
+      "median_peak_working_set_bytes": 5365760.0,
+      "forced_job_drains": 6
+    }
+  },
+  "elapsed_and_resources_by_transition": {
+    "AA": {
+      "n": 16,
+      "median_elapsed_ns": 45552050.0,
+      "p95_elapsed_ns_nearest_rank": 54092200,
+      "max_elapsed_ns": 54092200,
+      "median_cpu_ms": 15.625,
+      "median_peak_working_set_bytes": 5488640.0,
+      "forced_job_drains": 1
+    },
+    "AB": {
+      "n": 16,
+      "median_elapsed_ns": 49304350.0,
+      "p95_elapsed_ns_nearest_rank": 148042300,
+      "max_elapsed_ns": 148042300,
+      "median_cpu_ms": 15.625,
+      "median_peak_working_set_bytes": 5365760.0,
+      "forced_job_drains": 2
+    },
+    "BA": {
+      "n": 16,
+      "median_elapsed_ns": 47941000.0,
+      "p95_elapsed_ns_nearest_rank": 102681600,
+      "max_elapsed_ns": 102681600,
+      "median_cpu_ms": 7.8125,
+      "median_peak_working_set_bytes": 5486592.0,
+      "forced_job_drains": 4
+    },
+    "BB": {
+      "n": 16,
+      "median_elapsed_ns": 43999100.0,
+      "p95_elapsed_ns_nearest_rank": 46579900,
+      "max_elapsed_ns": 46579900,
+      "median_cpu_ms": 0.0,
+      "median_peak_working_set_bytes": 5367808.0,
+      "forced_job_drains": 4
+    }
+  },
+  "elapsed_by_transition_and_period": {
+    "0": {
+      "AA": {
+        "n": 4,
+        "median_elapsed_ns": 44598950.0
+      },
+      "AB": {
+        "n": 4,
+        "median_elapsed_ns": 48520700.0
+      },
+      "BA": {
+        "n": 4,
+        "median_elapsed_ns": 49315500.0
+      },
+      "BB": {
+        "n": 4,
+        "median_elapsed_ns": 42647200.0
+      }
+    },
+    "1": {
+      "AA": {
+        "n": 4,
+        "median_elapsed_ns": 45564400.0
+      },
+      "AB": {
+        "n": 4,
+        "median_elapsed_ns": 49826250.0
+      },
+      "BA": {
+        "n": 4,
+        "median_elapsed_ns": 48423400.0
+      },
+      "BB": {
+        "n": 4,
+        "median_elapsed_ns": 43502700.0
+      }
+    },
+    "2": {
+      "AA": {
+        "n": 4,
+        "median_elapsed_ns": 46954300.0
+      },
+      "AB": {
+        "n": 4,
+        "median_elapsed_ns": 52594950.0
+      },
+      "BA": {
+        "n": 4,
+        "median_elapsed_ns": 47475350.0
+      },
+      "BB": {
+        "n": 4,
+        "median_elapsed_ns": 44283650.0
+      }
+    },
+    "3": {
+      "AA": {
+        "n": 4,
+        "median_elapsed_ns": 44652250.0
+      },
+      "AB": {
+        "n": 4,
+        "median_elapsed_ns": 47972000.0
+      },
+      "BA": {
+        "n": 4,
+        "median_elapsed_ns": 47245400.0
+      },
+      "BB": {
+        "n": 4,
+        "median_elapsed_ns": 44813000.0
+      }
+    }
+  },
+  "all_16_matched_sets_ns": [
+    {
+      "superblock": 0,
+      "period": 0,
+      "AB_minus_AA": 12939800,
+      "BB_minus_BA": -5344300,
+      "BB_minus_AA": -2031300,
+      "AB_minus_BA": 9626800,
+      "BA_minus_AA": 3313000,
+      "AB_minus_BB": 14971100,
+      "balanced": 3797750.0
+    },
+    {
+      "superblock": 0,
+      "period": 1,
+      "AB_minus_AA": 3075700,
+      "BB_minus_BA": -8260100,
+      "BB_minus_AA": -1088500,
+      "AB_minus_BA": -4095900,
+      "BA_minus_AA": 7171600,
+      "AB_minus_BB": 4164200,
+      "balanced": -2592200.0
+    },
+    {
+      "superblock": 0,
+      "period": 2,
+      "AB_minus_AA": 11326100,
+      "BB_minus_BA": -57114400,
+      "BB_minus_AA": -2853500,
+      "AB_minus_BA": -42934800,
+      "BA_minus_AA": 54260900,
+      "AB_minus_BB": 14179600,
+      "balanced": -22894150.0
+    },
+    {
+      "superblock": 0,
+      "period": 3,
+      "AB_minus_AA": 4188800,
+      "BB_minus_BA": -3246300,
+      "BB_minus_AA": -1429200,
+      "AB_minus_BA": 2371700,
+      "BA_minus_AA": 1817100,
+      "AB_minus_BB": 5618000,
+      "balanced": 471250.0
+    },
+    {
+      "superblock": 1,
+      "period": 0,
+      "AB_minus_AA": 2998500,
+      "BB_minus_BA": -7390800,
+      "BB_minus_AA": -2844800,
+      "AB_minus_BA": -1547500,
+      "BA_minus_AA": 4546000,
+      "AB_minus_BB": 5843300,
+      "balanced": -2196150.0
+    },
+    {
+      "superblock": 1,
+      "period": 1,
+      "AB_minus_AA": -39400,
+      "BB_minus_BA": -8895300,
+      "BB_minus_AA": -3184200,
+      "AB_minus_BA": -5750500,
+      "BA_minus_AA": 5711100,
+      "AB_minus_BB": 3144800,
+      "balanced": -4467350.0
+    },
+    {
+      "superblock": 1,
+      "period": 2,
+      "AB_minus_AA": 2895300,
+      "BB_minus_BA": -1890000,
+      "BB_minus_AA": -3525000,
+      "AB_minus_BA": 4530300,
+      "BA_minus_AA": -1635000,
+      "AB_minus_BB": 6420300,
+      "balanced": 502650.0
+    },
+    {
+      "superblock": 1,
+      "period": 3,
+      "AB_minus_AA": 4005700,
+      "BB_minus_BA": -1361900,
+      "BB_minus_AA": 2621400,
+      "AB_minus_BA": 22400,
+      "BA_minus_AA": 3983300,
+      "AB_minus_BB": 1384300,
+      "balanced": 1321900.0
+    },
+    {
+      "superblock": 2,
+      "period": 0,
+      "AB_minus_AA": 4846500,
+      "BB_minus_BA": -56391800,
+      "BB_minus_AA": 866700,
+      "AB_minus_BA": -52412000,
+      "BA_minus_AA": 57258500,
+      "AB_minus_BB": 3979800,
+      "balanced": -25772650.0
+    },
+    {
+      "superblock": 2,
+      "period": 1,
+      "AB_minus_AA": 101653600,
+      "BB_minus_BA": -497500,
+      "BB_minus_AA": -379700,
+      "AB_minus_BA": 101535800,
+      "BA_minus_AA": 117800,
+      "AB_minus_BB": 102033300,
+      "balanced": 50578050.0
+    },
+    {
+      "superblock": 2,
+      "period": 2,
+      "AB_minus_AA": 7861100,
+      "BB_minus_BA": -1416300,
+      "BB_minus_AA": -1182100,
+      "AB_minus_BA": 7626900,
+      "BA_minus_AA": 234200,
+      "AB_minus_BB": 9043200,
+      "balanced": 3222400.0
+    },
+    {
+      "superblock": 2,
+      "period": 3,
+      "AB_minus_AA": 1915300,
+      "BB_minus_BA": -3736300,
+      "BB_minus_AA": -1028700,
+      "AB_minus_BA": -792300,
+      "BA_minus_AA": 2707600,
+      "AB_minus_BB": 2944000,
+      "balanced": -910500.0
+    },
+    {
+      "superblock": 3,
+      "period": 0,
+      "AB_minus_AA": -7520600,
+      "BB_minus_BA": -6760800,
+      "BB_minus_AA": -9795600,
+      "AB_minus_BA": -4485800,
+      "BA_minus_AA": -3034800,
+      "AB_minus_BB": 2275000,
+      "balanced": -7140700.0
+    },
+    {
+      "superblock": 3,
+      "period": 1,
+      "AB_minus_AA": 8477600,
+      "BB_minus_BA": -2515200,
+      "BB_minus_AA": -939200,
+      "AB_minus_BA": 6901600,
+      "BA_minus_AA": 1576000,
+      "AB_minus_BB": 9416800,
+      "balanced": 2981200.0
+    },
+    {
+      "superblock": 3,
+      "period": 2,
+      "AB_minus_AA": -4525400,
+      "BB_minus_BA": -1649900,
+      "BB_minus_AA": -8787600,
+      "AB_minus_BA": 2612300,
+      "BA_minus_AA": -7137700,
+      "AB_minus_BB": 4262200,
+      "balanced": -3087650.0
+    },
+    {
+      "superblock": 3,
+      "period": 3,
+      "AB_minus_AA": 9703400,
+      "BB_minus_BA": -2912100,
+      "BB_minus_AA": -171900,
+      "AB_minus_BA": 6963200,
+      "BA_minus_AA": 2740200,
+      "AB_minus_BB": 9875300,
+      "balanced": 3395650.0
+    }
+  ],
+  "signed_contrasts_ns": {
+    "AB_minus_AA": {
+      "n": 16,
+      "median_ns": 4097250.0,
+      "negative": 3,
+      "positive": 13,
+      "zero": 0
+    },
+    "BB_minus_BA": {
+      "n": 16,
+      "median_ns": -3491300.0,
+      "negative": 16,
+      "positive": 0,
+      "zero": 0
+    },
+    "BB_minus_AA": {
+      "n": 16,
+      "median_ns": -1305650.0,
+      "negative": 14,
+      "positive": 2,
+      "zero": 0
+    },
+    "AB_minus_BA": {
+      "n": 16,
+      "median_ns": 1197050.0,
+      "negative": 7,
+      "positive": 9,
+      "zero": 0
+    },
+    "BA_minus_AA": {
+      "n": 16,
+      "median_ns": 2723900.0,
+      "negative": 3,
+      "positive": 13,
+      "zero": 0
+    },
+    "AB_minus_BB": {
+      "n": 16,
+      "median_ns": 5730650.0,
+      "negative": 0,
+      "positive": 16,
+      "zero": 0
+    },
+    "balanced": {
+      "n": 16,
+      "median_ns": -219625.0,
+      "negative": 8,
+      "positive": 8,
+      "zero": 0
+    }
+  },
+  "balanced_by_stratum_ns": {
+    "period": {
+      "0": {
+        "n": 4,
+        "median_ns": -4668425.0,
+        "negative": 3,
+        "positive": 1,
+        "zero": 0
+      },
+      "1": {
+        "n": 4,
+        "median_ns": 194500.0,
+        "negative": 2,
+        "positive": 2,
+        "zero": 0
+      },
+      "2": {
+        "n": 4,
+        "median_ns": -1292500.0,
+        "negative": 2,
+        "positive": 2,
+        "zero": 0
+      },
+      "3": {
+        "n": 4,
+        "median_ns": 896575.0,
+        "negative": 1,
+        "positive": 3,
+        "zero": 0
+      }
+    },
+    "superblock": {
+      "0": {
+        "n": 4,
+        "median_ns": -1060475.0,
+        "negative": 2,
+        "positive": 2,
+        "zero": 0
+      },
+      "1": {
+        "n": 4,
+        "median_ns": -846750.0,
+        "negative": 2,
+        "positive": 2,
+        "zero": 0
+      },
+      "2": {
+        "n": 4,
+        "median_ns": 1155950.0,
+        "negative": 2,
+        "positive": 2,
+        "zero": 0
+      },
+      "3": {
+        "n": 4,
+        "median_ns": -53225.0,
+        "negative": 2,
+        "positive": 2,
+        "zero": 0
+      }
+    }
+  },
+  "separate_prior_attempts": {
+    "q400_A_private_001": "Failed registry-property preflight before child launch, retained.",
+    "q400_archive_precheck": "Retained archive precheck refusal, separate from original build results.",
+    "q400_cached_B": "Earlier cached B launcher seal failed before child launch, retained.",
+    "q397": "Original qualification batch remains failed after its collector chose an inner summary. Separate offline audit verified 325 native unit passes and eight matrix cells.",
+    "q402": "Both exact feature-free images passed the separately retained G60 checks before capture.",
+    "historical_timing": "q352 and q343 remain separate and are excluded from this analysis."
+  },
+  "limits": [
+    "One local PC and one default Manual NO_WINDOW file-backed relay on one private window station. This measures the total image comparison and does not isolate NTMARTA, the loader, cache state or any startup phase.",
+    "The existing timing bracket excludes outer Job drain. Forced drains remain timing rows and earn no natural-cleanup credit. Job accounting does not independently prove termination of every original member generation.",
+    "CPU and peak working-set values describe the measured root arm process, not whole-tree resource work. CPU observations retain the original accounting quantization. A zero CPU sample cannot establish that no CPU work occurred.",
+    "No conclusion on other modes, general equivalence, product-wide or fleet performance."
+  ],
+  "interpretation": "Results were mixed in this fixed local case. The balanced B-minus-A median was -0.219625 ms, with eight negative and eight positive sets. After A, the current-image contrast AB minus AA was +4.09725 ms at the median, with three negative and thirteen positive sets. After B, BB minus BA was -3.4913 ms at the median and all sixteen sets were negative. B had a lower nearest-rank p95 (57.4423 ms versus 100.3771 ms) and a higher maximum (148.0423 ms versus 102.6816 ms). The outer Job forcibly drained five A and six B measured exposures. The result does not demonstrate a consistent gain."
+}
