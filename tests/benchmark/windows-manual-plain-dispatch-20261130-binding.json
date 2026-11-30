@@ -1,0 +1,172 @@
+{
+  "schema": "windows-manual-plain-dispatch-build-image-binding-v1",
+  "scope": "Two feature-free shipping builds of the one-conditional Windows dispatch comparison. Prospective timing inputs.",
+  "protocol": {
+    "bytes": 2972,
+    "sha256": "1f44e59713a933133ff32618e5dd91a8cc10fecbd24d5d7b53e18723740392d8"
+  },
+  "builds": [
+    {
+      "arm": "A",
+      "commit": "f2e42a13eb25c3821a712098bf95e1cdf05de4e5",
+      "git_tree": "b18aeec74d4961688246c9b540ec190b52ab945f",
+      "git_archive": {
+        "bytes": 47841280,
+        "sha256": "1ef08d29f445e870bbfa9b40222cb371ff9018cad0584b2584fe58a36e94eb6a"
+      },
+      "materialized_sources": 1418,
+      "recorded_input_pins": 1451,
+      "image": {
+        "bytes": 864256,
+        "sha256": "a13d7aca531d26b4af2d222270493bc09e77f42c81cc28e1b9c40aea30202062"
+      },
+      "original_outer_exit": 0,
+      "carrier": {
+        "native_exit": 0,
+        "original_handle_retained": true,
+        "original_joined": true,
+        "streams_joined": true,
+        "observation_error": null
+      },
+      "build_seconds": 27.27,
+      "receipts": {
+        "PLAN.json": {
+          "bytes": 487129,
+          "sha256": "64944e08372ccee3ec2af78795b2245cfe8a4206c87e11d755864e7d684b7601"
+        },
+        "LAUNCH.json": {
+          "bytes": 2304,
+          "sha256": "daf76e56fc305c604c2934f89dcd687d5cdb36e40b72cb58ac21e99dbf0ca39c"
+        },
+        "ORIGINAL-EXEC-TRACE-001.json": {
+          "bytes": 367,
+          "sha256": "b7f5761a13beb2906a22e60b15e58d9e863dd4dfef2eeaf4124321a3287908da"
+        },
+        "RESULT.json": {
+          "bytes": 119,
+          "sha256": "1f03e5a4fdfe5b1737e348214b4741067a34c548d7de7d2288587275f9c16ef7"
+        },
+        "stdout": {
+          "bytes": 4799,
+          "sha256": "a19cb4b1400084071bb952e89d537d208ea0240b2390867d9f6e214a6a4de61e"
+        },
+        "stderr": {
+          "bytes": 4939,
+          "sha256": "d28d94edc7a914ff20657a12eb38f1cd62adafe55a33f3d19125e0b8c161d28f"
+        }
+      },
+      "actual_audit": {
+        "bytes": 5308,
+        "sha256": "977b8f6e8d51a267a7e22904149bf7ee12d92a03ae5b5778ab616116901b4cd1"
+      }
+    },
+    {
+      "arm": "B",
+      "commit": "8226f8f10c26da86bdedb207b75244cbcc1c047e",
+      "git_tree": "23e86cf5b8ac297df2c960c0a1341d1ecde752e5",
+      "git_archive": {
+        "bytes": 47841280,
+        "sha256": "917312a22c9a931ac6758431be65f2ae0d5c743077ffcca7034c499fe3d6df4d"
+      },
+      "materialized_sources": 1418,
+      "recorded_input_pins": 1451,
+      "image": {
+        "bytes": 864256,
+        "sha256": "25a363803b739b004def2593544c808ac6ea9363e6eb2db45bfe8e0618fa4b22"
+      },
+      "original_outer_exit": 0,
+      "carrier": {
+        "native_exit": 0,
+        "original_handle_retained": true,
+        "original_joined": true,
+        "streams_joined": true,
+        "observation_error": null
+      },
+      "build_seconds": 48.52,
+      "receipts": {
+        "PLAN.json": {
+          "bytes": 487129,
+          "sha256": "ce0a72cd1f421ad86bf594eb8d2d8c31127e8ad03a0e2e904176b88a1b790465"
+        },
+        "LAUNCH.json": {
+          "bytes": 2304,
+          "sha256": "14f5c17f84f21bbb2469beac6b3f06b401c11e0385049f8177a1ffe10930c590"
+        },
+        "ORIGINAL-EXEC-TRACE-001.json": {
+          "bytes": 530,
+          "sha256": "a52558c418b695a641f54041573f16b07d14935731360d98ffe6fd748f43ee33"
+        },
+        "RESULT.json": {
+          "bytes": 119,
+          "sha256": "1f03e5a4fdfe5b1737e348214b4741067a34c548d7de7d2288587275f9c16ef7"
+        },
+        "stdout": {
+          "bytes": 4799,
+          "sha256": "a19cb4b1400084071bb952e89d537d208ea0240b2390867d9f6e214a6a4de61e"
+        },
+        "stderr": {
+          "bytes": 4939,
+          "sha256": "999eb8536c20fd775326b328b3319e9b048aef6deee56a2b75a62e36046264f0"
+        }
+      },
+      "actual_audit": {
+        "bytes": 6258,
+        "sha256": "9185960b33786659eefb1278161fc370d3c527e3b10242c742b609bb2efd61ce"
+      }
+    }
+  ],
+  "source_delta": {
+    "path": "src/engine.rs",
+    "insertions": 3,
+    "files": 1,
+    "patch": {
+      "bytes": 749,
+      "sha256": "5c9047fd394bb1a264b80fab9102bacd20bb1de45d8bff4b97ec15219d2dac4e"
+    }
+  },
+  "common_build": {
+    "target": "x86_64-pc-windows-msvc",
+    "rustc": "1.98.1",
+    "cargo": "1.98.1",
+    "features": [],
+    "profile": "release",
+    "opt_level": 3,
+    "host_build_script_opt_level": 0,
+    "windows_sdk": "10.0.28000.0",
+    "msvc": "14.51.36231",
+    "same_absolute_build_paths": true,
+    "offline": true,
+    "locked": true,
+    "jobs": 1,
+    "same_verbose_rust_commands": true,
+    "same_cargo_artifact_stream": true,
+    "same_dep_info_bytes": true,
+    "compiled_dependency_paths": 62,
+    "same_generated_resource_bytes": true
+  },
+  "static_image_observations": {
+    "same_eager_import_symbols": true,
+    "libraries_each": 11,
+    "symbols_each": 175,
+    "delay_import_directory_present": false,
+    "mapped_image_bytes_each": 876544,
+    "raw_text_bytes_each": 736768,
+    "receipt": {
+      "bytes": 3349,
+      "sha256": "ac7aeaa7041c1c3ae1f417c721cc7389c8525d0d28d96fdccb8d5d6b493d3d07"
+    }
+  },
+  "g60_admission": {
+    "plan": {
+      "bytes": 14008,
+      "sha256": "5450705bcbcf88e802317ed47d0c705b6973a576db848048469143619df7d981"
+    },
+    "launch": {
+      "bytes": 1559,
+      "sha256": "1dabbf829bf5939a25d539ece6a5f094e76ca0602fc0f847d928d75fe7857b70"
+    },
+    "status": "Prepared for independent review."
+  },
+  "timing_has_started": false,
+  "privacy": "Machine-specific build, source, and carrier records remain private. Hashes identify retained records."
+}

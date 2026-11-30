@@ -45,3 +45,6 @@ tests/benchmark/windows-20261129-q307/frozen-laptop_launch.py.txt whitespace=-bl
 # Preserve the exact startup-repair diagnostic projections.
 tests/evidence/windows-server-repair-startup-20261130-* -text whitespace=cr-at-eol
 tests/evidence/windows-server-repair-stock-trace-20261130-* -text whitespace=cr-at-eol
+
+# Preserve the prospective Manual dispatch comparison inputs.
+tests/benchmark/windows-manual-plain-dispatch-20261130-* -text whitespace=cr-at-eol
