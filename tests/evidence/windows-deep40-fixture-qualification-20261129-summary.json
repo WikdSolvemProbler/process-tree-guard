@@ -1,0 +1,310 @@
+{
+  "schema": "windows-deep40-fixture-qualification-summary-v1",
+  "date": "2026-11-29",
+  "preregistration": {
+    "commit": "32c821e",
+    "design": "windows-deep40-fixture-qualification-20261129-design.md",
+    "posted_before_original_dispatch": true,
+    "design_pin": {
+      "bytes": 3309,
+      "sha256": "8948fbcf21c8d5839b6783c3956e1c4acb14088b04c9f1cec09ffcb1552db554"
+    }
+  },
+  "original_attempt": {
+    "id": "382-003",
+    "outer_exit": 1,
+    "outer_batch_status": "failed",
+    "original_terminal_output_present": false,
+    "original_carrier_exit": 120,
+    "original_carrier_handle_retained": true,
+    "original_carrier_joined": true,
+    "carrier_observation_error": null,
+    "exit_120_cause": "Unproven. The joined carrier reported 120, distinct from the fixture timeout code 98. The driver persisted its result before the final stdout print. No retained stream establishes why the carrier returned 120.",
+    "nonvisible_station_before_first_intent": true,
+    "noninteractive_station_name_verified": true,
+    "driver_planned_slots": 8,
+    "driver_settled_slots": 8,
+    "driver_all_slots_presented_and_settled": true,
+    "driver_error": null,
+    "scored": false
+  },
+  "prior_plans": [
+    {
+      "id": "381-001",
+      "attempted": false,
+      "reason": "Quiet behavior of real rival children had not been established."
+    },
+    {
+      "id": "382-001",
+      "attempted": false,
+      "reason": "Review held prelaunch input and exclusive carrier receipt checks."
+    },
+    {
+      "id": "382-002",
+      "attempted": false,
+      "reason": "Review found an incorrect UTF-8 byte-count pin."
+    }
+  ],
+  "scope": {
+    "same_q307_workload_binary_roles": true,
+    "subject_deadline_seconds": 5,
+    "child_hold_seconds": 30,
+    "slot_wait_seconds": 30,
+    "survivor_probe_seconds": 10,
+    "slot_job_drain_seconds": 5,
+    "private_station_fixture_seconds": 120,
+    "ordinary_carrier_join_seconds": 125,
+    "whole_job_seconds": 420,
+    "working_context": "Private nonvisible station with the original two launch contexts and preregistered quiet and affinity controls.",
+    "elapsed_endpoint": "Each slot elapsed value includes its in-path survivor probe and ends before the later outer SlotJob drain. It does not represent a carrier total or latency ranking."
+  },
+  "rows": [
+    {
+      "index": 0,
+      "arm": "processkit",
+      "context": "NO_WINDOW",
+      "variant": "deep-40",
+      "subject_timeout_argument": "5s",
+      "distinct_published_levels": 40,
+      "original_exit_code": 106,
+      "survivor_probe_before_outer_drain": false,
+      "outcome": "ok",
+      "elapsed_ms": 5329.4215,
+      "outer_slot_job": {
+        "active_before": 0,
+        "terminated": false,
+        "active_after": 0
+      }
+    },
+    {
+      "index": 1,
+      "arm": "guard",
+      "context": "DETACHED",
+      "variant": "deep-40",
+      "subject_timeout_argument": "5",
+      "distinct_published_levels": 40,
+      "original_exit_code": 124,
+      "survivor_probe_before_outer_drain": false,
+      "outcome": "ok",
+      "elapsed_ms": 5201.9671,
+      "outer_slot_job": {
+        "active_before": 0,
+        "terminated": false,
+        "active_after": 0
+      }
+    },
+    {
+      "index": 2,
+      "arm": "nuewframe",
+      "context": "NO_WINDOW",
+      "variant": "deep-40",
+      "subject_timeout_argument": "5s",
+      "distinct_published_levels": 40,
+      "original_exit_code": 124,
+      "survivor_probe_before_outer_drain": true,
+      "outcome": "descendant-survived",
+      "elapsed_ms": 10232.5244,
+      "outer_slot_job": {
+        "active_before": 78,
+        "terminated": true,
+        "active_after": 0
+      }
+    },
+    {
+      "index": 3,
+      "arm": "sysprims",
+      "context": "DETACHED",
+      "variant": "deep-40",
+      "subject_timeout_argument": "5000ms",
+      "distinct_published_levels": 40,
+      "original_exit_code": 124,
+      "survivor_probe_before_outer_drain": false,
+      "outcome": "ok",
+      "elapsed_ms": 5277.5482,
+      "outer_slot_job": {
+        "active_before": 0,
+        "terminated": false,
+        "active_after": 0
+      }
+    },
+    {
+      "index": 4,
+      "arm": "sysprims",
+      "context": "NO_WINDOW",
+      "variant": "deep-40",
+      "subject_timeout_argument": "5000ms",
+      "distinct_published_levels": 40,
+      "original_exit_code": 124,
+      "survivor_probe_before_outer_drain": false,
+      "outcome": "ok",
+      "elapsed_ms": 5220.3289,
+      "outer_slot_job": {
+        "active_before": 0,
+        "terminated": false,
+        "active_after": 0
+      }
+    },
+    {
+      "index": 5,
+      "arm": "nuewframe",
+      "context": "DETACHED",
+      "variant": "deep-40",
+      "subject_timeout_argument": "5s",
+      "distinct_published_levels": 40,
+      "original_exit_code": 124,
+      "survivor_probe_before_outer_drain": true,
+      "outcome": "descendant-survived",
+      "elapsed_ms": 10186.932,
+      "outer_slot_job": {
+        "active_before": 78,
+        "terminated": true,
+        "active_after": 0
+      }
+    },
+    {
+      "index": 6,
+      "arm": "guard",
+      "context": "NO_WINDOW",
+      "variant": "deep-40",
+      "subject_timeout_argument": "5",
+      "distinct_published_levels": 40,
+      "original_exit_code": 124,
+      "survivor_probe_before_outer_drain": false,
+      "outcome": "ok",
+      "elapsed_ms": 5231.8271,
+      "outer_slot_job": {
+        "active_before": 0,
+        "terminated": false,
+        "active_after": 0
+      }
+    },
+    {
+      "index": 7,
+      "arm": "processkit",
+      "context": "DETACHED",
+      "variant": "deep-40",
+      "subject_timeout_argument": "5s",
+      "distinct_published_levels": 40,
+      "original_exit_code": 106,
+      "survivor_probe_before_outer_drain": false,
+      "outcome": "ok",
+      "elapsed_ms": 5270.2987,
+      "outer_slot_job": {
+        "active_before": 0,
+        "terminated": false,
+        "active_after": 0
+      }
+    }
+  ],
+  "bindings": {
+    "operative_input_pins": {
+      "campaign-current-307-001.json": {
+        "bytes": 37004,
+        "sha256": "a3bdfa1cd8492c109d99072548cd0444f47f5fe14edf1c5ed671429ec286a898"
+      },
+      "RUN.py": {
+        "bytes": 6050,
+        "sha256": "09e6226264f111c3b924390e97947c720fe848ace79c0391841dcf3435dba891"
+      },
+      "RUN.ps1": {
+        "bytes": 2724,
+        "sha256": "ad282416880941b8136591bfcc339473b56236f8fec8546992a92b052dab3d40"
+      },
+      "PUBLIC-DESIGN-001.md": {
+        "bytes": 3309,
+        "sha256": "8948fbcf21c8d5839b6783c3956e1c4acb14088b04c9f1cec09ffcb1552db554"
+      },
+      "process-tree-guard.exe": {
+        "bytes": 826368,
+        "sha256": "c1597d589dbf4c59e533ddb93f3c69cf4a3627a038f5f0b23151eef630062384"
+      },
+      "python.exe": {
+        "bytes": 104952,
+        "sha256": "4d6f5f81a4bca11191c4c7c6b43632694d0a4ce74e068619d8fdc161d469859a"
+      },
+      "windows-error-mode.ps1": {
+        "bytes": 1118,
+        "sha256": "d38c33b4759b2ea2174db4e55557cea377c4fe8c8866ecf85e2245a5802f2be4"
+      },
+      "envcase.py": {
+        "bytes": 4142,
+        "sha256": "15c0fab3a22eb9be3b3e93370963e75ece2e965adefb9bb58c6e3d2b97ef0c8d"
+      },
+      "runner.py": {
+        "bytes": 49529,
+        "sha256": "732e52bae27aac1c71d3bb3dacfdd7c132592c5ba93b7b4c315e4ddb457572d6"
+      },
+      "plan.py": {
+        "bytes": 21646,
+        "sha256": "a616a82dbeebfe5041fc55d55733d06c4b0c2af27614884c097ae3b0bb52a3bf"
+      },
+      "arms.py": {
+        "bytes": 77487,
+        "sha256": "e7c463e1a5ba52dea911d62f54b9566d1fa73f28399c2694dbcda8c5f0ed1b07"
+      },
+      "windows_slot_job.py": {
+        "bytes": 22826,
+        "sha256": "bbbf04878a1070348207bc4b91bd49bef4e6a562c387ba3efd6ec0cd5301ccd1"
+      },
+      "feature-free-guard.exe": {
+        "bytes": 849408,
+        "sha256": "19ee99ec114714f518f0b6d6a7ac1cd7f7df2db56e48c896afb730b9445263ce"
+      },
+      "timeout.exe": {
+        "bytes": 1276928,
+        "sha256": "765a364afd529c10b58b7cfa1cd9f13cf955e7a053f1e4a2d467038f064d16e9"
+      },
+      "processkit-cli.exe": {
+        "bytes": 3508736,
+        "sha256": "a79542cfe449f6916921845c2d7e02ea425c496c1a12d6359f7ca6b5f75141bb"
+      },
+      "sysprims.exe": {
+        "bytes": 7119925,
+        "sha256": "1663257bbfae52b9207e1f4a05a2a978d4e083b5183a0e11784d4e135008797b"
+      },
+      "testkit.exe": {
+        "bytes": 630272,
+        "sha256": "346ca22737701fb5e2a7188d0ad9aadca07a496984ca83c7e34747997324f8a3"
+      },
+      "probe.py": {
+        "bytes": 2570,
+        "sha256": "5858ad7e97c93e95941965c4c15ae295f147f091c3cedb482d68257a16733433"
+      }
+    },
+    "retained_receipts": {
+      "PLAN.json": {
+        "bytes": 10620,
+        "sha256": "eb7a2c7e9bcb8fbf092dad1fae0e850bc6fe0e7bcb0248b9c80d8e223d50118c"
+      },
+      "LAUNCH.json": {
+        "bytes": 2394,
+        "sha256": "dde543d12defbbbbdd03efb5e87153dc296508c9868c0b9e32d19b0d45b49dca"
+      },
+      "ORIGINAL-EXEC-TRACE-001.json": {
+        "bytes": 236,
+        "sha256": "57eaba02b7840cefe69fd1baad9880c4e19b9e4bbb85cfeb0eeca2f6f67864cd"
+      },
+      "STATION.json": {
+        "bytes": 51,
+        "sha256": "ac000134f0e0e6f3acec0ba476f95f6ba2067e64dad2f62ea732da49c730347e"
+      },
+      "STATION-CARRIER.json": {
+        "bytes": 152,
+        "sha256": "86c343ab949f62585e430a95ae106ceb8c2d15ab036d1c8504ca6e10fe9aed81"
+      },
+      "RESULT.json": {
+        "bytes": 302,
+        "sha256": "02b3618cf4911998c5d7f5ede6955b0c33ec74c8e4bec0978cfec099f7d175bf"
+      },
+      "intents.jsonl": {
+        "bytes": 1004,
+        "sha256": "6807bbf6bd11f48c551bcf274a504f2e70772caeebb865e378f6f903d72b3ade"
+      },
+      "observations.jsonl": {
+        "bytes": 11180,
+        "sha256": "3379a643968dfa19f98080177b9a97eb94ce03380f2ba8ffcb84a60ce3fd702f"
+      }
+    }
+  },
+  "limits": "All eight rows met the 40-level publication criterion in this five-second context. The original batch remains failed. The survivor probe uses published numeric process IDs, so it cannot identify every surviving original generation. The 78 active processes are all processes accounted in each outer Job before force, not the number of published surviving levels. One sample per cell supplies no comparative performance ranking or reliability estimate. The historical q307 verdict and rows remain unchanged, and manual usability remains unasserted. Private paths, process IDs, and absolute clocks are omitted."
+}
