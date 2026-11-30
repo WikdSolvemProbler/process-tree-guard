@@ -809,3 +809,7 @@ The corrected G60 test context passed in the complete hosted x64 run: 325 librar
 The prospective protocol binds the fresh feature-free image and all existing 1,940 slots plus 54 prices. Its targeted G60 prerequisite passed. The full capture has not started; speed acceptance remains open. [Protocol](windows-current-competitors-20261130-protocol.md); [exact-image prerequisite](windows-feature-free-g60-20261130-summary.json).
 
 The capture completed all slots and prices. Its verdict remains incomplete: 58 findings and one failed freeze gate. The guard had the lowest median in three latency groups; NO_WINDOW fast lost by 0.8676 ms. Resource comparisons and partial trees remain. All pricing records were rejected by the frozen checker. [Summary](windows-current-competitors-20261130-summary.json), [all slots](windows-current-competitors-20261130-slots.jsonl), [all prices](windows-current-competitors-20261130-pricing.jsonl).
+
+## Detached phase diagnostic - 2026-11-30
+
+All 16 diagnostic runs qualified. The eight profiles returned from one native wait each, with little main-thread cycle work in that bracket. Process creation dominated measured thread cycles; no removable operation was identified. The patch is private instrumentation and was not applied to the product. [Summary](windows-detached-thread-phase-20261130-summary.json), [data](windows-detached-thread-phase-20261130-relative.csv), [overlay](windows-detached-thread-phase-20261130.patch.json).
