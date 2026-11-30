@@ -3,6 +3,8 @@
 """Private containment for one Windows campaign slot."""
 
 import _winapi
+import base64
+import sys
 import ctypes
 import msvcrt
 import os
@@ -13,6 +15,7 @@ from ctypes import wintypes
 
 
 JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION = 1
+JOB_OBJECT_BASIC_PROCESS_ID_LIST = 3
 JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
 PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x00020002
@@ -22,6 +25,9 @@ CREATE_UNICODE_ENVIRONMENT = 0x00000400
 STARTF_USESTDHANDLES = 0x00000100
 CLEANUP_EXIT_CODE = 0xE0000071
 CLEANUP_TIMEOUT_S = 5.0
+BUILD_MEMBER_CAPTURE_S = 0.250
+BUILD_MEMBER_LIMIT = 4096
+PROCESS_WAIT_QUERY = 0x00101000
 
 
 class StartupInfo(ctypes.Structure):
@@ -98,6 +104,11 @@ class BasicAccountingInformation(ctypes.Structure):
     ]
 
 
+class BuildJobProcessIds(ctypes.Structure):
+    _fields_ = [("assigned", wintypes.DWORD), ("listed", wintypes.DWORD),
+                ("ids", ctypes.c_size_t * BUILD_MEMBER_LIMIT)]
+
+
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 
@@ -129,6 +140,14 @@ UpdateProcThreadAttribute = _bind(
      ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p], wintypes.BOOL)
 DeleteProcThreadAttributeList = _bind(
     "DeleteProcThreadAttributeList", [ctypes.c_void_p], None)
+GetConsoleCP = _bind("GetConsoleCP", [], wintypes.UINT)
+OpenProcess = _bind(
+    "OpenProcess", [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD], wintypes.HANDLE)
+IsProcessInJob = _bind(
+    "IsProcessInJob", [wintypes.HANDLE, wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL)], wintypes.BOOL)
+GetProcessId = _bind("GetProcessId", [wintypes.HANDLE], wintypes.DWORD)
+GetProcessTimes = _bind(
+    "GetProcessTimes", [wintypes.HANDLE]+[ctypes.POINTER(wintypes.FILETIME)]*4, wintypes.BOOL)
 CreateProcessW = _bind(
     "CreateProcessW",
     [wintypes.LPCWSTR, wintypes.LPWSTR, ctypes.c_void_p, ctypes.c_void_p,
@@ -141,6 +160,38 @@ def _checked(value, operation):
         code = ctypes.get_last_error()
         raise ctypes.WinError(code, f"{operation}: {ctypes.FormatError(code)}")
     return value
+
+
+def _cleanup_remaining(deadline):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("build Job cleanup deadline elapsed")
+    return remaining
+
+
+def _process_generation(handle):
+    pid = _checked(GetProcessId(handle), "GetProcessId")
+    created, exited, kernel, user = (wintypes.FILETIME() for _ in range(4))
+    _checked(GetProcessTimes(handle, ctypes.byref(created), ctypes.byref(exited),
+                            ctypes.byref(kernel), ctypes.byref(user)), "GetProcessTimes")
+    birth = (created.dwHighDateTime << 32) | created.dwLowDateTime
+    if not birth:
+        raise OSError("process creation time unavailable")
+    return pid, birth
+
+
+def _wait_build_member(member, deadline):
+    handle, generation = member
+    milliseconds = int(_cleanup_remaining(deadline) * 1000)
+    status = _winapi.WaitForSingleObject(handle, milliseconds)
+    _cleanup_remaining(deadline)
+    if status == _winapi.WAIT_TIMEOUT:
+        raise TimeoutError("retained build process did not signal")
+    if status != _winapi.WAIT_OBJECT_0:
+        raise OSError(f"unexpected retained build process wait status {status:#x}")
+    if _process_generation(handle) != generation:
+        raise OSError("retained build process generation differs")
+    _cleanup_remaining(deadline)
 
 
 class _Process:
@@ -165,7 +216,9 @@ class _Process:
 
 
 class SlotJob:
-    def __init__(self):
+    def __init__(self, *, retain_build_members=False):
+        self._retain_build_members = retain_build_members
+        self._original_build_member = None
         self._handle = _checked(CreateJobObjectW(None, None), "CreateJobObjectW")
         try:
             limits = ExtendedLimitInformation()
@@ -178,11 +231,13 @@ class SlotJob:
             self.close()
             raise
 
-    def launch(self, argv, creationflags, *, stdin, stdout, stderr, cwd=None):
+    def launch(self, argv, creationflags, *, stdin, stdout, stderr, cwd=None, command_line=None):
         """Create the original process already in this Job, with the same stdio."""
         if self._handle is None:
             raise OSError("slot Job is closed")
-        command_text = subprocess.list2cmdline(argv)
+        if self._original_build_member is not None:
+            raise OSError("build Job already launched its original process")
+        command_text = subprocess.list2cmdline(argv) if command_line is None else command_line
         if "\0" in command_text:
             raise ValueError("embedded null character")
         command = ctypes.create_unicode_buffer(command_text)
@@ -234,6 +289,18 @@ class SlotJob:
                 finally:
                     if process.thread:
                         _winapi.CloseHandle(process.thread)
+            if self._retain_build_members:
+                parent = _winapi.GetCurrentProcess()
+                retained = _winapi.DuplicateHandle(
+                    parent, process.process, parent, PROCESS_WAIT_QUERY, False, 0)
+                try:
+                    generation = _process_generation(retained)
+                    if generation[0] != process.pid:
+                        raise OSError("retained original build process ID differs")
+                    self._original_build_member = (retained, generation)
+                except BaseException:
+                    _winapi.CloseHandle(retained)
+                    raise
             return _Process(argv, process.process, process.pid)
         except BaseException:
             if process.process:
@@ -250,9 +317,12 @@ class SlotJob:
             "QueryInformationJobObject(BasicAccountingInformation)")
         return accounting.active_processes
 
-    def drain(self):
+    def drain(self, *, deadline=None):
         """Terminate remaining members and prove the Job empty before returning."""
-        deadline = time.monotonic() + CLEANUP_TIMEOUT_S
+        local_deadline = time.monotonic() + CLEANUP_TIMEOUT_S
+        deadline = local_deadline if deadline is None else min(deadline, local_deadline)
+        if self._retain_build_members:
+            return self._drain_build(deadline)
         before = self._active_processes()
         after = before
         if before:
@@ -267,8 +337,132 @@ class SlotJob:
             time.sleep(min(remaining, 0.005))
             after = self._active_processes()
 
+    def _capture_build_members(self, deadline, retained):
+        _cleanup_remaining(deadline)
+        listing = BuildJobProcessIds()
+        returned = wintypes.DWORD()
+        _checked(QueryInformationJobObject(self._handle, JOB_OBJECT_BASIC_PROCESS_ID_LIST,
+                                           ctypes.byref(listing), ctypes.sizeof(listing),
+                                           ctypes.byref(returned)),
+                 "QueryInformationJobObject(BasicProcessIdList)")
+        _cleanup_remaining(deadline)
+        count = listing.listed
+        needed = BuildJobProcessIds.ids.offset + count * ctypes.sizeof(ctypes.c_size_t)
+        if (count != listing.assigned or count > BUILD_MEMBER_LIMIT
+                or not needed <= returned.value <= ctypes.sizeof(listing)):
+            raise OSError("build Job process-ID listing incomplete")
+        seen = set()
+        for index in range(count):
+            _cleanup_remaining(deadline)
+            pid = listing.ids[index]
+            if not 0 < pid <= 0xffffffff or pid in seen:
+                raise OSError("build Job returned an invalid process ID")
+            seen.add(pid)
+            handle = _checked(OpenProcess(PROCESS_WAIT_QUERY, False, pid), "OpenProcess(build Job member)")
+            try:
+                member = wintypes.BOOL()
+                _checked(IsProcessInJob(handle, self._handle, ctypes.byref(member)),
+                         "IsProcessInJob(build Job member)")
+                generation = _process_generation(handle)
+                if not member.value or generation[0] != pid:
+                    raise OSError("opened process is not the observed build Job member")
+                _cleanup_remaining(deadline)
+                retained.append((handle, generation))
+            except BaseException:
+                _winapi.CloseHandle(handle)
+                raise
+
+    def _drain_build(self, deadline):
+        # A single snapshot and bounded handle acquisition leave most of the
+        # original reserve available for stopping and waiting. A PID snapshot
+        # does not cover every process generation that may enter the Job.
+        now = time.monotonic()
+        capture_deadline = now + min(BUILD_MEMBER_CAPTURE_S, (deadline - now) / 4)
+        before = None
+        capture_fault = None
+        retained = []
+        try:
+            try:
+                _cleanup_remaining(capture_deadline)
+                active = self._active_processes()
+                _cleanup_remaining(capture_deadline)
+                before = active
+                if before:
+                    self._capture_build_members(capture_deadline, retained)
+            except (OSError, MemoryError, OverflowError) as error:
+                capture_fault = error
+            finally:
+                # A failed listing or partial handle capture must never
+                # suppress the stop request for an active or unknown Job.
+                if before is None or before:
+                    _checked(TerminateJobObject(self._handle, CLEANUP_EXIT_CODE), "TerminateJobObject")
+
+            if self._original_build_member is not None:
+                _wait_build_member(self._original_build_member, deadline)
+            for process in retained:
+                _wait_build_member(process, deadline)
+            _cleanup_remaining(deadline)
+            after = self._active_processes()
+            _cleanup_remaining(deadline)
+            if capture_fault is not None:
+                raise OSError("build Job member capture could not be confirmed") from capture_fault
+            if after:
+                raise OSError("build Job still has active processes after retained waits")
+            return {"active_before": before, "terminated": bool(before), "active_after": after}
+        finally:
+            for handle, _ in retained:
+                _winapi.CloseHandle(handle)
+
     def close(self):
         handle = self._handle
-        if handle is not None:
-            _winapi.CloseHandle(handle)
-            self._handle = None
+        try:
+            if handle is not None:
+                _winapi.CloseHandle(handle)
+                self._handle = None
+        finally:
+            if self._original_build_member is not None:
+                _winapi.CloseHandle(self._original_build_member[0])
+                self._original_build_member = None
+
+
+def _run_build(seconds, payload):
+    deadline = time.monotonic() + seconds
+    command = base64.b64decode(payload, validate=True).decode("utf-8")
+    cmd = os.path.join(os.environ["SystemRoot"], "System32", "cmd.exe")
+    argv = [cmd, "/c", command]
+    # Preserve the original cmd.exe /c suffix verbatim, including the
+    # quoted vcvars batch path and its shell command separator.
+    command_line = f'"{cmd}" /c {command}'
+    # Keep an attached console when stdout or stderr may be a console handle.
+    # A caller without a console gets a child without a visible console window.
+    creationflags = 0 if GetConsoleCP() else subprocess.CREATE_NO_WINDOW
+    job = SlotJob(retain_build_members=True)
+    proc = None
+    try:
+        try:
+            if deadline - time.monotonic() <= CLEANUP_TIMEOUT_S:
+                raise subprocess.TimeoutExpired(argv, seconds)
+            proc = job.launch(argv, creationflags, stdin=subprocess.DEVNULL,
+                              stdout=sys.stdout, stderr=sys.stderr, command_line=command_line)
+            code = proc.wait(deadline - CLEANUP_TIMEOUT_S - time.monotonic())
+        except subprocess.TimeoutExpired:
+            code = 124
+        finally:
+            job.drain(deadline=deadline)
+        return code
+    finally:
+        try:
+            if proc is not None:
+                proc.close()
+        finally:
+            job.close()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 4 or sys.argv[1] != "--build" or sys.argv[2] != "1800":
+        raise SystemExit(125)
+    try:
+        result = _run_build(int(sys.argv[2]), sys.argv[3])
+    except (OSError, ValueError):
+        result = 125
+    raise SystemExit(result)

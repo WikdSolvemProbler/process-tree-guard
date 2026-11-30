@@ -32,9 +32,9 @@
 # the recorded tree is refused, naming both trees, before any
 # stage runs.
 #
-# The cargo build runs under a finite deadline ($BuildDeadlineSeconds,
-# 1,800 s): a build that has not finished by then has its whole
-# process tree terminated and the script fails, naming the deadline.
+# The cargo build runs in a Job under a finite 1,800-second deadline,
+# including a five-second drain reserve. Build stdin is NUL for unattended
+# execution. Failure reporting includes the exit code and configured deadline.
 #
 # Tier: Windows-theory from the Linux development machine (authored
 # to be correct by construction; its syntax and staging logic are
@@ -94,28 +94,19 @@ $vcvars = Join-Path $install "VC\Auxiliary\Build\vcvars64.bat"
 if (-not (Test-Path $vcvars)) { throw "vcvars64.bat not found under $install" }
 
 # --- build the guard (MSVC target, release) -----------------------------
-# Finite build deadline: the workspace convention caps a build or test
-# command at 1,800 s. The cargo invocation below runs as a child
-# process waited on with exactly that bound; on expiry its process
-# tree is killed and the script fails. A build inside the bound is
-# waited on normally and its exit code is honoured unchanged.
+# The standalone build uses the suite's Python 3 Job helper.
 $BuildDeadlineSeconds = 1800
+$python = Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $python) { throw "missing prerequisite: Python 3 on PATH" }
 $target = "x86_64-pc-windows-msvc"
 $env:CARGO_TARGET_DIR = Join-Path $PSScriptRoot "build\cargo-target"
 Push-Location $Tree
 try {
     $cmd = "`"$vcvars`" && cargo build --release --target $target --all-targets"
-    $proc = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", $cmd `
-        -NoNewWindow -PassThru
-    # Windows PowerShell 5.1 reports no exit code for a process whose
-    # handle was never opened; reading Handle here keeps ExitCode valid.
-    $null = $proc.Handle
-    if (-not $proc.WaitForExit($BuildDeadlineSeconds * 1000)) {
-        & taskkill.exe /PID $proc.Id /T /F | Out-Null
-        $proc.WaitForExit()
-        throw "cargo build exceeded its finite deadline of $BuildDeadlineSeconds s; its process tree was terminated"
-    }
-    if ($proc.ExitCode -ne 0) { throw "cargo build failed with $($proc.ExitCode)" }
+    $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($cmd))
+    & $python.Source -I -S -B (Join-Path $PSScriptRoot "campaign\windows_slot_job.py") --build $BuildDeadlineSeconds $payload
+    $native = $LASTEXITCODE
+    if ($native -ne 0) { throw "cargo build failed with exit $native (finite $BuildDeadlineSeconds s deadline including 5 s for Job drain)" }
 } finally { Pop-Location }
 
 # --- stage ---------------------------------------------------------------

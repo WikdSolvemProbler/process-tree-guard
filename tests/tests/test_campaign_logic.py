@@ -1667,10 +1667,19 @@ class BuildScriptTests(unittest.TestCase):
     def test_cargo_invocation_has_a_finite_deadline(self):
         text = self.build_script()
         self.assertIn("$BuildDeadlineSeconds = 1800", text)
-        self.assertIn("WaitForExit($BuildDeadlineSeconds * 1000)", text)
-        self.assertIn("taskkill.exe /PID $proc.Id /T /F", text)
-        self.assertIn("exceeded its finite deadline", text)
-        self.assertIn("$proc.ExitCode", text)
+        self.assertIn("windows_slot_job.py", text)
+        self.assertIn("--build $BuildDeadlineSeconds $payload", text)
+        self.assertIn("$LASTEXITCODE", text)
+        self.assertNotIn("taskkill", text)
+        with open(os.path.join(HERE, "..", "campaign", "windows_slot_job.py"),
+                  encoding="utf-8") as handle:
+            launcher = handle.read()
+        self.assertIn("PROC_THREAD_ATTRIBUTE_JOB_LIST", launcher)
+        self.assertIn("0 if GetConsoleCP() else subprocess.CREATE_NO_WINDOW", launcher)
+        self.assertIn("job.launch(argv, creationflags", launcher)
+        self.assertIn("proc.wait(deadline - CLEANUP_TIMEOUT_S - time.monotonic())", launcher)
+        self.assertIn("job.drain(deadline=deadline)", launcher)
+        self.assertIn("job.close()", launcher)
 
     def test_staging_verifies_identity_and_records_hashes(self):
         text = self.build_script()
