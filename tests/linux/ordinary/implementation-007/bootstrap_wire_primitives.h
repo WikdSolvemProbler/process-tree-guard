@@ -149,7 +149,7 @@ int wire_receive_impl(int fd, struct ptg220_bootstrap_message *message,
 }
 
 static inline int wire_receive(int fd, struct ptg220_bootstrap_message *message) {
-    return wire_receive_impl(fd, message, NULL, PTG220_W_FAILURE);
+    return wire_receive_impl(fd, message, NULL, PTG220_H_FAILURE);
 }
 
 #endif

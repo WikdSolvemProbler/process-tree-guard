@@ -6,7 +6,7 @@
 #include "bootstrap_wire.h"
 #include "native_control.h"
 
-#define PTG220_EVIDENCE_VERSION 2u
+#define PTG220_EVIDENCE_VERSION 3u
 
 struct ptg220_native_action {
     int64_t native_return;
@@ -48,6 +48,10 @@ enum ptg220_failure_stage {
     PTG220_FAILURE_W_SETTLEMENT,
     PTG220_FAILURE_W_RESULT_SEND,
     PTG220_FAILURE_A_R_BIRTH,
+    PTG220_FAILURE_A_INTAKE_RESULT,
+    PTG220_FAILURE_A_INTAKE_JOIN,
+    PTG220_FAILURE_H_CUTOFF_TRANSFER,
+    PTG220_FAILURE_H_FINAL_JOIN,
 };
 
 struct ptg220_settlement_failure {
@@ -91,11 +95,21 @@ struct ptg220_evidence {
     struct ptg220_settlement_failure watchdog_failure;
     struct ptg220_wait_record reaper_peek;
     uint64_t watchdog_ack_ns;
+    struct ptg220_wait_record intake;
+    struct ptg220_wait_record intake_empty;
+    struct ptg220_wait_record caller_empty;
+    struct ptg220_wait_record caller_first_adoptee;
+    struct ptg220_wait_record caller_drain;
+    uint32_t caller_adoptees;
+    int32_t caller_drain_error;
+    uint64_t intake_timer_verified_ns;
+    struct ptg220_settlement_failure intake_failure;
 };
 
 _Static_assert(sizeof(struct ptg220_receive_observation) == 56, "private ancillary readback layout");
 _Static_assert(offsetof(struct ptg220_evidence, caller_retirement) == 1488, "prior native evidence prefix");
-_Static_assert(sizeof(struct ptg220_evidence) == 1880, "private version-two native evidence layout");
+_Static_assert(offsetof(struct ptg220_evidence, intake) == 1880, "prior version-two evidence prefix");
+_Static_assert(sizeof(struct ptg220_evidence) == 2976, "private version-three native evidence layout");
 
 static inline int ptg220_note_settlement_failure(struct ptg220_settlement_failure *failure,
     enum ptg220_failure_stage stage, int status, uint64_t cutoff, int detail,

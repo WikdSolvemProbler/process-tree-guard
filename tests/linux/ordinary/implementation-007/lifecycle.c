@@ -11,6 +11,7 @@
 #include <stdatomic.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/eventfd.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
@@ -80,10 +81,14 @@ static int read_step(const struct ptg220_helper_startup *start, int channel, int
     if (result != 1) return result < 0 ? result : -ECHILD;
     result = ptg220_bootstrap_receive(channel, msg);
     if (result < 0) return result;
-    if (msg->sender == pid && msg->real_uid == start->original_ids.uid &&
-        msg->packet.step == (uint32_t)step && msg->packet.deadline_ns == start->deadline_ns) return 0;
+    const struct ptg220_birth expected = {.pid = pid, .pidfd = actor_fd};
+    const struct ptg220_birth *const peer = actor_fd >= 0 ? &expected : &start->intake;
+    const uid_t uid = step == PTG220_P_READY ? start->original_ids.uid : 0;
+    result = ptg220_authenticate_sender(msg, peer, uid, start->original_ids.gid);
+    if (result == 0 && peer->pid == pid && msg->packet.step == (uint32_t)step &&
+        msg->packet.deadline_ns == start->deadline_ns && msg->packet.cutoff_ns == 0) return 0;
     ptg220_bootstrap_close(msg);
-    return -EPROTO;
+    return result < 0 ? result : -EPROTO;
 }
 
 static int expect(const struct ptg220_helper_startup *start, int channel, int actor_fd,
@@ -91,8 +96,7 @@ static int expect(const struct ptg220_helper_startup *start, int channel, int ac
     struct ptg220_bootstrap_message message;
     int result = read_step(start, channel, actor_fd, pid, step, &message);
     if (result < 0) return result;
-    if (message.packet.pid != (uint32_t)subject || message.packet.payload != 0 ||
-        message.birth_pidfd >= 0) result = -EPROTO;
+    result = ptg220_settlement_packet(&message, step, subject, start->deadline_ns, 0);
     ptg220_bootstrap_close(&message);
     return result;
 }
@@ -115,6 +119,17 @@ static int wait_creator_terminal(int pidfd, uint64_t cutoff, int timer) {
     return result;
 }
 
+static int read_cutoff(const struct scope *scope, uint64_t *cutoff) {
+    const unsigned int first = atomic_load_explicit(&scope->stop_owner, memory_order_acquire);
+    if (first == 0) return 0;
+    if (first > 2) return -EPROTO;
+    uint64_t from = scope->evidence.controller_stop[first - 1].observed_ns;
+    if (from > scope->evidence.deadline) from = scope->evidence.deadline;
+    if (from > UINT64_MAX - PTG220_SETTLEMENT_NS) return -EOVERFLOW;
+    *cutoff = from + PTG220_SETTLEMENT_NS;
+    return 1;
+}
+
 static int select_stop(struct scope *scope, unsigned int lane, enum ptg220_outcome cause,
                        uint64_t selected, uint64_t *cutoff) {
     struct ptg220_stop_evidence *const current = &scope->evidence.controller_stop[lane];
@@ -123,22 +138,24 @@ static int select_stop(struct scope *scope, unsigned int lane, enum ptg220_outco
     unsigned int open = 0;
     (void)atomic_compare_exchange_strong_explicit(&scope->stop_owner, &open, lane + 1,
                                                   memory_order_acq_rel, memory_order_acquire);
-    const unsigned int first = atomic_load_explicit(&scope->stop_owner, memory_order_acquire);
-    if (first == 0 || first > 2) return -EPROTO;
-    uint64_t from = scope->evidence.controller_stop[first - 1].observed_ns;
-    if (from > scope->evidence.deadline) from = scope->evidence.deadline;
-    if (from > UINT64_MAX - PTG220_SETTLEMENT_NS) return -EOVERFLOW;
-    *cutoff = from + PTG220_SETTLEMENT_NS;
-    return 0;
+    const int valid = read_cutoff(scope, cutoff);
+    return valid == 1 ? 0 : valid < 0 ? valid : -EPROTO;
+}
+
+static void notify_cutoff(int fd) {
+    const uint64_t one = 1;
+    /* The acquire-visible record is authoritative even if this write fails. */
+    (void)native(SYS_write, fd, (long)&one, sizeof(one), 0, 0);
 }
 
 static int stop_scope(struct scope *scope, const struct ptg220_leaf *leaf,
                       unsigned int lane, enum ptg220_outcome cause, uint64_t selected,
-                      uint64_t *cutoff) {
+                      uint64_t *cutoff, int notification) {
     const int selection = select_stop(scope, lane, cause, selected, cutoff);
     ptg220_lease_seal(&scope->lease);
     const int kill = leaf->kill >= 0
         ? ptg220_leaf_kill_observed(leaf, selected, &scope->evidence.controller_stop[lane].kill) : 0;
+    if (selection == 0) notify_cutoff(notification);
     return selection < 0 ? selection : kill;
 }
 
@@ -244,6 +261,72 @@ static enum ptg220_outcome event_cause(int event) {
     return PTG220_UNCONFIRMED;
 }
 
+/* No parent acknowledgement can delay a physical scope operation. The
+   remaining holder uses this only after its work or after handing it off. */
+static int finish_intake_fence(const struct ptg220_helper_startup *start,
+                               uint64_t cutoff, int timer) {
+    int retained = ptg220_rearm_deadline_fd(timer, cutoff);
+    int first = 0;
+    int boundary = start->boundary.pidfd;
+    int channel = start->custody;
+    while (retained == 0) {
+        const int intake_terminal = ptg220_pidfd_terminal(start->intake.pidfd);
+        if (intake_terminal != 0) return first < 0 ? first : intake_terminal < 0 ? intake_terminal : -ECANCELED;
+        uint64_t now;
+        retained = ptg220_boottime(&now);
+        if (retained < 0) break;
+        if (now >= cutoff) {
+            retained = -ETIMEDOUT;
+            break;
+        }
+        struct pollfd fds[] = {
+            {.fd = start->intake.pidfd, .events = POLLIN},
+            {.fd = boundary, .events = POLLIN},
+            {.fd = timer, .events = POLLIN},
+            {.fd = channel, .events = POLLIN},
+        };
+        int result = ptg220_poll(fds, 4, 1);
+        if (result == -EINTR) continue;
+        if (result < 0) {
+            retained = result;
+            break;
+        }
+        if (fds[1].revents) {
+            const int terminal = ptg220_pidfd_terminal(boundary);
+            if (terminal != 1) {
+                retained = terminal < 0 ? terminal : -EPROTO;
+                break;
+            }
+            boundary = -1;
+        }
+        if (fds[2].revents && fds[2].revents != POLLIN) {
+            retained = -EPROTO;
+            break;
+        }
+        if (fds[0].revents || fds[2].revents) continue;
+        if (fds[3].revents & POLLIN) {
+            struct ptg220_bootstrap_message msg;
+            result = ptg220_bootstrap_receive(channel, &msg);
+            if (result == -EINTR || result == -EAGAIN) continue;
+            if (result >= 0) {
+                result = ptg220_authenticate_sender(&msg, &start->intake, 0, start->original_ids.gid);
+                if (result == 0) result = ptg220_settlement_packet(&msg, PTG220_H_TIMER_ARMED,
+                    getpid(), start->deadline_ns, cutoff);
+                ptg220_bootstrap_close(&msg);
+            }
+            if (result == 0) result = ptg220_boottime(&now);
+            if (result == 0 && now < cutoff) return 0;
+            /* A rejected or late receipt leaves the fence with this actor. */
+            first = result < 0 ? result : -ETIME;
+            channel = -1;
+        } else if (fds[3].revents) {
+            first = -EPIPE;
+            channel = -1;
+        }
+    }
+    (void)ptg220_signal_original(start->intake.pidfd);
+    return first < 0 ? first : retained;
+}
 static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct scope *scope,
                                  int peer, pid_t w, int w_pidfd) {
     if (ptg220_arm_parent_death(w, w_pidfd, start->deadline_ns) < 0) leave(125);
@@ -274,8 +357,12 @@ static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct sco
             const int selection = clock < 0 ? clock
                 : select_stop(scope, 1, PTG220_UNCONFIRMED, now, &cutoff);
             (void)ptg220_signal_original(w_pidfd);
-            if (selection == 0 && now < cutoff && wait_creator_terminal(w_pidfd, cutoff, timer) == 0) {
-                (void)ptg220_lease_recover_sealed(&scope->lease, start->enrollment.parent, w_pidfd);
+            if (selection == 0) {
+                notify_cutoff(start->notification);
+                if (now < cutoff && wait_creator_terminal(w_pidfd, cutoff, timer) == 0) {
+                    (void)ptg220_lease_recover_sealed(&scope->lease, start->enrollment.parent, w_pidfd);
+                }
+                (void)finish_intake_fence(start, cutoff, timer);
             }
         }
         leave(125);
@@ -291,7 +378,12 @@ static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct sco
         if (status == 0) {
             close_fd(gate[0]);
             close_fd(peer);
-            if (native(SYS_close, timer, 0, 0, 0, 0) < 0) leave(125);
+            if (native(SYS_close, timer, 0, 0, 0, 0) < 0 ||
+                native(SYS_close, start->custody, 0, 0, 0, 0) < 0 ||
+                native(SYS_close, start->channel, 0, 0, 0, 0) < 0 ||
+                native(SYS_close, start->notification, 0, 0, 0, 0) < 0 ||
+                native(SYS_close, start->intake.pidfd, 0, 0, 0, 0) < 0 ||
+                native(SYS_close, start->boundary.pidfd, 0, 0, 0, 0) < 0) leave(125);
             run_payload(start, scope, gate[1], r, self);
         }
         if (status > 0) status = 0;
@@ -314,7 +406,7 @@ static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct sco
     }
     const enum ptg220_outcome local_cause = event_cause(status);
     uint64_t cutoff = 0;
-    const int first_kill = stop_scope(scope, &leaf, 1, local_cause, selected, &cutoff);
+    const int first_kill = stop_scope(scope, &leaf, 1, local_cause, selected, &cutoff, start->notification);
     close_fd(gate[0]);
     struct ptg220_result result = {0};
     const int original = p.pidfd >= 0
@@ -325,9 +417,20 @@ static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct sco
     const int removed = rest == 0 && (original == 0 || p.pidfd < 0)
         ? ptg220_lease_remove_observed(&scope->lease, start->enrollment.parent, &leaf,
                                        &scope->evidence.retire) : -EBUSY;
-    if (first_kill < 0 || original < 0 || rest < 0 || removed < 0) leave(125);
+    if (first_kill < 0 || original < 0 || rest < 0 || removed < 0) {
+        /* A live original W must be able to adopt immediately on failure. */
+        if (cutoff != 0 && ptg220_pidfd_terminal(w_pidfd) == 1) {
+            (void)finish_intake_fence(start, cutoff, timer);
+        }
+        leave(125);
+    }
     uint64_t done;
-    if (ptg220_boottime(&done) < 0 || done >= cutoff) leave(125);
+    if (ptg220_boottime(&done) < 0 || done >= cutoff) {
+        if (cutoff != 0 && ptg220_pidfd_terminal(w_pidfd) == 1) {
+            (void)finish_intake_fence(start, cutoff, timer);
+        }
+        leave(125);
+    }
     const unsigned int winner = atomic_load_explicit(&scope->stop_owner, memory_order_acquire);
     if (winner == 0 || winner > 2) leave(125);
     result.outcome = (enum ptg220_outcome)scope->evidence.controller_stop[winner - 1].cause;
@@ -353,7 +456,7 @@ static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct sco
         .deadline_ns = start->deadline_ns, .cutoff_ns = cutoff,
     };
     (void)ptg220_bootstrap_send(start->channel, &retired, -1);
-    leave(0);
+    leave(finish_intake_fence(start, cutoff, timer) == 0 ? 0 : 125);
 }
 
 static int hold_payload(struct ptg220_helper_startup *start, int peer,
@@ -365,8 +468,13 @@ static int hold_payload(struct ptg220_helper_startup *start, int peer,
         birth.birth_pidfd < 0 || ptg220_pidfd_terminal(birth.birth_pidfd) != 0) {
         result = -EPROTO;
     } else {
-        *p = (struct ptg220_birth){.pid = (pid_t)birth.packet.pid, .pidfd = birth.birth_pidfd};
-        birth.birth_pidfd = -1;
+        result = ptg220_pidfd_names(birth.birth_pidfd, birth.packet.pid);
+        if (result == 0) result = ptg220_pidfd_terminal(birth.birth_pidfd);
+        if (result > 0) result = -ECHILD;
+        if (result == 0) {
+            *p = (struct ptg220_birth){.pid = (pid_t)birth.packet.pid, .pidfd = birth.birth_pidfd};
+            birth.birth_pidfd = -1;
+        }
     }
     ptg220_bootstrap_close(&birth);
     return result == 0 ? notify(peer, start, PTG220_P_HELD, p->pid, 0, -1) : result;
@@ -421,21 +529,22 @@ static int receive_retirement_ack(const struct ptg220_helper_startup *start,
     }
     struct pollfd fds[] = {
         {.fd = start->owners[0], .events = POLLIN},
+        {.fd = start->intake.pidfd, .events = POLLIN},
         {.fd = timer, .events = POLLIN},
         {.fd = start->channel, .events = POLLIN},
     };
     int status;
-    do status = ptg220_poll(fds, 3, 1); while (status == -EINTR);
+    do status = ptg220_poll(fds, 4, 1); while (status == -EINTR);
     int detail = 0;
     if (status >= 0) {
-        if (fds[0].revents) {
-            detail = fds[0].revents;
+        if (fds[0].revents || fds[1].revents) {
+            detail = fds[0].revents ? fds[0].revents : fds[1].revents;
             status = (detail & POLLIN) && !(detail & ~(POLLIN | POLLHUP)) ? -ECANCELED : -EPROTO;
-        } else if (fds[1].revents) {
-            detail = fds[1].revents;
-            status = detail == POLLIN ? -ETIMEDOUT : -EPROTO;
-        } else if (fds[2].revents != POLLIN) {
+        } else if (fds[2].revents) {
             detail = fds[2].revents;
+            status = detail == POLLIN ? -ETIMEDOUT : -EPROTO;
+        } else if (fds[3].revents != POLLIN) {
+            detail = fds[3].revents;
             status = detail & POLLHUP ? -EPIPE : -EPROTO;
         }
     }
@@ -450,14 +559,12 @@ static int receive_retirement_ack(const struct ptg220_helper_startup *start,
         return ptg220_note_settlement_failure(failure, PTG220_FAILURE_W_ACK_RECEIVE,
                                              status, cutoff, 0, &seen);
     }
-    if (ack.sender != start->caller || ack.real_uid != start->original_ids.uid ||
-        ack.real_gid != start->original_ids.gid ||
-        ptg220_settlement_packet(&ack, PTG220_ACK_R_SETTLED, r->pid, start->deadline_ns, cutoff) != 0) {
+    if (ptg220_settlement_packet(&ack, PTG220_ACK_R_SETTLED, r->pid, start->deadline_ns, cutoff) != 0) {
         status = -EPROTO;
     } else {
-        status = ptg220_bind_pidfds(start->owners[0], ack.sender_pidfd, (uint32_t)start->caller);
+        status = ptg220_authenticate_sender(&ack, &start->intake, 0, start->original_ids.gid);
         if (status == 0) {
-            status = ptg220_pidfd_terminal(start->owners[0]);
+            status = ptg220_pidfd_terminal(start->intake.pidfd);
             if (status > 0) status = -ECANCELED;
         }
     }
@@ -489,14 +596,9 @@ static int finish_scope(struct ptg220_helper_startup *start, struct scope *scope
     const enum ptg220_outcome local = event_cause(event == 2 ? -ECHILD : event);
     uint64_t cutoff = 0;
     int first_kill = 0;
-    const unsigned int first = atomic_load_explicit(&scope->stop_owner, memory_order_acquire);
-    if (first != 0 && first <= 2 &&
-        atomic_load_explicit(&scope->finished, memory_order_acquire) == 1) {
-        uint64_t from = scope->evidence.controller_stop[first - 1].observed_ns;
-        if (from > start->deadline_ns) from = start->deadline_ns;
-        cutoff = from + PTG220_SETTLEMENT_NS;
-    } else {
-        first_kill = stop_scope(scope, leaf, 0, local, selected, &cutoff);
+    const int settled = atomic_load_explicit(&scope->finished, memory_order_acquire) == 1;
+    if (!settled || read_cutoff(scope, &cutoff) != 1) {
+        first_kill = stop_scope(scope, leaf, 0, local, selected, &cutoff, start->notification);
     }
     scope->evidence.cutoff = cutoff;
     const struct ptg220_native_action *request = &scope->evidence.controller_stop[0].kill;
@@ -641,49 +743,45 @@ static void report_failure(const struct ptg220_helper_startup *start, const stru
     close_fd(sealed);
 }
 
-int ptg220_supervise(struct ptg220_helper_startup *start) {
+static int run_watchdog(struct ptg220_helper_startup *start, struct scope *scope) {
     const int events = arm_reaper();
     if (events < 0) return events;
-    /* R still observes the shared invocation timer during W settlement. */
     const int timer = ptg220_deadline_fd(start->deadline_ns + PTG220_SETTLEMENT_NS);
     if (timer < 0) {
         close_fd(events);
         return timer;
     }
-    struct scope *scope = mmap(NULL, sizeof(*scope), PROT_READ | PROT_WRITE,
-                               MAP_ANONYMOUS | MAP_SHARED, -1, 0);
-    if (scope == MAP_FAILED) {
-        const int failure = errno;
-        close_fd(timer);
-        close_fd(events);
-        return -failure;
-    }
-    ptg220_lease_init(&scope->lease);
-    atomic_init(&scope->stop_owner, 0);
-    atomic_init(&scope->finished, 0);
-    atomic_init(&scope->exec_stage, 0);
-    scope->evidence.version = PTG220_EVIDENCE_VERSION;
-    scope->evidence.deadline = start->deadline_ns;
     const pid_t w = getpid();
     const int w_pidfd = ptg220_open_self_pidfd();
     int peer[2] = {-1, -1};
     int status = w_pidfd < 0 ? w_pidfd : ptg220_bootstrap_pair(peer);
-    if (status == 0 && next_event(start, -1, -1, 0) != 0) status = -ECANCELED;
+    if (status == 0) status = expect(start, start->channel, start->intake.pidfd,
+                                     start->intake.pid, PTG220_H_START_W, w);
+    if (status == 0 && (next_event(start, -1, -1, 0) != 0 ||
+                        ptg220_pidfd_terminal(start->boundary.pidfd) != 0)) status = -ECANCELED;
     struct ptg220_birth r = {.pidfd = -1}, p = {.pidfd = -1};
     if (status == 0) {
         status = ptg220_clone_controller(&r);
         if (status == 0) {
             close_fd(peer[0]);
             close_fd(events);
-            if (native(SYS_close, timer, 0, 0, 0, 0) < 0) leave(125);
+            if (native(SYS_close, timer, 0, 0, 0, 0) < 0 ||
+                native(SYS_close, start->custody, 0, 0, 0, 0) < 0) leave(125);
+            start->custody = start->reaper_custody;
+            start->reaper_custody = -1;
             run_reaper(start, scope, peer[1], w, w_pidfd);
         }
         if (status > 0) status = 0;
     }
     close_fd(peer[1]);
+    const long closed_custody = native(SYS_close, start->reaper_custody, 0, 0, 0, 0);
+    start->reaper_custody = -1;
+    if (status == 0 && closed_custody < 0) status = (int)closed_custody;
     if (status == 0) status = notify(start->channel, start, PTG220_BIRTH_R, r.pid, 0, r.pidfd);
-    if (status == 0) status = expect(start, start->channel, -1, start->caller, PTG220_ACK_R, r.pid);
+    if (status == 0) status = expect(start, start->channel, start->intake.pidfd,
+                                     start->intake.pid, PTG220_ACK_R, r.pid);
     if (status == 0) status = expect(start, peer[0], r.pidfd, r.pid, PTG220_R_READY, r.pid);
+    if (status == 0 && ptg220_pidfd_terminal(start->boundary.pidfd) != 0) status = -ECANCELED;
     if (status == 0) status = ptg220_lease_prepare(&scope->lease, start->enrollment.parent,
                                                  start->enrollment.pid_namespace, w, r.pid);
     if (status == 0) status = notify(peer[0], start, PTG220_G_OFFER, r.pid, 0, -1);
@@ -700,6 +798,11 @@ int ptg220_supervise(struct ptg220_helper_startup *start) {
     if (status == 0) status = next_event(start, -1, r.pidfd, 1);
     close_fd(peer[0]);
     if (r.pidfd >= 0) status = finish_scope(start, scope, &r, &p, &leaf, timer, events, status);
+    uint64_t selected_cutoff;
+    if (read_cutoff(scope, &selected_cutoff) == 1) {
+        const int fenced = finish_intake_fence(start, selected_cutoff, timer);
+        if (status == 0 && fenced < 0) status = fenced;
+    }
     if (status < 0) {
         const uint64_t cutoff = scope->evidence.cutoff != 0
             ? scope->evidence.cutoff : start->deadline_ns + PTG220_SETTLEMENT_NS;
@@ -713,6 +816,381 @@ int ptg220_supervise(struct ptg220_helper_startup *start) {
     close_fd(w_pidfd);
     close_fd(timer);
     close_fd(events);
-    (void)munmap(scope, sizeof(*scope));
+    return status;
+}
+
+static uint64_t inspection_due(uint64_t now, uint64_t hard) {
+    const uint64_t interval = UINT64_C(50000000);
+    return hard - now <= interval ? hard : now + interval;
+}
+
+static int send_timer_receipt(const struct ptg220_intake *h, int channel, pid_t subject) {
+    const struct ptg220_bootstrap_packet receipt = {
+        .version = 1, .step = PTG220_H_TIMER_ARMED, .pid = (uint32_t)subject,
+        .deadline_ns = h->startup->deadline_ns, .cutoff_ns = h->cutoff,
+    };
+    return ptg220_bootstrap_send(channel, &receipt, -1);
+}
+
+static int inspect_cutoff(struct ptg220_intake *h, uint64_t now) {
+    if (h->cutoff_failure < 0) return h->cutoff_failure;
+    if (h->cutoff != 0) return now >= h->cutoff ? -ETIMEDOUT : 0;
+    uint64_t selected = 0;
+    const int observed = read_cutoff(h->scope, &selected);
+    if (observed < 0) return observed;
+    const uint64_t hard = h->startup->deadline_ns + PTG220_SETTLEMENT_NS;
+    if (observed == 0) {
+        if (now >= hard) return -ETIMEDOUT;
+        if (now < h->next_inspection) return 0;
+        h->next_inspection = inspection_due(now, hard);
+        return ptg220_rearm_deadline_fd(h->inspection, h->next_inspection);
+    }
+    h->cutoff = selected;
+    if (now >= selected) return h->cutoff_failure = -ETIMEDOUT;
+    int result = ptg220_rearm_deadline_fd(h->inspection, selected);
+    if (result < 0) return h->cutoff_failure = result;
+    if (h->terminal == NULL) return 0; /* B keeps the original H fence. */
+
+    result = ptg220_tighten_terminal_timer(h->terminal, selected);
+    if (result == 0) result = ptg220_boottime(&h->timer_verified_ns);
+    if (result == 0 && (!h->timer_verified_ns || h->timer_verified_ns >= selected)) result = -ETIME;
+    if (result < 0) return h->cutoff_failure = result;
+
+    /* Nobody can consume another actor's timer receipt. Try every held
+       endpoint even if a failed actor cannot take its own copy. */
+    if (h->watchdog.pidfd >= 0) {
+        result = send_timer_receipt(h, h->watchdog_custody, h->watchdog.pid);
+    }
+    if (h->reaper.pidfd >= 0) {
+        const int sent = send_timer_receipt(h, h->reaper_custody, h->reaper.pid);
+        if (result == 0) result = sent;
+    }
+    if (h->boundary.pidfd >= 0) {
+        const int sent = send_timer_receipt(h, h->boundary_control, h->boundary.pid);
+        if (result == 0) result = sent;
+    }
+    return h->cutoff_failure = result;
+}
+
+static int witnessed_death(int *watch, short events) {
+    if (!events) return 0;
+    const int terminal = ptg220_pidfd_terminal(*watch);
+    if (terminal != 1) return terminal < 0 ? terminal : -EPROTO;
+    *watch = -1;
+    return 0;
+}
+
+int ptg220_intake_poll(struct ptg220_intake *h, int channel, int peer,
+                       uint64_t phase_limit, short *channel_events) {
+    *channel_events = 0;
+    for (;;) {
+        uint64_t now;
+        int status = ptg220_boottime(&now);
+        if (status < 0) return status;
+        status = inspect_cutoff(h, now);
+        if (status < 0) return status;
+        if (now >= phase_limit) return -ETIMEDOUT;
+        if (*channel_events) return 0;
+
+        struct pollfd fds[] = {
+            {.fd = channel, .events = POLLIN},
+            {.fd = peer, .events = POLLIN},
+            {.fd = h->hard, .events = POLLIN},
+            {.fd = h->inspection, .events = POLLIN},
+            {.fd = h->cutoff ? -1 : h->watch_notification, .events = POLLIN},
+            {.fd = h->watch_watchdog, .events = POLLIN},
+            {.fd = h->watch_reaper, .events = POLLIN},
+            {.fd = phase_limit == h->startup->deadline_ns ? h->startup->deadline : -1, .events = POLLIN},
+        };
+        status = ptg220_poll(fds, 8, 1);
+        if (status == -EINTR) continue;
+        if (status < 0) return status;
+        *channel_events = fds[0].revents;
+        status = witnessed_death(&h->watch_watchdog, fds[5].revents);
+        if (status == 0) status = witnessed_death(&h->watch_reaper, fds[6].revents);
+        if (status < 0) return status;
+        if (fds[4].revents && fds[4].revents != POLLIN) h->watch_notification = -1;
+        if ((fds[2].revents && fds[2].revents != POLLIN) ||
+            (fds[3].revents && fds[3].revents != POLLIN) ||
+            (fds[7].revents && fds[7].revents != POLLIN)) return -EPROTO;
+        if (fds[1].revents) {
+            const int terminal = ptg220_pidfd_terminal(peer);
+            if (terminal != 1) return terminal < 0 ? terminal : -EPROTO;
+            /* Even a terminal peer may have published C before dying. */
+            status = ptg220_boottime(&now);
+            if (status == 0) status = inspect_cutoff(h, now);
+            if (status < 0) return status;
+            if (!(*channel_events & POLLIN)) return -ECHILD;
+        }
+    }
+}
+
+static int take_birth(struct ptg220_bootstrap_message *msg, enum ptg220_bootstrap_step step,
+                      uint64_t deadline, struct ptg220_birth *birth) {
+    if (birth->pidfd >= 0 || msg->birth_pidfd < 0 || msg->packet.pid == 0 ||
+        msg->packet.pid > INT32_MAX) return -EPROTO;
+    struct ptg220_bootstrap_message envelope = *msg;
+    envelope.birth_pidfd = -1;
+    const pid_t pid = (pid_t)msg->packet.pid;
+    int status = ptg220_settlement_packet(&envelope, step, pid, deadline, 0);
+    if (status == 0) status = ptg220_pidfd_names(msg->birth_pidfd, msg->packet.pid);
+    if (status == 0) status = ptg220_pidfd_terminal(msg->birth_pidfd);
+    if (status > 0) status = -ECHILD;
+    if (status < 0) return status;
+    *birth = (struct ptg220_birth){.pid = pid, .pidfd = msg->birth_pidfd};
+    msg->birth_pidfd = -1;
+    return 0;
+}
+
+static int boundary_watch(struct ptg220_intake *b, int channel, const struct ptg220_birth *intake) {
+    const struct ptg220_helper_startup *const start = b->startup;
+    const uint64_t hard = start->deadline_ns + PTG220_SETTLEMENT_NS;
+    int status = notify(channel, start, PTG220_B_READY, getpid(), 0, -1);
+    if (status < 0) return status;
+    for (;;) {
+        short events;
+        status = ptg220_intake_poll(b, channel, intake->pidfd, hard, &events);
+        if (status < 0) {
+            if (status != -ECHILD || ptg220_pidfd_terminal(intake->pidfd) != 1) {
+                (void)ptg220_signal_original(intake->pidfd);
+            }
+            return status;
+        }
+        if (!(events & POLLIN)) {
+            channel = -1; /* Closing a channel cannot transfer or release custody. */
+            continue;
+        }
+        struct ptg220_bootstrap_message msg;
+        status = ptg220_bootstrap_receive(channel, &msg);
+        if (status == -EINTR || status == -EAGAIN) continue;
+        if (status < 0) {
+            channel = -1;
+            continue;
+        }
+        status = ptg220_authenticate_sender(&msg, intake, 0, start->original_ids.gid);
+        if (status == 0 && msg.packet.step == PTG220_H_TIMER_ARMED) {
+            uint64_t now;
+            status = b->cutoff == 0 ? -EPROTO :
+                ptg220_settlement_packet(&msg, PTG220_H_TIMER_ARMED, getpid(), start->deadline_ns, b->cutoff);
+            if (status == 0) status = ptg220_boottime(&now);
+            if (status == 0 && now >= b->cutoff) status = -ETIME;
+            ptg220_bootstrap_close(&msg);
+            if (status == 0) return 0;
+            channel = -1;
+            continue;
+        }
+        if (status == 0 && msg.packet.step == PTG220_H_WATCH_W && b->reaper.pidfd < 0) {
+            status = take_birth(&msg, PTG220_H_WATCH_W, start->deadline_ns, &b->watchdog);
+            if (status == 0) b->watch_watchdog = b->watchdog.pidfd;
+        } else if (status == 0 && msg.packet.step == PTG220_H_WATCH_R && b->watchdog.pidfd >= 0) {
+            status = take_birth(&msg, PTG220_H_WATCH_R, start->deadline_ns, &b->reaper);
+            if (status == 0) {
+                b->watch_reaper = b->reaper.pidfd;
+                status = notify(channel, start, PTG220_B_HOLDING_R, b->reaper.pid, 0, -1);
+            }
+        } else if (status == 0) {
+            status = -EPROTO;
+        }
+        ptg220_bootstrap_close(&msg);
+        if (status < 0) channel = -1; /* Retain the original deadline fence on rejection. */
+    }
+}
+
+static int intake_receive(struct ptg220_intake *h, int channel, const struct ptg220_birth *actor,
+                           struct ptg220_bootstrap_message *msg) {
+    short events;
+    int status = ptg220_intake_poll(h, channel, actor->pidfd, h->startup->deadline_ns, &events);
+    if (status < 0) return status;
+    if (!(events & POLLIN)) return -EPIPE;
+    status = ptg220_bootstrap_receive(channel, msg);
+    if (status < 0) return status;
+    status = ptg220_authenticate_sender(msg, actor, 0, h->startup->original_ids.gid);
+    if (status < 0) ptg220_bootstrap_close(msg);
+    return status;
+}
+
+static int expect_boundary(struct ptg220_intake *h, enum ptg220_bootstrap_step step, pid_t subject) {
+    struct ptg220_bootstrap_message msg;
+    int status = intake_receive(h, h->boundary_control, &h->boundary, &msg);
+    if (status < 0) return status;
+    status = ptg220_settlement_packet(&msg, step, subject, h->startup->deadline_ns, 0);
+    ptg220_bootstrap_close(&msg);
+    return status;
+}
+
+int ptg220_intake_hold_reaper(struct ptg220_intake *h) {
+    struct ptg220_bootstrap_message msg;
+    int status = intake_receive(h, h->watchdog_control, &h->watchdog, &msg);
+    if (status < 0) return status;
+    status = take_birth(&msg, PTG220_BIRTH_R, h->startup->deadline_ns, &h->reaper);
+    ptg220_bootstrap_close(&msg);
+    if (status < 0) return status;
+    h->watch_reaper = h->reaper.pidfd;
+    status = notify(h->boundary_control, h->startup, PTG220_H_WATCH_R, h->reaper.pid, 0, h->reaper.pidfd);
+    if (status == 0) status = expect_boundary(h, PTG220_B_HOLDING_R, h->reaper.pid);
+    if (status == 0) status = next_event(h->startup, -1, h->boundary.pidfd, 0);
+    if (status > 0) status = -ECHILD;
+    if (status == 0) {
+        status = notify(h->watchdog_control, h->startup, PTG220_ACK_R, h->reaper.pid, 0, -1);
+    }
+    return status;
+}
+
+int ptg220_intake_drain(struct ptg220_intake *h, uint64_t cutoff,
+                        struct ptg220_wait_record *empty) {
+    uint32_t adopted = 0;
+    const int drained = all_owned_reaped(cutoff, h->join_timer, h->children, empty, &adopted);
+    return drained == 0 && adopted != 0 ? -EUCLEAN : drained;
+}
+
+struct intake_links {
+    int boundary[2];
+    int watchdog[2];
+    int watchdog_timer[2];
+    int reaper_timer[2];
+    int boundary_hard;
+    int boundary_inspection;
+};
+
+static int close_inherited(const int *fds, size_t count) {
+    int error = 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (fds[i] < 0) continue;
+        const long closed = native(SYS_close, fds[i], 0, 0, 0, 0);
+        if (closed < 0 && error == 0) error = (int)closed;
+    }
+    return error;
+}
+
+static _Noreturn void enter_boundary(struct ptg220_intake *h, const struct intake_links *links) {
+    const int unused[] = {
+        h->startup->channel, h->hard, h->inspection, h->join_timer, h->children,
+        links->boundary[0], links->watchdog[0], links->watchdog[1],
+        links->watchdog_timer[0], links->watchdog_timer[1], links->reaper_timer[0], links->reaper_timer[1],
+    };
+    if (close_inherited(unused, sizeof(unused) / sizeof(unused[0])) < 0) leave(125);
+    ptg220_helper_drop_startup(h->startup);
+    if (ptg220_drop_fence_capabilities() < 0) leave(125);
+    h->terminal = NULL;
+    h->hard = links->boundary_hard;
+    h->inspection = links->boundary_inspection;
+    leave(boundary_watch(h, links->boundary[1], &h->self) == 0 ? 0 : 125);
+}
+
+static _Noreturn void enter_watchdog(struct ptg220_intake *h, const struct intake_links *links) {
+    const int unused[] = {
+        h->startup->channel, h->hard, h->inspection, h->join_timer, h->children,
+        links->boundary[0], links->watchdog[0], links->watchdog_timer[0], links->reaper_timer[0],
+    };
+    if (close_inherited(unused, sizeof(unused) / sizeof(unused[0])) < 0) leave(125);
+    struct ptg220_helper_startup *const start = h->startup;
+    start->intake = h->self;
+    start->boundary = h->boundary;
+    start->channel = links->watchdog[1];
+    start->custody = links->watchdog_timer[1];
+    start->reaper_custody = links->reaper_timer[1];
+    start->notification = h->notification;
+    leave(run_watchdog(start, h->scope) == 0 ? 0 : 125);
+}
+
+static int reserve_fd(int *fd, int value) {
+    *fd = value;
+    return value < 0 ? value : 0;
+}
+
+static int reserve_intake(struct ptg220_intake *h, struct intake_links *links) {
+    uint64_t now;
+    int status = ptg220_boottime(&now);
+    if (status < 0) return status;
+    if (now >= h->startup->deadline_ns) return -ETIMEDOUT;
+    const uint64_t hard = h->startup->deadline_ns + PTG220_SETTLEMENT_NS;
+    h->next_inspection = inspection_due(now, hard);
+    status = reserve_fd(&h->hard, ptg220_deadline_fd(hard));
+    if (status == 0) status = reserve_fd(&h->inspection, ptg220_deadline_fd(h->next_inspection));
+    if (status == 0) status = reserve_fd(&h->join_timer, ptg220_deadline_fd(hard));
+    if (status == 0) status = reserve_fd(&links->boundary_hard, ptg220_deadline_fd(hard));
+    if (status == 0) {
+        status = reserve_fd(&links->boundary_inspection, ptg220_deadline_fd(h->next_inspection));
+    }
+    if (status == 0) {
+        status = reserve_fd(&h->notification, (int)native(SYS_eventfd2, 0, EFD_NONBLOCK | EFD_CLOEXEC, 0, 0, 0));
+        h->watch_notification = h->notification;
+    }
+    if (status == 0) status = reserve_fd(&h->children, arm_reaper());
+    if (status == 0) status = reserve_fd(&h->self.pidfd, ptg220_open_self_pidfd());
+    if (status == 0) status = ptg220_bootstrap_pair(links->boundary);
+    if (status == 0) status = ptg220_bootstrap_pair(links->watchdog);
+    if (status == 0) status = ptg220_bootstrap_pair(links->watchdog_timer);
+    if (status == 0) status = ptg220_bootstrap_pair(links->reaper_timer);
+    if (status < 0) return status;
+    h->scope = mmap(NULL, sizeof(*h->scope), PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_SHARED, -1, 0);
+    if (h->scope == MAP_FAILED) {
+        h->scope = NULL;
+        return -errno;
+    }
+    ptg220_lease_init(&h->scope->lease);
+    atomic_init(&h->scope->stop_owner, 0);
+    atomic_init(&h->scope->finished, 0);
+    atomic_init(&h->scope->exec_stage, 0);
+    h->scope->evidence.version = PTG220_EVIDENCE_VERSION;
+    h->scope->evidence.deadline = h->startup->deadline_ns;
+    return next_event(h->startup, -1, -1, 0);
+}
+
+int ptg220_supervise(struct ptg220_helper_startup *startup, struct ptg220_terminal_timer *terminal) {
+    struct ptg220_intake h = {
+        .startup = startup, .terminal = terminal, .self = {.pid = getpid(), .pidfd = -1},
+        .boundary = {.pidfd = -1}, .watchdog = {.pidfd = -1}, .reaper = {.pidfd = -1},
+        .boundary_control = -1, .watchdog_control = -1, .watchdog_custody = -1, .reaper_custody = -1,
+        .hard = -1, .inspection = -1, .notification = -1, .join_timer = -1, .children = -1,
+        .watch_notification = -1, .watch_watchdog = -1, .watch_reaper = -1,
+    };
+    struct intake_links links = {
+        .boundary = {-1, -1}, .watchdog = {-1, -1}, .watchdog_timer = {-1, -1}, .reaper_timer = {-1, -1},
+        .boundary_hard = -1, .boundary_inspection = -1,
+    };
+    int status = reserve_intake(&h, &links);
+    h.boundary_control = links.boundary[0];
+    h.watchdog_control = links.watchdog[0];
+    h.watchdog_custody = links.watchdog_timer[0];
+    h.reaper_custody = links.reaper_timer[0];
+    if (status == 0) {
+        const int child = ptg220_clone_controller(&h.boundary);
+        if (child == 0) enter_boundary(&h, &links);
+        status = child < 0 ? child : 0;
+    }
+    const int inherited_by_boundary[] = {links.boundary[1], links.boundary_hard, links.boundary_inspection};
+    const int closed_boundary = close_inherited(inherited_by_boundary,
+        sizeof(inherited_by_boundary) / sizeof(inherited_by_boundary[0]));
+    links.boundary[1] = -1;
+    links.boundary_hard = -1;
+    links.boundary_inspection = -1;
+    if (status == 0 && closed_boundary < 0) status = closed_boundary;
+    if (status == 0) status = expect_boundary(&h, PTG220_B_READY, h.boundary.pid);
+    if (status == 0) status = next_event(startup, -1, h.boundary.pidfd, 0);
+    if (status > 0) status = -ECHILD;
+    if (status == 0) {
+        const int child = ptg220_clone_controller(&h.watchdog);
+        if (child == 0) enter_watchdog(&h, &links);
+        status = child < 0 ? child : 0;
+    }
+    const int inherited_by_watchdog[] = {links.watchdog[1], links.watchdog_timer[1], links.reaper_timer[1]};
+    const int closed_watchdog = close_inherited(inherited_by_watchdog,
+        sizeof(inherited_by_watchdog) / sizeof(inherited_by_watchdog[0]));
+    if (status == 0 && closed_watchdog < 0) status = closed_watchdog;
+    if (status == 0) {
+        h.watch_watchdog = h.watchdog.pidfd;
+        status = notify(h.boundary_control, startup, PTG220_H_WATCH_W, h.watchdog.pid, 0, h.watchdog.pidfd);
+    }
+    if (status == 0) status = notify(h.watchdog_control, startup, PTG220_H_START_W, h.watchdog.pid, 0, -1);
+
+    status = ptg220_coordinate(&h, status);
+    const int held[] = {
+        h.boundary_control, h.watchdog_control, h.watchdog_custody, h.reaper_custody,
+        h.self.pidfd, h.boundary.pidfd, h.watchdog.pidfd, h.reaper.pidfd,
+        h.hard, h.inspection, h.join_timer, h.children, h.notification,
+    };
+    (void)close_inherited(held, sizeof(held) / sizeof(held[0]));
+    if (h.scope != NULL) (void)munmap(h.scope, sizeof(*h.scope));
     return status;
 }

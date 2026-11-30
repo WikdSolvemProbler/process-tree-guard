@@ -1,0 +1,131 @@
+{
+  "schema": "linux-x64-ordinary-protected-intake-owner-loss-evidence-v1",
+  "date": "2026-11-29",
+  "scope": "One cooperative owner-loss regression of the ordinary Manual public Rust API in an enrolled offline x86-64 Linux guest, using private protected-intake source revision 004.",
+  "build": {
+    "compile_summary": {
+      "bytes": 12343,
+      "sha256": "a4e4ae21c99b667d6d3a1d5fe407c34954f6229172104659e5bad11f88bde904"
+    },
+    "base_git_commit": "85aa70cee61c003090ce0508f135c32fecca1aa9",
+    "private_source_revision": 4,
+    "effective_source_sha256": "9465590782fb511814202bb9617973d0eb58c114c71ff845d1825364fa371e70",
+    "linked_images": {
+      "ordinary_linux_helper": {
+        "bytes": 1226104,
+        "dynamic_interpreter_present": false,
+        "elf_type": "ET_EXEC",
+        "sha256": "60f42737d1a12964e488bd14ef729a7965d9d888033f0c6ef448d68e97680f18"
+      },
+      "public_api_owner_consumer": {
+        "bytes": 3053112,
+        "dynamic_interpreter_present": false,
+        "elf_type": "ET_EXEC",
+        "sha256": "9d7d24c61e54ac8b41551ea368d9c660cbab00f977dae257de856adb0ca36bf9"
+      }
+    },
+    "scope": "Uses the exact previously compiled fixture and matching helper."
+  },
+  "native": {
+    "one_original_launch": true,
+    "outer_native_exit": 0,
+    "original_inner_guard_native_exit": 0,
+    "original_qemu_native_exit": 0,
+    "original_inner_and_qemu_joined": true,
+    "forced_host_stop": false,
+    "retry": false,
+    "stimulus": "One SIGKILL through the held original owner pidfd.",
+    "owner_wait": {
+      "cld_killed": true,
+      "signal": 9
+    },
+    "original_adopted_caller": {
+      "public_outcome": "OwnerEnded",
+      "native_exit": 126
+    },
+    "product_budget_seconds": 12,
+    "release_to_original_caller_join_ns": 142737100,
+    "first_terminal_participant_pidfd_polls": 7,
+    "held_leaf": {
+      "events_errno": 19,
+      "named": false,
+      "observation": "ENODEV"
+    },
+    "cgroup_removed": true,
+    "deployment_retired": true,
+    "pre_stop_assistance_used": false,
+    "fallback": {
+      "original_idle_and_unfired": true,
+      "canceled": true,
+      "reserve_seconds": 8,
+      "cancel_verified_before_reserve_boundary_ns": 36204056100
+    },
+    "immutable_assets_postverified": 109,
+    "guest_dumpability": {
+      "before": 2,
+      "after": 0
+    },
+    "emulator_stderr_warning": "Ignoring request for interrupt vector 0",
+    "storage_identity_scope": "Writable disk and firmware variables matched their pre/post lstat identity pairs and single-link counts.",
+    "host_job_scope": "Any-Job checks supplement direct no-breakaway inheritance. The records do not identify the unnamed Job.",
+    "protected_topology": {
+      "original_direct_edges": [
+        "owner to caller",
+        "caller to intake",
+        "intake to boundary",
+        "intake to watchdog",
+        "watchdog to reaper",
+        "reaper to payload",
+        "payload to detached"
+      ],
+      "observed_root_uid_roles": [
+        "intake",
+        "boundary",
+        "watchdog",
+        "reaper"
+      ],
+      "observed_capability_masks": ["inheritable", "permitted", "effective", "ambient"],
+      "observed_cap_setuid_only_roles": [
+        "intake",
+        "watchdog",
+        "reaper"
+      ],
+      "observed_no_caps_roles": [
+        "caller",
+        "boundary",
+        "payload",
+        "detached"
+      ]
+    }
+  },
+  "scope_limits": "The seven pidfd polls are terminal observations. The witness directly consumed original owner and adopted caller waits. The public API does not expose the private evidence v3 descriptor, so the witness did not independently read it. This cooperative owner-loss case provides no hostile same-UID signal, fault-takeover, default backend readiness or speed qualification.",
+  "private_original_pins": {
+    "native": {
+      "ORIGINAL-BOOT-EXEC-TRACE-002.json": {
+        "bytes": 1675,
+        "sha256": "6e4b9e5c9a5b2eaa98701ca7205961b6aa6a6daa735e4f3fc5dd27c96421fc3d"
+      },
+      "HOST-RESULT.json": {
+        "bytes": 12715,
+        "sha256": "080322aea67850e4cb4d7ac95200a5742815041b1e3bbe0c0a6f84bb5ccb7e7e"
+      },
+      "HOST-CARRIER.json": {
+        "bytes": 409,
+        "sha256": "a9fb419c20a19fe08a9d2ef45a35c7fc6b60ef2044bd05d22a5a08cc6fb31342"
+      },
+      "serial.log": {
+        "bytes": 114450,
+        "sha256": "f15e3ced5be501c06e77bc2995ab4e0769aa6f8ed471af1df6defd86f08f0f2b"
+      },
+      "qemu.stderr": {
+        "bytes": 184,
+        "sha256": "b8f2bf95dbe005f5c805616090a94e4664cc37ab7517cdd141162ccf8925b98a"
+      },
+      "BOOT-ADMISSION-PLAN-002.json": {
+        "bytes": 27842,
+        "sha256": "9574153394135859e605d0fe5093083f6281743d94d415d3624539e13f9d1ed7"
+      }
+    }
+  },
+  "provenance_limits": "Original execution records are unsigned collector receipts. Process identities, private paths, host details, and absolute clocks are withheld."
+}
