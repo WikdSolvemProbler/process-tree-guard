@@ -197,6 +197,25 @@ jobs:
           python -I -S -B -X "pycache_prefix=$cache" tests/campaign/windows_slot_job.py --build 1800 $payload
           exit $LASTEXITCODE
 
+      - name: Build the feature-free Windows programs for upload
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $cache = Join-Path $env:RUNNER_TEMP ("ptg-shipping-cache-" + [Guid]::NewGuid().ToString("N"))
+          if (Test-Path -LiteralPath $cache) { throw "Python bytecode cache path already exists" }
+          $command = 'cargo build --release --locked --offline --target x86_64-pc-windows-msvc --no-default-features --message-format=json --bin process-tree-guard --bin process-tree-guard-deadline --bin process-tree-guard-gate --bin process-tree-guard-contain --bin ptg'
+          $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($command))
+          python -I -S -B -X "pycache_prefix=$cache" -c "import runpy, sys; raise SystemExit(runpy.run_path('tests/campaign/windows_slot_job.py')['_run_build'](180, sys.argv[1]))" $payload
+          $buildStatus = $LASTEXITCODE
+          if ($buildStatus -ne 0) { exit $buildStatus }
+          $target = 'x86_64-pc-windows-msvc'
+          foreach ($binary in @('process-tree-guard.exe', 'process-tree-guard-deadline.exe', 'process-tree-guard-gate.exe', 'process-tree-guard-contain.exe', 'ptg.exe')) {
+            $file = Get-Item -LiteralPath (Join-Path "target/$target/release" $binary) -ErrorAction Stop
+            $sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+            [ordered]@{binary=$binary; target=$target; bytes=$file.Length; sha256=$sha256} | ConvertTo-Json -Compress
+          }
+          exit 0
+
       - name: Upload the programs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -239,6 +258,25 @@ jobs:
         shell: pwsh
         timeout-minutes: 8
         run: ./.github/scripts/test-windows-arm64.ps1
+
+      - name: Build the feature-free Windows programs for upload
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $cache = Join-Path $env:RUNNER_TEMP ("ptg-shipping-cache-" + [Guid]::NewGuid().ToString("N"))
+          if (Test-Path -LiteralPath $cache) { throw "Python bytecode cache path already exists" }
+          $command = 'cargo build --release --locked --offline --target aarch64-pc-windows-msvc --no-default-features --message-format=json --bin process-tree-guard --bin process-tree-guard-deadline --bin process-tree-guard-gate --bin process-tree-guard-contain --bin ptg'
+          $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($command))
+          python -I -S -B -X "pycache_prefix=$cache" -c "import runpy, sys; raise SystemExit(runpy.run_path('tests/campaign/windows_slot_job.py')['_run_build'](180, sys.argv[1]))" $payload
+          $buildStatus = $LASTEXITCODE
+          if ($buildStatus -ne 0) { exit $buildStatus }
+          $target = 'aarch64-pc-windows-msvc'
+          foreach ($binary in @('process-tree-guard.exe', 'process-tree-guard-deadline.exe', 'process-tree-guard-gate.exe', 'process-tree-guard-contain.exe', 'ptg.exe')) {
+            $file = Get-Item -LiteralPath (Join-Path "target/$target/release" $binary) -ErrorAction Stop
+            $sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+            [ordered]@{binary=$binary; target=$target; bytes=$file.Length; sha256=$sha256} | ConvertTo-Json -Compress
+          }
+          exit 0
 
       - name: Upload the programs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
