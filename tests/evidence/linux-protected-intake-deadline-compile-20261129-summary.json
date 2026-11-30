@@ -1,0 +1,162 @@
+{
+  "schema": "linux-x64-ordinary-protected-intake-deadline-compile-summary-v1",
+  "scope": "Offline Cargo packaging, ordinary Rust library compilation, downstream linking, and artifact inspection on the x86-64 GNU/Linux target.",
+  "attempt": 358,
+  "status": "CARGO_EXTRACTED_ORDINARY_PACKAGE_LINKED",
+  "source": {
+    "base_git_commit": "85aa70cee61c003090ce0508f135c32fecca1aa9",
+    "protected_intake_revision": 4,
+    "protected_intake_source_changes": false,
+    "reference_compile_attempt": 349,
+    "repository_source_members": 178,
+    "total_source_members": 179,
+    "protected_intake_c_or_header_source_members": 16,
+    "input_source_inventory_sha256": "d51dca0080dd1f5ae02a8020aaff81984b6733012ce19372b02b5109e83da9c3",
+    "final_source_inventory_sha256": "d51dca0080dd1f5ae02a8020aaff81984b6733012ce19372b02b5109e83da9c3",
+    "only_input_delta_from_reference_compile": "The private downstream consumer uses the existing typed Manual deadline fixture from attempt 325.",
+    "private_deadline_consumer": {
+      "bytes": 2002,
+      "sha256": "eff47812985a12ac6154816de202b73ec08f1ad44dfa425fd2ff814376a372d7"
+    },
+    "public_api_signature_changes": false,
+    "cli_routing_changes": false,
+    "default_backend_selection_changes": false,
+    "private_rust_c_result_abi_bytes": 56
+  },
+  "build": {
+    "original_collector_exit": 0,
+    "original_ssh_exit": 0,
+    "original_manager_exit": 0,
+    "collector_timed_out": false,
+    "collector_elapsed_seconds": 59.656,
+    "original_worker_terminal": true,
+    "worker_reported_passed": true,
+    "original_compile_scope_retired": true,
+    "original_compile_scope_events_errno": "ENODEV",
+    "command_receipts": 45,
+    "command_exits_zero": 45,
+    "command_original_terminals_confirmed": 45,
+    "retained_stdout_stderr_streams": 90,
+    "cargo_package": {
+      "bytes": 645082,
+      "sha256": "e01aff7a2aff9a426d6621e4f64c87cedcbc45df55a41b112608d5c5f4cb6dab",
+      "members": 151,
+      "extracted_inventory_sha256_before": "5dcacc3d2cecabf9273cdc1bf2de53fc31f046d544782d54068e9487a0ede993",
+      "extracted_inventory_sha256_after": "5dcacc3d2cecabf9273cdc1bf2de53fc31f046d544782d54068e9487a0ede993"
+    },
+    "retained_export": {
+      "bytes": 6506220,
+      "expanded_wire_bytes": 23217890,
+      "members": 127,
+      "sha256": "3ce2343dba076ecf7cd417192d511bd37f9cdc8e36d0d42be6fb4d72ba74746d"
+    },
+    "linked_images": {
+      "public_api_deadline_consumer": {
+        "bytes": 3053144,
+        "sha256": "fb07296beb5a7d62a98b9713b1aea519cda39650170a172286a84cfbee649960",
+        "architecture": "x86-64",
+        "elf_type": "ET_EXEC",
+        "dynamic_interpreter_present": false
+      },
+      "ordinary_linux_helper": {
+        "bytes": 1226136,
+        "sha256": "6f3059767382289e9c18060e907d27b372bcfc9e6d2b0b9bcbc3d51a433b10c2",
+        "architecture": "x86-64",
+        "elf_type": "ET_EXEC",
+        "dynamic_interpreter_present": false
+      }
+    },
+    "candidate_executed": false
+  },
+  "compile_budget": {
+    "original_guest_ceiling_seconds": 200,
+    "establishment_reserve_seconds": 5,
+    "stop_reserve_seconds": 5,
+    "retirement_reserve_seconds": 7,
+    "export_reserve_within_scope_seconds": 25,
+    "manager_ceiling_seconds": 180,
+    "observed_manager_runtime_limit_seconds": 180,
+    "source_rule": "Select the lesser of 180 seconds and the whole seconds remaining under the original 200-second guest deadline after reserving establishment, stop and retirement. Refuse if the result leaves no allowance beyond the export reserve.",
+    "evidence_limit": "This run reached the 180-second manager cap. The shortened allowance, refusal and failed-acquisition cleanup paths are source-reviewed and received no runtime qualification in this run."
+  },
+  "previous_attempts": [
+    {
+      "attempt": 354,
+      "outcome": "failed",
+      "original_collector_exit": 1,
+      "original_ssh_exit": 125,
+      "stage": "before compiler invocation",
+      "description": "The original 8-second startup gate rejected admission after about 14.898 seconds. That attempt retains its original failure status.",
+      "receipts": {
+        "collector_result": {
+          "bytes": 2431,
+          "sha256": "9b20bdabc769565b81926369af2e5010bd3ea443446272af8a06b8dd6d8dde51"
+        },
+        "original_terminal_trace": {
+          "bytes": 315,
+          "sha256": "457589a4acdb72dc13354deb959673e6423d6a7f05c2cc8978a7deab2c81eae4"
+        }
+      }
+    },
+    {
+      "attempt": 355,
+      "outcome": "staged_unexecuted",
+      "preparation_receipt": {
+        "bytes": 3116,
+        "sha256": "9aa1d2b4e56a4139f7c5291ca9e9509f0a056a1a2bcfe96c7e1ccb8dbbb86d1d"
+      }
+    },
+    {
+      "attempt": 356,
+      "outcome": "staged_unexecuted",
+      "preparation_receipt": {
+        "bytes": 3382,
+        "sha256": "f2cd8b3165fa9066013b9dfdf77370e424d289a8d81045bec3f491cce169cbd7"
+      }
+    },
+    {
+      "attempt": 357,
+      "outcome": "staged_unexecuted",
+      "preparation_receipt": {
+        "bytes": 3390,
+        "sha256": "82704a58fcb789b53e1287b2056183ea0e4957c682dcbaa41b71b42d976c6283"
+      }
+    }
+  ],
+  "original_receipts": {
+    "collector_result": {
+      "bytes": 8886598,
+      "sha256": "f0b6430eeeafb411885afc0f2a65eb354a6faf91e3319717a50b0d83fc7e0b9a"
+    },
+    "original_terminal_trace": {
+      "bytes": 345,
+      "sha256": "4a8abc8e23b296719413cfc725af4cae0a55e117200ba6a02bfe82f6b1d10222"
+    },
+    "source_inventory": {
+      "bytes": 109827,
+      "sha256": "89703f5e09283b883b0eb13b7812fcabd3b7f9fb92fd7b753ce4dc5bc4aea0b7"
+    },
+    "source_manifest": {
+      "bytes": 6341,
+      "sha256": "c6b1073eb172bde77a41262c9511d5fc523fc87ea468e2828f91bc4c53b859a5"
+    },
+    "source_patch": {
+      "bytes": 109237,
+      "sha256": "7df96b0c1525da1ce5d09190ece29a29092243f48a9c04d11c93841a304cb634"
+    },
+    "consumer_origin": {
+      "bytes": 261,
+      "sha256": "5d5ff1dddc473b44d85c585b87200dded71ba7053ac4e063f767a111ffe7bd5f"
+    },
+    "budget_preparation": {
+      "bytes": 3469,
+      "sha256": "98fddb03e37cb961e794a7ec83dc7b780c1e4a97d13ff8491c388221292860ac"
+    }
+  },
+  "qualification": {
+    "status": "pending as of the compile attempt",
+    "planned_enrolled_case": "A separate native run will exercise the exact linked artifacts through the public ordinary Manual API and check for typed Outcome::TimedOut.",
+    "evidence_limit": "The compile establishes buildability and artifact identity. Native deadline and descendant settlement, hostile-signal resistance, private v3 evidence, default backend readiness and performance require separate evidence."
+  },
+  "provenance": "Digest references identify retained original receipts. This summary omits transport endpoints, host identities, absolute paths and process identity records."
+}
