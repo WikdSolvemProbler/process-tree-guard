@@ -270,7 +270,7 @@ class OutputCaptureTests(unittest.TestCase):
         config = output_config()
         rec = run_slot(Slot("measured", "guard", "fast",
                             "NO_WINDOW", 0), config)
-        self.assertEqual(rec["outcome"], "ok")
+        self.assertEqual(rec["outcome"], "ok", f"slot record: {rec!r}")
         self.assertEqual(rec["exit_code"], 0)
         self.assertEqual(rec["output_stdout_sha256"], STDOUT_SHA)
         self.assertEqual(rec["output_stderr_sha256"], STDERR_SHA)

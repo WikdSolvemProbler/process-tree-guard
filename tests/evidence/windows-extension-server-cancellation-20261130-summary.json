@@ -1,0 +1,156 @@
+{
+  "schema": "windows-extension-server-cancellation-readiness-v1",
+  "date": "2026-11-30",
+  "source": {
+    "base_commit": "7ee0297416d8b9373e65503fdebd0c67790fbe89",
+    "implementation_commit": "fa552897badf53977b8c22d6b39f7865d97c2542",
+    "test_only_delta_sha256": "a1f2cae93332169052632ad2dcd4a0c49ab7965f6e5a106e7ff03ecdb36fec3a",
+    "changed_source_files": 8,
+    "unchanged_client_sha256": "a1118efc62243d5d16a0dd06aa9c61da137f6b4cce54f3e92f538f670ee16a42"
+  },
+  "change": "Bound server cancellation settlement, retain pending native storage and unresolved grants, veto normal supervision on uncertainty, and share the existing five-second Job teardown budget with worker and audit completion.",
+  "scope": "Process-owning Windows extension server. Separate client-side blocking cancellation remains unresolved.",
+  "build": {
+    "target": "x86_64-pc-windows-msvc",
+    "profile": "release",
+    "features": [
+      "testkit"
+    ],
+    "all_targets": true,
+    "locked": true,
+    "offline": true,
+    "jobs": 1,
+    "rustc": "1.98.1",
+    "sdk": "10.0.28000.0",
+    "msvc": "14.51.36231",
+    "native_exit": 0,
+    "reported_seconds": 344,
+    "retained_pe_images": 6
+  },
+  "library": {
+    "source_revision": "002",
+    "native_exit": 0,
+    "passed": 325,
+    "failed": 0,
+    "ignored": 0,
+    "filtered": 0,
+    "reported_seconds": 20.71,
+    "nested_child_summary_counted_again": false,
+    "synthetic_live_hold_fault": true,
+    "actual_pending_read_cancellation": true
+  },
+  "integration": {
+    "qualifying_run": "G76-002",
+    "exact_existing_test": "g76_a_reply_that_the_client_does_not_take_in_time_withdraws_the_hold_it_granted",
+    "native_exit": 0,
+    "passed_functions": 1,
+    "filtered_functions": 83,
+    "passed_assertions": 10,
+    "failed_assertions": 0,
+    "reported_seconds": 20.17,
+    "guard_bytes": 838144,
+    "guard_sha256": "472bf334c8516ee1a98b792e3b8201b41684c20fa181e15b8feb249fdc8af600",
+    "producer_bytes": 3055104,
+    "producer_sha256": "55595356db39349ca42afe5a7724d5e793a9c46826d26ea2dba0517cec4cf8e8",
+    "both_guard_environment_selectors_explicitly_bound": true,
+    "guard_and_producer_pre_post_pins_match": true,
+    "prompt_reader": "Granted 12 seconds; no withdrawal; timeout exit124 observed at12.06 seconds.",
+    "late_reader": "No reply; ordered grant then withdrawal; original eight-second deadline exit124 observed at8.03 seconds.",
+    "earlier_run": "G76-001 passed, but did not capture guard override selection. Preserved without exact-SUT qualification and not pooled with G76-002."
+  },
+  "lint": {
+    "command": "cargo clippy --locked --offline --release --jobs 1 --all-targets --all-features --target x86_64-pc-windows-msvc",
+    "native_exit": 0,
+    "warnings_present": true
+  },
+  "reviews": {
+    "independent_sol_source_reviews": 2,
+    "independent_sol_native_result_reviews": 2,
+    "unresolved_objections_in_qualified_scope": 0
+  },
+  "receipts": {
+    "SOURCE-PINS-001.json": {
+      "bytes": 4188,
+      "sha256": "61186080c6a26ff02f7c43be8e80d562e0a2f60e6a0e9897aec7793200e495c7"
+    },
+    "SOURCE-PINS-002.json": {
+      "bytes": 5063,
+      "sha256": "df6a6ece5b35cf2af469e7304f5037c83228b07f34e67132695c9bf24be674b4"
+    },
+    "BUILD-002.stdout": {
+      "bytes": 561,
+      "sha256": "9fe0ebc511c413af51232090df2585f2c0bd92a696140b092c93c0c4225be2df"
+    },
+    "BUILD-002.stderr": {
+      "bytes": 778,
+      "sha256": "f1bdde2bea39f37644f4087c34a1dc96c86b972bb1d253cbe67d65d245a77f46"
+    },
+    "BUILD-002.exit": {
+      "bytes": 1,
+      "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+    },
+    "BUILD-002-BINARIES.json": {
+      "bytes": 925,
+      "sha256": "3062aa19dd81c79b548b8a5e0c0c4e991673f6ec88d3474c188da62a611edd6b"
+    },
+    "BUILD-002-TRACE-CLARIFICATION.json": {
+      "bytes": 1241,
+      "sha256": "ea0698030f762d622c75051190355854a83b0b61754c66ff24bae039f59ab5c9"
+    },
+    "LIB-TEST-001.json": {
+      "bytes": 363,
+      "sha256": "40db235445b58d66b77d0c66c799eb9794149180094c3b53bb6783351d7531c2"
+    },
+    "LIB-TEST-001.stdout": {
+      "bytes": 31468,
+      "sha256": "d865bd1b1a5289f3b77bf62aba88d6249dd380632c7c9d04797ec4d04ee8e4dc"
+    },
+    "LIB-TEST-001.stderr": {
+      "bytes": 7684,
+      "sha256": "1284839ca25c96938f5dad15d535b6a5c5586933e5206f5acc2ebd6cebaf68da"
+    },
+    "G76-001.json": {
+      "bytes": 460,
+      "sha256": "509cf76960aed957fa9f647520be731f64cdb7fb856d568e569dd705867e282b"
+    },
+    "G76-001.stdout": {
+      "bytes": 4553,
+      "sha256": "9af65e5c3c642a90b3a47f04487a0adbd955fe9ae627bd27a33b26135fd00654"
+    },
+    "G76-002-INPUT.json": {
+      "bytes": 1329,
+      "sha256": "b9d0f456974a0fb1244275508fe111e16e55b4e7ae041189a36a9c2d70085d26"
+    },
+    "G76-002.json": {
+      "bytes": 388,
+      "sha256": "5acae3949b62fb7ce1c50560b41aa15779e07963efd703d0986464bc9499c3c0"
+    },
+    "G76-002.stdout": {
+      "bytes": 4558,
+      "sha256": "ac952078120c762fdac76ff33da19c8efee940b159ec96c4cffb9cdf083671ca"
+    },
+    "G76-002.stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "CLIPPY-001.json": {
+      "bytes": 169,
+      "sha256": "73a815f1dfb51af3df7dea59df0e92b6989d9661ca374d6d9956701ee6dc3a9c"
+    },
+    "CLIPPY-001.stdout": {
+      "bytes": 561,
+      "sha256": "9fe0ebc511c413af51232090df2585f2c0bd92a696140b092c93c0c4225be2df"
+    },
+    "CLIPPY-001.stderr": {
+      "bytes": 82228,
+      "sha256": "55a382b77a52f8c154283b4119fb5d94fded6dc9394af32c99d3c5b833db5fe6"
+    }
+  },
+  "limits": [
+    "No indefinitely pending native cancellation was induced. The early wait and permit uncertainty checks use synthetic state within existing tests.",
+    "The rare fallback exits125 before optional audit and best-effort console work when both worker custody and Job retirement are unconfirmed.",
+    "No client-side cancellation repair, complete Windows campaign, feature-free shipping-image validation, performance parity or superiority is established.",
+    "Runners used hidden launchers and the existing error-dialog policy. This is not a desktop-wide UI census.",
+    "Exact host and transport originals remain private. Receipt hashes do not replace independently accessible raw evidence."
+  ]
+}

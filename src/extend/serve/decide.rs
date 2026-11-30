@@ -234,12 +234,16 @@ pub(in crate::extend) fn refused(id: u32, image: String, requested: Option<f64>,
 
 /// Verify the client and decide the request, then prepare any log line.
 /// The state lock serializes worker admission, rate accounting, and hold changes.
-pub(in crate::extend) fn decide_ranked(shared: &Shared, arrival: Arrival, connected_at: u64, message: &Message, rank: usize) -> (Reply, Option<String>, Option<Withdraw>) {
-    let (reply, line) = evaluate_ranked(shared, arrival, connected_at, message, rank);
+pub(in crate::extend) fn decide_ranked(shared: &Shared, arrival: Arrival, connected_at: u64, message: &Message, rank: usize) -> (ReplyRoute, Reply, Option<String>, Option<Withdraw>) {
+    let request = wire_request(message);
+    let (reply, line) = evaluate_ranked(shared, arrival, connected_at, request, rank);
+    // No request or refusal can go back through evaluate_ranked after this
+    // point. The original lookup has returned or was skipped permanently.
+    let route = request.and_then(|request| request.nonce).map_or(ReplyRoute::Legacy, ReplyRoute::LookupResolved);
     match line {
-        Line::Granted(line, back) => (reply, Some(line), Some(back)),
-        Line::Released(line) => (reply, Some(line), None),
-        Line::Counted => (reply, None, None),
+        Line::Granted(line, back) => (route, reply, Some(line), Some(back)),
+        Line::Released(line) => (route, reply, Some(line), None),
+        Line::Counted => (route, reply, None, None),
         // The budget is asked first, and the refusal's line is
         // materialised from its descriptor only when the budget has
         // already allowed it: a line the budget withholds is never built.
@@ -249,25 +253,28 @@ pub(in crate::extend) fn decide_ranked(shared: &Shared, arrival: Arrival, connec
         // whole line build) on every refused request.
         Line::Refused(line) => {
             let allowed = shared.allow_refusal();
-            (reply, if allowed { Some(line.materialise()) } else { None }, None)
+            (route, reply, if allowed { Some(line.materialise()) } else { None }, None)
         }
     }
 }
 
 #[cfg(test)]
 pub(in crate::extend) fn evaluate(shared: &Shared, arrival: Arrival, connected_at: u64, message: &Message) -> (Reply, Line) {
-    evaluate_ranked(shared, arrival, connected_at, message, 0)
+    evaluate_ranked(shared, arrival, connected_at, wire_request(message), 0)
 }
 
-fn evaluate_ranked(shared: &Shared, arrival: Arrival, connected_at: u64, message: &Message, rank: usize) -> (Reply, Line) {
+fn wire_request(message: &Message) -> Option<WireRequest> {
+    match message {
+        Message::Bytes(bytes) => decode_wire_request(bytes.as_slice()),
+        _ => None,
+    }
+}
+
+fn evaluate_ranked(shared: &Shared, arrival: Arrival, connected_at: u64, request: Option<WireRequest>, rank: usize) -> (Reply, Line) {
     let Arrival { id, mut image, client, in_job, shut, gone } = arrival;
     let job = shared.job as Handle;
     let cap = shared.cap_seconds;
-    let request = match message {
-        Message::Bytes(bytes) => decode_request(bytes.as_slice()),
-        _ => None,
-    };
-    let requested = request.map(|(_, _, seconds)| seconds);
+    let requested = request.map(|request| request.seconds);
     // Every refusal below returns at once, so each one calls
     // `refused` directly and moves the arrival's image into the
     // refusal's descriptor (`image.into_string()`): a closure over
@@ -279,14 +286,14 @@ fn evaluate_ranked(shared: &Shared, arrival: Arrival, connected_at: u64, message
     // held to its share of the rate (settled when it connected). A release is let past the
     // rate: it only ends a hold that a counted grant made, and one that finds none is refused
     // below with the rest of its share used, so the share still bounds what a process can do.
-    let release = matches!(request, Some((Target::Release, _, _)));
+    let release = matches!(request, Some(WireRequest { target: Target::Release, .. }));
     let limited = matches!(shut, Some(Shut::Counted | Shut::Refusal(Refusal::RateLimited)));
     match shut {
         Some(Shut::Refusal(refusal)) if !(release && limited) => return refused(id, image.into_string(), requested, refusal, cap),
         Some(Shut::Counted) if !release => return counted(),
         _ => {}
     }
-    let Some((target, token, seconds)) = request else { return refused(id, image.into_string(), requested, Refusal::Malformed, cap) };
+    let Some(WireRequest { target, token, seconds, nonce }) = request else { return refused(id, image.into_string(), requested, Refusal::Malformed, cap) };
     // A counted connection reaches this point only with a release,
     // the one request let past the count, and its image arrives
     // unresolved: this is its resolution point, before the first
@@ -332,6 +339,15 @@ fn evaluate_ranked(shared: &Shared, arrival: Arrival, connected_at: u64, message
     if shared.log.blocked() {
         return refused(id, image.into_string(), requested, Refusal::AuditBlocked, cap);
     }
+    // The decoded V2 operation is always Caller. The connection still owns
+    // the verified original client; this is its only section lookup.
+    let lease = match nonce.map(|nonce| {
+        let sid = process_user_sid(client.handle)?;
+        super::super::lease::ServerLease::open(nonce, &sid)
+    }).transpose() {
+        Ok(lease) => lease,
+        Err(_) => return refused(id, image.into_string(), requested, Refusal::Unverified, cap),
+    };
     let mut holder_path: Option<String> = None;
     let holder = match target {
         Target::Caller | Target::Release => None,
@@ -363,7 +379,7 @@ fn evaluate_ranked(shared: &Shared, arrival: Arrival, connected_at: u64, message
     // the same lock, paid a second full scan per granted request.
     let (outcome, now, reap_wake) = {
         let mut state = shared.lock();
-        let (outcome, now) = shared.begin_locked(&mut state, rank, client, holder, parent_rate, seconds, token);
+        let (outcome, now) = shared.begin_locked(&mut state, rank, client, holder, parent_rate, seconds, token, lease);
         (outcome, now, state.take_reap_wake())
     };
     if reap_wake || outcome.is_ok() {

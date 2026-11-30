@@ -1,0 +1,160 @@
+{
+  "schema": "ptg-windows-comprehensive-current-652-v1",
+  "date": "2026-11-30",
+  "source_commit": "94553dd8be80d543d9eb5dc9eb2d3fbf424dad35",
+  "discovery": 652,
+  "tests_run": 652,
+  "passed": 638,
+  "failures": 10,
+  "errors": 0,
+  "skipped": 4,
+  "complete_id_set": true,
+  "elapsed_seconds": 919.215,
+  "native_completion": {
+    "native_exit": 1,
+    "original_handle_retained": true,
+    "original_joined": true,
+    "streams_joined": true,
+    "observation_error": null
+  },
+  "station": {
+    "private_nonvisible_station": true
+  },
+  "post_role_hashes": {
+    "full": {
+      "sha256": "e3a076827a243d94aa53522259de025c8bd493e3c5a6fe9ab02a29a862fe08a2",
+      "matches": true
+    },
+    "deadline": {
+      "sha256": "04b42062b67a15450934fe580c6326443838a23ae1d1b0843651abc15f11268d",
+      "matches": true
+    },
+    "gate": {
+      "sha256": "1b1567668108bdd279a86f625b5307260753364ac08dca7718f73350c8034238",
+      "matches": true
+    },
+    "contain": {
+      "sha256": "dd3c928a77ccacabb17e61a655dc7f956bd6baffc8d70aad83a08725881e7142",
+      "matches": true
+    },
+    "testkit": {
+      "sha256": "af8810129283d8826f5786383f3f11626e732e62220342e6df2353435f422e32",
+      "matches": true
+    }
+  },
+  "raw_receipts": {
+    "PLAN.json": {
+      "bytes": 13225,
+      "sha256": "040db583b3ed2dd451d0c421ba444dda79c7cb088648f9fec9ddec36150ea7c7"
+    },
+    "LAUNCH.json": {
+      "bytes": 4818,
+      "sha256": "6284671f487b54e08c442c8026dd188fad987ded872d1a753ba149835fd4ee74"
+    },
+    "ROLE-ARTIFACTS-001.json": {
+      "bytes": 4356,
+      "sha256": "ab2d7bbd4d0561bf6618981eddec7dc20d70a261cab538a53a35f646fa358aaf"
+    },
+    "RUN-652.py": {
+      "bytes": 4456,
+      "sha256": "7c530acf02b3d89b1d9a78c0996ed89166d8422291d373905428f65b0679dc55"
+    },
+    "NATIVE-COMPLETION.json": {
+      "bytes": 119,
+      "sha256": "a0b9cf9936733ee4e055a03f1638eb6d5fef581717e3e43c0ffa6e28689fa6a3"
+    },
+    "raw/RESULT.json": {
+      "bytes": 141316,
+      "sha256": "1b94a07a7b8b8ebeb6d1737496986ca4af47c833595e284301b7718d5398a475"
+    },
+    "raw/DISCOVERY.json": {
+      "bytes": 66928,
+      "sha256": "0f82ed1c43b94c4c81f32ff32e67bb912e71fea996058ebdf86491138e0a29df"
+    },
+    "raw/STATION.json": {
+      "bytes": 37,
+      "sha256": "42255a7060c49ce3c7a1739d5dd194c26fc3026aa5567dd2c807c19bffd33951"
+    },
+    "raw/stdout.bin": {
+      "bytes": 1697,
+      "sha256": "97c16d1f831dfc1d54ed916e058a21b059afd89405d4daf7884c95780236b988"
+    },
+    "raw/stderr.bin": {
+      "bytes": 114135,
+      "sha256": "17787db7683131464a84ecec98d257a2c7a07d1d7c4b5890d23f51aa18c9deb5"
+    }
+  },
+  "failed_cases": [
+    {
+      "test": "test_battery_cases.RecordedBatteryEvidenceTests.test_recorded_battery_evidence_matches_a_fresh_run",
+      "classification": "Stale current-source documentation, census, or blocked-driver evidence projection"
+    },
+    {
+      "test": "test_campaign_logic.CensusConsistencyTests.test_documented_counted_once_totals_match_the_runner",
+      "classification": "Stale current-source documentation, census, or blocked-driver evidence projection"
+    },
+    {
+      "test": "test_campaign_logic.CensusConsistencyTests.test_documents_printing_the_census_state_the_recomputed_totals",
+      "classification": "Stale current-source documentation, census, or blocked-driver evidence projection"
+    },
+    {
+      "test": "test_campaign_logic.CensusConsistencyTests.test_verification_section4_prose_coordinates_match_the_fresh_battery_record",
+      "classification": "Stale current-source documentation, census, or blocked-driver evidence projection"
+    },
+    {
+      "test": "test_campaign_logic.CensusConsistencyTests.test_verification_section4_prose_subjects_and_duration_match_the_fresh_record",
+      "classification": "Stale current-source documentation, census, or blocked-driver evidence projection"
+    },
+    {
+      "test": "test_campaign_logic.Round25NeighbourTests.test_documents_next_ring_copies_recount",
+      "classification": "Stale current-source documentation, census, or blocked-driver evidence projection"
+    },
+    {
+      "test": "test_campaign_logic.Round26LandingTests.test_split_statement_in_verification_matches_the_census",
+      "classification": "Stale current-source documentation, census, or blocked-driver evidence projection"
+    },
+    {
+      "test": "test_campaign_logic.StoppedCampaignTests.test_manifest_exists_before_first_slot_and_stop_is_reportable",
+      "classification": "Synthetic slot fixture omits required cleanup record; real gate refuses it before simulated stop"
+    },
+    {
+      "test": "test_guard_families.F6AutoAndRoleTests.test_auto_runs_a_program_form_command",
+      "classification": "125 instead of 3; stderr was discarded by original assertion; exact cause unproven"
+    },
+    {
+      "test": "test_output_observation.OutputCaptureTests.test_fast_slot_records_matching_output_observation",
+      "classification": "infra-failure instead of ok; detail discarded by original assertion; exact cause unproven"
+    }
+  ],
+  "skip_cases": [
+    {
+      "test": "test_campaign_logic.BatteryExitContractTests.test_real_battery_refuses_stale_case_a_without_windows",
+      "reason": "the real cases run their Windows drivers there"
+    },
+    {
+      "test": "test_campaign_logic.CensusConsistencyTests.test_recorded_split_matches_the_derived_split",
+      "reason": "guard binaries are built here; the recorded split is the no-guard Linux run's and the gated families execute on this machine"
+    },
+    {
+      "test": "test_campaign_logic.Round26LandingTests.test_runner_non_unicode_shape_names_its_presentation_limit_here",
+      "reason": "Windows presents the shape as written"
+    },
+    {
+      "test": "test_guard_families.NegativeControlTests.test_missing_binary_raises_binary_missing",
+      "reason": "binaries present; absence control not applicable"
+    }
+  ],
+  "qualification": {
+    "full_unfiltered_execution": true,
+    "passed": false,
+    "current_readiness": false,
+    "performance_parity": false,
+    "comprehensive_benchmark_complete": false
+  },
+  "limits": [
+    "No original failure removed or reclassified as a pass.",
+    "Seven stale-record/documentation assertions require source-derived correction and verification.",
+    "Remaining runtime failures require diagnosis; no unsupported product cause is asserted.",
+    "The outer carrier receipt proves original process/streams join; it is not an independent census of every descendant."
+  ]
+}

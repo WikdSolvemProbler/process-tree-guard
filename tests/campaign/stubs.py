@@ -251,6 +251,12 @@ def main(argv):
             child = rest[4:]
         else:
             child = rest[2:]
+        if mode == "arm-fast":
+            # The relay needs the configured streams even without a console.
+            return subprocess.Popen(
+                child, stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr,
+                creationflags=QUIET_CREATION_FLAGS,
+            ).wait()
         tree = mode in ("arm-kill-tree", "arm-kill-scale-ready")
         if tree:
             if sys.platform == "win32":
@@ -258,8 +264,6 @@ def main(argv):
             proc = subprocess.Popen(child, start_new_session=True)
         else:
             proc = subprocess.Popen(child, creationflags=QUIET_CREATION_FLAGS)
-        if mode == "arm-fast":
-            return proc.wait()
         ready = scale_fixture is None or _await_scale_ready(scale_fixture[0])
         if ready:
             try:

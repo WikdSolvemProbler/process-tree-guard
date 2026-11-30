@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Build the existing deadline consumer and helper inside the caller's finite build scope.
+# Build the existing public API consumers and helper inside the caller's finite build scope.
 set -euo pipefail
 export LC_ALL=C
 
@@ -11,6 +11,16 @@ out=$(realpath -e -- "$out")
 
 target=x86_64-unknown-linux-gnu
 consumer=tests/linux/ordinary/public_deadline_case.rs
+extra_cases=(
+    tests/linux/ordinary/public_owner_ended_case.rs
+    tests/linux/ordinary/implementation-007/reproduction/ordinary_natural_exit_124.rs
+    tests/linux/ordinary/public_exec_refused_case.rs
+)
+extra_names=(
+    ordinary-owner-ended.elf
+    ordinary-natural-exit-124.elf
+    ordinary-exec-refused.elf
+)
 cc=$(realpath -e -- "${PTG_ORDINARY_CC:?Set PTG_ORDINARY_CC}")
 ar=$(realpath -e -- "${PTG_ORDINARY_AR:?Set PTG_ORDINARY_AR}")
 rustc=$(rustup which rustc)
@@ -76,12 +86,22 @@ for archive in "${static_archives[@]}"; do
     link_flags+=(-C "link-arg=$archive")
 done
 link_flags+=(-C link-arg=-Wl,--end-group)
-"$rustc" --target "$target" "${rust_flags[@]}" --edition=2021 --crate-name ptg_ordinary_downstream \
-    --extern "process_tree_guard=$rlib" -L "dependency=$(dirname -- "$rlib")" -L "native=$native" \
-    "${link_flags[@]}" "$consumer" -o "$out/ordinary-fixture.elf"
+link_consumer() {
+    "$rustc" --target "$target" "${rust_flags[@]}" --edition=2021 --crate-name ptg_ordinary_downstream \
+        --extern "process_tree_guard=$rlib" -L "dependency=$(dirname -- "$rlib")" -L "native=$native" \
+        "${link_flags[@]}" "$1" -o "$2"
+}
+link_consumer "$consumer" "$out/ordinary-fixture.elf"
 cp -- "$native/ordinary-linux-helper" "$out/ordinary-linux-helper.elf"
 
-for image in "$out/ordinary-fixture.elf" "$out/ordinary-linux-helper.elf"; do
+extra_images=()
+for index in "${!extra_cases[@]}"; do
+    image="$out/${extra_names[index]}"
+    link_consumer "${extra_cases[index]}" "$image"
+    extra_images+=("$image")
+done
+
+for image in "$out/ordinary-fixture.elf" "$out/ordinary-linux-helper.elf" "${extra_images[@]}"; do
     headers=$(/usr/bin/readelf -hW -- "$image")
     grep -Eq '^[[:space:]]*Class:[[:space:]]+ELF64$' <<< "$headers"
     grep -Eq '^[[:space:]]*Data:.*little endian$' <<< "$headers"
@@ -109,9 +129,9 @@ done
     printf '\n'
     sha256sum -- "$rustc" "$cargo" "$cc" "$cc1" "$ar" "$ld" "${static_archives[@]}" \
         Cargo.toml Cargo.lock build.rs "$consumer" tests/linux/ordinary/implementation-007/caller.c \
-        "$rlib" "$native/libptg_ordinary_caller.a"
+        "$rlib" "$native/libptg_ordinary_caller.a" "${extra_cases[@]}"
 } > "$out/BUILD-RECEIPT.txt"
 (
     cd -- "$out"
-    sha256sum -- ordinary-fixture.elf ordinary-linux-helper.elf CARGO-BUILD.jsonl BUILD-RECEIPT.txt > SHA256SUMS
+    sha256sum -- ordinary-fixture.elf ordinary-linux-helper.elf CARGO-BUILD.jsonl BUILD-RECEIPT.txt "${extra_names[@]}" > SHA256SUMS
 )

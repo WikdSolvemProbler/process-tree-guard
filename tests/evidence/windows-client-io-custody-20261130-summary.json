@@ -1,0 +1,319 @@
+{
+  "schema": "windows-legacy-client-bounded-cancellation-v1",
+  "date": "2026-11-30",
+  "source": {
+    "base_commit": "076852be38bdd7e3de79fbdf12161b4b1e29cfce",
+    "revision": "008",
+    "source_pins": {
+      "bytes": 8150,
+      "sha256": "a8820451586636fe7cadcdcf4042040f073e0a390ebfb78b4ddb5f15b859451f"
+    },
+    "patch": {
+      "bytes": 29347,
+      "sha256": "63371319982f7c9ffce902494cefacebaffece6e3d50b30756261aa7fa541230"
+    },
+    "native_input_count": 12
+  },
+  "scope": "Use one shared eight-slot native custody arena for Windows V1 and V2 extension exchanges. Keep the V1 24-byte request and 40-byte reply, typed decoder and intentional process-hold semantics. Replace blocking native cancellation completion with original bounded operation custody.",
+  "limits": [
+    "An unconfirmed native request retains its original pipe, event and stable request storage. V1 has no lease or lookup receipt. V2 may retain its retired mapping until the original lookup receipt or host exit.",
+    "A V1 transport error does not establish server refusal or withdrawal. An intentional hold may still be effective. An abandoned native reply does not turn a prior API error into success.",
+    "Eight shared slots bound retained requests per host. Exhaustion reports an error before submission. No fallback, retry or background worker is added.",
+    "Qualification is Windows x64. No full campaign, performance or other-ABI conclusion follows."
+  ],
+  "build": {
+    "target": "x86_64-pc-windows-msvc",
+    "profile": "release",
+    "locked": true,
+    "offline": true,
+    "jobs": 1,
+    "rustc": "1.98.1",
+    "msvc": "14.51.36231",
+    "sdk": "10.0.28000.0",
+    "features": [
+      "testkit"
+    ],
+    "command": {
+      "bytes": 1459,
+      "sha256": "d489aae0ffb7cf5343d6c122422e7a02c4abe9eff90b6ad5e0b40578539bfbdc"
+    },
+    "outer_seconds": 600,
+    "carrier_seconds": 560,
+    "inner_seconds": 540,
+    "host_join_seconds": 580
+  },
+  "attempts": [
+    {
+      "revision": "006",
+      "outer_exit": 1,
+      "libtest": {
+        "passed": 327,
+        "failed": 1,
+        "reported_seconds": 25.52
+      },
+      "outcome": "The second fixture client tried to connect to a disconnected pipe before its accept was armed. That V1 leg never started native I/O. The original attempt remains failed.",
+      "original_carrier_exit": 101,
+      "carrier_original_retained_and_joined": true,
+      "timed_out": false,
+      "postpins_match": true,
+      "postpin_count": 12,
+      "reported_carrier_seconds": 99.5167952,
+      "producer": {
+        "bytes": 3845120,
+        "sha256": "d1ca932dc721098c98269cebb2ec1010f0692e799d3984398b9f9d548d165e80"
+      }
+    },
+    {
+      "revision": "007",
+      "outer_exit": 0,
+      "libtest": {
+        "passed": 328,
+        "failed": 0,
+        "reported_seconds": 20.37
+      },
+      "outcome": "A fresh second listening pipe qualified original V1 read cancellation and slot reclamation. This successor changes only the fixture.",
+      "original_carrier_exit": 0,
+      "carrier_original_retained_and_joined": true,
+      "timed_out": false,
+      "postpins_match": true,
+      "postpin_count": 12,
+      "reported_carrier_seconds": 76.0673915,
+      "producer": {
+        "bytes": 3846656,
+        "sha256": "687761fd54be86fb6c4bf623917abc589179a58c64706f08dcb5fb658a5cf2a9"
+      }
+    },
+    {
+      "revision": "008",
+      "outer_exit": 0,
+      "libtest": {
+        "passed": 328,
+        "failed": 0,
+        "reported_seconds": 20.39
+      },
+      "outcome": "The sole source change since 007 replaces deprecated fetch_update with a Rust 1.88-compatible weak compare-and-exchange loop. The nonzero 56-bit token domain and exhaustion behavior are unchanged.",
+      "original_carrier_exit": 0,
+      "carrier_original_retained_and_joined": true,
+      "timed_out": false,
+      "postpins_match": true,
+      "postpin_count": 12,
+      "reported_carrier_seconds": 87.5823454,
+      "producer": {
+        "bytes": 3846656,
+        "sha256": "3b7f3664dc59c402f6a45e61743d2e4d7bdec94e87112f670150813f0423ddc3"
+      }
+    }
+  ],
+  "source_008_unit": {
+    "ignored": 0,
+    "filtered": 0,
+    "build_reported_seconds": 65,
+    "nested_child_counted_separately": true,
+    "qualification_markers": {
+      "ipc": 1,
+      "authority": 1,
+      "v2_custody": 1,
+      "v1_custody": 1,
+      "not_qualified": 0
+    }
+  },
+  "original_warn_denied_ci": {
+    "original_check_failures": 4,
+    "cause": "Each logged one compile error for deprecated fetch_update with warnings denied.",
+    "source_008_ci": "Pending",
+    "logs": [
+      {
+        "bytes": 21145,
+        "sha256": "ab6e020cb67ccbeac2c326201ba0ecea26a46cecf16accdf0c4efdbf59832a58"
+      },
+      {
+        "bytes": 21138,
+        "sha256": "fb153aff0e51fe599ad261fa77249c2bd7e59d64051eb6f1abc2968cf8be47b1"
+      },
+      {
+        "bytes": 21137,
+        "sha256": "f9c239021a3dc3f23db915fb02a6da1dad30e4b18b6e364a569065b639360fca"
+      },
+      {
+        "bytes": 21147,
+        "sha256": "ee79c8280467c43da35fa9d2c8072c5cbf6694481ce412de1b343083577773c5"
+      }
+    ]
+  },
+  "selected_integration": {
+    "status": "Passed",
+    "timing": "Both timing overrides unset. The repository's original strict default applied.",
+    "both_guard_selectors_bound": true,
+    "shared_producers": {
+      "server": {
+        "bytes": 864256,
+        "sha256": "66c2791cfb18ab5bf20f6e8016a8fd8cbf18a0a710613163dc47ecee80f4e2a5"
+      },
+      "guard_test": {
+        "bytes": 3054592,
+        "sha256": "aefdfca9d904411a1f26f20ad98f5a58c7ee1cf23421f22f93724029e9209a87"
+      },
+      "testkit": {
+        "bytes": 669184,
+        "sha256": "af8810129283d8826f5786383f3f11626e732e62220342e6df2353435f422e32"
+      }
+    },
+    "integration_build": {
+      "original_outer_exit": 0,
+      "original_carrier_exit": 0,
+      "original_carrier_retained_and_joined": true,
+      "timed_out": false,
+      "source_postpins_match": true,
+      "cargo_reported_seconds": 74,
+      "guard_test_and_testkit_fresh": true,
+      "features": [
+        "testkit"
+      ]
+    },
+    "shipping": {
+      "original_outer_exit": 0,
+      "original_carrier_exit": 0,
+      "original_carrier_retained_and_joined": true,
+      "timed_out": false,
+      "source_postpins_match": true,
+      "cargo_reported_seconds": 22.99,
+      "fresh": true,
+      "features": [],
+      "unchanged_eager_imports_vs_source_005": true,
+      "dlls": 11,
+      "symbols": 175,
+      "delay_imports": 0
+    },
+    "bounds_seconds": {
+      "outer": 240,
+      "carrier": 220,
+      "inner": 200,
+      "host_join": 230
+    },
+    "G57_deadline_role": {
+      "scope": "The argument-validation checks use the separately built deadline-role executable. It is outside the three role pre- and post-pins shared by G57 and G74.",
+      "producer": {
+        "bytes": 762880,
+        "sha256": "0338f08aeef3366129a574db5b65809adfe9cbb39e356bd037f79b692167a7d1"
+      }
+    },
+    "G57": {
+      "selector": "g57_extend_asks_for_the_process_that_ran_it",
+      "original_outer_exit": 0,
+      "original_carrier_exit": 0,
+      "original_carrier_retained_and_joined": true,
+      "timed_out": false,
+      "shared_producer_postpins_match": true,
+      "passed_functions": 1,
+      "filtered_functions": 83,
+      "passed_assertions": 13,
+      "failed_assertions": 0,
+      "info_checks": 0,
+      "reported_seconds": 12.33,
+      "stderr_bytes": 0,
+      "observed": "The V1 Parent request held the process that launched extend for the requested 12 seconds. The outer run returned 124 at 12.10 seconds. A nested-job request was also granted."
+    },
+    "G74": {
+      "selector": "g74_calls_of_the_library_that_overlap_in_one_process_each_keep_their_hold",
+      "original_outer_exit": 0,
+      "original_carrier_exit": 0,
+      "original_carrier_retained_and_joined": true,
+      "timed_out": false,
+      "shared_producer_postpins_match": true,
+      "passed_functions": 1,
+      "filtered_functions": 83,
+      "passed_assertions": 5,
+      "failed_assertions": 0,
+      "info_checks": 0,
+      "reported_seconds": 15.04,
+      "stderr_bytes": 0,
+      "observed": "Two returning calls completed with exit 0 and produced two observed retirement lines. The three grants were 15, 60 and 5 seconds. The intentional 15-second V1 process hold governed the outer exit 124 at 15.03 seconds."
+    }
+  },
+  "receipts": {
+    "LEGACY-001.json": {
+      "bytes": 544,
+      "sha256": "ca1b10966aacefa83c398aa18a6b2d5b0e698494a46a9255ef713baca7dc667e"
+    },
+    "LEGACY-001.stdout": {
+      "bytes": 32089,
+      "sha256": "359b86a75abe5179553c0990b0a02602ae2ea3c5466d7d16c62345383dcfc073"
+    },
+    "LEGACY-001.stderr": {
+      "bytes": 7999,
+      "sha256": "6860dc9e080587769bfa959c88e3cc46399ea6d896153934c200238c6a0a263f"
+    },
+    "LEGACY-001-EXEC-TRACE.json": {
+      "bytes": 2108,
+      "sha256": "4dfd3c0f7b22e08812ea04a2854f94c89c01b84fa581dda6aed11fd787ec1526"
+    },
+    "LEGACY-002.json": {
+      "bytes": 542,
+      "sha256": "846f67d198bb6ed5c8716a00f0beb2a8b97787899696747b4ec5d008d2b016d6"
+    },
+    "LEGACY-002.stdout": {
+      "bytes": 32065,
+      "sha256": "270726cb808de044b5368f089ad15deed41f72c76e157c8e2722004e13e7dfcc"
+    },
+    "LEGACY-002.stderr": {
+      "bytes": 7769,
+      "sha256": "87e2e9ede49da1284bed4f05a155c24c581f53f5c71f34238047ce30aa4813e9"
+    },
+    "LEGACY-002-EXEC-TRACE.json": {
+      "bytes": 523,
+      "sha256": "2660a7dce798b0505258731f98b5bff6eace8c4914d3a46474d8c64791025da0"
+    },
+    "LEGACY-003.json": {
+      "bytes": 542,
+      "sha256": "e0ae139ea44b0abbf0666aa8758577f0adf1ffe46950c87da69dcd7d629994db"
+    },
+    "LEGACY-003.stdout": {
+      "bytes": 32065,
+      "sha256": "c2c77d17e507511da4e52a7a0958c4feaefa8fd2a9b65da612bf6752a6df6f85"
+    },
+    "LEGACY-003.stderr": {
+      "bytes": 7769,
+      "sha256": "4a442f7ffaca4c34a1af6f6ef7b3377f48e8e2a39dd28e39bb2b7a3884d02ae5"
+    },
+    "LEGACY-003-EXEC-TRACE.json": {
+      "bytes": 1675,
+      "sha256": "3d439f729b77f1f5be1d29b4ae8c76a9c77e762dc19f11372d332918a911c242"
+    },
+    "G57-001-INPUT.json": {
+      "bytes": 1352,
+      "sha256": "1cdf134fbee77a455ea5feaf7e94027788a5b0ee58809c7d77d4bb3b4b5a53bd"
+    },
+    "G57-001.stdout": {
+      "bytes": 5316,
+      "sha256": "533d65cf2c3167e60dc88427b45db5c8b9b1f41aaa06617feb2be82f6bd3df5e"
+    },
+    "G57-001-EXEC-TRACE.json": {
+      "bytes": 859,
+      "sha256": "3ca2ef9d9615cca0db55e409b33c90615c9c6b5cb59326d2b44c551636ba83a6"
+    },
+    "G74-002-INPUT.json": {
+      "bytes": 1382,
+      "sha256": "0245a8450cb8c67eee3b0107d2373975921da5d78b4aa7bc0f60cf205529909f"
+    },
+    "G74-002.stdout": {
+      "bytes": 5394,
+      "sha256": "1bb7e4075b5c7bc85458a407add593aa62053fb84caa51fe885e638fc850fa54"
+    },
+    "G74-002-EXEC-TRACE.json": {
+      "bytes": 858,
+      "sha256": "d0e64d2f3e45cbe2dc0192469c2c4fa920d4afd9e0ba27c53d8a49e571faeac8"
+    },
+    "INTEGRATION-BUILD-002-EXEC-TRACE.json": {
+      "bytes": 4119,
+      "sha256": "22e16f347c9d9ebdaa1f1cdf59c666d5277953209bd2647491b50e73a6dbea18"
+    },
+    "SHIPPING-003-EXEC-TRACE.json": {
+      "bytes": 1761,
+      "sha256": "9b760ffa22058c263e71e8140f5857a2ad66d95a438acbde91f34b4abe761655"
+    },
+    "SHIPPING-003-IMPORTS.json": {
+      "bytes": 2123,
+      "sha256": "e740ee4a55e4093f7e409c7d8fb647392cd08f3fef0e99e39438b62b79d39f8e"
+    }
+  }
+}

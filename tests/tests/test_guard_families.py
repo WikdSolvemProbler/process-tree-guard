@@ -510,9 +510,9 @@ class F5ExtendableTests(unittest.TestCase):
 @needs_guard
 class F6AutoAndRoleTests(unittest.TestCase):
     def test_auto_runs_a_program_form_command(self):
-        exit_code, *_ = drv.guard(
+        exit_code, _, stderr, _ = drv.guard(
             ["auto", "--timeout", "10", "--"] + drv.testkit(["exit", "3"]))
-        self.assertEqual(exit_code, 3)
+        self.assertEqual(exit_code, 3, f"guard stderr: {stderr!r}")
 
     def test_auto_is_never_extendable(self):
         exit_code, _, err, _ = drv.guard(["auto", "--extendable", "echo", "x"])

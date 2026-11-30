@@ -1,0 +1,111 @@
+{
+  "schema": "ptg-windows-f8-portable-install-fixture-v1",
+  "date": "2026-11-30",
+  "product": {
+    "pr_head": "9c071338a169ef01063ffe140f1e1f0ffd49cc40",
+    "tested_hosted_merge": "ae10cca03680824695bed8b68f70f2aaeace2fb5",
+    "shipping_full_image": {
+      "bytes": 865280,
+      "sha256": "865c10b5a6df1ffbb4a9c29094e4b73ddc7d96eb435f110184d1292b40d2061e"
+    },
+    "scope": "Five official feature-free x64 Windows binaries from the original hosted job. Only the full guard was executed by the selected tests.",
+    "testkit_presence_only": {
+      "bytes": 669184,
+      "sha256": "af8810129283d8826f5786383f3f11626e732e62220342e6df2353435f422e32",
+      "origin": "Retained local fixture. The selected tests did not execute TestKit."
+    }
+  },
+  "fixture": {
+    "path": "tests/tests/test_coverage_families.py",
+    "original_source_sha256": "a489aaab2c9df618a07c6d5f0b37ae3f2662dd1de663a18b0e9aff76aef1ef6b",
+    "executed_source": {
+      "bytes": 30863,
+      "sha256": "b60c9dc2eee76d9561550bac913cf34f8a843b04fd3d68065aeec9e8c5089e78"
+    },
+    "change": "The two existing positive tests resolve a writable install base that satisfies the portable ASCII grammar before creating their fixture. Failed assertions include the wrapper spelling and hook response. The production path rule and negative tests are unchanged.",
+    "ambient_temp_leaf_contains_space": true
+  },
+  "result": {
+    "cases": [
+      {
+        "id": "test_coverage_families.F8AntigravityTests.test_antigravity_passes_an_already_wrapped_command",
+        "outcome": "pass"
+      },
+      {
+        "id": "test_coverage_families.F8AntigravityTests.test_antigravity_rewrites_a_plain_run_command",
+        "outcome": "pass"
+      }
+    ],
+    "tests_run": 2,
+    "passed": 2,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "complete_id_set": true,
+    "unittest_elapsed_seconds": 0.142,
+    "original_outer_exit": 0,
+    "native_completion": {
+      "native_exit": 0,
+      "original_handle_retained": true,
+      "original_joined": true,
+      "streams_joined": true,
+      "observation_error": null
+    },
+    "private_nonvisible_station": true,
+    "post_source_files_verified": 1435,
+    "post_runtime_input_pins_verified": 20,
+    "all_six_image_checks_matched": true,
+    "caps_seconds": {
+      "inner_guard": 120,
+      "station_wait": 130,
+      "station_stop_join": 5,
+      "host_carrier_and_eof": 140,
+      "outer_guard": 150
+    },
+    "retry": false
+  },
+  "prior_hosted_summary": "windows-hosted-full652-9c071338-20261130-summary.json",
+  "scope": "This focused fixture verification covers the two previously failed F8 tests. The prior hosted full 652 run remains failed. The exact temporary pathname and offending character in that earlier run were not recorded. Current full-suite qualification and performance remain open.",
+  "raw_receipts": {
+    "PLAN.json": {
+      "bytes": 10022,
+      "sha256": "6250a2336c3115738f8b6e95c0f922d97f976913fc59a35198bc9511e1e1abdd"
+    },
+    "LAUNCH.json": {
+      "bytes": 4827,
+      "sha256": "106399f897f1eedd974b334c8402815f27aa30a3ea7c99a181382276295ad59a"
+    },
+    "SOURCE-CENSUS-F8.json": {
+      "bytes": 410340,
+      "sha256": "bb6383441d1de2151c37657c5194c4776493eadbdf0b9f77bc5ff4697ed1f732"
+    },
+    "ORIGINAL-EXEC-TRACE-001.json": {
+      "bytes": 172,
+      "sha256": "c3aeec09b599f4302b23e96bd4fa0537e9a282f28fe8f0798917a455b223743a"
+    },
+    "NATIVE-COMPLETION.json": {
+      "bytes": 119,
+      "sha256": "1f03e5a4fdfe5b1737e348214b4741067a34c548d7de7d2288587275f9c16ef7"
+    },
+    "raw/DISCOVERY.json": {
+      "bytes": 724,
+      "sha256": "f5cc6947a0d1cec8bfcf78d5273ac32332b2546f2e287730ac16417d518a26d4"
+    },
+    "raw/RESULT.json": {
+      "bytes": 2320,
+      "sha256": "0ed17e3af7a698509fe0a96dffa7d212d45d59968e14dcfd6b45026c6699f753"
+    },
+    "raw/STATION.json": {
+      "bytes": 37,
+      "sha256": "42255a7060c49ce3c7a1739d5dd194c26fc3026aa5567dd2c807c19bffd33951"
+    },
+    "raw/stdout.bin": {
+      "bytes": 1679,
+      "sha256": "a6507d2346f52932f4720707ed574eab05ea7c8dade817041374c69b568f027d"
+    },
+    "raw/stderr.bin": {
+      "bytes": 401,
+      "sha256": "cc775fc42b6b04cc6207648d8bf947a7c3f17f28074370a6d6ca1e25a5fdbfe7"
+    }
+  }
+}

@@ -168,6 +168,36 @@
         }
         assert!(Refusal::from_code(0).is_none() && Refusal::from_code(14).is_none());
         assert!(decode_reply(&granted[..39]).is_none());
+
+        let token = (1 << TOKEN_BITS) - 1;
+        let nonce = [0xab; 16];
+        let mut leased = encode_lease_request(token, 1.0, nonce);
+        let decoded = decode_wire_request(&leased).expect("the exact leased request");
+        assert_eq!((decoded.target, decoded.token, decoded.seconds, decoded.nonce), (Target::Caller, token, 1.0, Some(nonce)));
+        assert!(decode_request(&leased).is_none() && decode_wire_request(&leased[..39]).is_none());
+        leased[8] = Target::Release as u8;
+        assert!(decode_wire_request(&leased).is_none());
+        leased[8..16].copy_from_slice(&(Target::Caller as u64).to_le_bytes());
+        assert!(decode_wire_request(&leased).is_none(), "token zero remains process-scoped V1");
+
+        let refusal = Reply::Refused { refusal: Refusal::Unverified, cap: 10.0 };
+        let mut bytes = [0; 64];
+        let reply_size = ReplyRoute::LookupResolved(nonce).encode(&refusal, &mut bytes);
+        assert_eq!(reply_size, 56);
+        assert_eq!(&bytes[..8], b"PTGERP02");
+        assert_eq!(&bytes[8..REPLY_SIZE], &encode_reply(&refusal)[8..]);
+        assert_eq!(&bytes[REPLY_SIZE..reply_size], &nonce);
+        assert!(decode_reply(&bytes[..reply_size]).is_none());
+        assert!(matches!(decode_lease_reply(&bytes[..reply_size], nonce),
+            Some(Reply::Refused { refusal: Refusal::Unverified, cap: 10.0 })));
+        assert!(decode_lease_reply(&bytes[..reply_size], [0; 16]).is_none());
+        assert!(decode_lease_reply(&bytes[..reply_size - 1], nonce).is_none());
+        bytes[REPLY_SIZE - 1] = 1;
+        assert!(decode_lease_reply(&bytes[..reply_size], nonce).is_none(), "refusal receipt has a reserved zero word");
+        assert!(decode_lease_reply(&granted, nonce).is_none(), "a legacy reply cannot resolve the lookup");
+        let bad_held = ReplyRoute::LookupResolved(nonce).encode(
+            &Reply::Granted { seconds: 5.0, until_unix_ms: 123, held: 77 }, &mut bytes);
+        assert!(decode_lease_reply(&bytes[..bad_held], nonce).is_none(), "V2 grant holds only its own caller");
     }
 
     #[test]
@@ -874,6 +904,7 @@
 
     #[test]
     fn a_sink_thread_started_behind_its_gate_writes_the_line_that_started_it() {
+        use crate::extend::lease::{observe_ipc_retirement, IpcWitness, IPC_NONCE_ENV};
         use crate::sys::windows::{
             ExtendedLimitInformation, GetStdHandle, KILL_ON_JOB_CLOSE, PeekNamedPipe,
             SetInformationJobObject, STD_ERROR_HANDLE, STD_INPUT_HANDLE, TerminateProcess,
@@ -882,9 +913,11 @@
         use crate::sys::windows::test_api::SetStdHandle;
         use std::io::{Read, Write};
         use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+        use std::os::windows::process::CommandExt;
         use std::process::{Child, Command, Stdio};
 
         const CHILD: &str = "PTG_UNIT_STDERR_TARGET_CHILD";
+        const LEASE_IPC: &str = "PTG_UNIT_LEASE_IPC";
         const CHILD_WAIT_MS: u32 = 15_000;
 
         fn fail_without_unwinding(code: u32) -> ! {
@@ -999,19 +1032,22 @@
             // Only this exact child test changes its table, and only after the
             // parent has assigned its kill-on-close Job and released this gate.
             let input = unsafe { GetStdHandle(STD_INPUT_HANDLE) };
-            let until = std::time::Instant::now() + Duration::from_millis(CHILD_WAIT_MS as u64);
+            let until = tick().saturating_add(u64::from(CHILD_WAIT_MS));
             loop {
                 let mut available = 0;
                 if unsafe { PeekNamedPipe(input, std::ptr::null_mut(), 0, std::ptr::null_mut(), &mut available, std::ptr::null_mut()) } == 0 {
                     panic!("inspect child launch gate: {}", std::io::Error::last_os_error());
                 }
                 if available != 0 { break; }
-                assert!(std::time::Instant::now() < until, "child launch gate deadline");
+                assert!(tick() < until, "child launch gate deadline");
                 std::thread::sleep(Duration::from_millis(10));
             }
             let mut go = [0];
             std::io::stdin().read_exact(&mut go).expect("read child launch gate");
             assert_eq!(go, *b"1");
+            if let Some(lease) = std::env::var_os(IPC_NONCE_ENV) {
+                observe_ipc_retirement(lease.to_str().expect("text lease nonce"), until);
+            }
             child_target_check();
             return;
         }
@@ -1043,21 +1079,58 @@
         }
         let module = module_path!().split_once("::").expect("test module path").1;
         let test = format!("{module}::a_sink_thread_started_behind_its_gate_writes_the_line_that_started_it");
-        let child = Command::new(std::env::current_exe().expect("this test executable"))
-            .args(["--exact", &test, "--nocapture", "--test-threads=1"])
+        let witness = if std::env::var_os(LEASE_IPC).as_deref() == Some(std::ffi::OsStr::new("1")) {
+            let answer = IpcWitness::new().expect("prepare optional lease IPC observation");
+            if answer.is_none() {
+                println!("Lease IPC NotQualified: mapping region query unavailable");
+            }
+            answer
+        } else {
+            println!("Lease IPC NotQualified: optional observation not requested");
+            None
+        };
+        let observed_ipc = witness.is_some();
+        let mut command = Command::new(std::env::current_exe().expect("this test executable"));
+        command.args(["--exact", &test, "--nocapture", "--test-threads=1"])
             .env(CHILD, format!("{}-{}", std::process::id(), tick()))
-            .stdin(Stdio::piped()).stdout(Stdio::inherit()).stderr(Stdio::inherit())
-            .spawn().expect("spawn isolated target test");
+            .env_remove(IPC_NONCE_ENV).env_remove(LEASE_IPC)
+            .creation_flags(crate::sys::windows::CREATE_NO_WINDOW)
+            .stdin(Stdio::piped()).stdout(Stdio::inherit()).stderr(Stdio::inherit());
+        if let Some(witness) = witness.as_ref() {
+            command.env(IPC_NONCE_ENV, witness.nonce_text());
+        }
+        let deadline = tick().saturating_add(u64::from(CHILD_WAIT_MS));
+        let child = command.spawn().expect("spawn isolated target test");
         let mut worker = ChildInJob { child, job: Some(job) };
         if unsafe { AssignProcessToJobObject(worker.job.as_ref().unwrap().as_raw_handle(), worker.child.as_raw_handle()) } == 0 {
             panic!("assign isolated child before releasing gate: {}", std::io::Error::last_os_error());
         }
         worker.child.stdin.take().expect("child launch pipe").write_all(b"1").expect("release child");
-        let terminal = unsafe { WaitForSingleObject(worker.child.as_raw_handle(), CHILD_WAIT_MS) };
+        let original = worker.child.as_raw_handle();
+        let wait = |handles: &[Handle]| crate::engine::wait_with_deadline(
+            || deadline.checked_sub(tick()).filter(|remaining| *remaining != 0), None, handles,
+        );
+        if let Some(witness) = witness {
+            let ready = wait(&[witness.ready(), original]);
+            let wait_error = (ready == crate::sys::windows::WAIT_FAILED).then(std::io::Error::last_os_error);
+            assert_eq!(ready, WAIT_OBJECT_0, "child readiness on the original view: {wait_error:?}");
+            assert_eq!(unsafe { WaitForSingleObject(original, 0) }, WAIT_TIMEOUT, "original child still owns its read-only view");
+            assert!(tick() < deadline, "readiness was observed before the parent deadline");
+            witness.retire();
+        }
+        let terminal = if observed_ipc {
+            wait(&[original])
+        } else {
+            unsafe { WaitForSingleObject(original, CHILD_WAIT_MS) }
+        };
         let terminal_error = (terminal == crate::sys::windows::WAIT_FAILED).then(std::io::Error::last_os_error);
         assert_eq!(terminal, WAIT_OBJECT_0, "isolated child deadline/native wait: {terminal_error:?}");
         let status = worker.child.wait().expect("reap terminal child");
         assert!(status.success(), "isolated captured-target test failed: {status}");
+        if observed_ipc {
+            assert!(tick() < deadline, "original child joined before the parent deadline");
+            println!("Lease IPC Qualified: original child observed live and retired on one read-only view");
+        }
     }
 
     #[test]
@@ -1325,7 +1398,8 @@
         Shared {
             state: Mutex::new(State::new(base_deadline, 3600.0)), cap_seconds: 3600.0, log: Log { sinks: Vec::new(), file_sink: None, blocked: Arc::new(AtomicBool::new(false)), only: None }, job: job as usize, wake: 0,
             base_deadline, prepublication_notices_due: AtomicU64::new(started.saturating_add(BACKSTOP_WAKE_MS)),
-            publication: snapshot::Publication::new(), stopping: AtomicBool::new(false), serving: AtomicUsize::new(0),
+            publication: snapshot::Publication::new(), stopping: AtomicBool::new(false),
+            io_unconfirmed: AtomicBool::new(false), serving: AtomicUsize::new(0),
         }
     }
 
@@ -1615,9 +1689,9 @@
         let mut extension = Extension {
             shared: Arc::new(shared), pipes: [std::ptr::null_mut(); INSTANCES as usize],
             stop: std::ptr::null_mut(), port: std::ptr::null_mut(), wake: std::ptr::null_mut(),
-            servers: Vec::new(), monitor: None, accountant: None, started: start, channel: String::new(), shutdown_done: false,
+            servers: Vec::new(), monitor: None, accountant: None, started: start, channel: String::new(), shutdown_status: None,
         };
-        extension.shutdown();
+        assert_eq!(extension.shutdown(std::time::Instant::now() + Duration::from_secs(1)), ExtensionShutdown::Confirmed);
         let lines = lines.lock().unwrap();
         assert_eq!(lines.len(), 4);
         assert!(lines[2].contains("3 more refused"));
@@ -1678,6 +1752,27 @@
         let (reply, line) = evaluate(&shared, arrival, connected_at, &message);
         assert!(matches!(reply, Reply::Refused { refusal: Refusal::Ended, .. }) && matches!(line, Line::Refused(_)));
         assert!(shared.lock().holds.is_empty());
+
+        let nonce = [0xa5; 16];
+        let mut leased = [0; 40];
+        leased[..REQUEST_SIZE].copy_from_slice(&encode_request(Target::Caller, 5, 60.0));
+        leased[..8].copy_from_slice(b"PTGERQ02");
+        leased[REQUEST_SIZE..].copy_from_slice(&nonce);
+        for (length, expected_size) in [(leased.len(), 56), (leased.len() - 1, REPLY_SIZE)] {
+            let arrival = Arrival { id: 0, image: "unverified".into(), client: None,
+                in_job: true, shut: Some(Shut::Refusal(Refusal::Ended)), gone: false };
+            let message = Message::Bytes(MessageBytes::from_slice(&leased[..length]));
+            let (route, reply, _, back) = decide_ranked(&shared, arrival, connected_at, &message, 0);
+            assert!(matches!(reply, Reply::Refused { refusal: Refusal::Ended, .. }) && back.is_none());
+            let mut encoded = [0; 64];
+            assert_eq!(route.encode(&reply, &mut encoded), expected_size);
+            if length == leased.len() {
+                assert_eq!(&encoded[..8], b"PTGERP02");
+                assert_eq!(&encoded[REPLY_SIZE..expected_size], &nonce, "the matched refusal resolves the skipped lookup");
+            } else {
+                assert_eq!(&encoded[..8], b"PTGERP01", "malformed framing cannot create a V2 receipt");
+            }
+        }
     }
 
     #[test]
@@ -1730,6 +1825,50 @@
         assert_eq!(state.hold_until(key.0, key.1, 6), Some(20_010));
         drop(state);
         reserve_test_grant(&shared, 11);
+
+        if !lease::query_available_for_test().expect("resolve the optional lease query") {
+            println!("Lease authority NotQualified: mapping region query unavailable");
+            return;
+        }
+        let caller = lease::ClientLease::new().expect("create one original writer");
+        let original = this_process();
+        let sid = process_user_sid(original.handle).expect("query the original process's user");
+        let view = lease::ServerLease::open(caller.nonce(), &sid).expect("open a read-only lease");
+        let now = tick();
+        let shared = shared_with_base(std::ptr::null_mut(), now, now + 60_000);
+        let token = (1 << TOKEN_BITS) - 1;
+        let (grant, _) = shared.begin_locked(&mut shared.lock(), 0, original, None, None, 90.0, token, Some(view));
+        let back = grant.expect("reserve one leased grant").for_client(std::process::id(), "client.exe".into(), 90.0);
+        let (id, created, _) = back.key();
+        let ReplySubmission::Submitted(permit, ()) = submit_reply(&shared, Some(back), || {
+            assert!(!shared.lock().drop_hold(id, created, token, false), "a V1 release cannot remove V2 authority");
+            caller.retire();
+        }) else { panic!("live leased reservation should authorize one submission") };
+        assert!(matches!(shared.publication.remaining(shared.base_deadline, shared.job as Handle),
+            PublishedDeadline::Live(left) if left <= 60_000), "the pending leased row cannot extend the published deadline after retirement");
+        shared.complete_original(permit, true);
+        assert_eq!(shared.lock().deadline(), shared.base_deadline, "late successful delivery cannot restore retired support");
+
+        let caller = lease::ClientLease::new().expect("create an independent writer");
+        let view = || lease::ServerLease::open_local_for_test(caller.nonce()).expect("open an independent lease");
+        let shared = shared_with_base(std::ptr::null_mut(), now, now + 60_000);
+        let mut state = shared.lock();
+        assert_eq!(state.grant(now, None, 1.0, this_process(), token - 1, None), Ok(None));
+        assert!(matches!(state.begin_lease_for_test(now, 90.0, this_process(), token - 1, view()),
+            Err(refusal) if refusal == Refusal::Crowded.into()), "V2 cannot renew V1");
+        let back = state.begin_lease_for_test(now, 90.0, this_process(), token, view()).unwrap()
+            .for_client(id, "client.exe".into(), 90.0);
+        assert!(shared.publish_grant(&state));
+        drop(state);
+        assert_eq!(finish_test_reply(&shared, back, true).disposition, GrantDisposition::Effective);
+        let mut state = shared.lock();
+        assert_eq!(state.grant(now, None, 2.0, this_process(), token, None), Err(Refusal::Crowded.into()), "V1 cannot renew V2");
+        assert!(matches!(state.begin_lease_for_test(now, 90.0, this_process(), token, view()),
+            Err(refusal) if refusal == Refusal::Crowded.into()), "V2 cannot renew V2");
+        assert_eq!(state.deadline(), now + 90_000);
+        caller.retire();
+        assert_eq!(state.deadline(), now + 60_000, "worker rechecks retirement at the same clock tick");
+        println!("Lease authority Qualified: original retirement vetoes support and raw-key renewal");
     }
 
     #[test]
@@ -1787,23 +1926,42 @@
         let duplicate = back.duplicate_for_test(None);
         let sealed_duplicate = back.duplicate_for_test(None);
         assert_ne!(unsafe { SetEvent(handle) }, 0);
-        let ReplySubmission::Submitted(permit, true) = io.submit_write(&shared, Some(back), || {
+        let ReplySubmission::Submitted(permit, true) = io.submit_write(&shared, Some(back), |reset| {
+            assert_eq!(reset, Ok(()));
             assert_eq!(unsafe { WaitForSingleObject(handle, 0) }, WAIT_TIMEOUT, "original reset before submission");
             // Model completion of the winning write while its worker still
             // owns settlement. The event and reset operation are real.
             assert_ne!(unsafe { SetEvent(handle) }, 0);
-            assert!(matches!(io.submit_write(&shared, Some(duplicate), || -> bool { panic!("duplicate wrote") }),
+            assert!(matches!(io.submit_write(&shared, Some(duplicate), |_| -> bool { panic!("duplicate wrote") }),
                              ReplySubmission::Stale(Refusal::NoHold)));
             assert_eq!(unsafe { WaitForSingleObject(handle, 0) }, WAIT_OBJECT_0, "stale call did not reset the event");
             shared.seal_grants();
-            assert!(matches!(io.submit_write(&shared, Some(sealed_duplicate), || -> bool { panic!("sealed duplicate wrote") }),
+            assert!(matches!(io.submit_write(&shared, Some(sealed_duplicate), |_| -> bool { panic!("sealed duplicate wrote") }),
                              ReplySubmission::Stale(Refusal::Ended)));
             assert_eq!(unsafe { WaitForSingleObject(handle, 0) }, WAIT_OBJECT_0, "sealed call did not reset the event");
             true
         }) else { panic!("the original write was permitted") };
         assert_eq!(shared.lock().complete_grant(permit, true).disposition, GrantDisposition::Effective);
-        assert!(matches!(io.submit_write(&shared, None, || unsafe { WaitForSingleObject(handle, 0) }),
+        assert!(matches!(io.submit_write(&shared, None, |reset| {
+            assert_eq!(reset, Ok(()));
+            unsafe { WaitForSingleObject(handle, 0) }
+        }),
                          ReplySubmission::Ungated(WAIT_TIMEOUT)), "an ordinary release reply still resets its event");
+
+        let shared = shared_run(std::ptr::null_mut());
+        let back = reserve_test_grant(&shared, 10);
+        let original_key = back.key();
+        let ReplySubmission::Submitted(permit, result) = io.submit_write(&shared, Some(back), |reset| {
+            assert_eq!(reset, Ok(()));
+            Err(IoFailure::Unconfirmed)
+        }) else { panic!("the original write was permitted") };
+        let Err(permit) = settle_submitted(&shared, permit, result) else {
+            panic!("unconfirmed I/O must preserve its original permit without settling it");
+        };
+        // A later exact receipt can still settle the same permit. The
+        // uncertainty path reported neither delivery nor withdrawal.
+        assert_eq!(shared.lock().complete_grant(permit, true).disposition, GrantDisposition::Effective);
+        assert_eq!(shared.lock().hold_until(original_key.0, original_key.1, original_key.2), Some(60_010));
     }
 
     thread_local! {
@@ -2040,18 +2198,18 @@
                 let pipe = CreateNamedPipeW(wide(&name).as_ptr(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
                     PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS, 1, 512, 512, 0, std::ptr::null_mut());
                 assert!(pipe != INVALID_HANDLE, "make the pipe");
-                let event = CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null());
                 let stop = CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null());
                 let (client, stamp, before, after);
                 if client_first {
                     // The client is there before the server calls: the server learns of it at once, which is later than the connect.
                     before = clock();
                     client = open_client(&name);
-                    stamp = accept(pipe, event, stop);
+                    stamp = ServerRequest::new(None).expect("owned pipe event").accept(pipe, stop).expect("settled accept");
                     after = clock();
                 } else {
-                    let (p, e, s) = (pipe as usize, event as usize, stop as usize);
-                    let server = std::thread::spawn(move || accept(p as Handle, e as Handle, s as Handle));
+                    let (p, s) = (pipe as usize, stop as usize);
+                    let server = std::thread::spawn(move || ServerRequest::new(None).expect("owned pipe event")
+                        .accept(p as Handle, s as Handle).expect("settled accept"));
                     std::thread::sleep(Duration::from_millis(150));
                     before = clock();
                     client = open_client(&name);
@@ -2066,22 +2224,20 @@
                 assert!(!me.started_before(me.created - 1), "and one that began after the stamp does not pass");
                 drop(client);
                 CloseHandle(pipe);
-                CloseHandle(event);
                 CloseHandle(stop);
             }
             // With no client, the wait ends when it is told to stop, and there is no stamp.
             let name = format!("{}test-{}-{}-stop", PIPE_PREFIX, std::process::id(), tick());
             let pipe = CreateNamedPipeW(wide(&name).as_ptr(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
                 PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS, 1, 512, 512, 0, std::ptr::null_mut());
-            let event = CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null());
             let stop = CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null());
-            let (p, e, s) = (pipe as usize, event as usize, stop as usize);
-            let server = std::thread::spawn(move || accept(p as Handle, e as Handle, s as Handle));
+            let (p, s) = (pipe as usize, stop as usize);
+            let server = std::thread::spawn(move || ServerRequest::new(None).expect("owned pipe event")
+                        .accept(p as Handle, s as Handle).expect("settled accept"));
             std::thread::sleep(Duration::from_millis(100));
             SetEvent(stop);
             assert_eq!(server.join().expect("the server thread"), None);
             CloseHandle(pipe);
-            CloseHandle(event);
             CloseHandle(stop);
         }
     }
@@ -2111,7 +2267,7 @@
 
     #[test]
     fn a_token_is_next_to_none_that_this_process_has_used() {
-        let (first, second) = (next_token(), next_token());
+        let (first, second) = (next_token().unwrap(), next_token().unwrap());
         assert!(first != 0 && second != 0 && first != second, "{} {}", first, second);
     }
 
@@ -2270,20 +2426,41 @@
     #[test]
     fn a_client_that_has_closed_its_end_of_the_pipe_is_gone() {
         unsafe {
+            use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+            let make_pipe = |name: &str| {
+                let pipe = CreateNamedPipeW(wide(name).as_ptr(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
+                    PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS, 1, 512, 512, 0, std::ptr::null_mut());
+                assert!(pipe != INVALID_HANDLE, "make the pipe");
+                OwnedHandle::from_raw_handle(pipe)
+            };
             let name = format!("{}test-{}-{}-gone", PIPE_PREFIX, std::process::id(), tick());
-            let pipe = CreateNamedPipeW(wide(&name).as_ptr(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
-                PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS, 1, 512, 512, 0, std::ptr::null_mut());
-            assert!(pipe != INVALID_HANDLE, "make the pipe");
-            let event = CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null());
+            let server = make_pipe(&name);
+            let pipe = server.as_raw_handle();
             let stop = CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null());
-            let client = std::fs::OpenOptions::new().read(true).write(true).open(&name).expect("connect to the pipe");
-            assert!(accept(pipe, event, stop).is_some());
+            assert!(!stop.is_null(), "make the stop event");
+            let _stop_owner = OwnedHandle::from_raw_handle(stop);
+            let client = OwnedHandle::from_raw_handle(connect(&name).expect("connect").expect("existing pipe"));
+            let request = ServerRequest::new(None).expect("owned pipe event");
+            assert!(request.accept(pipe, stop).expect("settled accept").is_some());
             assert!(!client_gone(pipe), "a client that waits for its reply, with its end open, is there");
-            drop(client);
+            let pending = request.start_read(pipe);
+            assert_eq!(pending, Ok(None), "the exact read is natively pending before stop");
+            assert_ne!(SetEvent(stop), 0);
+            assert!(matches!(request.finish(pipe, stop, pending, READ_MS), Err(IoFailure::Native(WAIT_TIMEOUT))),
+                "the canceled original read must reach a terminal result");
+            assert_cancelled_client_test(client, true);
             assert!(client_gone(pipe), "one that has closed its end is gone");
-            CloseHandle(pipe);
-            CloseHandle(event);
-            CloseHandle(stop);
+            // A disconnected instance needs a new accept before a client
+            // can reopen it. Use a fresh listening instance for the V1 leg.
+            drop(server);
+            let name = format!("{name}-v1");
+            let server = make_pipe(&name);
+            let pipe = server.as_raw_handle();
+            assert_ne!(crate::sys::windows::ResetEvent(stop), 0);
+            let client = OwnedHandle::from_raw_handle(connect(&name).expect("connect").expect("existing pipe"));
+            assert!(request.accept(pipe, stop).expect("settled second accept").is_some());
+            assert_cancelled_client_test(client, false);
+            assert!(client_gone(pipe), "the V1 original has been reclaimed");
         }
     }
 

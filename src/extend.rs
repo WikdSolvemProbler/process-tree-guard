@@ -37,8 +37,9 @@
 //!
 //! The same module is the client: `request` asks the enclosing run, and
 //! `register_start` is the request a nested guard makes when it starts. A library
-//! call made inside a run is a nested guard in a process that goes on, so when it
-//! returns it makes a `release`, which ends the hold its start made.
+//! call made inside a run is a nested guard in a process that goes on. Its V2
+//! hold is scoped to a shared lease that the caller retires on return. The
+//! server samples that retirement independently of the caller's process exit.
 
 use crate::auth::Exception;
 use crate::engine::format_seconds;
@@ -60,6 +61,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 mod client;
 mod codec;
 mod descriptor;
+mod lease;
 mod log;
 mod serve;
 mod server;

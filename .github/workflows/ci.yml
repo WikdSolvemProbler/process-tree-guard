@@ -144,7 +144,7 @@ jobs:
             --target x86_64-unknown-linux-gnu --features linux-separate-service \
             --bin process-tree-guard-client -- --test-threads=1
 
-      - name: Build the opt-in ordinary Linux library and deadline consumer, release
+      - name: Build the opt-in ordinary Linux library and public API consumers, release
         timeout-minutes: 6
         env:
           PTG_ORDINARY_CC: /usr/bin/gcc-13
@@ -170,7 +170,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Upload the opt-in ordinary Linux deadline artifacts
+      - name: Upload the opt-in ordinary Linux public API artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         timeout-minutes: 2
         with:
@@ -181,6 +181,9 @@ jobs:
             ${{ runner.temp }}/ptg-ordinary-deadline/CARGO-BUILD.jsonl
             ${{ runner.temp }}/ptg-ordinary-deadline/BUILD-RECEIPT.txt
             ${{ runner.temp }}/ptg-ordinary-deadline/SHA256SUMS
+            ${{ runner.temp }}/ptg-ordinary-deadline/ordinary-owner-ended.elf
+            ${{ runner.temp }}/ptg-ordinary-deadline/ordinary-natural-exit-124.elf
+            ${{ runner.temp }}/ptg-ordinary-deadline/ordinary-exec-refused.elf
           if-no-files-found: error
           retention-days: 7
 
@@ -218,7 +221,32 @@ jobs:
           $command = 'cargo test --release --locked --target x86_64-pc-windows-msvc --features testkit --test guard --test auto --test battery --test plugins_antigravity --no-fail-fast -- --nocapture --test-threads=1'
           $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($command))
           python -I -S -B -X "pycache_prefix=$cache" tests/campaign/windows_slot_job.py --build 1800 $payload
-          exit $LASTEXITCODE
+          $status = $LASTEXITCODE
+          if ($status -ne 0) { exit $status }
+          $testkit = Get-Item -LiteralPath 'target/x86_64-pc-windows-msvc/release/testkit.exe'
+          [ordered]@{binary=$testkit.Name; bytes=$testkit.Length; sha256=(Get-FileHash -LiteralPath $testkit.FullName).Hash.ToLowerInvariant()} |
+            ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'ptg-x64-testkit.json')
+
+      - name: Build the feature-free Windows programs for upload
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $cache = Join-Path $env:RUNNER_TEMP ("ptg-shipping-cache-" + [Guid]::NewGuid().ToString("N"))
+          if (Test-Path -LiteralPath $cache) { throw "Python bytecode cache path already exists" }
+          $command = 'cargo build --release --locked --offline --target x86_64-pc-windows-msvc --no-default-features --message-format=json --bin process-tree-guard --bin process-tree-guard-deadline --bin process-tree-guard-gate --bin process-tree-guard-contain --bin ptg'
+          $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($command))
+          python -I -S -B -X "pycache_prefix=$cache" -c "import runpy, sys; raise SystemExit(runpy.run_path('tests/campaign/windows_slot_job.py')['_run_build'](180, sys.argv[1]))" $payload
+          $buildStatus = $LASTEXITCODE
+          if ($buildStatus -ne 0) { exit $buildStatus }
+          $target = 'x86_64-pc-windows-msvc'
+          $images = foreach ($binary in @('process-tree-guard.exe', 'process-tree-guard-deadline.exe', 'process-tree-guard-gate.exe', 'process-tree-guard-contain.exe', 'ptg.exe')) {
+            $file = Get-Item -LiteralPath (Join-Path "target/$target/release" $binary) -ErrorAction Stop
+            $sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+            [ordered]@{binary=$binary; target=$target; bytes=$file.Length; sha256=$sha256}
+          }
+          $images | ForEach-Object { $_ | ConvertTo-Json -Compress }
+          $images | ConvertTo-Json -AsArray -Compress | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'ptg-x64-shipping.json')
+          exit 0
 
       - name: Upload the programs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -230,6 +258,85 @@ jobs:
             target/x86_64-pc-windows-msvc/release/process-tree-guard-gate.exe
             target/x86_64-pc-windows-msvc/release/process-tree-guard-contain.exe
             target/x86_64-pc-windows-msvc/release/ptg.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Run the complete Windows x64 suite
+        id: windows-full-suite
+        shell: pwsh
+        timeout-minutes: 21
+        env:
+          PTG_CI_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PTG_CI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'ptg-windows-x64-full652'
+          $env:PTG_SUITE_BUILD = Join-Path $env:RUNNER_TEMP 'ptg-windows-x64-suite-bin'
+          New-Item -ItemType Directory -Path $env:PTG_CI_EVIDENCE,$env:PTG_SUITE_BUILD | Out-Null
+          $out = $env:PTG_CI_EVIDENCE
+          $shipping = Get-Content -Raw -LiteralPath (Join-Path $env:RUNNER_TEMP 'ptg-x64-shipping.json') | ConvertFrom-Json
+          $testkit = Get-Content -Raw -LiteralPath (Join-Path $env:RUNNER_TEMP 'ptg-x64-testkit.json') | ConvertFrom-Json
+          $release = Join-Path $env:GITHUB_WORKSPACE 'target/x86_64-pc-windows-msvc/release'
+          $names = @('process-tree-guard.exe', 'process-tree-guard-deadline.exe', 'process-tree-guard-gate.exe', 'process-tree-guard-contain.exe', 'ptg.exe')
+          if (Compare-Object $names @($shipping.binary) -CaseSensitive) { throw 'Unexpected shipping image roster' }
+          if ($testkit.binary -cne 'testkit.exe') { throw 'Unexpected TestKit image' }
+          $expectedImages = @($shipping) + $testkit
+          $images = foreach ($name in $names + 'testkit.exe') {
+            Copy-Item -LiteralPath (Join-Path $release $name) -Destination $env:PTG_SUITE_BUILD
+            $file = Get-Item -LiteralPath (Join-Path $env:PTG_SUITE_BUILD $name)
+            $sha = (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant()
+            $expected = $expectedImages | Where-Object { $_.binary -ceq $name }
+            if ($file.Length -ne $expected.bytes -or $sha -cne $expected.sha256) { throw "Staged image differs: $name" }
+            [ordered]@{binary=$name; bytes=$file.Length; sha256=$sha}
+          }
+          [ordered]@{checkout=$env:GITHUB_SHA; pr_head=$env:PTG_CI_PR_HEAD; images=$images} |
+            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $out 'inputs.json')
+
+          # Keep current certificates apart from the historical files in the checkout.
+          $entry = 'import os, sys; from pathlib import Path; out = Path(os.environ[''PTG_CI_EVIDENCE'']); sha = (out / ''checkout.txt'').read_text().strip(); assert sha == os.environ[''GITHUB_SHA''], ''Suite checkout differs''; sys.path.insert(0, os.getcwd()); import run_tests; run_tests.CERTIFICATES = str(out / ''certificates''); raise SystemExit(run_tests.main([''--tree-sha'', sha]))'
+          $command = 'git rev-parse HEAD 1>"%PTG_CI_EVIDENCE%\checkout.txt" 2>"%PTG_CI_EVIDENCE%\stderr.bin" && cd /d "%GITHUB_WORKSPACE%\tests" && python -I -S -B -u -c "' + $entry + '" 1>"%PTG_CI_EVIDENCE%\stdout.bin" 2>>"%PTG_CI_EVIDENCE%\stderr.bin"'
+          $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($command))
+          python -I -S -B -c "import runpy, sys; raise SystemExit(runpy.run_path('tests/campaign/windows_slot_job.py')['_run_build'](1200, sys.argv[1]))" $payload
+          $status = $LASTEXITCODE
+          Set-Content -LiteralPath (Join-Path $out 'native-exit.txt') -Value $status
+
+          $post = foreach ($image in $images) {
+            $path = Join-Path $env:PTG_SUITE_BUILD $image.binary
+            [ordered]@{binary=$image.binary; matches=((Test-Path -LiteralPath $path -PathType Leaf) -and
+              ((Get-Item -LiteralPath $path).Length -eq $image.bytes) -and
+              ((Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant() -ceq $image.sha256))}
+          }
+          $post | ConvertTo-Json -AsArray -Compress | Set-Content -LiteralPath (Join-Path $out 'post-images.json')
+          if ($status -ne 0) { exit $status }
+          if (($post | Where-Object { -not $_.matches }) -or
+              (Get-Content -LiteralPath (Join-Path $out 'checkout.txt')).Trim() -cne $env:GITHUB_SHA) {
+            throw 'Suite checkout or binary custody differs'
+          }
+
+          $certs = Join-Path $out 'certificates'
+          $index = Get-Content -Raw -LiteralPath (Join-Path $certs 'index.json') | ConvertFrom-Json
+          $cases = @(Get-ChildItem -LiteralPath $certs -Filter '*.json' -File | Where-Object Name -CNE 'index.json' |
+            ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json })
+          $expectedSkips = @(
+            'test_campaign_logic.BatteryExitContractTests.test_real_battery_refuses_stale_case_a_without_windows'
+            'test_campaign_logic.CensusConsistencyTests.test_recorded_split_matches_the_derived_split'
+            'test_campaign_logic.Round26LandingTests.test_runner_non_unicode_shape_names_its_presentation_limit_here'
+            'test_guard_families.NegativeControlTests.test_missing_binary_raises_binary_missing'
+          )
+          $skips = @($cases | Where-Object outcome -CEQ 'skip' | ForEach-Object test)
+          if ($index.certificates -ne 652 -or $index.tree_sha -cne $env:GITHUB_SHA -or
+              $cases.Count -ne 652 -or @($cases.test | Sort-Object -Unique).Count -ne 652 -or
+              ($cases | Where-Object { $_.run_id -cne $index.run_id -or $_.tree_sha -cne $env:GITHUB_SHA }) -or
+              $skips.Count -ne $expectedSkips.Count -or (Compare-Object $expectedSkips $skips -CaseSensitive)) {
+            throw 'Incomplete suite certificate set or unexpected skips'
+          }
+
+      - name: Upload the complete Windows x64 suite evidence
+        if: ${{ always() && steps.windows-full-suite.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 2
+        with:
+          name: windows-x64-full652-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ptg-windows-x64-full652
           if-no-files-found: error
           retention-days: 30
 
@@ -262,6 +369,25 @@ jobs:
         shell: pwsh
         timeout-minutes: 8
         run: ./.github/scripts/test-windows-arm64.ps1
+
+      - name: Build the feature-free Windows programs for upload
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $cache = Join-Path $env:RUNNER_TEMP ("ptg-shipping-cache-" + [Guid]::NewGuid().ToString("N"))
+          if (Test-Path -LiteralPath $cache) { throw "Python bytecode cache path already exists" }
+          $command = 'cargo build --release --locked --offline --target aarch64-pc-windows-msvc --no-default-features --message-format=json --bin process-tree-guard --bin process-tree-guard-deadline --bin process-tree-guard-gate --bin process-tree-guard-contain --bin ptg'
+          $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($command))
+          python -I -S -B -X "pycache_prefix=$cache" -c "import runpy, sys; raise SystemExit(runpy.run_path('tests/campaign/windows_slot_job.py')['_run_build'](180, sys.argv[1]))" $payload
+          $buildStatus = $LASTEXITCODE
+          if ($buildStatus -ne 0) { exit $buildStatus }
+          $target = 'aarch64-pc-windows-msvc'
+          foreach ($binary in @('process-tree-guard.exe', 'process-tree-guard-deadline.exe', 'process-tree-guard-gate.exe', 'process-tree-guard-contain.exe', 'ptg.exe')) {
+            $file = Get-Item -LiteralPath (Join-Path "target/$target/release" $binary) -ErrorAction Stop
+            $sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+            [ordered]@{binary=$binary; target=$target; bytes=$file.Length; sha256=$sha256} | ConvertTo-Json -Compress
+          }
+          exit 0
 
       - name: Upload the programs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -27,8 +27,29 @@ tests/evidence/windows-version-link-total-factor-20261129-summary.json -text
 tests/benchmark/windows-20261129-dadde440/** -text
 tests/evidence/windows-current-competitors-20261129-* -text
 tests/benchmark/windows-20261129-dadde440/frozen-laptop_launch.py.txt whitespace=-blank-at-eof
+# Preserve exact diagnostic and returning-client report bytes.
+tests/evidence/windows-returning-client-lifetime-20261130-summary.json -text whitespace=cr-at-eol
+tests/evidence/windows-client-io-custody-20261130-summary.json -text whitespace=cr-at-eol
+
+# Preserve exact current qualification and shipping artifact records.
+tests/evidence/windows-shipping-artifact-provenance-20261130-summary.json -text whitespace=cr-at-eol
+tests/evidence/windows-current-full652-20261130-summary.json -text whitespace=cr-at-eol
+
+tests/evidence/windows-current-three-failure-diagnostic-20261130-summary.json -text whitespace=cr-at-eol
+tests/evidence/windows-fast-slot-stdio-20261130-summary.json -text whitespace=cr-at-eol
 # Preserve the repaired Linux deadline qualification bytes.
 tests/evidence/linux-ordinary-result-cause-deadline-20261130-summary.json -text whitespace=cr-at-eol
+
+# Preserve the exact existing owner-loss consumer source.
+tests/linux/ordinary/public_owner_ended_case.rs -text
+# Preserve the prospective client-integration comparison inputs.
+tests/benchmark/windows-client-integration-bisection-20261130-* -text whitespace=cr-at-eol
+
+# Preserve current Windows and Linux qualification records.
+tests/evidence/linux-ordinary-result-cause-owner-ended-20261130-summary.json -text whitespace=cr-at-eol
+tests/evidence/linux-ordinary-result-cause-natural-exit-20261130-summary.json -text whitespace=cr-at-eol
+tests/evidence/linux-ordinary-result-cause-exec-refused-20261130-summary.json -text whitespace=cr-at-eol
+tests/evidence/windows-hosted-full652-6cf5f4f-20261130-summary.json -text whitespace=cr-at-eol
 
 # Preserve the startup phase diagnostic evidence bytes.
 tests/evidence/windows-startup-phases-20261129-summary.json -text
@@ -62,3 +83,6 @@ tests/evidence/windows-manual-endpoint-split-20261130-* -text whitespace=cr-at-e
 tests/evidence/windows-manual-internal-phase-20261130-* -text whitespace=cr-at-eol
 
 tests/evidence/linux-result-cause-hosted-build-20261130-summary.json -text whitespace=cr-at-eol
+
+tests/evidence/windows-hosted-full652-9c071338-20261130-summary.json -text whitespace=cr-at-eol
+tests/evidence/windows-f8-portable-install-fixture-20261130-summary.json -text whitespace=cr-at-eol

@@ -1,6 +1,6 @@
 {
   "schema": "ptg-battery-linux-source-audit-2",
-  "source_commit": "b6c119563394f6d7b9dbc9f528aaccefaee58a91",
+  "source_commit": "94553dd8be80d543d9eb5dc9eb2d3fbf424dad35",
   "audit_context": {
     "tree": ".",
     "platform": "linux",
@@ -97,7 +97,7 @@
         {
           "condition": "extendable precedent located in source",
           "status": "evidenced",
-          "detail": "the extendable path's existing completion-port association is the in-tree precedent the case compares against: src/extend/server.rs, function Extension::start, line 92, CreateIoCompletionPort at line 156; the plain teardown branch carries no association today"
+          "detail": "the extendable path's existing completion-port association is the in-tree precedent the case compares against: src/extend/server.rs, function Extension::start, line 104, CreateIoCompletionPort at line 169; the plain teardown branch carries no association today"
         },
         {
           "condition": "zero-packet delivery, including the already-empty-at-association case",
