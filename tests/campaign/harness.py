@@ -3058,7 +3058,7 @@ def cmd_run(args, *, laptop=None):
             return EXIT_ADMISSION_FAILURE
     run_id = args.run_id or new_run_id(seed)
     run_dir = namespace_run_dir(args.out, run_id)
-    config["_windows_slot_jobs"] = sys.platform == "win32" and not reduced
+    config["_windows_slot_jobs"] = sys.platform == "win32"
     config["_processkit_event_dir"] = os.path.join(run_dir, "processkit-events")
     env = environment_record()
     decisions = report_mod.decisions_from_config(config)

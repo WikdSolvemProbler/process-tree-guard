@@ -84,6 +84,9 @@ import sys
 import time
 
 
+QUIET_CREATION_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
 def _publish(path, text):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as handle:
@@ -161,7 +164,7 @@ def main(argv):
         _publish(marker + ".child", str(os.getpid()))
         subprocess.Popen(
             [sys.executable, os.path.abspath(__file__), "tree-leaf",
-             marker, rest[1]])
+             marker, rest[1]], creationflags=QUIET_CREATION_FLAGS)
         time.sleep(seconds)
         return 0
     if mode == "tree-leaf":
@@ -182,7 +185,8 @@ def main(argv):
                 "import sys, time; time.sleep(float(sys.argv[1]))",
                 seconds,
             ]
-        children = [subprocess.Popen(sleeper) for _ in range(count)]
+        children = [subprocess.Popen(sleeper, creationflags=QUIET_CREATION_FLAGS)
+                    for _ in range(count)]
         if shape == "wide":
             _publish(marker, "".join(f"{child.pid}\n" for child in children))
         else:
@@ -198,7 +202,8 @@ def main(argv):
                  str(os.getpid()))
         children = [subprocess.Popen(
             [sys.executable, os.path.abspath(__file__), "sleep",
-             child_seconds]) for _ in range(count)]
+             child_seconds], creationflags=QUIET_CREATION_FLAGS)
+            for _ in range(count)]
         _publish(ids_path, "".join(f"{c.pid}\n" for c in children))
         time.sleep(hold)
         return 0
@@ -210,7 +215,8 @@ def main(argv):
         if level < maximum:
             subprocess.Popen(
                 [sys.executable, os.path.abspath(__file__), "deep",
-                 str(level + 1), str(maximum), directory, rest[3]])
+                 str(level + 1), str(maximum), directory, rest[3]],
+                creationflags=QUIET_CREATION_FLAGS)
         time.sleep(seconds)
         return 0
     if mode == "launch":
@@ -225,11 +231,13 @@ def main(argv):
     if mode == "arm-fast-mute":
         child = rest[2:]
         proc = subprocess.Popen(child, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL)
+                                stderr=subprocess.DEVNULL,
+                                creationflags=QUIET_CREATION_FLAGS)
         return proc.wait()
     if mode == "arm-fast-garble":
         child = rest[2:]
-        done = subprocess.run(child, capture_output=True)
+        done = subprocess.run(child, capture_output=True,
+                              creationflags=QUIET_CREATION_FLAGS)
         sys.stdout.write("ptg-output-garbled\n")
         sys.stdout.flush()
         sys.stderr.buffer.write(done.stderr)
@@ -249,7 +257,7 @@ def main(argv):
                 return _windows_tree_kill(child, timeout, scale_fixture)
             proc = subprocess.Popen(child, start_new_session=True)
         else:
-            proc = subprocess.Popen(child)
+            proc = subprocess.Popen(child, creationflags=QUIET_CREATION_FLAGS)
         if mode == "arm-fast":
             return proc.wait()
         ready = scale_fixture is None or _await_scale_ready(scale_fixture[0])

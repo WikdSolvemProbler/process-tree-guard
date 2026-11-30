@@ -1,0 +1,91 @@
+{
+  "changes": [
+    "Reduced Windows campaigns use the existing per-slot Job and final drain gate. Full-run scoring and reduced-run status retain their existing rules.",
+    "The affected synthetic child launches and the reduced harness test launcher request CREATE_NO_WINDOW on Windows. The launch flag is zero on other platforms."
+  ],
+  "date": "2026-11-29",
+  "evidence_limits": [
+    "The test assertions establish final Job accounting in these cases. Individual original descendant handles were outside the assertion scope.",
+    "Quiet launch flags were reviewed in source. There was no desktop-wide visibility observation or performance measurement.",
+    "Product, real competitor executables and frozen q307 results were outside the change."
+  ],
+  "final_validation": {
+    "native_exit": 0,
+    "retained_receipts": {
+      "native_exit_file": {
+        "bytes": 1,
+        "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+      },
+      "original_execution_trace": {
+        "bytes": 351,
+        "sha256": "05e4e43fc69d5abbc491babdc14eaaea8a72d5a59e86ac60e17ad35a1171227a"
+      },
+      "stderr": {
+        "bytes": 106,
+        "sha256": "e5aa4b52452cfd03db656ce8fa82bf52bf79742b855590173aa3a49b07dc5d9a"
+      },
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "scope": "The tests assert final Job accounting zero for all 12 reduced control rows and for the hanging-arm case. The timeout case still records a pre-drain survivor and an infrastructure failure, with no competitor-loss credit.",
+    "selection": [
+      "StubRunTests.test_reduced_harness_run_writes_report_and_observations",
+      "HarnessDeadlineKillTests.test_hanging_arm_stays_infra_failure_even_with_a_survivor"
+    ],
+    "tests_passed": 2,
+    "unittest_elapsed_seconds": 16.413
+  },
+  "interim_test_worktree_bytes": {
+    "bytes": 1287070,
+    "sha256": "c5992394f0c5eefee318b582a14997dca9f529baa9436a039826d0204ecbe7cc"
+  },
+  "interim_validation": {
+    "native_exit": 0,
+    "retained_receipts": {
+      "native_exit_file": {
+        "bytes": 1,
+        "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+      },
+      "original_execution_trace": {
+        "bytes": 350,
+        "sha256": "91ecb83404f3f3b0363be1ce1e74d5c75c361fce346011abddce63d006173e0a"
+      },
+      "stderr": {
+        "bytes": 104,
+        "sha256": "4e1adc5a044979d8cb8b54801818b5f98231336e581a02858d62c04319740ec1"
+      },
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "scope": "Initial custody change before the quiet fixture edits and the timeout assertion. The reduced test passed with 12 control rows and final Job accounting zero.",
+    "selection": [
+      "StubRunTests.test_reduced_harness_run_writes_report_and_observations"
+    ],
+    "tests_passed": 1,
+    "unittest_elapsed_seconds": 13.592
+  },
+  "schema": "ptg-windows-reduced-custody-quiet-fixtures-summary-v1",
+  "scope": "Windows campaign harness and synthetic test fixtures.",
+  "source_review": {
+    "independent_reviews": 2,
+    "unresolved_source_objections": 0
+  },
+  "tested_worktree_source_bytes": {
+    "tests/campaign/harness.py": {
+      "bytes": 169846,
+      "sha256": "38ec3a13bbed5190b69365408aedc3feb9e25b3679a8ef9d27479e73aeaa3632"
+    },
+    "tests/campaign/stubs.py": {
+      "bytes": 11857,
+      "sha256": "bcf4a8689843b06bdb58bdae642011e8c9e3a3e920cc60ac00e8627f797c3e78"
+    },
+    "tests/tests/test_campaign_logic.py": {
+      "bytes": 1287334,
+      "sha256": "c69849526f814c783c2143932dfb2d4b342fd655c977880f0b7afc8bfda67901"
+    }
+  }
+}

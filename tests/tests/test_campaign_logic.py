@@ -930,7 +930,8 @@ class StubRunTests(unittest.TestCase):
             done = subprocess.run(
                 [sys.executable, os.path.join(CAMPAIGN, "harness.py"), "run",
                  "--config", cfg_path, "--out", out, "--reduced", "12"],
-                capture_output=True, text=True, timeout=300)
+                capture_output=True, text=True, timeout=300,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             self.assertEqual(done.returncode, 0, done.stderr)
             import harness as harness_mod
             run_dir = harness_mod.resolve_run_dir(out)
@@ -942,6 +943,10 @@ class StubRunTests(unittest.TestCase):
                 lines = [json.loads(l) for l in handle if l.strip()]
             self.assertEqual(len(lines), 12)
             self.assertTrue(all(l["kind"] == "control" for l in lines))
+            if sys.platform == "win32":
+                for row in lines:
+                    with self.subTest(arm=row["arm"], path=row["path"]):
+                        self.assertEqual(row["slot_job"]["active_after"], 0)
 
 
 def run_harness(tmp, config, out, *extra):
@@ -8106,7 +8111,8 @@ class HarnessDeadlineKillTests(unittest.TestCase):
                 handle.write(
                     "import subprocess, sys, time\n"
                     "sep = sys.argv.index('--')\n"
-                    "subprocess.Popen(sys.argv[sep + 1:])\n"
+                    "subprocess.Popen(sys.argv[sep + 1:], "
+                    "creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))\n"
                     "time.sleep(30)\n")
             config["_windows_slot_jobs"] = sys.platform == "win32"
             config["arms"]["nuewframe"]["templates"]["kill"][0] = hang
@@ -8131,6 +8137,8 @@ class HarnessDeadlineKillTests(unittest.TestCase):
             self.assertTrue(rec["survivor"])
             self.assertIn("harness deadline", rec["detail"])
             self.assertIn("survived", rec["detail"])
+            if sys.platform == "win32":
+                self.assertEqual(rec["slot_job"]["active_after"], 0)
             losses = report_mod.standing_losses([rec], FULL_COUNTS)
             self.assertTrue(any(
                 "infrastructure failure" in loss
