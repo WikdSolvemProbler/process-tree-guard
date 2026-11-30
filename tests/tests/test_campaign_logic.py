@@ -3808,9 +3808,13 @@ class StoppedCampaignTests(unittest.TestCase):
                 if seen.get("calls", 0) >= 5:
                     raise RuntimeError("simulated stop")
                 seen["calls"] = seen.get("calls", 0) + 1
-                return measured(slot.arm, 50.0, path=slot.path,
-                                context=slot.context, rep=slot.rep,
-                                kind=slot.kind)
+                record = measured(slot.arm, 50.0, path=slot.path,
+                                  context=slot.context, rep=slot.rep,
+                                  kind=slot.kind)
+                record["slot_job"] = {
+                    "active_before": 0, "terminated": False, "active_after": 0,
+                }
+                return record
 
             original = harness_mod.run_slot
             harness_mod.run_slot = fake_slot
