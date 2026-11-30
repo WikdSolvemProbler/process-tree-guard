@@ -267,6 +267,12 @@ impl Extension {
     #[cfg(test)]
     pub(crate) fn hold_ledger_for_test(&self) -> impl Drop + '_ { self.shared.lock() }
 
+    // Simulate just the publication of uncertainty, without sealing or waking.
+    #[cfg(test)]
+    pub(crate) fn set_io_unconfirmed_for_test(&self, unconfirmed: bool) {
+        self.shared.io_unconfirmed.store(unconfirmed, Ordering::SeqCst);
+    }
+
     /// Stop authorizing grants before teardown, without waiting on the server.
     pub fn seal_grants(&self) {
         self.shared.seal_grants();

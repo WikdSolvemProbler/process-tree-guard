@@ -1129,6 +1129,14 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
             let extension = Extension::start(job, &Settings { max_seconds: 60.0, log_path: None, exception: None }, 1.0, None).expect("start the extension");
             extension.hold_for_test(running.id(), 2.0);
             let held_ledger = extension.hold_ledger_for_test();
+            let live_before = matches!(extension.observe_deadline(), crate::extend::PublishedDeadline::Live(_));
+            extension.set_io_unconfirmed_for_test(true);
+            let fault_deadline = extension.observe_deadline();
+            let fault_wait = wait_extendable(&extension, &[original]);
+            extension.set_io_unconfirmed_for_test(false);
+            let live_after = matches!(extension.observe_deadline(), crate::extend::PublishedDeadline::Live(_));
+            let original_after_fault = WaitForSingleObject(original, 0);
+
             let began = Instant::now();
             assert_eq!(wait_extendable(&extension, &[original]), WAIT_TIMEOUT);
             assert!(began.elapsed() < Duration::from_secs(5));
@@ -1139,6 +1147,11 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
             running.wait().expect("reap the command");
             drop(extension);
             CloseHandle(job);
+
+            assert!(live_before && live_after, "the fault returned before the delivered hold expired");
+            assert!(matches!(fault_deadline, crate::extend::PublishedDeadline::Expired));
+            assert_eq!(fault_wait, WAIT_TIMEOUT, "a published pipe fault leaves the native wait");
+            assert_eq!(original_after_fault, WAIT_TIMEOUT, "the original command was still live");
         }
     }
 
