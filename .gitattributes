@@ -51,3 +51,5 @@ tests/benchmark/windows-manual-plain-dispatch-20261130-* -text whitespace=cr-at-
 
 # Preserve every observation from the failed Manual dispatch comparison.
 tests/evidence/windows-manual-plain-dispatch-20261130-* -text whitespace=cr-at-eol
+
+tests/evidence/linux-ordinary-w-result-deadline-20261130-summary.json -text whitespace=cr-at-eol
