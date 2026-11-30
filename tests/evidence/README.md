@@ -813,3 +813,7 @@ The capture completed all slots and prices. Its verdict remains incomplete: 58 f
 ## Detached phase diagnostic - 2026-11-30
 
 All 16 diagnostic runs qualified. The eight profiles returned from one native wait each, with little main-thread cycle work in that bracket. Process creation dominated measured thread cycles; no removable operation was identified. The patch is private instrumentation and was not applied to the product. [Summary](windows-detached-thread-phase-20261130-summary.json), [data](windows-detached-thread-phase-20261130-relative.csv), [overlay](windows-detached-thread-phase-20261130.patch.json).
+
+## Compiler policy diagnostic - 2026-11-30
+
+All 66 exposures completed. O2 matched medians were lower, but directions reversed in preregistered strata and DETACHED CPU median was higher. O3 remains. [Summary](windows-opt2-opt3-20261130-summary.json), [all observations](windows-opt2-opt3-20261130-observations.csv).
