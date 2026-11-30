@@ -361,19 +361,19 @@ impl Io {
 
     /// Only completion of the original write can establish delivery of its
     /// reply. A late success racing cancellation still carries that authority.
-    fn write(&self, request: &ServerRequest<'_>, shared: &Shared, reply: &Reply, timeout_ms: u32, grant: Option<Withdraw>) -> ReplySubmission<Result<bool, IoFailure>> {
-        let bytes = encode_reply(reply);
+    fn write(&self, request: &ServerRequest<'_>, shared: &Shared, route: &mut Option<ReplyRoute>, reply: &Reply, timeout_ms: u32, grant: Option<Withdraw>) -> ReplySubmission<Result<bool, IoFailure>> {
         self.submit_write(shared, grant, |reset| {
+            let route = route.take().expect("one authorized reply per connection");
             reset.map_err(IoFailure::Native)?;
             request.prepare();
             let native = request.native();
-            unsafe { (&mut (*native).bytes)[..bytes.len()].copy_from_slice(&bytes); }
+            let length = unsafe { route.encode(reply, &mut (*native).bytes) } as u32;
             let ready = unsafe {
-                WriteFile(self.pipe, (&raw const (*native).bytes).cast(), bytes.len() as u32,
+                WriteFile(self.pipe, (&raw const (*native).bytes).cast(), length,
                     &raw mut (*native).transferred, &raw mut (*native).overlapped) != 0
             };
             match request.finish(self.pipe, self.stop, request.started(ready), timeout_ms) {
-                Ok(n) => Ok(n == bytes.len() as u32),
+                Ok(n) => Ok(n == length),
                 Err(IoFailure::Native(_)) => Ok(false),
                 Err(IoFailure::Unconfirmed) => Err(IoFailure::Unconfirmed),
             }
@@ -577,7 +577,7 @@ fn handle_client_ranked(shared: &Shared, io: &Io, request: &ServerRequest<'_>, c
         (Some(_), false) => {
             // A client outside the job whose allowance is used up (or whose run has ended) is
             // disconnected at once: its message is not waited for and it is not answered.
-            let (_, line, _) = decide_ranked(shared, arrival, connected_at, &Message::Silent, rank);
+            let (_, _, line, _) = decide_ranked(shared, arrival, connected_at, &Message::Silent, rank);
             if let Some(line) = line {
                 shared.log.push_decision_waited(&line, RECORD_MS);
             }
@@ -623,7 +623,8 @@ fn handle_client_ranked(shared: &Shared, io: &Io, request: &ServerRequest<'_>, c
     // malformed — before it ever reads `gone`, so asking the pipe
     // about those connections bought a call no verdict used.
     arrival.gone = matches!(message, Message::Bytes(_)) && client_gone(io.pipe);
-    let (mut reply, line, mut back) = decide_ranked(shared, arrival, connected_at, &message, rank);
+    let (route, mut reply, line, mut back) = decide_ranked(shared, arrival, connected_at, &message, rank);
+    let mut route = Some(route);
     // The line is queued, never written here: nothing the log is written to can hold up
     // the answers, and so nothing it is written to can hold up the deadline. The one
     // exception is a grant in a run with no audit file: standard error is then the only
@@ -655,7 +656,7 @@ fn handle_client_ranked(shared: &Shared, io: &Io, request: &ServerRequest<'_>, c
             }
         }
     }
-    match io.write(request, shared, &reply, take_ms, back) {
+    match io.write(request, shared, &mut route, &reply, take_ms, back) {
         ReplySubmission::Submitted(permit, result) => {
             // Until delivery a shorter renewal leaves the old deadline in effect.
             let (delivered, settled) = settle_submitted(shared, permit, result).map_err(Some)?;
@@ -679,7 +680,7 @@ fn handle_client_ranked(shared: &Shared, io: &Io, request: &ServerRequest<'_>, c
             let withdrawn = withdrawn_before_reply_line(unix_ms_now(), settled.details());
             shared.log.push_decision_waited(&withdrawn, RECORD_MS);
             let refusal = Reply::Refused { refusal, cap: shared.cap_seconds };
-            if let ReplySubmission::Ungated(Err(IoFailure::Unconfirmed)) = io.write(request, shared, &refusal, take_ms, None) {
+            if let ReplySubmission::Ungated(Err(IoFailure::Unconfirmed)) = io.write(request, shared, &mut route, &refusal, take_ms, None) {
                 return Err(None);
             }
         }

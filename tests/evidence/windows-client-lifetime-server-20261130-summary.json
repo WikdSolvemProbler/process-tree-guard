@@ -1,0 +1,117 @@
+{
+  "schema": "windows-client-lifetime-server-readiness-v1",
+  "date": "2026-11-30",
+  "source": {
+    "base_commit": "ccdc0d9a85557bca843bebedbb11215f83f8d2a7",
+    "revision": "004",
+    "source_files": 9,
+    "source_pins_sha256": "c3f60e9bc1d41f5f196bd5496ec184e2e6cb113eeef6b3d71a7c33d5d6f3d126",
+    "patch_sha256": "52c93c2047b0c1427126aa2f1ea3bbf06fa3e4899626900cf043ea46ec5b7591",
+    "client_and_engine_unchanged": true
+  },
+  "change": "Add V2 Caller framing and a one-shot lookup receipt, bind each hold to its retained read-only lease, and resample retirement during admission, reply authorization, settlement and published deadline calculation.",
+  "security": [
+    "Before mapping, query the same retained section handle and compare its owner and exact protected DACL with the original authenticated process token user.",
+    "Preserve all 56 V1 token bits. Reject lease renewal and same-key authority collisions; V1 Release cannot remove a leased hold.",
+    "Resolve new mapping and descriptor-inspection entry points lazily; keep readiness-event helpers test-only."
+  ],
+  "source_review": {
+    "independent_sol_reviews": 2,
+    "unresolved_objections_in_scope": 0,
+    "earlier_revision": "Revision003 was held before native execution because receiver owner and DACL checks were missing. Revision004 adds them; both source snapshots remain retained."
+  },
+  "library": {
+    "target": "x86_64-pc-windows-msvc",
+    "profile": "release",
+    "features": [
+      "testkit"
+    ],
+    "rustc": "1.98.1",
+    "msvc": "14.51.36231",
+    "sdk": "10.0.28000.0",
+    "original_outer_exit": 0,
+    "original_carrier_exit": 0,
+    "original_carrier_handle_retained": true,
+    "original_carrier_joined": true,
+    "timed_out": false,
+    "source_postpins_match": true,
+    "passed": 328,
+    "failed": 0,
+    "ignored": 0,
+    "filtered": 0,
+    "reported_seconds": 20.95,
+    "build_reported_seconds": 78,
+    "ipc_marker_count": 1,
+    "authority_marker_count": 1,
+    "not_qualified_marker_count": 0,
+    "nested_child_counted_separately": true,
+    "producer_bytes": 3800576,
+    "producer_sha256": "c82cb1fc11342eb893422eb62401adc90a040bb6121dfda65306a3359860995d",
+    "producer_archived": true,
+    "independent_sol_actual_reviews": 2,
+    "unresolved_objections_in_scope": 0
+  },
+  "shipping_build": {
+    "target": "x86_64-pc-windows-msvc",
+    "profile": "release",
+    "features": [],
+    "locked": true,
+    "offline": true,
+    "jobs": 1,
+    "original_outer_exit": 0,
+    "native_exit": 0,
+    "original_carrier_handle_retained": true,
+    "original_carrier_joined": true,
+    "timed_out": false,
+    "source_postpins_match": true,
+    "reported_seconds": 22.6,
+    "producer_bytes": 848896,
+    "producer_sha256": "5b8afdea493294921c23104fe703057d08718e752ad2f97804157499adfe944e",
+    "producer_archived": true
+  },
+  "bounds": {
+    "library_outer_seconds": 600,
+    "library_carrier_seconds": 560,
+    "library_inner_seconds": 540,
+    "shipping_outer_seconds": 240,
+    "shipping_carrier_seconds": 220,
+    "shipping_inner_seconds": 200
+  },
+  "receipts": {
+    "SERVER-001.cmd": {
+      "bytes": 1459,
+      "sha256": "d489aae0ffb7cf5343d6c122422e7a02c4abe9eff90b6ad5e0b40578539bfbdc"
+    },
+    "SERVER-001.json": {
+      "bytes": 523,
+      "sha256": "44c72c357902321e1fd113a3397d4a483c84ebf6f533ef818bc9d1148a068fcb"
+    },
+    "SERVER-001.stdout": {
+      "bytes": 31896,
+      "sha256": "98f88079c63e5972fd6f4dcad60ae5fbae807e6c5d4cfee06af97485e16b04cb"
+    },
+    "SERVER-001.stderr": {
+      "bytes": 7770,
+      "sha256": "aba837a033dcc64f17ebfb9d1ee822a269020e53e609505d2abf2d15e3fe6d12"
+    },
+    "SERVER-001-EXEC-TRACE.json": {
+      "bytes": 5051,
+      "sha256": "e072049c3dcae840bf630fb6822a125334f4d4562cf0daa207f929c7d800c749"
+    },
+    "SHIPPING-001.json": {
+      "bytes": 515,
+      "sha256": "6455d969b9300036f340df2613870216d839c33c1510a2ebc618aec89fb91f01"
+    },
+    "SHIPPING-001-EXEC-TRACE.json": {
+      "bytes": 1750,
+      "sha256": "4272ba2c28e084eed7877ee565f8f80503fbd6f1db30a10e7a333eeca49741bc"
+    }
+  },
+  "limits": [
+    "Server receive and unit/native authority checks only. Repository clients do not emit V2 yet; returning-client bounded cancellation remains unfinished.",
+    "Owner SID and the authenticated nonce establish a cooperative same-user capability, not creator-process identity or protection against the creator mutating its original handle later. Descriptor validation is a readback snapshot.",
+    "The suite ran on the existing nonvisible station with error dialogs suppressed. This is not a desktop-wide window census.",
+    "The normal feature-free binary built but was not exercised in an end-to-end V2 exchange by these tests. No performance, comprehensive readiness or superiority claim follows.",
+    "Raw machine and transport evidence remain private. Receipt hashes do not replace independently accessible raw evidence."
+  ]
+}

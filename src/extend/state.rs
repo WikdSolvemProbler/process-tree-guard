@@ -28,7 +28,7 @@ pub(super) struct Hold {
 impl Hold {
     #[cfg(test)]
     pub(super) fn new(process: Process, token: Token, until: u64) -> Self {
-        Self { process: Arc::new(snapshot::Original::new(process)), token, until, uncertain: false, fault: None }
+        Self { process: Arc::new(snapshot::Original::new(process, None)), token, until, uncertain: false, fault: None }
     }
 
     fn key(&self) -> HoldKey {
@@ -369,7 +369,7 @@ impl State {
 
     /// The latest of the run's own deadline and the holds of the live processes.
     pub(super) fn deadline(&self) -> u64 {
-        latest(self.base, self.holds.iter().map(|hold| hold.until))
+        latest(self.base, self.holds.iter().filter_map(|hold| hold.process.lease_is_live().then_some(hold.until)))
     }
 
     /// Drop the holds that have run out, whose process has exited, or (when there is a
@@ -440,7 +440,8 @@ impl State {
             // A completed census miss or elapsed bound settles this row
             // without a native poll. The fallback only asks about Job
             // membership after a positive poll on the original handle.
-            if hold.until <= now || hold.process.retired.load(Ordering::SeqCst) || listed.is_some_and(|ids| ids.binary_search(&(hold.process.id as usize)).is_err()) {
+            if hold.until <= now || !hold.process.lease_is_live() || hold.process.retired.load(Ordering::SeqCst)
+                || listed.is_some_and(|ids| ids.binary_search(&(hold.process.id as usize)).is_err()) {
                 return false;
             }
             let observation = match poll(&hold.process) {
@@ -512,6 +513,7 @@ impl State {
         }
         let mut uncertain = false;
         for hold in &self.holds {
+            if !hold.process.lease_is_live() { continue; }
             let delivered_until = match self.pending.iter().find(|pending| pending.key == hold.key()) {
                 Some(pending) => match pending.stage {
                     GrantStage::Vetoed { .. } => pending.previous.filter(|&previous| hold.until == previous),
@@ -546,13 +548,21 @@ impl State {
         Ok(self.reserve_slot(index, previous, None))
     }
 
+    #[cfg(test)]
+    pub(super) fn begin_lease_for_test(&mut self, now: u64, seconds: f64, process: Process, token: Token,
+        lease: super::lease::ServerLease) -> Result<UnsubmittedGrant, Refused> {
+        self.can_begin(now, None)?;
+        let (index, previous) = self.put_grant(now, seconds, Arc::new(snapshot::Original::new(process, Some(lease))), token)?;
+        Ok(self.reserve_slot(index, previous, None))
+    }
+
     fn can_begin(&mut self, now: u64, job: Option<Handle>) -> Result<(), Refusal> {
         if self.ended(now, job) { return Err(Refusal::Ended); }
         self.check_delivered_support(now)
     }
 
     fn check_delivered_support(&self, now: u64) -> Result<(), Refusal> {
-        if !self.pending.is_empty() || self.reap_has_uncertain_hold {
+        if !self.pending.is_empty() || self.reap_has_uncertain_hold || self.holds.iter().any(|hold| hold.process.has_lease()) {
             self.require_delivered_deadline(now)?;
         }
         Ok(())
@@ -560,7 +570,7 @@ impl State {
 
     fn expire_clock(&mut self, now: u64) -> bool {
         if !self.passed {
-            self.holds.retain(|hold| hold.until > now);
+            self.holds.retain(|hold| hold.until > now && hold.process.lease_is_live());
             self.reap_has_uncertain_hold = self.holds.iter().any(|hold| hold.uncertain);
             self.expire_deadline = self.deadline();
             self.passed = now >= self.expire_deadline;
@@ -591,7 +601,7 @@ impl State {
                 Admit::Full => return Err(Refusal::Crowded.into()),
             }
         }
-        self.put_grant(now, seconds, Arc::new(snapshot::Original::new(process)), token)
+        self.put_grant(now, seconds, Arc::new(snapshot::Original::new(process, None)), token)
     }
 
     fn put_grant(&mut self, now: u64, seconds: f64, process: Arc<snapshot::Original>, token: Token) -> Result<(usize, Option<u64>), Refused> {
@@ -600,6 +610,9 @@ impl State {
         }
         if seconds > self.cap_seconds || seconds > crate::MAX_SECONDS {
             return Err(Refusal::OverCap.into());
+        }
+        if !process.lease_is_live() {
+            return Err(Refusal::Unverified.into());
         }
         let key = (process.id, process.created, token);
         if self.pending.iter().any(|pending| pending.key == key) {
@@ -627,6 +640,11 @@ impl State {
         let previous = existing_index.map(|index| self.holds[index].until);
         let index = match existing_index {
             Some(index) => {
+                // Lease authority cannot renew, including a legacy request
+                // with the same numerical token. Keep the full V1 token space.
+                if process.has_lease() || self.holds[index].process.has_lease() {
+                    return Err(Refusal::Crowded.into());
+                }
                 if self.holds[index].uncertain {
                     return Err(Refusal::Unverified.into());
                 }
@@ -718,7 +736,8 @@ impl State {
             return GrantDisposition::Absent;
         };
         let deadline = if delivered { Some(entry.until) } else { entry.previous };
-        match deadline.filter(|&until| self.release_stamp.is_none_or(|now| until > now)) {
+        match deadline.filter(|&until| self.holds[index].process.lease_is_live()
+            && self.release_stamp.is_none_or(|now| until > now)) {
             Some(until) => self.holds[index].until = until,
             None => {
                 self.holds.remove(index);
@@ -739,7 +758,8 @@ impl State {
         // retaining scan that visits every hold after the match too,
         // under the state lock, on every release a library call makes
         // when it returns.
-        let Some(index) = self.holds.iter().position(|hold| hold.process.id == id && hold.process.created == created && hold.token == token) else { return false };
+        let Some(index) = self.holds.iter().position(|hold| !hold.process.has_lease()
+            && hold.process.id == id && hold.process.created == created && hold.token == token) else { return false };
         self.holds.remove(index);
         if limited {
             self.limiter.unrefuse((id, created));
@@ -925,12 +945,13 @@ impl Shared {
     }
 
     pub(super) fn begin_locked(&self, state: &mut State, rank: usize, client: Process, holder: Option<Process>,
-        parent: Option<(RateKey, u32, &str)>, seconds: f64, token: Token) -> (Result<UnsubmittedGrant, Refused>, u64) {
+        parent: Option<(RateKey, u32, &str)>, seconds: f64, token: Token,
+        lease: Option<super::lease::ServerLease>) -> (Result<UnsubmittedGrant, Refused>, u64) {
         let (holder, client) = match holder {
             Some(holder) => (holder, Some(client)),
             None => (client, None),
         };
-        let original = Arc::new(snapshot::Original::new(holder));
+        let original = Arc::new(snapshot::Original::new(holder, lease));
         let _ = self.tick_after_worker_notices(state);
         if let Some((key, pid, image)) = parent {
             let (charged_at, initial) = self.transact(state, |trial, _| {
@@ -1111,7 +1132,7 @@ impl Shared {
                 Some((index, GrantStage::Awaiting)) => {
                     if word.active() && !trial.passed && !trial.closed &&
                         trial.provisional_hold_index(grant.key, grant.until, grant.previous)
-                            .is_some_and(|at| !trial.holds[at].uncertain)
+                            .is_some_and(|at| !trial.holds[at].uncertain && trial.holds[at].process.lease_is_live())
                     {
                         trial.pending[index].stage = GrantStage::Permitted;
                         return ((true, false, Refusal::NoHold), true);

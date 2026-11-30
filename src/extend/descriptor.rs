@@ -23,9 +23,14 @@ use crate::sys::windows::{
 };
 /// The text form of the security identifier of the user this process runs as.
 pub(crate) fn current_user_sid() -> Result<String, GuardError> {
+    process_user_sid(unsafe { GetCurrentProcess() })
+}
+
+/// The user SID from an already-held process handle with query access.
+pub(super) fn process_user_sid(process: Handle) -> Result<String, GuardError> {
     unsafe {
         let mut token: Handle = std::ptr::null_mut();
-        checked(OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token))?;
+        checked(OpenProcessToken(process, TOKEN_QUERY, &mut token))?;
         let sid = token_user_sid(token);
         CloseHandle(token);
         sid

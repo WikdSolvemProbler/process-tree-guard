@@ -168,6 +168,29 @@
         }
         assert!(Refusal::from_code(0).is_none() && Refusal::from_code(14).is_none());
         assert!(decode_reply(&granted[..39]).is_none());
+
+        let token = (1 << TOKEN_BITS) - 1;
+        let nonce = [0xab; 16];
+        let mut leased = [0; 40];
+        leased[..REQUEST_SIZE].copy_from_slice(&encode_request(Target::Caller, token, 1.0));
+        leased[..8].copy_from_slice(b"PTGERQ02");
+        leased[REQUEST_SIZE..].copy_from_slice(&nonce);
+        let decoded = decode_wire_request(&leased).expect("the exact leased request");
+        assert_eq!((decoded.target, decoded.token, decoded.seconds, decoded.nonce), (Target::Caller, token, 1.0, Some(nonce)));
+        assert!(decode_request(&leased).is_none() && decode_wire_request(&leased[..39]).is_none());
+        leased[8] = Target::Release as u8;
+        assert!(decode_wire_request(&leased).is_none());
+        leased[8..16].copy_from_slice(&(Target::Caller as u64).to_le_bytes());
+        assert!(decode_wire_request(&leased).is_none(), "token zero remains process-scoped V1");
+
+        let refusal = Reply::Refused { refusal: Refusal::Unverified, cap: 10.0 };
+        let mut bytes = [0; 64];
+        let reply_size = ReplyRoute::LookupResolved(nonce).encode(&refusal, &mut bytes);
+        assert_eq!(reply_size, 56);
+        assert_eq!(&bytes[..8], b"PTGERP02");
+        assert_eq!(&bytes[8..REPLY_SIZE], &encode_reply(&refusal)[8..]);
+        assert_eq!(&bytes[REPLY_SIZE..reply_size], &nonce);
+        assert!(decode_reply(&bytes[..reply_size]).is_none());
     }
 
     #[test]
@@ -1722,6 +1745,27 @@
         let (reply, line) = evaluate(&shared, arrival, connected_at, &message);
         assert!(matches!(reply, Reply::Refused { refusal: Refusal::Ended, .. }) && matches!(line, Line::Refused(_)));
         assert!(shared.lock().holds.is_empty());
+
+        let nonce = [0xa5; 16];
+        let mut leased = [0; 40];
+        leased[..REQUEST_SIZE].copy_from_slice(&encode_request(Target::Caller, 5, 60.0));
+        leased[..8].copy_from_slice(b"PTGERQ02");
+        leased[REQUEST_SIZE..].copy_from_slice(&nonce);
+        for (length, expected_size) in [(leased.len(), 56), (leased.len() - 1, REPLY_SIZE)] {
+            let arrival = Arrival { id: 0, image: "unverified".into(), client: None,
+                in_job: true, shut: Some(Shut::Refusal(Refusal::Ended)), gone: false };
+            let message = Message::Bytes(MessageBytes::from_slice(&leased[..length]));
+            let (route, reply, _, back) = decide_ranked(&shared, arrival, connected_at, &message, 0);
+            assert!(matches!(reply, Reply::Refused { refusal: Refusal::Ended, .. }) && back.is_none());
+            let mut encoded = [0; 64];
+            assert_eq!(route.encode(&reply, &mut encoded), expected_size);
+            if length == leased.len() {
+                assert_eq!(&encoded[..8], b"PTGERP02");
+                assert_eq!(&encoded[REPLY_SIZE..expected_size], &nonce, "the matched refusal resolves the skipped lookup");
+            } else {
+                assert_eq!(&encoded[..8], b"PTGERP01", "malformed framing cannot create a V2 receipt");
+            }
+        }
     }
 
     #[test]
@@ -1774,6 +1818,50 @@
         assert_eq!(state.hold_until(key.0, key.1, 6), Some(20_010));
         drop(state);
         reserve_test_grant(&shared, 11);
+
+        if !lease::query_available_for_test().expect("resolve the optional lease query") {
+            println!("Lease authority NotQualified: mapping region query unavailable");
+            return;
+        }
+        let caller = lease::ClientLease::new().expect("create one original writer");
+        let original = this_process();
+        let sid = process_user_sid(original.handle).expect("query the original process's user");
+        let view = lease::ServerLease::open(caller.nonce(), &sid).expect("open a read-only lease");
+        let now = tick();
+        let shared = shared_with_base(std::ptr::null_mut(), now, now + 60_000);
+        let token = (1 << TOKEN_BITS) - 1;
+        let (grant, _) = shared.begin_locked(&mut shared.lock(), 0, original, None, None, 90.0, token, Some(view));
+        let back = grant.expect("reserve one leased grant").for_client(std::process::id(), "client.exe".into(), 90.0);
+        let (id, created, _) = back.key();
+        let ReplySubmission::Submitted(permit, ()) = submit_reply(&shared, Some(back), || {
+            assert!(!shared.lock().drop_hold(id, created, token, false), "a V1 release cannot remove V2 authority");
+            caller.retire();
+        }) else { panic!("live leased reservation should authorize one submission") };
+        assert!(matches!(shared.publication.remaining(shared.base_deadline, shared.job as Handle),
+            PublishedDeadline::Live(left) if left <= 60_000), "the pending leased row cannot extend the published deadline after retirement");
+        shared.complete_original(permit, true);
+        assert_eq!(shared.lock().deadline(), shared.base_deadline, "late successful delivery cannot restore retired support");
+
+        let caller = lease::ClientLease::new().expect("create an independent writer");
+        let view = || lease::ServerLease::open_local_for_test(caller.nonce()).expect("open an independent lease");
+        let shared = shared_with_base(std::ptr::null_mut(), now, now + 60_000);
+        let mut state = shared.lock();
+        assert_eq!(state.grant(now, None, 1.0, this_process(), token - 1, None), Ok(None));
+        assert!(matches!(state.begin_lease_for_test(now, 90.0, this_process(), token - 1, view()),
+            Err(refusal) if refusal == Refusal::Crowded.into()), "V2 cannot renew V1");
+        let back = state.begin_lease_for_test(now, 90.0, this_process(), token, view()).unwrap()
+            .for_client(id, "client.exe".into(), 90.0);
+        assert!(shared.publish_grant(&state));
+        drop(state);
+        assert_eq!(finish_test_reply(&shared, back, true).disposition, GrantDisposition::Effective);
+        let mut state = shared.lock();
+        assert_eq!(state.grant(now, None, 2.0, this_process(), token, None), Err(Refusal::Crowded.into()), "V1 cannot renew V2");
+        assert!(matches!(state.begin_lease_for_test(now, 90.0, this_process(), token, view()),
+            Err(refusal) if refusal == Refusal::Crowded.into()), "V2 cannot renew V2");
+        assert_eq!(state.deadline(), now + 90_000);
+        caller.retire();
+        assert_eq!(state.deadline(), now + 60_000, "worker rechecks retirement at the same clock tick");
+        println!("Lease authority Qualified: original retirement vetoes support and raw-key renewal");
     }
 
     #[test]

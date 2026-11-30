@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Peter Shiller
 
-//! The Windows per-call lifetime primitive. The pipe and hold ledger do not use it yet.
+//! A per-call lifetime byte and the server's retained read-only view.
 
-use super::descriptor::{current_user_sid, security_descriptor};
 use crate::sys::windows::{
-    error_for, os_error, raw_handle, secure_random_16, wide, Bool, CreateEventW, FreeLibrary, GetCurrentProcess,
-    GetLastError, GetProcAddress, Handle, INVALID_HANDLE, LoadLibraryExW, LocalFree,
-    LOAD_LIBRARY_SEARCH_SYSTEM32, SecurityAttributes, SetEvent, SetLastError,
+    error_for, os_error, raw_handle, wide, Bool, FreeLibrary, GetCurrentProcess, GetLastError,
+    GetProcAddress, GetSecurityInfo, Handle, LoadLibraryExW, LocalFree,
+    DACL_SECURITY_INFORMATION, LOAD_LIBRARY_SEARCH_SYSTEM32,
+};
+use super::descriptor::sid_text;
+#[cfg(test)]
+use super::descriptor::{current_user_sid, security_descriptor};
+#[cfg(test)]
+use crate::sys::windows::{
+    secure_random_16, CreateEventW, INVALID_HANDLE, SecurityAttributes, SetEvent, SetLastError,
 };
 use crate::GuardError;
 use std::ffi::c_void;
@@ -20,12 +26,17 @@ use std::sync::OnceLock;
 const NAME_PREFIX: &[u8] = b"Local\\process-tree-guard-call-";
 const NAME_LEN: usize = NAME_PREFIX.len() + 32 + 1;
 const STATE_BYTES: usize = 1;
+#[cfg(test)]
 const RETIRED: u8 = 0;
 const LIVE: u8 = 1;
 
+#[cfg(test)]
 const ERROR_ALREADY_EXISTS: u32 = 183;
+#[cfg(test)]
 const FILE_MAP_WRITE: u32 = 0x0002;
 const FILE_MAP_READ: u32 = 0x0004;
+const SECTION_READER: u32 = FILE_MAP_READ | 0x0002_0000; // READ_CONTROL
+const OWNER_RIGHTS_DENY: u32 = 0x000c_0000; // WRITE_DAC | WRITE_OWNER
 const PAGE_READONLY: u32 = 0x02;
 const PAGE_READWRITE: u32 = 0x04;
 const MEM_COMMIT: u32 = 0x1000;
@@ -67,14 +78,75 @@ type QueryRegion = unsafe extern "system" fn(
     Handle, *const c_void, i32, *mut MemoryRegion, usize, *mut usize,
 ) -> Bool;
 
+#[cfg(test)]
 #[link(name = "kernel32")]
 extern "system" {
     fn CreateFileMappingW(file: Handle, attributes: *const SecurityAttributes, protect: u32, high: u32, low: u32, name: *const u16) -> Handle;
-    fn OpenFileMappingW(access: u32, inherit: Bool, name: *const u16) -> Handle;
-    fn MapViewOfFile(mapping: Handle, access: u32, high_offset: u32, low_offset: u32, bytes: usize) -> *mut c_void;
-    fn UnmapViewOfFile(address: *const c_void) -> Bool;
     fn OpenEventW(access: u32, inherit: Bool, name: *const u16) -> Handle;
-    fn VirtualQuery(address: *const c_void, info: *mut MemoryBasic, bytes: usize) -> usize;
+}
+
+type OpenMapping = unsafe extern "system" fn(u32, Bool, *const u16) -> Handle;
+type MapView = unsafe extern "system" fn(Handle, u32, u32, u32, usize) -> *mut c_void;
+type UnmapView = unsafe extern "system" fn(*const c_void) -> Bool;
+type QueryPage = unsafe extern "system" fn(*const c_void, *mut MemoryBasic, usize) -> usize;
+
+struct MappingApi {
+    open: OpenMapping,
+    map: MapView,
+    unmap: UnmapView,
+    query: QueryPage,
+}
+
+fn bind_system<T>(name: &str, bind: impl FnOnce(Handle) -> Result<T, u32>) -> Result<T, u32> {
+    let name = wide(name);
+    let module = unsafe { LoadLibraryExW(name.as_ptr(), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32) };
+    if module.is_null() {
+        return Err(unsafe { GetLastError() });
+    }
+    let result = bind(module);
+    if result.is_err() {
+        unsafe { FreeLibrary(module) };
+    }
+    // A successful binding retains the system module for these pointers.
+    result
+}
+
+fn symbol(module: Handle, name: &std::ffi::CStr) -> Result<*const c_void, u32> {
+    let address = unsafe { GetProcAddress(module, name.as_ptr().cast()) };
+    if address.is_null() { Err(unsafe { GetLastError() }) } else { Ok(address) }
+}
+
+fn mapping_api() -> Result<&'static MappingApi, GuardError> {
+    static API: OnceLock<Result<MappingApi, u32>> = OnceLock::new();
+    API.get_or_init(|| bind_system("kernel32.dll", |module| unsafe {
+        Ok(MappingApi {
+            open: std::mem::transmute::<*const c_void, OpenMapping>(symbol(module, c"OpenFileMappingW")?),
+            map: std::mem::transmute::<*const c_void, MapView>(symbol(module, c"MapViewOfFile")?),
+            unmap: std::mem::transmute::<*const c_void, UnmapView>(symbol(module, c"UnmapViewOfFile")?),
+            query: std::mem::transmute::<*const c_void, QueryPage>(symbol(module, c"VirtualQuery")?),
+        })
+    })).as_ref().map_err(|&error| error_for(error))
+}
+
+type DescriptorControl = unsafe extern "system" fn(*mut c_void, *mut u16, *mut u32) -> Bool;
+type QueryAcl = unsafe extern "system" fn(*mut c_void, *mut c_void, u32, i32) -> Bool;
+type GetAce = unsafe extern "system" fn(*mut c_void, u32, *mut *mut c_void) -> Bool;
+
+struct SecurityApi {
+    control: DescriptorControl,
+    acl: QueryAcl,
+    ace: GetAce,
+}
+
+fn security_api() -> Result<&'static SecurityApi, GuardError> {
+    static API: OnceLock<Result<SecurityApi, u32>> = OnceLock::new();
+    API.get_or_init(|| bind_system("advapi32.dll", |module| unsafe {
+        Ok(SecurityApi {
+            control: std::mem::transmute::<*const c_void, DescriptorControl>(symbol(module, c"GetSecurityDescriptorControl")?),
+            acl: std::mem::transmute::<*const c_void, QueryAcl>(symbol(module, c"GetAclInformation")?),
+            ace: std::mem::transmute::<*const c_void, GetAce>(symbol(module, c"GetAce")?),
+        })
+    })).as_ref().map_err(|&error| error_for(error))
 }
 
 fn region_query() -> Result<QueryRegion, u32> {
@@ -109,11 +181,16 @@ fn mapping_name(nonce: [u8; 16]) -> [u16; NAME_LEN] {
     name
 }
 
-fn create_section(nonce: [u8; 16], backing: Handle, protection: u32) -> Result<OwnedHandle, GuardError> {
-    let sid = current_user_sid()?;
-    // Match the channel's current user policy. OWNER RIGHTS prevents an
-    // independent same-user open from gaining implicit DACL write access.
-    let descriptor = security_descriptor(&format!("D:P(D;;0x000c0000;;;S-1-3-4)(A;;0x4;;;{sid})"))?;
+#[cfg(test)]
+fn section_policy(sid: &str) -> String {
+    // OWNER RIGHTS prevents an independent same-user open from gaining
+    // implicit DACL write access. The owner is explicit even when elevated.
+    format!("O:{sid}D:P(D;;0x{OWNER_RIGHTS_DENY:08x};;;S-1-3-4)(A;;0x{SECTION_READER:08x};;;{sid})")
+}
+
+#[cfg(test)]
+fn create_section(nonce: [u8; 16], backing: Handle, protection: u32, policy: &str) -> Result<OwnedHandle, GuardError> {
+    let descriptor = security_descriptor(policy)?;
     let attributes = SecurityAttributes {
         length: size_of::<SecurityAttributes>() as u32,
         descriptor,
@@ -136,27 +213,126 @@ fn create_section(nonce: [u8; 16], backing: Handle, protection: u32) -> Result<O
     }
 }
 
-fn open_section(nonce: [u8; 16]) -> Result<OwnedHandle, GuardError> {
+fn open_section(api: &MappingApi, nonce: [u8; 16]) -> Result<OwnedHandle, GuardError> {
     let name = mapping_name(nonce);
-    let handle = unsafe { OpenFileMappingW(FILE_MAP_READ, 0, name.as_ptr()) };
+    let handle = unsafe { (api.open)(SECTION_READER, 0, name.as_ptr()) };
     if handle.is_null() {
         return Err(os_error());
     }
     Ok(unsafe { OwnedHandle::from_raw_handle(handle) })
 }
 
+struct LocalDescriptor(NonNull<c_void>);
+
+impl Drop for LocalDescriptor {
+    fn drop(&mut self) {
+        unsafe { LocalFree(self.0.as_ptr()) };
+    }
+}
+
+#[repr(C)]
+struct AclSize {
+    entries: u32,
+    used: u32,
+    free: u32,
+}
+
+fn validate_section_security(section: &OwnedHandle, expected_sid: &str) -> Result<(), GuardError> {
+    const SE_KERNEL_OBJECT: i32 = 6;
+    const OWNER_SECURITY_INFORMATION: u32 = 1;
+    const DACL_PRESENT: u16 = 0x0004;
+    const DACL_DEFAULTED: u16 = 0x0008;
+    const DACL_PROTECTED: u16 = 0x1000;
+    const ACL_SIZE_INFORMATION: i32 = 2;
+    let (mut owner, mut acl, mut descriptor) = (null_mut(), null_mut(), null_mut());
+    let status = unsafe { GetSecurityInfo(raw_handle(section), SE_KERNEL_OBJECT,
+        OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, &mut owner, null_mut(),
+        &mut acl, null_mut(), &mut descriptor) };
+    if status != 0 { return Err(error_for(status)); }
+    let descriptor = LocalDescriptor(NonNull::new(descriptor)
+        .ok_or_else(|| GuardError("extension lease has no security descriptor".into()))?);
+
+    // The owner and ACL pointers from GetSecurityInfo borrow this one
+    // native descriptor. Neither may escape this validation.
+    if owner.is_null() || sid_text(owner)? != expected_sid {
+        return Err(GuardError("extension lease owner does not match the original caller's user".into()));
+    }
+    let invalid_acl = || GuardError("extension lease does not have its required protected DACL".into());
+    if acl.is_null() { return Err(invalid_acl()); }
+    let api = security_api()?;
+    let (mut control, mut revision) = (0, 0);
+    if unsafe { (api.control)(descriptor.0.as_ptr(), &mut control, &mut revision) } == 0 {
+        return Err(os_error());
+    }
+    if revision != 1 || control & (DACL_PRESENT | DACL_DEFAULTED | DACL_PROTECTED) != (DACL_PRESENT | DACL_PROTECTED) {
+        return Err(invalid_acl());
+    }
+
+    let mut size = AclSize { entries: 0, used: 0, free: 0 };
+    if unsafe { (api.acl)(acl, (&mut size as *mut AclSize).cast(), size_of::<AclSize>() as u32, ACL_SIZE_INFORMATION) } == 0 {
+        return Err(os_error());
+    }
+    if size.entries != 2 || size.used < 8 || size.free != 0 {
+        return Err(invalid_acl());
+    }
+    // ACL_REVISION 2 for ordinary allow/deny ACEs. The native size query
+    // established the extent before any ACE header or SID is inspected.
+    if unsafe { *acl.cast::<u8>() } != 2 {
+        return Err(invalid_acl());
+    }
+    let mut next = 8;
+    for (index, (kind, mask, sid)) in [(1, OWNER_RIGHTS_DENY, "S-1-3-4"), (0, SECTION_READER, expected_sid)].into_iter().enumerate() {
+        let mut ace = null_mut();
+        if unsafe { (api.ace)(acl, index as u32, &mut ace) } == 0 {
+            return Err(os_error());
+        }
+        next = checked_ace_end(acl, ace, next, size.used as usize, kind, mask, sid)
+            .ok_or_else(invalid_acl)?;
+    }
+    if next != size.used as usize { return Err(invalid_acl()); }
+    Ok(())
+}
+
+fn checked_ace_end(acl: *mut c_void, ace: *mut c_void, start: usize, used: usize,
+    kind: u8, mask: u32, expected_sid: &str) -> Option<usize> {
+    const ACE_PREFIX: usize = 16; // header, mask and fixed SID header
+    if ace.is_null() || (ace as usize).checked_sub(acl as usize)? != start
+        || start.checked_add(ACE_PREFIX)? > used {
+        return None;
+    }
+    // Read only the native header until the ACE is known to have this
+    // ordinary layout and a complete fixed-size prefix.
+    let header = unsafe { *ace.cast::<[u8; 4]>() };
+    let bytes = usize::from(u16::from_le_bytes([header[2], header[3]]));
+    let end = start.checked_add(bytes)?;
+    if header[0] != kind || header[1] != 0 || bytes < ACE_PREFIX || end > used {
+        return None;
+    }
+    let ace = ace.cast::<u8>();
+    let rights = unsafe { *ace.add(4).cast::<[u8; 4]>() };
+    let sid_header = unsafe { *ace.add(8).cast::<[u8; 8]>() };
+    let subauthorities = usize::from(sid_header[1]);
+    if rights != mask.to_le_bytes() || sid_header[0] != 1
+        || subauthorities > 15 || bytes != ACE_PREFIX + 4 * subauthorities {
+        return None;
+    }
+    let sid = unsafe { ace.add(8).cast() };
+    (sid_text(sid).ok()?.as_str() == expected_sid).then_some(end)
+}
+
 struct View {
     address: NonNull<c_void>,
+    api: &'static MappingApi,
     // Keep the exact section handle as well as the view. The name cannot be
     // reused while a peer may still open this original.
     _section: OwnedHandle,
 }
 
 impl View {
-    fn map(section: OwnedHandle, access: u32) -> Result<Self, GuardError> {
-        let address = unsafe { MapViewOfFile(raw_handle(&section), access, 0, 0, STATE_BYTES) };
+    fn map(api: &'static MappingApi, section: OwnedHandle, access: u32) -> Result<Self, GuardError> {
+        let address = unsafe { (api.map)(raw_handle(&section), access, 0, 0, STATE_BYTES) };
         let address = NonNull::new(address).ok_or_else(os_error)?;
-        Ok(Self { address, _section: section })
+        Ok(Self { address, api, _section: section })
     }
 
     fn validate_reader(&self) -> Result<(), GuardError> {
@@ -180,7 +356,7 @@ impl View {
         }
 
         let mut basic = MaybeUninit::<MemoryBasic>::zeroed();
-        let bytes = unsafe { VirtualQuery(address, basic.as_mut_ptr(), size_of::<MemoryBasic>()) };
+        let bytes = unsafe { (self.api.query)(address, basic.as_mut_ptr(), size_of::<MemoryBasic>()) };
         if bytes == 0 {
             return Err(os_error());
         }
@@ -201,15 +377,17 @@ impl View {
 
 impl Drop for View {
     fn drop(&mut self) {
-        unsafe { UnmapViewOfFile(self.address.as_ptr()) };
+        unsafe { (self.api.unmap)(self.address.as_ptr()) };
     }
 }
 
+#[cfg(test)]
 pub(super) struct ClientLease {
     nonce: [u8; 16],
     view: View,
 }
 
+#[cfg(test)]
 impl ClientLease {
     pub(super) fn new() -> Result<Self, GuardError> {
         let mut nonce = [0; 16];
@@ -218,7 +396,8 @@ impl ClientLease {
     }
 
     fn create(nonce: [u8; 16]) -> Result<Self, GuardError> {
-        let view = View::map(create_section(nonce, INVALID_HANDLE, PAGE_READWRITE)?, FILE_MAP_WRITE)?;
+        let policy = section_policy(&current_user_sid()?);
+        let view = View::map(mapping_api()?, create_section(nonce, INVALID_HANDLE, PAGE_READWRITE, &policy)?, FILE_MAP_WRITE)?;
         let lease = Self { nonce, view };
         lease.store(LIVE);
         Ok(lease)
@@ -240,6 +419,7 @@ impl ClientLease {
     }
 }
 
+#[cfg(test)]
 impl Drop for ClientLease {
     fn drop(&mut self) {
         self.retire();
@@ -251,11 +431,28 @@ pub(super) struct ServerLease {
     retired: AtomicBool,
 }
 
+// This owner can move between workers. Its validated mapping stays read-only,
+// it exposes only atomic byte reads and the atomic latch, and the last owner
+// unmaps it after every reader has stopped borrowing it.
+unsafe impl Send for ServerLease {}
+unsafe impl Sync for ServerLease {}
+
 impl ServerLease {
-    pub(super) fn open(nonce: [u8; 16]) -> Result<Self, GuardError> {
-        let view = View::map(open_section(nonce)?, FILE_MAP_READ)?;
+    pub(super) fn open(nonce: [u8; 16], expected_sid: &str) -> Result<Self, GuardError> {
+        let api = mapping_api()?;
+        let section = open_section(api, nonce)?;
+        // This checks the security on the exact mapped object. The original
+        // authenticated caller provides the capability nonce and keeps its
+        // creator handle. Matching an owner SID does not identify a creator PID.
+        validate_section_security(&section, expected_sid)?;
+        let view = View::map(api, section, FILE_MAP_READ)?;
         view.validate_reader()?;
         Ok(Self { view, retired: AtomicBool::new(false) })
+    }
+
+    #[cfg(test)]
+    pub(super) fn open_local_for_test(nonce: [u8; 16]) -> Result<Self, GuardError> {
+        Self::open(nonce, &current_user_sid()?)
     }
 
     fn load_state(&self) -> u8 {
@@ -282,27 +479,36 @@ impl ServerLease {
 
 // These helpers add one observation to the existing exact-test child.
 // They are not used by the pipe client or hold ledger.
+#[cfg(test)]
 pub(super) const IPC_NONCE_ENV: &str = "PTG_UNIT_LEASE_IPC_NONCE";
 
+#[cfg(test)]
 pub(super) struct IpcWitness {
     caller: ClientLease,
     ready: OwnedHandle,
     nonce_text: String,
 }
 
+#[cfg(test)]
 fn ipc_ready_name(nonce: &str) -> Vec<u16> {
     wide(&format!("Local\\process-tree-guard-call-ready-{nonce}"))
 }
 
+#[cfg(test)]
+pub(super) fn query_available_for_test() -> Result<bool, GuardError> {
+    const ERROR_MOD_NOT_FOUND: u32 = 126;
+    const ERROR_PROC_NOT_FOUND: u32 = 127;
+    match region_query() {
+        Ok(_) => Ok(true),
+        Err(ERROR_MOD_NOT_FOUND | ERROR_PROC_NOT_FOUND) => Ok(false),
+        Err(error) => Err(error_for(error)),
+    }
+}
+
+#[cfg(test)]
 impl IpcWitness {
     pub(super) fn new() -> Result<Option<Self>, GuardError> {
-        const ERROR_MOD_NOT_FOUND: u32 = 126;
-        const ERROR_PROC_NOT_FOUND: u32 = 127;
-        match region_query() {
-            Ok(_) => {}
-            Err(ERROR_MOD_NOT_FOUND | ERROR_PROC_NOT_FOUND) => return Ok(None),
-            Err(error) => return Err(error_for(error)),
-        }
+        if !query_available_for_test()? { return Ok(None); }
         let caller = ClientLease::new()?;
         let name = mapping_name(caller.nonce());
         let nonce_text = String::from_utf16(&name[NAME_PREFIX.len()..NAME_LEN - 1])
@@ -332,6 +538,7 @@ impl IpcWitness {
     }
 }
 
+#[cfg(test)]
 pub(super) fn observe_ipc_retirement(nonce_text: &str, deadline: u64) {
     const EVENT_MODIFY_STATE: u32 = 0x0002;
     assert!(nonce_text.len() == 32 && nonce_text.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')),
@@ -341,7 +548,7 @@ pub(super) fn observe_ipc_retirement(nonce_text: &str, deadline: u64) {
         *byte = u8::from_str_radix(&nonce_text[2 * index..2 * index + 2], 16).expect("hex nonce byte");
     }
 
-    let lease = ServerLease::open(nonce).expect("child opens the original read-only lease");
+    let lease = ServerLease::open_local_for_test(nonce).expect("child opens the original read-only lease");
     assert!(lease.is_live(), "child observes the published live byte before readiness");
     let name = ipc_ready_name(nonce_text);
     let ready = unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr()) };
@@ -360,9 +567,9 @@ pub(super) fn observe_ipc_retirement(nonce_text: &str, deadline: u64) {
 #[test]
 fn lease_retirement_is_observed_and_latched_on_the_original_read_only_view() {
     let caller = ClientLease::new().expect("create local lease");
-    let peer = ServerLease::open(caller.nonce()).expect("open exact original read-only view");
+    let peer = ServerLease::open_local_for_test(caller.nonce()).expect("open exact original read-only view");
     let other = ClientLease::new().expect("create independent local lease");
-    let other_peer = ServerLease::open(other.nonce()).expect("open independent read-only view");
+    let other_peer = ServerLease::open_local_for_test(other.nonce()).expect("open independent read-only view");
 
     assert!(peer.is_live() && other_peer.is_live());
     caller.retire();
@@ -376,10 +583,10 @@ fn lease_retirement_is_observed_and_latched_on_the_original_read_only_view() {
 
     let nonce = caller.nonce();
     drop(caller);
-    let late = ServerLease::open(nonce).expect("the original peer retained its kernel section");
+    let late = ServerLease::open_local_for_test(nonce).expect("the original peer retained its kernel section");
     assert!(!late.is_live(), "Drop retires before unmapping");
     let invalid = ClientLease::new().expect("create invalid-state test lease");
-    let invalid_peer = ServerLease::open(invalid.nonce()).expect("open invalid-state test lease");
+    let invalid_peer = ServerLease::open_local_for_test(invalid.nonce()).expect("open invalid-state test lease");
     invalid.store(2);
     assert!(!invalid_peer.is_live(), "unknown state cannot supply authority");
 
@@ -393,11 +600,23 @@ fn lease_name_collision_and_same_user_write_opens_are_refused() {
     const WRITE_DAC: u32 = 0x00040000;
     const WRITE_OWNER: u32 = 0x00080000;
     let caller = ClientLease::new().expect("create local lease");
-    let peer = ServerLease::open(caller.nonce()).expect("open exact original read-only view");
+    let peer = ServerLease::open_local_for_test(caller.nonce()).expect("open exact original read-only view");
     assert!(ClientLease::create(caller.nonce()).is_err(), "never accept an existing name");
+
+    let wrong_user = ServerLease::open(caller.nonce(), "S-1-1-0").err()
+        .expect("the same readable section is refused for a different expected caller owner");
+    assert!(wrong_user.message().contains("owner does not match"), "{wrong_user}");
+    let mut wrong_nonce = [0; 16];
+    secure_random_16(&mut wrong_nonce).expect("choose another section name");
+    let sid = current_user_sid().expect("this user's SID");
+    let policy = format!("{}(A;;0x4;;;WD)", section_policy(&sid));
+    let _section = create_section(wrong_nonce, INVALID_HANDLE, PAGE_READWRITE, &policy)
+        .expect("create a distinct readable section with an extra ACE");
+    let wrong_acl = ServerLease::open(wrong_nonce, &sid).err().expect("refuse the extra ACE");
+    assert!(wrong_acl.message().contains("required protected DACL"), "{wrong_acl}");
     let name = mapping_name(caller.nonce());
     for rights in [FILE_MAP_WRITE, WRITE_DAC, WRITE_OWNER] {
-        let handle = unsafe { OpenFileMappingW(rights, 0, name.as_ptr()) };
+        let handle = unsafe { (mapping_api().expect("bind mapping APIs").open)(rights, 0, name.as_ptr()) };
         let error = unsafe { GetLastError() };
         if !handle.is_null() {
             drop(unsafe { OwnedHandle::from_raw_handle(handle) });
@@ -417,8 +636,9 @@ fn lease_server_refuses_a_file_backed_read_only_view() {
     file.set_len(STATE_BYTES as u64).expect("size test backing");
     let mut nonce = [0; 16];
     secure_random_16(&mut nonce).expect("choose unique test mapping");
-    let section = create_section(nonce, raw_handle(&file), PAGE_READONLY).expect("make file-backed section");
-    let error = ServerLease::open(nonce).err();
+    let policy = section_policy(&current_user_sid().expect("this user's SID"));
+    let section = create_section(nonce, raw_handle(&file), PAGE_READONLY, &policy).expect("make file-backed section");
+    let error = ServerLease::open_local_for_test(nonce).err();
     drop(section);
     drop(file);
     std::fs::remove_file(&path).expect("remove owned test backing");
