@@ -1,0 +1,104 @@
+{
+  "schema": "windows-client-integration-bisection-timing-binding-v1",
+  "captured_exposures": 0,
+  "protocol": {
+    "bytes": 3059,
+    "sha256": "16e15d343fdffbefab76da42eceb50a3efed68596adde2e1b014d6e23782320e"
+  },
+  "image_roles": {
+    "A": "server-only repair",
+    "B": "cohesive client integration"
+  },
+  "images": {
+    "A": {
+      "bytes": 838144,
+      "sha256": "fe2c0b1dedce39eaa2ad85428cf09cbca664cc4e3cc14b49d427c8e92321c9ed",
+      "source_commit": "5c4f81874ed7b100927c8e5eb505e3e62d499174"
+    },
+    "B": {
+      "bytes": 864256,
+      "sha256": "bd10a4210ff42ea2634da7524a8b90792b3705cad55bd13d633737e8460dcf11",
+      "source_commit": "f2e42a13eb25c3821a712098bf95e1cdf05de4e5"
+    }
+  },
+  "common_build": {
+    "target": "x86_64-pc-windows-msvc",
+    "profile": "release",
+    "features": [],
+    "opt_level": 3,
+    "identical_literal_source_target_and_cargo_home_paths": true,
+    "identical_verbose_compiler_command_lines": true,
+    "original_outer_build_exits": {
+      "A": 0,
+      "B": 0
+    }
+  },
+  "build_observation": {
+    "status": "A later duplicate B command exited 1 at shared-target preflight before executing the build. The original command completed 0. This was not a second compile.",
+    "recovered_record": {
+      "bytes": 6221,
+      "sha256": "fddfe59067016bdd3e52e1daad696064c8ab50133c6d33867c9d3117976c35ae"
+    }
+  },
+  "g60": {
+    "cases_passed": 2,
+    "original_outer_exit": 0,
+    "original_carrier_exit": 0,
+    "exact_image_audit": {
+      "bytes": 6913,
+      "sha256": "210d426ca0d11ec28ee7d6374194b404d2b00508cdd44992c4b40a83e10651d8"
+    },
+    "each_case": {
+      "fresh_query_sync_successes": 2,
+      "fresh_rights_denials": 4,
+      "extension_log_checks": 6,
+      "original_test_exit": 0,
+      "cleanup_native_exit": 0,
+      "job_active_before": 1,
+      "job_termination_issued": true,
+      "job_active_after": 0
+    },
+    "scope": "Exact-image witness with forced harness settlement. No product natural-cleanup claim."
+  },
+  "timing": {
+    "conditioning_image": "B",
+    "contexts": [
+      "NO_WINDOW",
+      "DETACHED"
+    ],
+    "measured_exposures": 64,
+    "superblocks": [
+      [
+        "BBAA",
+        "BAAB",
+        "ABBA",
+        "AABB"
+      ],
+      [
+        "BBAA",
+        "ABBA",
+        "BAAB",
+        "AABB"
+      ]
+    ],
+    "total_exposures": 66,
+    "deep40_scheduled": false,
+    "roles": 81,
+    "plan": {
+      "bytes": 34943,
+      "sha256": "680cccb9d7fac6768e7d02d1d5b32f2167b86d3d331722fd02f3ef19bebd9f71"
+    },
+    "launch": {
+      "bytes": 1578,
+      "sha256": "53842001440f325e7730cee1527fdb27e64abb8e206b77acf6a71e8f36f87dbc"
+    },
+    "controller": {
+      "bytes": 6405,
+      "sha256": "3e9837fd725ab3f0671af582a62b790f8873739b300cda899157c3771d6fed93"
+    },
+    "host": {
+      "bytes": 3695,
+      "sha256": "40c637f8a94efddaf43109e80a1d93ac37e1ef1001e2d88f7414ac9c5b68f7ac"
+    }
+  }
+}
