@@ -51,6 +51,9 @@ tests/evidence/linux-ordinary-result-cause-natural-exit-20261130-summary.json -t
 tests/evidence/linux-ordinary-result-cause-exec-refused-20261130-summary.json -text whitespace=cr-at-eol
 tests/evidence/windows-hosted-full652-6cf5f4f-20261130-summary.json -text whitespace=cr-at-eol
 
+# Preserve prospective current Phase A benchmark inputs.
+tests/evidence/windows-phase-a-current-6cf5f4f-20261130-* -text whitespace=cr-at-eol
+
 # Preserve the startup phase diagnostic evidence bytes.
 tests/evidence/windows-startup-phases-20261129-summary.json -text
 tests/evidence/windows-createprocess-phases-20261129-summary.json -text
