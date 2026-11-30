@@ -1,0 +1,142 @@
+{
+  "schema": "linux-x64-protected-intake-native-exec-refused-summary-v1",
+  "scope": "One enrolled x86-64 GNU/Linux ordinary Manual ExecRefused case on protected-intake revision 004. The command was missing at the checked pathname. This is a specific native outcome and cleanup observation.",
+  "source": {
+    "reporting_base_commit": "4b63f47",
+    "protected_intake_revision": 4,
+    "compile_attempt": 364,
+    "effective_source_inventory_sha256": "6a54616739feabcf925eca6fe0c4e9f4491007e06a683751fc8f3fb9b1eaeb19",
+    "consumer_source": {
+      "bytes": 2774,
+      "sha256": "c07bd31772c5bfdcfa387b1759b2473df733d1b07bbee6c641807423114adc3a"
+    },
+    "linked_caller": {
+      "bytes": 3056096,
+      "sha256": "d4c9cdf7ffd59b5f9efbe6eaabef50d0624eaf8e67e1db6add7a3d889a5cce9d"
+    },
+    "linked_helper": {
+      "bytes": 1226208,
+      "sha256": "3ffd58a40415c628856211393d3b1726f61291962e2a13f9cac5b81f4f651ad1"
+    }
+  },
+  "history": {
+    "attempt_366": "Staged asset plan was held before execution because its case description still described deadline coverage.",
+    "attempt_367": {
+      "asset_preparation_exit": 0,
+      "boot_carrier_preflight_exit": 1,
+      "vm_started": false,
+      "reason": "The carrier still compared the one-use permit with the deadline case scope.",
+      "original_preflight_trace": {
+        "bytes": 752,
+        "sha256": "009fb50aa9dba2d42eee912076c02f97e6dbf9d7c88a64dcbfd231856a50e684"
+      }
+    },
+    "attempt_368": "First VM exposure of these inputs. Fresh prepared-file copies matched the original hashes. Only the carrier scope literal was corrected."
+  },
+  "result": {
+    "original_outer_exit": 0,
+    "original_emulator_exit": 0,
+    "emulator_original_handle_retained": true,
+    "emulator_original_joined": true,
+    "forced_host_stop": false,
+    "retry": false,
+    "caller_wait": {
+      "code": "CLD_EXITED",
+      "status": 125,
+      "uid": 2000
+    },
+    "release_to_original_caller_join_ns": 8666800,
+    "typed_outcome": "ExecRefused",
+    "exec_errno": {
+      "name": "ENOENT",
+      "number": 2
+    },
+    "post_run_caller_child_wait_errno": {
+      "name": "ECHILD",
+      "number": 10
+    },
+    "original_owner_same_generation_and_live_through_retirement": true,
+    "original_caller_terminal_native_poll": true,
+    "protected_c": {
+      "same_held_directory_and_events": true,
+      "initial_populated": 1,
+      "terminal_populated": 0,
+      "terminal_processes": 0,
+      "terminal_child_directories": 0,
+      "removed": true
+    },
+    "deployment_retired": true,
+    "pre_stop_assistance_used": false,
+    "fallback": {
+      "unfired": true,
+      "helper_idle": true,
+      "canceled": true,
+      "stop_submit_before_pre_assistance_cutoff_ns": 36424334500,
+      "verified_before_original_expiry_ns": 44377883100
+    },
+    "immutable_post_runtime": {
+      "runtime": 106,
+      "firmware": 2,
+      "seed": 1,
+      "total": 109,
+      "all_match": true
+    },
+    "writable_identity_scope": "Host path and stat checks for writable disk and vars. Original held native process handles are separate.",
+    "serial_wrapper_exit": 0,
+    "guest_clean_poweroff": true,
+    "qemu_warning": "Ignoring request for interrupt vector 0; original warning retained."
+  },
+  "deadlines_seconds": {
+    "outer": 300,
+    "inner": 270,
+    "inner_join": 280,
+    "qemu": 245,
+    "guest": 98,
+    "guest_kill_after": 2,
+    "fixture": 85,
+    "manual": 12
+  },
+  "receipts": {
+    "ORIGINAL-BOOT-EXEC-TRACE-001.json": {
+      "bytes": 234,
+      "sha256": "0e2822f618fd7791b757d654ca52dad209d7680ff4c5ce6170b469eab84b2404"
+    },
+    "HOST-RESULT.json": {
+      "bytes": 4872,
+      "sha256": "3ed665d18237d1225721f625c55f8029c691042a0d0856601ed9b53b295e75b0"
+    },
+    "HOST-CARRIER.json": {
+      "bytes": 409,
+      "sha256": "81c8c48bce6d07dd35bcfc689d9f2108d9b531bf0cebe9671b1ce3234c3dd698"
+    },
+    "PREPARED.json": {
+      "bytes": 18559,
+      "sha256": "eb63f103d4fae01c080a6c71011e889c3beb724fb53dd7f1203ad77543ba6346"
+    },
+    "serial.log": {
+      "bytes": 110200,
+      "sha256": "cb265fbbc87e6c6b7ff56a5462f115da69ee99d7d78ea09a98d8618bdbe489ca"
+    },
+    "qemu.stderr": {
+      "bytes": 191,
+      "sha256": "a4d581d19a0aaa348c683268c44c1462b830324199db2b04f959ea1ef89464d0"
+    },
+    "LAUNCH.py": {
+      "bytes": 36715,
+      "sha256": "cbbfdd37803014cd15f399ac06b94f85354b24a035222375c96840681059744b"
+    },
+    "BOOT-LAUNCH-001.json": {
+      "bytes": 983,
+      "sha256": "0ac925e4a8a136712240bbbad2d57ef0a1a029727ece82472725d293d1b42403"
+    },
+    "BOOT-ADMISSION-PLAN-001.json": {
+      "bytes": 27779,
+      "sha256": "541414cb7d49d9beee007f0c89de728aee0a7611e5c4408368b98a0a57c7c9f4"
+    },
+    "LAUNCH-UNDER-GUARD.ps1": {
+      "bytes": 4202,
+      "sha256": "dc99331367791e6dbc40600286311b901b8d0b3e8b0d72530119071426cef669"
+    }
+  },
+  "limits": "Observed protected C retirement and ECHILD do not reconstruct every process generation before the first sample. No scope for hostile signaling, injected faults, other platforms, default activation, performance or universal no-child-birth. Original private native identities, clock readings and host paths omitted."
+}
