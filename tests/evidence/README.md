@@ -803,3 +803,7 @@ The repaired ordinary component passed the existing native x86-64 missing-execut
 ## Windows hosted native suites - 2026-11-30
 
 The corrected G60 test context passed in the complete hosted x64 run: 325 library and 178 integration functions reported zero failures. All eight held workers denied the two required access rights under the verified privilege-disabled token; the ambient token had debug privilege enabled. G95 and G103 remained opt-in and unasserted. Earlier local and hosted attempts retain their failed outcomes. This scoped correctness result establishes no speed or broad natural-cleanup claim. [Passed suites, conditional scope and receipt hashes](windows-hosted-integration-20261130-pass-summary.json).
+
+## Current Windows competitor campaign - 2026-11-30
+
+The prospective protocol binds the fresh feature-free image and all existing 1,940 slots plus 54 prices. Its targeted G60 prerequisite passed. The full capture has not started; speed acceptance remains open. [Protocol](windows-current-competitors-20261130-protocol.md); [exact-image prerequisite](windows-feature-free-g60-20261130-summary.json).
