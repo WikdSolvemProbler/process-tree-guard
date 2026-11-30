@@ -354,6 +354,9 @@ impl Decisions for UnaskingDecisions {
 /// A run with a mode that can carry an exception: the decisions above ask for
 /// its approval.
 fn run_job_with_parent(argv: &[String], seconds: f64, raw_tail: Option<&str>, watch_ancestors: bool, mode: &RunMode, parent: Option<&ParentFacts>) -> Result<u32, GuardError> {
+    if mode.extendable.is_none() {
+        return run_job_plain_parent(argv, seconds, raw_tail, watch_ancestors, mode, parent);
+    }
     run_job_core::<AskingDecisions>(argv, seconds, raw_tail, watch_ancestors, mode, parent)
 }
 
