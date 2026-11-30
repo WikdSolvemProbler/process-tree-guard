@@ -1625,6 +1625,7 @@
             let consent = FakeConsent::new(Ok(Availability::Available), outcome);
             COOL_DOWNS.with(|count| count.set(0));
             let error = run_desktop(&desktop("x"), &consent, &StubPrompt::new(vec![]), &any_verifier(), &Owners::empty(), &log).expect_err("the run is refused");
+            log.wait_for_captured_lines(1, 1_000);
             log.finish(1_000);
             let lines = lines_of(&kept);
             assert!(lines.len() == 1 && lines[0].contains(said) && lines[0].contains("method=\"hello\"") && lines[0].contains("attempt=1 "), "{:?}: {:?}", outcome, lines);
