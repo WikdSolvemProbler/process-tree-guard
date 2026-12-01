@@ -642,8 +642,8 @@ This suite claims the remainder at no tier above manual/Windows-theory.
 
 ## The suite's counted-once total
 
-652 tests counted once in the current source collection, as reported by `run_tests.py --count-only`.
-The current collection has 593 portable tests, 54 guard-driving tests, and 5 Windows-only helper tests.
+653 tests counted once in the current source collection, as reported by `run_tests.py --count-only`.
+The current collection has 593 portable tests, 54 guard-driving tests, and 6 Windows-only helper tests.
 The 54 execute on Windows against the built package.
 Elsewhere they skip.
 The negative controls prove the skip reason is the missing binary.
@@ -653,7 +653,7 @@ The documents are `README.md`, `VERIFICATION.md`, and `FAILURE-TREE.md`.
 The canonical phrasing is "N tests counted once".
 The test fails on any disagreement with `run_tests.py --count-only`.
 The census set also includes the historical execution summary `evidence/test-run.txt`.
-The unchanged receipt preserved in e16 reports 647 tests (593 passed, 54 skipped), consistent with the imported e16 source count. The original run's exact source and environment are not independently re-attested; this receipt is not evidence that the current 652-test collection executed.
+The unchanged receipt preserved in e16 reports 647 tests (593 passed, 54 skipped), consistent with the imported e16 source count. The original run's exact source and environment are not independently re-attested; this receipt is not evidence that the current 653-test collection executed.
 The counted-ops census tests also stand among them.
 Those tests recount the plain, hook, and run-core totals.
 The recount reads the vendored enumeration in `campaign/census.json`.

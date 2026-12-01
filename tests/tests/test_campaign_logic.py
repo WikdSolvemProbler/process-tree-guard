@@ -10637,11 +10637,8 @@ class Round26LandingTests(unittest.TestCase):
         self.assertEqual(
             [int(group) for group in match.groups()],
             [487, 91, 160, 647])
-        # The landing is historical; the four later Windows-only helper
-        # tests belong to the current collection, not that landing.
         match = re.search(
-            r"Current source collection adds four Windows-only helper "
-            r"tests to the historical 647: (\d+) campaign-logic / "
+            r"The current collection contains (\d+) campaign-logic / "
             r"(\d+) guard-facing / (\d+) battery / (\d+) "
             r"Windows-only helper tests, of (\d+) counted once",
             verification)

@@ -301,7 +301,7 @@ jobs:
           PTG_CI_PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $env:PTG_CI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'ptg-windows-x64-full652'
+          $env:PTG_CI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'ptg-windows-x64-full-suite'
           $env:PTG_SUITE_BUILD = Join-Path $env:RUNNER_TEMP 'ptg-windows-x64-suite-bin'
           New-Item -ItemType Directory -Path $env:PTG_CI_EVIDENCE,$env:PTG_SUITE_BUILD | Out-Null
           $out = $env:PTG_CI_EVIDENCE
@@ -357,8 +357,9 @@ jobs:
             'test_guard_families.NegativeControlTests.test_missing_binary_raises_binary_missing'
           )
           $skips = @($cases | Where-Object outcome -CEQ 'skip' | ForEach-Object test)
-          if ($index.certificates -ne 652 -or $index.tree_sha -cne $env:GITHUB_SHA -or
-              $cases.Count -ne 652 -or @($cases.test | Sort-Object -Unique).Count -ne 652 -or
+          $expectedCount = 653
+          if ($index.certificates -ne $expectedCount -or $index.tree_sha -cne $env:GITHUB_SHA -or
+              $cases.Count -ne $expectedCount -or @($cases.test | Sort-Object -Unique).Count -ne $expectedCount -or
               ($cases | Where-Object { $_.run_id -cne $index.run_id -or $_.tree_sha -cne $env:GITHUB_SHA }) -or
               $skips.Count -ne $expectedSkips.Count -or (Compare-Object $expectedSkips $skips -CaseSensitive)) {
             throw 'Incomplete suite certificate set or unexpected skips'
@@ -369,8 +370,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         timeout-minutes: 2
         with:
-          name: windows-x64-full652-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/ptg-windows-x64-full652
+          name: windows-x64-full-suite-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ptg-windows-x64-full-suite
           if-no-files-found: error
           retention-days: 30
 
