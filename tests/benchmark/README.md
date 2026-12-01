@@ -21,6 +21,20 @@ The public reduced report has a short, offline reproduction procedure with its v
 
 The November 17 Windows capture is available as a numerical replay with every recorded slot. [Replay the Windows measurements](../evidence/windows-campaign-20261117/README.md)
 
+## Linux ordinary request preparation, 1 December 2026 UTC
+
+The Linux caller writes the program arguments and environment into a sealed file before starting the helper. The change batches short records in 1 KiB of existing scratch space. The native comparison timed request capture and descriptor close in one x86-64 GNU/Linux VM. Both implementations produced identical sealed bytes, decoded arguments, environment, descriptor flags and final offsets. Both refused the oversized input.
+
+| Synthetic input | Baseline, µs | Batched, µs | Paired time change, 95% interval |
+| --- | ---: | ---: | ---: |
+| Tiny | 7.29 | 6.65 | −5.84% [−9.24%, −1.39%] |
+| 12 arguments and 48 environment entries | 22.76 | 8.29 | −63.86% [−65.28%, −62.42%] |
+| Mixed short and large records | 12.18 | 11.45 | −4.58% [−7.93%, −0.64%] |
+
+Each input had 12 paired blocks, balanced by which implementation ran first. Each arm in a block captured and closed 16,000 requests. The times are medians of the 12 block means. The percentage is the geometric mean of the paired ratios, with 10,000 paired bootstrap resamples. All 36 pairs completed in the single run. The diagnostic used GCC 13.3 at `-O3`. The Cargo release build uses `-O2`. End-to-end command latency and per-command tail latency were unmeasured.
+
+To reproduce the table, extract the archive and run `python -I -S -B analyze.py observations.json` under a finite deadline. The archive includes the frozen design, original order, clock readings, both C sources and a bounded rebuild script. [Linux request-capture data and replay](../evidence/linux-ordinary-request-capture-20261201.zip)
+
 ## Windows comparison, 1 December 2026 UTC
 
 The a26ddbf Windows release completed all 420 measured workloads with the expected outcomes. ProcessKit 0.3.4 and SysPrims 0.5.1 also passed 420. Nuewframe 1.0.0 passed 216 and left a marked descendant alive in all 180 timeout and 24 scaling cases. Observers checked for survivors before the harness drained each slot Job. [Protocol and input identities](windows-phase-a-current-a26ddbf-20261130-protocol.md) · [Download all observations and the result summary](../evidence/windows-current-competitors-a26ddbf-20261201.zip)

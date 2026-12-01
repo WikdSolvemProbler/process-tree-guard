@@ -133,12 +133,28 @@ int ptg220_request_capture(const char *path, char *const argv[], char *const env
     result = write_bytes(fd, &record, sizeof(record));
     if (result == 0) result = write_bytes(fd, label, (size_t)security_bytes);
     if (result == 0) result = write_bytes(fd, path, path_length + 1);
-    for (uint32_t i = 0; result == 0 && i < record.argc; ++i) {
-        result = write_bytes(fd, argv[i], strlen(argv[i]) + 1);
+    /* The label has been written. Reuse its storage for short records. */
+    const size_t capacity = 1024;
+    size_t used = 0;
+    for (unsigned int group = 0; result == 0 && group < 2; ++group) {
+        char *const *entries = group == 0 ? argv : envp;
+        const uint32_t count = group == 0 ? record.argc : record.envc;
+        for (uint32_t i = 0; result == 0 && i < count; ++i) {
+            const size_t length = strlen(entries[i]) + 1;
+            if (length > capacity - used && used != 0) {
+                result = write_bytes(fd, label, used);
+                used = 0;
+            }
+            if (result < 0) break;
+            if (length >= capacity) {
+                result = write_bytes(fd, entries[i], length);
+            } else {
+                memcpy(label + used, entries[i], length);
+                used += length;
+            }
+        }
     }
-    for (uint32_t i = 0; result == 0 && i < record.envc; ++i) {
-        result = write_bytes(fd, envp[i], strlen(envp[i]) + 1);
-    }
+    if (result == 0 && used != 0) result = write_bytes(fd, label, used);
     if (result == 0 && fcntl(fd, F_ADD_SEALS, seals) < 0) result = -errno;
     if (result == 0) return fd;
     (void)close(fd);

@@ -1,6 +1,20 @@
 {
   "outcomes": [
     {
+      "record": "Native Linux ordinary request capture and close",
+      "date_utc": "2026-12-01",
+      "baseline_commit": "4b7a57ee57b7233b5ab108cfdc617042c1cc2467",
+      "candidate_source_sha256": "90de4bd5c8a544bed07d5b8b3e2e948156c3caf2baaa51d3b503655ba7f5e1c9",
+      "paired_blocks_per_shape": 12,
+      "complete_pairs": 36,
+      "advancement_criterion_met": true,
+      "evidence": {
+        "path": "../evidence/linux-ordinary-request-capture-20261201.zip",
+        "sha256": "9ad3345732dafe1af16ef0bf4c832377e9a114c69adcdd75cac934aa5c05e1b9",
+        "scope": "Component-level write batching on synthetic argv and environment inputs in one x86-64 GNU/Linux VM."
+      }
+    },
+    {
       "record": "Windows Phase A headless workload comparison",
       "date_utc": "2026-12-01",
       "guard_build_commit": "a26ddbf7dfff38b4144d5eb0d62ffc74dbe516a2",
