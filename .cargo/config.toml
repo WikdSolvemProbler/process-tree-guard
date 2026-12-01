@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+[alias]
+install-linux-service = [
+    "install", "--path", ".", "--locked", "--features", "linux-separate-service",
+    "--bin", "process-tree-guard", "--bin", "ptg",
+    "--bin", "process-tree-guard-client", "--bin", "process-tree-guard-root",
+]

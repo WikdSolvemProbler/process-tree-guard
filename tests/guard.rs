@@ -2694,9 +2694,22 @@ fn main() {
         let dispatch = format!("{full_entry}include!(\"{include_path}\");");
         program_sources.iter().any(|(file, source)| file == name && source.trim_end().ends_with(&dispatch))
     });
-    checks.check("G93", "the Linux build cfgs are confined to the full CLI entries, backend selector and ordinary library exports",
-        service_cfg == [("main".to_string(), 2), ("sys".to_string(), 1), ("ptg.rs".to_string(), 2)]
-            && full_entries_match
+    let windows_roles = [("contain", "Contain"), ("deadline", "Deadline"), ("gate", "Gate")];
+    let mut expected_service_cfg = vec![("main".to_string(), 2), ("sys".to_string(), 1)];
+    let windows_roles_match = windows_roles.iter().all(|&(command, role)| {
+        let name = format!("process-tree-guard-{command}");
+        let dispatch = format!(r#"fn main() {{
+    #[cfg(ptg_linux_separate_service_build)]
+    compile_error!("{name} is a Windows-only executable. Run `cargo install-linux-service` from the Linux source tree to install its four supported executables.");
+    #[cfg(not(ptg_linux_separate_service_build))]
+    process_tree_guard::cli_exit(process_tree_guard::Role::{role});
+}}"#);
+        program_sources.iter().any(|(file, source)| file == &format!("{name}.rs") && source.trim_end().ends_with(&dispatch))
+    });
+    expected_service_cfg.extend(windows_roles.iter().map(|(command, _)| (format!("process-tree-guard-{command}.rs"), 2)));
+    expected_service_cfg.push(("ptg.rs".to_string(), 2));
+    checks.check("G93", "the Linux build cfgs are confined to the CLI entries, Windows-only command refusals, backend selector and ordinary library exports",
+        service_cfg == expected_service_cfg && windows_roles_match && full_entries_match
             && ordinary_cfg == [("lib".to_string(), 2), ("sys".to_string(), 2)]
             && module_source("lib").contains(ordinary_export), format!("{:?} / {:?}", service_cfg, ordinary_cfg));
     let build_source = include_str!("../build.rs").replace("\r\n", "\n");

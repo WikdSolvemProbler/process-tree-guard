@@ -344,15 +344,16 @@ The four programs stand in `target\release\`. The build needs no crates and no r
 
 ### Opt-in Linux separate-service components
 
-On native x86-64 or ARM64 GNU Linux with Rust 1.88 or later, `cc` and `ar`, build the client commands and service together.
+On native x86-64 or ARM64 GNU Linux with Rust 1.88 or later, `cc` and `ar`, run the following from the source root. The Cargo alias builds and installs the four Linux executables in Cargo’s bin directory. Add `--root DIR` to stage them under `DIR/bin`.
 
 ```sh
-cargo build --locked --release --features linux-separate-service \
-  --bin process-tree-guard --bin ptg --bin process-tree-guard-client --bin process-tree-guard-root
+cargo install-linux-service
 cargo test --locked --release --features linux-separate-service --bin process-tree-guard-client -- --test-threads=1
 ```
 
-After an administrator configures the socket, service account and policy, an invocation can use any of the three client names. For example, `ptg --separate-service-context --timeout 10 -- /usr/bin/true` runs the command in the service's execution context. Each client requires that explicit acknowledgment. The build leaves service activation to the administrator. [Linux deployment and runtime coverage](src/sys/linux/README.md)
+Cargo’s unfiltered binary selection also includes the Windows deadline, hook and containment commands. The alias selects `process-tree-guard`, `ptg`, `process-tree-guard-client` and `process-tree-guard-root`. To build without installing, pass those four names with `--bin` to `cargo build --release --locked --features linux-separate-service`. The default `cargo run` target is `process-tree-guard`.
+
+After an administrator configures the socket, service account and policy, an invocation can use any of the three client names. For example, `ptg --separate-service-context --timeout 10 -- /usr/bin/true` runs the command in the service's execution context. Each client requires that explicit acknowledgment. Installing the executables alone leaves the service inactive. [Linux deployment and runtime coverage](src/sys/linux/README.md)
 
 ### Opt-in Linux ordinary component
 

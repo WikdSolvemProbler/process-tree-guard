@@ -4,6 +4,7 @@
 [package]
 name = "process-tree-guard"
 version = "0.5.0"
+default-run = "process-tree-guard"
 edition = "2021"
 rust-version = "1.88"
 description = "Runs one command under a finite deadline and ends the whole process tree at the deadline."
@@ -13,6 +14,7 @@ readme = "README.md"
 keywords = ["process", "deadline", "process-tree", "windows", "job-object"]
 categories = ["command-line-utilities"]
 include = ["/src/**/*.rs", "/build.rs", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE", "/NOTICE", "/POLICY.md", "/tests/support/testkit.rs", "/tests/support/testkit-headless.rs", "/tests/support/quiet_command.rs",
+    "/.cargo/config.toml",
     "/src/sys/linux/deployment/README.md",
     "/src/sys/linux/deployment/50-process-tree-guard-ref.rules.in",
     "/src/sys/linux/deployment/process-tree-guard.socket",
