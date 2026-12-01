@@ -207,7 +207,7 @@ mod deadline;
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu", ptg_linux_ordinary_build))]
 pub use sys::ordinary_linux;
-#[cfg(windows)]
+#[cfg(any(windows, all(target_os = "linux", target_arch = "x86_64", target_env = "gnu", ptg_linux_ordinary_build)))]
 pub use deadline::MAX_SECONDS;
 
 /// The exit code of a run whose deadline passed: the run's own result

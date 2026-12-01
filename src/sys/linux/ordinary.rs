@@ -69,6 +69,7 @@ pub enum Outcome {
 /// Run one resolved Unix command under a finite Manual deadline. The original
 /// owner is the calling process's parent. The caller supplies the absolute
 /// executable path and the original argument vector, including its argv[0].
+/// Pass a positive finite timeout of at most [`crate::MAX_SECONDS`] seconds.
 ///
 /// This experimental component requires an administratively enrolled Linux
 /// caller and independently packaged native helper. It inherits the caller's
@@ -99,7 +100,7 @@ pub unsafe fn run_manual(program: &Path, argv: &[OsString], seconds: f64) -> Res
 /// executable path and the original argument vector, including argv[0].
 /// The caller must be able to capture and verify the entire ancestor chain.
 /// A missing ancestor, an inaccessible identity, or more than 248 ancestors
-/// causes refusal. This function always uses the supplied timeout.
+/// causes refusal. The explicit timeout has the same range as [`run_manual`].
 ///
 /// # Safety
 ///
