@@ -12,7 +12,7 @@ use crate::sys::windows::{
 };
 use std::io::{self, Read, Write};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -76,7 +76,7 @@ impl Fixture {
 
         let module = module_path!().split_once("::").expect("test module path").1;
         let test = format!("{module}::budget_process_worker");
-        let child = Command::new(std::env::current_exe().expect("test executable"))
+        let child = crate::quiet_command::quiet_command(std::env::current_exe().expect("test executable"))
             .args(["--exact", &test, "--nocapture", "--test-threads=1"])
             .env(TEST_NONCE, &self.0)
             .env(TEST_ACTION, action)

@@ -33,7 +33,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 mod quiet_command;
-use quiet_command::quiet_command;
+use quiet_command::{quiet_command, quiet_creation_flags};
 
 /// A process in a snapshot (PROCESSENTRY32W).
 #[repr(C)]
@@ -247,8 +247,16 @@ fn start(program: &OsStr, args: &[&str], flags: u32, quiet: bool) -> Child {
 /// console; explicit console and library-client fixtures keep their context.
 fn start_self(args: &[&str]) -> Child {
     let me = std::env::current_exe().unwrap_or_else(|error| fail_spawn(&error));
-    let flags = if matches!(args.first().copied(), Some("sleep" | "deep" | "mark-dir")) { 0x0800_0000 } else { 0 };
+    let flags = if matches!(args.first().copied(), Some("sleep" | "deep" | "mark-dir")) {
+        0x0800_0000
+    } else {
+        quiet_creation_flags()
+    };
     start(me.as_os_str(), args, flags, true)
+}
+
+fn fixture_creation_flags(value: &str) -> u32 {
+    if value == "default" { quiet_creation_flags() } else { code(value) }
 }
 
 /// The result of a request to the enclosing extendable run, as one line of text.
@@ -980,8 +988,8 @@ fn main() {
             std::hint::black_box(&block);
         }
         "spawn" | "spawn-quiet" => {
-            need_at_least(rest, 3, "spawn FLAGS HOLD PROGRAM [ARGS...]");
-            let (flags, hold) = (code(&rest[0]), seconds(&rest[1]));
+            need_at_least(rest, 3, "spawn FLAGS|default HOLD PROGRAM [ARGS...]");
+            let (flags, hold) = (fixture_creation_flags(&rest[0]), seconds(&rest[1]));
             let args: Vec<&str> = rest[3..].iter().map(String::as_str).collect();
             let _child = start(OsStr::new(&rest[2]), &args, flags, name == "spawn-quiet");
             pause(hold);
@@ -989,8 +997,8 @@ fn main() {
         "spawn-marked" | "spawn-marked-quiet" => {
             // Hold until MARK appears (a file, or a folder that gains a marker file), so a
             // slow process start cannot make the caller give up early.
-            need_at_least(rest, 4, "spawn-marked FLAGS MARK MAXSECONDS PROGRAM [ARGS...]");
-            let (flags, limit) = (code(&rest[0]), seconds(&rest[2]));
+            need_at_least(rest, 4, "spawn-marked FLAGS|default MARK MAXSECONDS PROGRAM [ARGS...]");
+            let (flags, limit) = (fixture_creation_flags(&rest[0]), seconds(&rest[2]));
             let args: Vec<&str> = rest[4..].iter().map(String::as_str).collect();
             let _child = start(OsStr::new(&rest[3]), &args, flags, name == "spawn-marked-quiet");
             let begun = Instant::now();
@@ -1320,9 +1328,10 @@ fn main() {
             need_at_least(rest, 3, "par HOLD SEP COMMAND [SEP COMMAND]...");
             let hold = seconds(&rest[0]);
             let mut children = Vec::new();
+            let flags = quiet_creation_flags();
             for command in rest[2..].split(|word| *word == rest[1]).filter(|command| !command.is_empty()) {
                 let args: Vec<&str> = command[1..].iter().map(String::as_str).collect();
-                children.push(start(OsStr::new(&command[0]), &args, 0, name == "par"));
+                children.push(start(OsStr::new(&command[0]), &args, flags, name == "par"));
             }
             pause(hold);
         }
@@ -1555,7 +1564,7 @@ fn main() {
             need_at_least(rest, 4, "own-guard PIDFILE GO MAXSECONDS PROGRAM [ARGS...]");
             let limit = seconds(&rest[2]);
             let args: Vec<&str> = rest[4..].iter().map(String::as_str).collect();
-            let child = start(OsStr::new(&rest[3]), &args, 0, true);
+            let child = start(OsStr::new(&rest[3]), &args, quiet_creation_flags(), true);
             publish(Path::new(&rest[0]), &child.id().to_string());
             let begun = Instant::now();
             while !Path::new(&rest[1]).exists() {

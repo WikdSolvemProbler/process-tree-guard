@@ -49,6 +49,7 @@ pub(super) fn g18_timeout() {
 
 pub(super) fn g19_g20_descendant_killed_on_timeout_and_normal_exit() {
     let mut checks = Checks::new("descendants");
+    let flags = if cfg!(windows) { "default" } else { "0" };
     // The parent starts a sleeper child that records its identifier. On timeout the parent
     // holds well past the deadline; on a normal exit it leaves once the marker exists.
     for (id, mode, expected) in [("G19", "timeout", 124u32), ("G20", "normal", 0u32)] {
@@ -56,9 +57,9 @@ pub(super) fn g19_g20_descendant_killed_on_timeout_and_normal_exit() {
         let marker = dir.join("pid.txt");
         let marker_text = text(&marker);
         let result = if mode == "timeout" {
-            guarded("5", &[testkit(), "spawn", "0", "30", testkit(), "mark", &marker_text, "20"])
+            guarded("5", &[testkit(), "spawn", flags, "30", testkit(), "mark", &marker_text, "20"])
         } else {
-            guarded("30", &[testkit(), "spawn-marked", "0", &marker_text, "15", testkit(), "mark", &marker_text, "20"])
+            guarded("30", &[testkit(), "spawn-marked", flags, &marker_text, "15", testkit(), "mark", &marker_text, "20"])
         };
         let child = read_id(&marker);
         checks.check(id, &format!("{} exit code", mode), result.code == expected, format!("exit {} {}", result.code, result.err().trim()));

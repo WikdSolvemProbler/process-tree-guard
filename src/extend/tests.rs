@@ -685,7 +685,7 @@
         unsafe {
             let job = CreateJobObjectW(std::ptr::null_mut(), std::ptr::null());
             assert!(!job.is_null());
-            let mut child = std::process::Command::new("ping.exe").args(["-n", "60", "127.0.0.1"])
+            let mut child = crate::quiet_command::quiet_command("ping.exe").args(["-n", "60", "127.0.0.1"])
                 .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().expect("start ping.exe");
             use std::os::windows::io::AsRawHandle;
             assert_ne!(AssignProcessToJobObject(job, child.as_raw_handle() as Handle), 0, "put the holder in the job");
@@ -793,7 +793,7 @@
         unsafe {
             let job = CreateJobObjectW(std::ptr::null_mut(), std::ptr::null());
             assert!(!job.is_null());
-            let mut child = std::process::Command::new("ping.exe").args(["-n", "60", "127.0.0.1"])
+            let mut child = crate::quiet_command::quiet_command("ping.exe").args(["-n", "60", "127.0.0.1"])
                 .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().expect("start ping.exe");
             use std::os::windows::io::AsRawHandle;
             assert_ne!(AssignProcessToJobObject(job, child.as_raw_handle() as Handle), 0, "put the holder in the job");
@@ -914,7 +914,7 @@
         use std::io::{Read, Write};
         use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
         use std::os::windows::process::CommandExt;
-        use std::process::{Child, Command, Stdio};
+        use std::process::{Child, Stdio};
 
         const CHILD: &str = "PTG_UNIT_STDERR_TARGET_CHILD";
         const LEASE_IPC: &str = "PTG_UNIT_LEASE_IPC";
@@ -1090,7 +1090,7 @@
             None
         };
         let observed_ipc = witness.is_some();
-        let mut command = Command::new(std::env::current_exe().expect("this test executable"));
+        let mut command = crate::quiet_command::quiet_command(std::env::current_exe().expect("this test executable"));
         command.args(["--exact", &test, "--nocapture", "--test-threads=1"])
             .env(CHILD, format!("{}-{}", std::process::id(), tick()))
             .env_remove(IPC_NONCE_ENV).env_remove(LEASE_IPC)
@@ -2044,7 +2044,7 @@
             assert!(unverified(&reply) && matches!(line, Line::Refused(_)), "a process created after the connection is refused");
             assert!(shared.lock().holds.is_empty(), "and holds nothing");
             // The client connected, wrote its request and has exited: its record is still open, and it is not alive.
-            let mut child = std::process::Command::new("ping.exe").args(["-n", "60", "127.0.0.1"])
+            let mut child = crate::quiet_command::quiet_command("ping.exe").args(["-n", "60", "127.0.0.1"])
                 .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().expect("start ping.exe");
             let gone = Process::open(child.id()).expect("open the client");
             child.kill().expect("end the client");

@@ -536,7 +536,7 @@
             return;
         }
         // The hook is installed once for the whole process, so the check needs a copy of this executable in which no other test has done it.
-        let output = std::process::Command::new(std::env::current_exe().expect("the path of this test executable"))
+        let output = crate::quiet_command::quiet_command(std::env::current_exe().expect("the path of this test executable"))
             .args(["making_a_buffer_for_a_secret_is_enough_to_have_the_hook", "--nocapture", "--test-threads=1"])
             .env(HOOK_CHILD, "1").stdin(std::process::Stdio::null()).output().expect("run the copy");
         let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
@@ -948,7 +948,7 @@
         }
         // This copy cannot change its own window station without affecting the tests beside it, so a copy of the executable is run for
         // this test alone, with the marker in its environment (only this module reads it).
-        let output = std::process::Command::new(std::env::current_exe().expect("the path of this test executable"))
+        let output = crate::quiet_command::quiet_command(std::env::current_exe().expect("the path of this test executable"))
             .args(["detect_reports_a_window_station_that_is_not_visible", "--nocapture", "--test-threads=1"])
             .env(DETECT_CHILD, "1").stdin(std::process::Stdio::null()).output().expect("run the copy");
         let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
@@ -982,7 +982,7 @@
             }
             return;
         }
-        let output = std::process::Command::new(std::env::current_exe().expect("the path of this test executable"))
+        let output = crate::quiet_command::quiet_command(std::env::current_exe().expect("the path of this test executable"))
             .args(["the_console_prompt_is_refused_before_anything_is_written", "--nocapture", "--test-threads=1"])
             .env(BEGIN_CHILD, "1").stdin(std::process::Stdio::null()).output().expect("run the copy");
         let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
@@ -1011,7 +1011,7 @@
         }
         // This copy cannot change its own job without affecting the tests beside it, so a copy of the executable is run for each case.
         for (mode, expected) in [("plain", false), ("kill", true)] {
-            let output = std::process::Command::new(std::env::current_exe().expect("the path of this test executable"))
+            let output = crate::quiet_command::quiet_command(std::env::current_exe().expect("the path of this test executable"))
                 .args(["a_process_is_in_a_guard_job_when_the_job_it_is_in", "--nocapture", "--test-threads=1"])
                 .env(JOB_CHILD, mode).stdin(std::process::Stdio::null()).output().expect("run the copy");
             let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
@@ -1405,7 +1405,7 @@
         assert_eq!(Owners::of(handles.clone()).into_handles(), handles, "the same handles come out as went in");
         unsafe { CloseHandle(handles[0]) };
         // A process that started after this one cannot be its parent: a reused identifier is refused.
-        let mut later = std::process::Command::new("cmd").args(["/d", "/c", "ping -n 6 127.0.0.1 >nul"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).spawn().expect("start a later process");
+        let mut later = crate::quiet_command::quiet_command("cmd").args(["/d", "/c", "ping -n 6 127.0.0.1 >nul"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).spawn().expect("start a later process");
         let refusal = Owners::open(&[later.id()]).err().expect("a process that started later is not a starter");
         assert!(refusal.message().contains("its identifier was reused"), "{}", refusal);
         let _ = later.kill();
@@ -2965,7 +2965,7 @@
             println!("OWNER ok");
             return;
         }
-        let output = std::process::Command::new(std::env::current_exe().expect("the path of this test executable"))
+        let output = crate::quiet_command::quiet_command(std::env::current_exe().expect("the path of this test executable"))
             .args(["the_window_that_owns_the_request_is_made_served_and_destroyed", "--nocapture", "--test-threads=1"])
             .env(OWNER_CHILD, "1").stdin(std::process::Stdio::null()).output().expect("run the copy");
         let stdout = String::from_utf8_lossy(&output.stdout).into_owned();

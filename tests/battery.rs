@@ -369,13 +369,13 @@ fn b74_concurrent_guards() {
 }
 
 fn exit_zero_through_the_guard() -> Command {
-    let mut command = Command::new(guard());
+    let mut command = quiet_command(guard());
     command.args(["--timeout", "10", "--", "cmd.exe", "/d", "/c", "exit 0"]);
     command
 }
 
 fn exit_zero_bare() -> Command {
-    let mut command = Command::new("cmd.exe");
+    let mut command = quiet_command("cmd.exe");
     command.args(["/d", "/c", "exit 0"]);
     command
 }
@@ -414,7 +414,7 @@ fn b76_to_b78_efficiency() {
         Ok(previous) => {
             let old = latency(
                 &|| {
-                    let mut command = Command::new(&previous);
+                    let mut command = quiet_command(&previous);
                     command.args(["--timeout", "10", "--", "cmd.exe", "/d", "/c", "exit 0"]);
                     command
                 },
@@ -571,7 +571,7 @@ fn named_install(name: &str) -> (TempDir, String) {
 }
 
 fn hook_as(exe: &str, vendor: &str, input: &[u8]) -> Out {
-    let mut command = Command::new(exe);
+    let mut command = quiet_command(exe);
     command.args(["hook", vendor]);
     exec_with(command, Opts { input: Some(input.to_vec()), ..Opts::default() })
 }
@@ -650,7 +650,7 @@ fn b120_to_b121_context_and_exit_code_under_both_names() {
         let has_context = Json::parse(result.out().trim()).map_or(false, |j| j.get("additional_context").is_some());
         checks.check("B120", &format!("{}: hook cursor-context prints JSON", name), result.code == 0 && has_context, detail(&result));
 
-        let mut command = Command::new(&exe);
+        let mut command = quiet_command(&exe);
         command.args(["--timeout", "10", "--", &exe, "hook", "pretooluse"]);
         let result = exec_with(command, Opts { input: Some(pre("x").into_bytes()), ..Opts::default() });
         checks.check("B121", &format!("{}: hook run under the guard: exit 2 passes through to the host", name), result.code == 2, detail(&result));
@@ -678,7 +678,7 @@ fn b122_denial_text_is_unchanged_under_both_names() {
 
 /// The hook role run as `gate [VENDOR]`, the form that equals `process-tree-guard hook [VENDOR]`.
 fn gate_as(exe: &str, vendor: Option<&str>, input: &[u8]) -> Out {
-    let mut command = Command::new(exe);
+    let mut command = quiet_command(exe);
     if let Some(vendor) = vendor {
         command.arg(vendor);
     }
@@ -844,9 +844,9 @@ fn b125_gate_equals_the_full_command_hook_for_every_vendor() {
     use std::os::windows::ffi::OsStringExt;
     let malformed = std::ffi::OsString::from_wide(&[0xd800]);
     for input in [pre(&good).into_bytes(), pre("echo unbounded").into_bytes()] {
-        let mut full_hook = Command::new(&full);
+        let mut full_hook = quiet_command(&full);
         full_hook.arg("hook").arg(&malformed);
-        let mut gate_hook = Command::new(&gate);
+        let mut gate_hook = quiet_command(&gate);
         gate_hook.arg(&malformed);
         let a = exec_with(full_hook, Opts { input: Some(input.clone()), ..Opts::default() });
         let b = exec_with(gate_hook, Opts { input: Some(input), ..Opts::default() });
@@ -856,7 +856,7 @@ fn b125_gate_equals_the_full_command_hook_for_every_vendor() {
             format!("{} {}", detail(&a), detail(&b)));
     }
     // With no vendor, both read pretooluse.
-    let a = exec_with({ let mut c = Command::new(&full); c.arg("hook"); c }, Opts { input: Some(pre(&good).into_bytes()), ..Opts::default() });
+    let a = exec_with({ let mut c = quiet_command(&full); c.arg("hook"); c }, Opts { input: Some(pre(&good).into_bytes()), ..Opts::default() });
     let b = gate_as(&gate, None, pre(&good).as_bytes());
     let c = gate_as(&gate, None, pre("echo unbounded").as_bytes());
     checks.check("B125", "gate with no vendor equals hook with no vendor: pretooluse", a.code == 0 && b.code == 0 && a.out() == b.out() && c.code == 2, format!("{} {} {}", detail(&a), detail(&b), detail(&c)));
@@ -880,13 +880,13 @@ fn b126_gate_denial_text_exit_code_and_never_running_a_command() {
             format!("{:?} {:?}", one.err(), two.err()));
 
         // The exit code 2 passes through the deadline role to the host.
-        let mut command = Command::new(tree.exe(ROLES[1]));
+        let mut command = quiet_command(tree.exe(ROLES[1]));
         command.args(["--timeout", "10", "--", &gate, "pretooluse"]);
         let result = exec_with(command, Opts { input: Some(pre("x").into_bytes()), ..Opts::default() });
         checks.check("B126", &format!("gate in the {}: run under the deadline role, exit 2 passes through to the host", layout.name()), result.code == 2, detail(&result));
 
         // The gate never runs a command: `--timeout` is read as a vendor name, not a vendor, so the deadline form is a usage refusal, not a denial.
-        let mut command = Command::new(&gate);
+        let mut command = quiet_command(&gate);
         command.args(["--timeout", "5", "--", testkit(), "print", "SHOULD_NOT_RUN"]);
         let result = exec(command);
         checks.check("B126", &format!("gate in the {}: given the deadline form it is refused with the usage text and never runs the command", layout.name()),
@@ -1025,8 +1025,8 @@ fn b130_library_run_by_a_caller_whose_parent_has_already_exited() {
     // The starter exits at once; its child makes the library call a second later and so
     // has no parent to watch. Both calls would otherwise run a minute.
     let start = |result: &Path| {
-        let mut starter = Command::new(testkit());
-        starter.args(["spawn-quiet", "0", "0", testkit(), "lib-run", &text(result), "30", "1", testkit(), "sleep", "60"])
+        let mut starter = quiet_command(testkit());
+        starter.args(["spawn-quiet", "default", "0", testkit(), "lib-run", &text(result), "30", "1", testkit(), "sleep", "60"])
             .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         starter.spawn().expect("start the starter")
     };
@@ -1074,7 +1074,7 @@ fn b131_gate_prints_its_usage_for_help_and_does_not_read_a_payload() {
         }
         // Only the first argument is read as help; a further argument after the vendor is a usage refusal, so the payload is not read (read, it would be denied as the plain vendor call is).
         let result = gate_as(&gate, Some("pretooluse"), payload.as_bytes());
-        let after = exec_with({ let mut c = Command::new(&gate); c.args(["pretooluse", "--help"]); c }, Opts { input: Some(payload.as_bytes().to_vec()), ..Opts::default() });
+        let after = exec_with({ let mut c = quiet_command(&gate); c.args(["pretooluse", "--help"]); c }, Opts { input: Some(payload.as_bytes().to_vec()), ..Opts::default() });
         checks.check("B131", &format!("gate in the {}: help after a vendor is not help, so it is a usage refusal and the payload is not read", layout.name()), result.code == 2 && after.code == 125 && after.err().contains("usage: process-tree-guard-gate") && after.out().trim().is_empty(), format!("{} {}", detail(&result), detail(&after)));
         // A leading `hook` is read as a vendor name: not one of the six, so it is a usage refusal and the payload is not read.
         let leading_hook = gate_as(&gate, Some("hook"), payload.as_bytes());
@@ -1140,10 +1140,10 @@ fn b132_a_client_outside_the_job_is_refused_and_the_deadline_does_not_move() {
     let mut run = start_run(&[], "4", "100", &log);
     checks.check("B132", "the run published a channel name", run.channel.starts_with("\\\\.\\pipe\\process-tree-guard-"), run.channel.clone());
     // The test is not in the run's job: neither the library call nor the extend program can move its deadline.
-    let mut library = Command::new(testkit());
+    let mut library = quiet_command(testkit());
     library.args(["extend-self", "30", "0"]).env(CHANNEL_VARIABLE, &run.channel);
     let library = exec(library);
-    let mut program = Command::new(guard());
+    let mut program = quiet_command(guard());
     program.args(["extend", "30"]).env(CHANNEL_VARIABLE, &run.channel);
     let program = exec(program);
     checks.check("B132", "a request from a process outside the job is refused by the library call and by extend",
@@ -1232,7 +1232,7 @@ fn b135_no_more_instances_of_the_channel_can_be_made_and_its_access_list_is_for_
     // ERROR_ACCESS_DENIED (5) for the first-instance flag; the plain request is refused too, since the four instances the pipe allows exist.
     checks.check("B135", "no second instance of the channel can be made, with or without the first-instance flag",
         squat.code == 0 && squat.out().contains("first-instance 5") && squat.out().lines().any(|l| l.starts_with("plain ") && l != "plain 0"), detail(&squat));
-    let mut who = Command::new("whoami.exe");
+    let mut who = quiet_command("whoami.exe");
     who.args(["/user", "/fo", "csv", "/nh"]);
     let whoami = exec(who);
     let sid = whoami.out().trim().rsplit(',').next().unwrap_or("").trim_matches('"').to_string();
@@ -1312,7 +1312,7 @@ fn b137_a_flood_from_outside_the_job_cannot_push_a_grant_out_of_the_log() {
     while !std::fs::read_to_string(&log).unwrap_or_default().contains("decision=granted") && granted_at.elapsed().as_secs() < 20 {
         nap(0.05);
     }
-    let mut flood = Command::new(testkit());
+    let mut flood = quiet_command(testkit());
     flood.args(["extend-flood", "600", "1"]).env(CHANNEL_VARIABLE, &channel);
     let flood = exec(flood);
     let status = wait_limited(&mut run, 40);

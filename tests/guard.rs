@@ -95,9 +95,9 @@ fn g28_slow_to_exit_descendant_is_gone_when_the_guard_returns() {
         let marker = dir.join("pid.txt");
         let marker_text = text(&marker);
         let result = if mode == "timeout" {
-            guarded("10", &[testkit(), "spawn", "0", "30", testkit(), "bloat", "1024", &marker_text, "60"])
+            guarded("10", &[testkit(), "spawn", "default", "30", testkit(), "bloat", "1024", &marker_text, "60"])
         } else {
-            guarded("60", &[testkit(), "spawn-marked", "0", &marker_text, "30", testkit(), "bloat", "1024", &marker_text, "60"])
+            guarded("60", &[testkit(), "spawn-marked", "default", &marker_text, "30", testkit(), "bloat", "1024", &marker_text, "60"])
         };
         let child = read_id(&marker);
         checks.check("G28", &format!("{} exit code", mode), result.code == expected, format!("exit {} {}", result.code, result.err().trim()));
@@ -146,8 +146,8 @@ fn g25_immediate_owner_exit_kills_child() {
     let marker = dir.join("child.txt");
     let marker_text = text(&marker);
     // The helper plays the owner: it starts the guard with null output and exits as soon as the child's marker exists.
-    let mut command = std::process::Command::new(testkit());
-    command.args(["spawn-marked-quiet", "0", marker_text.as_str(), "15", guard(), "--timeout", "30", "--", testkit(), "mark", marker_text.as_str(), "20"]);
+    let mut command = quiet_command(testkit());
+    command.args(["spawn-marked-quiet", "default", marker_text.as_str(), "15", guard(), "--timeout", "30", "--", testkit(), "mark", marker_text.as_str(), "20"]);
     let owner = exec_with(command, Opts { limit_secs: 30, ..Opts::default() });
     assert_eq!(owner.code, 0, "{}", owner.err());
     let child = read_id(&marker);
@@ -184,7 +184,7 @@ fn named_copy(name: &str) -> (TempDir, String) {
 }
 
 fn run_named(exe: &str, args: &[&str], input: Option<&[u8]>) -> Out {
-    let mut command = Command::new(exe);
+    let mut command = quiet_command(exe);
     command.args(args);
     exec_with(command, Opts { input: input.map(|i| i.to_vec()), ..Opts::default() })
 }
@@ -207,7 +207,7 @@ fn g29_to_g33_both_names_behave_identically() {
         let dir = TempDir::new("g31-");
         let marker = dir.join("pid.txt");
         let marker_text = text(&marker);
-        let result = run_named(&exe, &["--timeout", "5", "--", testkit(), "spawn", "0", "30", testkit(), "mark", &marker_text, "20"], None);
+        let result = run_named(&exe, &["--timeout", "5", "--", testkit(), "spawn", "default", "30", testkit(), "mark", &marker_text, "20"], None);
         let child = read_id(&marker);
         checks.check("G31", &format!("{}: a descendant is dead when the guard returns on a deadline", name),
             result.code == 124 && child.map_or(false, |c| !alive(c)), format!("exit {} child {:?}", result.code, child));
@@ -279,7 +279,7 @@ fn g35_to_g38_deadline_role_behaves_as_the_full_command() {
             let dir = TempDir::new("g36-");
             let marker = dir.join("pid.txt");
             let marker_text = text(&marker);
-            let held = run_named(&exe, &["--timeout", "5", "--", testkit(), "spawn", "0", "30", testkit(), "mark", &marker_text, "20"], None);
+            let held = run_named(&exe, &["--timeout", "5", "--", testkit(), "spawn", "default", "30", testkit(), "mark", &marker_text, "20"], None);
             let child = read_id(&marker);
             checks.check("G36", &format!("{}: the deadline ends the command with 124 and a descendant is dead on return", label),
                 timed_out && held.code == 124 && child.map_or(false, |c| !alive(c)),
@@ -578,7 +578,7 @@ fn g43_library_run_returns_the_command_code_and_124_at_the_deadline() {
     let dir = TempDir::new("g43-");
     for (name, limit, subcommand, argument, expected) in [("code", "5", "exit", "7", "ok 7"), ("deadline", ".3", "sleep", "10", "ok 124")] {
         let result = dir.join(&format!("{}.txt", name));
-        let mut command = Command::new(testkit());
+        let mut command = quiet_command(testkit());
         command.args(["lib-run", &text(&result), limit, "0", testkit(), subcommand, argument]);
         let out = exec(command);
         let outcome = library_outcome(&result);
@@ -629,8 +629,8 @@ fn g44_library_run_ends_the_tree_with_125_when_the_parent_exits_during_the_call(
     let dir = TempDir::new("g44-");
     let (marker, result) = (dir.join("child.txt"), dir.join("cut.txt"));
     // The starter waits until the command has started, then exits.
-    let mut starter = Command::new(testkit());
-    starter.args(["spawn-marked-quiet", "0", &text(&marker), "20", testkit(), "lib-run", &text(&result), "30", "0", testkit(), "mark", &text(&marker), "30"]);
+    let mut starter = quiet_command(testkit());
+    starter.args(["spawn-marked-quiet", "default", &text(&marker), "20", testkit(), "lib-run", &text(&result), "30", "0", testkit(), "mark", &text(&marker), "30"]);
     let out = exec_with(starter, Opts { limit_secs: 40, ..Opts::default() });
     let child = read_id(&marker);
     let outcome = library_outcome(&result);
@@ -676,7 +676,7 @@ fn g45_deadline_role_ends_the_tree_with_125_when_the_process_that_launched_it_ex
 
 /// Run `testkit` with `args` (a library subcommand first) and read what it published at `result`.
 fn library_call(result: &std::path::Path, args: &[&str], input: Option<&[u8]>) -> (Out, Option<String>) {
-    let mut command = Command::new(testkit());
+    let mut command = quiet_command(testkit());
     command.args(args);
     without_deadline_variables(&mut command);
     let out = exec_with(command, Opts { input: input.map(|i| i.to_vec()), ..Opts::default() });
@@ -1187,7 +1187,7 @@ fn g59_extension_arguments_are_checked_before_anything_runs() {
         let result = exec(command);
         checks.check("G59", &format!("extend with the channel variable {:?} exits 125 and says that no run is there to ask", value),
             result.code == 125 && (result.err().contains("does not name an extension channel") || result.err().contains("channel is gone")), shown(&result));
-        let mut command = Command::new(role(ROLES[3]));
+        let mut command = quiet_command(role(ROLES[3]));
         command.args(["--timeout", "5", "--", testkit(), "print", "SHOULD_NOT_RUN"]).env(CHANNEL_VARIABLE, value);
         let result = exec(command);
         checks.check("G59", &format!("the contain role with the channel variable {:?} exits 125 and never runs its command", value),
@@ -1287,7 +1287,7 @@ fn run_unread(args: &[&str], marker: &Path, within: u64, traced: bool) -> (Optio
         kill(&mut guard);
         // Let the tree go too, so a failed run leaves nothing behind.
         if let Some(id) = read_id(marker) {
-            let _ = Command::new("taskkill.exe").args(["/F", "/PID", &id.to_string()]).output();
+            let _ = quiet_command("taskkill.exe").args(["/F", "/PID", &id.to_string()]).output();
         }
     }
     drop(unread);
@@ -1470,7 +1470,7 @@ fn g65_a_client_does_not_wait_for_ever_for_a_run_that_does_not_answer() {
         (wait_for_file(&ready, 20.0), name, server)
     };
     let (up, name, mut server) = silent(1);
-    let mut library = Command::new(testkit());
+    let mut library = quiet_command(testkit());
     library.args(["extend-self", "5", "0"]).env(CHANNEL_VARIABLE, &name);
     let library = exec(library);
     kill(&mut server);
@@ -1495,7 +1495,7 @@ fn g66_a_standard_error_whose_reader_has_gone_does_not_change_the_exit_code() {
     // at once. The guard must still end the tree and return its code (124 for a deadline, 125 for an error, the
     // command's own otherwise), not crash: a crash is 0xC0000409 (3221226505).
     let run = |args: &[&str]| -> (Option<u64>, String) {
-        let mut command = Command::new(testkit());
+        let mut command = quiet_command(testkit());
         command.arg("run-closed-stderr").arg(guard()).args(args);
         let out = exec(command);
         let code = out.out().lines().find_map(|line| line.strip_prefix("exit ")?.trim().parse::<u64>().ok());
@@ -1520,7 +1520,7 @@ fn g66_a_standard_error_whose_reader_has_gone_does_not_change_the_exit_code() {
     // The same for a standard output whose reader has gone: a request that was granted, and the usage text, still
     // exit 0. Printing to it must not panic, which with panic = abort ends the program with a crash code.
     let run_closed_output = |program: &str, args: &[&str]| -> (Option<u64>, String) {
-        let mut command = Command::new(testkit());
+        let mut command = quiet_command(testkit());
         command.arg("run-closed-stdout").arg(program).args(args);
         let out = exec(command);
         let code = out.out().lines().find_map(|line| line.strip_prefix("exit ")?.trim().parse::<u64>().ok());
@@ -1578,7 +1578,7 @@ fn g85_the_trace_does_not_hold_the_tree_past_its_deadline_or_change_the_exit_cod
 
     // A standard error whose reader has gone, with the trace on, still gives the exit code and not a crash.
     let run = |args: &[&str]| -> (Option<u64>, String) {
-        let mut command = Command::new(testkit());
+        let mut command = quiet_command(testkit());
         command.env("PROCESS_GUARD_TRACE", "1").arg("run-closed-stderr").arg(guard()).args(args);
         let out = exec(command);
         let code = out.out().lines().find_map(|line| line.strip_prefix("exit ")?.trim().parse::<u64>().ok());
@@ -1651,7 +1651,7 @@ fn g68_the_guard_writes_each_line_to_standard_error_in_one_call() {
     // guard it starts) makes arrives as one message. A line written in several calls would be several messages, and a
     // log line written between them would be glued to the end of another line (Common Weakness Enumeration, CWE-362).
     let messages = |args: &[&str]| -> (Vec<String>, Option<u64>) {
-        let mut command = Command::new(testkit());
+        let mut command = quiet_command(testkit());
         command.arg("run-message-stderr").arg(guard()).args(args);
         let out = exec(command);
         let lines: Vec<String> = out.out().lines().filter_map(|line| line.strip_prefix("message ")).map(str::to_string).collect();
@@ -1789,7 +1789,7 @@ fn g71_a_reply_out_of_range_is_refused_by_the_client_and_never_crashes_it() {
         checks.check("G71", &format!("{}: extend exits 125 with a reason and does not crash", case),
             up && program.code == 125 && !crashed(&program) && program.err().contains("not understood"), shown(&program));
         let (up, name, mut server) = serve(&reply);
-        let mut library = Command::new(testkit());
+        let mut library = quiet_command(testkit());
         library.args(["extend-self", "5", "0"]).env(CHANNEL_VARIABLE, &name);
         let library = exec(library);
         kill(&mut server);
@@ -2178,7 +2178,7 @@ fn g86_without_an_audit_file_a_grant_that_no_record_can_hold_is_not_made() {
     // A standard error whose reader has gone: the run has 2 units and its command asks for 6. Refused, the run ends at 2 with 124;
     // granted and recorded nowhere, it would have lived to about 6.
     let run_closed = |args: &[&str]| -> (Option<u64>, f64, String) {
-        let mut command = Command::new(testkit());
+        let mut command = quiet_command(testkit());
         command.arg("run-closed-stderr").arg(guard()).args(args);
         let began = std::time::Instant::now();
         let out = exec(command);
@@ -2231,7 +2231,7 @@ fn g86_without_an_audit_file_a_grant_that_no_record_can_hold_is_not_made() {
         console.code == 125 && !marker.exists(), shown(&console));
     // A named pipe that exists and accepts the open is not a file on a disk either: refused with the reason.
     let pipe_name = format!("ptg-g86-{}", std::process::id());
-    let mut host = Command::new(testkit()).args(["pipe-host", pipe_name.as_str(), "60"]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
+    let mut host = quiet_command(testkit()).args(["pipe-host", pipe_name.as_str(), "60"]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
         .expect("start the pipe host");
     let mut ready = String::new();
     let _ = std::io::BufRead::read_line(&mut std::io::BufReader::new(host.stdout.take().expect("pipe host output")), &mut ready);
@@ -3296,7 +3296,7 @@ fn g100_a_guard_whose_parents_have_exited_is_still_refused_as_a_run_that_another
     // guard, and not the chain of names, made the refusal above.
     let control_report = dir.join("control.txt");
     let control_first = orphan_chain(dir.path(), &control_report, &marker);
-    let mut command = Command::new("cmd");
+    let mut command = quiet_command("cmd");
     command.args(["/d", "/c", control_first.as_str()]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     let status = run_status(command, 60);
     let control = std::fs::read_to_string(&control_report).unwrap_or_default();
@@ -3323,7 +3323,7 @@ fn masquerade_chain(dir: &Path, shell: &Path, report: &Path, marker: &Path) -> C
     std::fs::write(&first, format!("@echo off\r\n\"{}\" /d /c \"{}\"\r\n", text(&masquerade), text(&second))).expect("write the first script");
     std::fs::write(&second, format!("@echo off\r\n\"{}\" --extendable --max-extension 86400 --authenticate console --timeout 5 -- \"{}\" mark \"{}\" 20 < nul > \"{}\" 2>&1\r\n",
         guard(), testkit(), text(marker), text(report))).expect("write the second script");
-    let mut command = Command::new(&outer);
+    let mut command = quiet_command(&outer);
     command.args(["/d", "/c", text(&first).as_str()]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     command
 }
@@ -3351,7 +3351,7 @@ fn g101_a_copy_of_a_program_named_explorer_outside_the_windows_folder_does_not_e
 
 /// A command that runs the program at `exe` with `args`.
 fn guard_cmd_of(exe: &str, args: &[&str]) -> Command {
-    let mut command = Command::new(exe);
+    let mut command = quiet_command(exe);
     command.args(args);
     command
 }

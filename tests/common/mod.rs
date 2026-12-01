@@ -24,6 +24,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 #[path = "../support/quiet_command.rs"]
 mod quiet_command;
 pub(crate) use self::quiet_command::quiet_command;
+// The suspension fixture belongs to the guard test crate.
+#[allow(unused_imports)]
+pub(crate) use self::quiet_command::quiet_creation_flags;
 
 #[link(name = "kernel32")]
 extern "system" {

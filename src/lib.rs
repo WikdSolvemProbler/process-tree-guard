@@ -138,6 +138,10 @@ pub(crate) fn file_name_of(image: &str) -> &str {
     image.rsplit(['\\', '/']).next().unwrap_or("")
 }
 
+#[cfg(all(test, windows))]
+#[path = "../tests/support/quiet_command.rs"]
+mod quiet_command;
+
 #[cfg(test)]
 pub(crate) mod test_temp {
     use std::path::PathBuf;

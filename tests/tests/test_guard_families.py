@@ -324,8 +324,9 @@ class F2KillPathTests(unittest.TestCase):
     def test_descendant_tree_dies_with_the_child(self):
         with tempfile.TemporaryDirectory() as tmp:
             marker = os.path.join(tmp, "grandchild.pid")
+            creation_flags = "default" if os.name == "nt" else "0"
             child = drv.testkit(
-                ["spawn", "0", "30", drv.locate("testkit"),
+                ["spawn", creation_flags, "30", drv.locate("testkit"),
                  "mark", marker, "30"])
             exit_code, *_ = drv.guard(["--timeout", "1", "--"] + child)
             self.assertEqual(exit_code, 124)

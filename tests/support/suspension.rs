@@ -9,7 +9,7 @@ use std::os::windows::io::{AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle,
 use std::os::windows::process::CommandExt;
 use std::process::{Child, Command, ExitStatus};
 
-use super::common::{kill, refuse_prompt_in, wait_limited};
+use super::common::{kill, quiet_creation_flags, refuse_prompt_in, wait_limited};
 
 #[path = "thread_acl_probe.rs"]
 mod thread_acl_probe;
@@ -64,7 +64,7 @@ impl TestGuard {
     pub(super) fn spawn(mut command: Command, retain_supervisor: bool) -> io::Result<Self> {
         refuse_prompt_in(&command);
         if retain_supervisor {
-            command.creation_flags(CREATE_SUSPENDED);
+            command.creation_flags(CREATE_SUSPENDED | quiet_creation_flags());
         }
         let mut guard = Self { child: command.spawn()?, supervisor: None };
         if retain_supervisor {

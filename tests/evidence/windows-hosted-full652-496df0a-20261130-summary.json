@@ -1,0 +1,20 @@
+{
+  "schema": "ptg-hosted-windows-full652-evidence-v1",
+  "source_head": "496df0a2a1c53d72b6ecc34bd2af17b3ab3dc08c",
+  "tested_checkout": "61e2a8d3dcf43f4d5556c7a02bd969d4e9a49972",
+  "matching_git_tree": "c69bfbfc3e45a1f2ddfecca21bd52fa798d3cc37",
+  "github_run": 46547846291,
+  "github_job": 142303194480,
+  "github_artifact": 15441162065,
+  "archive": "windows-full652-496df0a-20261130.zip",
+  "archive_bytes": 580828,
+  "archive_sha256": "32f63686803cd790066cfb01a06fef00b7b8c0b3249329717c60f3610493f666",
+  "unique_cases": 652,
+  "passed": 648,
+  "skipped": 4,
+  "failed": 0,
+  "all_certified_at_tested_checkout": true,
+  "post_image_matches": 6,
+  "native_exit": 0,
+  "scope": "First popup-policy increment correctness suite. Does not certify later source changes, complete popup coverage or comparative performance."
+}

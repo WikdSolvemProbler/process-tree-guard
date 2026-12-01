@@ -27,7 +27,7 @@ fn auto_copy() -> (TempDir, String) {
 
 fn bash(line: &str, input: Option<&[u8]>, env: &[(&str, &str)]) -> Out {
     assert!(std::path::Path::new(BASH).exists(), "Git Bash is required at {}", BASH);
-    let mut command = Command::new(BASH);
+    let mut command = quiet_command(BASH);
     command.args(["--noprofile", "--norc", "-c", line]);
     without_deadline_variables(&mut command);
     for (key, value) in env {
@@ -54,7 +54,7 @@ fn u02_subcommand_form() {
 #[test]
 fn u03_command_string_from_powershell_runs_in_powershell() {
     let (_dir, auto) = auto_copy();
-    let mut command = Command::new("powershell.exe");
+    let mut command = quiet_command("powershell.exe");
     command.arg("-NoProfile").arg("-Command").arg(format!("& '{}' 'Write-Output (6*7); exit 4'; exit $LASTEXITCODE", auto));
     let result = exec_with(command, Opts::default());
     assert_eq!(result.code, 4, "{}", result.err());
@@ -64,7 +64,7 @@ fn u03_command_string_from_powershell_runs_in_powershell() {
 #[test]
 fn u04_program_and_arguments() {
     let (_dir, auto) = auto_copy();
-    let mut command = Command::new(&auto);
+    let mut command = quiet_command(&auto);
     command.args([testkit(), "args-exit", "5", "a b", "\"q\""]);
     let result = exec(command);
     assert_eq!(result.code, 5, "{}", result.err());
@@ -103,7 +103,7 @@ fn u06b_legacy_deadline_variable_is_still_read() {
 #[test]
 fn u07_explicit_timeout_and_shell() {
     let (_dir, auto) = auto_copy();
-    let mut command = Command::new(&auto);
+    let mut command = quiet_command(&auto);
     command.args(["--timeout", "0.5", "--shell", "cmd", "ping -n 30 127.0.0.1 >nul"]);
     let result = exec(command);
     assert_eq!(result.code, 124, "{}", result.err());
@@ -115,7 +115,7 @@ fn u08_host_killing_the_shell_kills_the_tree() {
     let dir = TempDir::new("u8-");
     let marker = dir.join("pid");
     let line = format!("'{}' '\"{}\" mark \"{}\" 60'", posix(&auto), posix(testkit()), posix(&text(&marker)));
-    let mut host = Command::new(BASH)
+    let mut host = quiet_command(BASH)
         .args(["--noprofile", "--norc", "-c", line.as_str()])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -156,7 +156,7 @@ fn u09_powershell_hook_rewrites_and_the_rewrite_runs() {
     let auto_exe = copy_guard(&bin, &format!("{}-auto", NAMES[0]));
     let auto_posix = posix(&auto_exe);
     let run_hook = |body: &str| {
-        let mut command = Command::new(&hook_exe);
+        let mut command = quiet_command(&hook_exe);
         command.args(["hook", "powershell-auto"]);
         exec_with(command, Opts { input: Some(body.as_bytes().to_vec()), limit_secs: 30, ..Opts::default() })
     };
@@ -178,7 +178,7 @@ fn u09_powershell_hook_rewrites_and_the_rewrite_runs() {
     assert!(Json::parse(b.out().trim()).map_or(false, |j| j.is_empty_object()), "second pass: {}", b.out());
 
     // (c) The rewrite runs in PowerShell with output and exit code intact.
-    let mut shell_command = Command::new("powershell.exe");
+    let mut shell_command = quiet_command("powershell.exe");
     shell_command.arg("-NoProfile").arg("-Command").arg(&command);
     let c = exec_with(shell_command, Opts::default());
     assert_eq!(c.code, 9, "{}", c.err());
@@ -196,7 +196,7 @@ fn u09_powershell_hook_rewrites_and_the_rewrite_runs() {
     // (e) The host must get a blocking status if it cannot receive a rewrite.
     let input_file = dir.join("hook-input.json");
     std::fs::write(&input_file, payload("bypassPermissions", r#""Write-Output test""#)).unwrap();
-    let mut silent = Command::new(&hook_exe);
+    let mut silent = quiet_command(&hook_exe);
     silent.args(["hook", "powershell-auto"])
         .stdin(std::fs::File::open(input_file).unwrap())
         .stdout(Stdio::null())
@@ -215,7 +215,7 @@ fn u10_to_u13_errors_return_125() {
         ("U13", &["   "]),
     ];
     for (id, args) in cases {
-        let mut command = Command::new(&auto);
+        let mut command = quiet_command(&auto);
         command.args(args);
         let result = exec(command);
         checks.check(id, &format!("arguments {:?}", args), result.code == 125, format!("exit {}", result.code));
@@ -237,11 +237,11 @@ fn u14_to_u16_both_automatic_names() {
             result.code == 3 && result.out().contains("42"), format!("exit {} {}", result.code, result.err().trim()));
 
         // U15: a program and its arguments, and the argument error.
-        let mut command = Command::new(&auto);
+        let mut command = quiet_command(&auto);
         command.args([testkit(), "args-exit", "5", "a b", "\"q\""]);
         let result = exec(command);
         let decoded = Json::parse(result.out().trim()).and_then(|j| j.strings());
-        let none = exec(Command::new(&auto));
+        let none = exec(quiet_command(&auto));
         checks.check("U15", &format!("{}-auto: program and arguments, and no arguments is 125", name),
             result.code == 5 && decoded == Some(vec!["a b".to_string(), "\"q\"".to_string()]) && none.code == 125,
             format!("exit {} {:?} no arguments {}", result.code, result.out(), none.code));
@@ -258,7 +258,7 @@ fn u14_to_u16_both_automatic_names() {
 
 /// Run a three second sleeper under an automatic copy with exactly these deadline variables set.
 fn sleeper_with(auto: &str, env: &[(&str, &str)]) -> Out {
-    let mut command = Command::new(auto);
+    let mut command = quiet_command(auto);
     command.args([testkit(), "sleep", "3"]);
     without_deadline_variables(&mut command);
     for (key, value) in env {
@@ -315,7 +315,7 @@ fn u18_powershell_hook_under_every_name() {
         let other_auto_posixes: Vec<String> = others.iter().map(|other| posix(&text(&bin.join(format!("{}-auto.exe", other))))).collect();
         let other_exe_posixes: Vec<String> = others.iter().map(|other| posix(&text(&bin.join(format!("{}.exe", other))))).collect();
         let run_hook = |command_json: &str| {
-            let mut command = Command::new(&hook_exe);
+            let mut command = quiet_command(&hook_exe);
             command.args(["hook", "powershell-auto"]);
             let body = payload("bypassPermissions", command_json);
             exec_with(command, Opts { input: Some(body.into_bytes()), limit_secs: 30, ..Opts::default() })
@@ -329,7 +329,7 @@ fn u18_powershell_hook_under_every_name() {
         // The rewrite names the wrapper of the executable's own name and runs with output and exit code intact.
         let a = run_hook(r#""Write-Output ('ü' + (6*7)); exit 9""#);
         let command = rewritten_of(&a).unwrap_or_default();
-        let mut shell_command = Command::new("powershell.exe");
+        let mut shell_command = quiet_command("powershell.exe");
         shell_command.arg("-NoProfile").arg("-Command").arg(&command);
         let ran = exec_with(shell_command, Opts::default());
         checks.check("U18", &format!("{}: the rewrite names {}-auto.exe and runs", name, name),
@@ -380,14 +380,14 @@ fn u19_deadline_role_in_automatic_mode_behaves_as_the_full_command() {
                 result.code == 3 && result.out().contains("42"), format!("exit {} {}", result.code, result.err().trim()));
 
             // A program and its arguments, and the argument error.
-            let mut command = Command::new(&exe);
+            let mut command = quiet_command(&exe);
             if subcommand {
                 command.arg("auto");
             }
             command.args([testkit(), "args-exit", "5", "a b", "\"q\""]);
             let result = exec(command);
             let decoded = Json::parse(result.out().trim()).and_then(|j| j.strings());
-            let mut bare = Command::new(&exe);
+            let mut bare = quiet_command(&exe);
             if subcommand {
                 bare.arg("auto");
             }
@@ -430,7 +430,7 @@ fn u21_gate_powershell_hook_rewrites_to_the_deadline_wrapper_beside_it() {
         let b64 = base64(b"echo OK");
         let wrapped = |path: &str| format!("& '{}' --shell powershell --command-b64 {}; exit $LASTEXITCODE", path, b64);
         let run_hook = |command_json: &str| {
-            let mut command = Command::new(&gate);
+            let mut command = quiet_command(&gate);
             command.arg("powershell-auto");
             exec_with(command, Opts { input: Some(payload("bypassPermissions", command_json).into_bytes()), limit_secs: 30, ..Opts::default() })
         };
@@ -444,7 +444,7 @@ fn u21_gate_powershell_hook_rewrites_to_the_deadline_wrapper_beside_it() {
         // The rewrite names process-tree-guard-deadline-auto.exe in the gate's own folder and runs with output and exit code intact.
         let a = run_hook(r#""Write-Output ('ü' + (6*7)); exit 9""#);
         let command = rewritten_of(&a).unwrap_or_default();
-        let mut shell_command = Command::new("powershell.exe");
+        let mut shell_command = quiet_command("powershell.exe");
         shell_command.arg("-NoProfile").arg("-Command").arg(&command);
         let ran = exec_with(shell_command, Opts::default());
         checks.check("U21", &format!("{}: the rewrite names the deadline role's automatic copy beside it and runs", label),
@@ -493,7 +493,7 @@ fn u22_a_missing_automatic_copy_is_named_in_the_rewrite_and_the_command_does_not
             let wrapper = posix(&exe.replace(&format!("{}.exe", program_name), &format!("{}.exe", wrapper_name)));
             let label = format!("{} in the {}", program, layout.name());
             let run_hook = |command_json: &str| {
-                let mut command = Command::new(&exe);
+                let mut command = quiet_command(&exe);
                 command.args(&args);
                 exec_with(command, Opts { input: Some(payload("bypassPermissions", command_json).into_bytes()), limit_secs: 30, ..Opts::default() })
             };
@@ -509,7 +509,7 @@ fn u22_a_missing_automatic_copy_is_named_in_the_rewrite_and_the_command_does_not
                 a.code == 0 && command.starts_with(&format!("& '{}' --shell powershell --command-b64 ", wrapper)), format!("exit {} {}", a.code, a.out().trim()));
 
             // The rewritten line runs nothing: the original command never executes.
-            let mut shell_command = Command::new("powershell.exe");
+            let mut shell_command = quiet_command("powershell.exe");
             shell_command.arg("-NoProfile").arg("-Command").arg(&command);
             let ran = exec_with(shell_command, Opts::default());
             checks.check("U22", &format!("{}: the rewritten line does not run the command", label),
@@ -615,7 +615,7 @@ fn u25_a_guard_run_as_the_command_of_automatic_mode_is_a_run_that_another_guard_
 
 /// A command that runs the program at `exe` with `args`.
 fn guard_cmd_of(exe: &str, args: &[&str]) -> Command {
-    let mut command = Command::new(exe);
+    let mut command = quiet_command(exe);
     command.args(args);
     command
 }

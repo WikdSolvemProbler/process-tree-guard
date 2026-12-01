@@ -10,16 +10,22 @@ extern "system" {
     fn GetConsoleCP() -> u32;
 }
 
-/// An ordinary test helper inherits an attached console. From a caller with
-/// no console, avoid allocating one unless the run explicitly permits it.
-/// Fixtures that test console creation choose their own flags.
-pub(crate) fn quiet_command(program: impl AsRef<OsStr>) -> Command {
+/// Preserve existing console attachment. Avoid allocating a console for an
+/// ordinary child of a caller without one unless the run explicitly permits it.
+pub(crate) fn quiet_creation_flags() -> u32 {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let mut command = Command::new(program);
     if std::env::var_os("PTG_TEST_ALLOW_TERMINAL_POPUPS").as_deref() != Some(OsStr::new("1"))
         && unsafe { GetConsoleCP() } == 0
     {
-        command.creation_flags(CREATE_NO_WINDOW);
+        CREATE_NO_WINDOW
+    } else {
+        0
     }
+}
+
+/// Fixtures that test console creation choose their own flags.
+pub(crate) fn quiet_command(program: impl AsRef<OsStr>) -> Command {
+    let mut command = Command::new(program);
+    command.creation_flags(quiet_creation_flags());
     command
 }

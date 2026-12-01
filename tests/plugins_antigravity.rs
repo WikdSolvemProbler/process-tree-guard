@@ -23,7 +23,6 @@ mod common;
 
 use common::*;
 use std::os::windows::process::CommandExt;
-use std::process::Command;
 
 /// A private install: `<root>/bin/<name>.exe` and, unless left out,
 /// `<root>/bin/<name>-auto.exe`, with forward slash spellings of both.
@@ -73,7 +72,7 @@ fn make_install_as(prefix: &str, name: &str, with_auto: bool) -> Install {
 }
 
 fn run_hook(hook: &str, vendor: &str, body: &[u8]) -> Out {
-    let mut command = Command::new(hook);
+    let mut command = quiet_command(hook);
     command.args(["hook", vendor]);
     exec_with(command, Opts { input: Some(body.to_vec()), limit_secs: 60, ..Opts::default() })
 }
@@ -412,7 +411,7 @@ const AUTO_TIMEOUT: &str = "PROCESS_TREE_GUARD_AUTO_TIMEOUT";
 /// `powershell -Command LINE` with no explicit exit, any non-zero exit code of the
 /// wrapper (124 included) reads as 1, whereas an unwrapped PowerShell `exit 9` reads 9.
 fn powershell_with(line: &str, collect_exit: bool, env: &[(&str, &str)]) -> Out {
-    let mut command = Command::new("powershell.exe");
+    let mut command = quiet_command("powershell.exe");
     let text = if collect_exit { format!("{}; exit $LASTEXITCODE", line) } else { line.to_string() };
     command.arg("-NoProfile").arg("-Command").arg(text);
     without_deadline_variables(&mut command);
@@ -429,7 +428,7 @@ fn powershell(line: &str, env: &[(&str, &str)]) -> Out {
 
 fn bash(line: &str, env: &[(&str, &str)]) -> Out {
     assert!(std::path::Path::new(BASH).exists(), "Git Bash is required at {}", BASH);
-    let mut command = Command::new(BASH);
+    let mut command = quiet_command(BASH);
     command.args(["--noprofile", "--norc", "-c", line]);
     without_deadline_variables(&mut command);
     for (key, value) in env {
@@ -439,7 +438,7 @@ fn bash(line: &str, env: &[(&str, &str)]) -> Out {
 }
 
 fn cmd(line: &str, env: &[(&str, &str)]) -> Out {
-    let mut command = Command::new("cmd.exe");
+    let mut command = quiet_command("cmd.exe");
     command.raw_arg(format!("/d /s /c \"{}\"", line));
     without_deadline_variables(&mut command);
     for (key, value) in env {
@@ -788,7 +787,7 @@ fn plain_tree(layout: Layout, prefix: &str) -> Tree {
 
 /// The hook role run as `gate VENDOR`, which equals `process-tree-guard hook VENDOR`.
 fn run_gate(gate: &str, vendor: &str, body: &[u8]) -> Out {
-    let mut command = Command::new(gate);
+    let mut command = quiet_command(gate);
     command.arg(vendor);
     exec_with(command, Opts { input: Some(body.to_vec()), limit_secs: 60, ..Opts::default() })
 }
@@ -943,7 +942,7 @@ fn a36_files_are_found_beside_the_program_and_never_through_path_or_the_current_
     let search_path = format!("{};{}", decoy.text(), std::env::var("PATH").unwrap_or_default());
     // Runs a program with the decoy folder first on PATH and as the current folder.
     let run = |exe: &str, args: &[&str], body: &[u8]| {
-        let mut command = Command::new(exe);
+        let mut command = quiet_command(exe);
         command.args(args).env("PATH", &search_path).current_dir(decoy.path());
         exec_with(command, Opts { input: Some(body.to_vec()), limit_secs: 60, ..Opts::default() })
     };
@@ -1137,7 +1136,7 @@ fn a41_a_denial_exits_2_whether_or_not_its_output_can_be_written() {
     // has already gone and an empty standard input, which every denying vendor denies.
     let tree = plain_tree(Layout::Install, "agc-");
     let run = |program: &str, helper: &str, args: &[&str]| -> Option<u64> {
-        let mut command = Command::new(testkit());
+        let mut command = quiet_command(testkit());
         command.arg(helper).arg(program).args(args);
         exec(command).out().lines().find_map(|line| line.strip_prefix("exit ")?.trim().parse::<u64>().ok())
     };
