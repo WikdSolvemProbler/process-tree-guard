@@ -8,7 +8,7 @@
 # What it does, in order, and nothing is installed when any check fails:
 # 1. Reads the machine: 64-bit Windows on x86-64 runs the programs natively; Windows on Arm64
 #    runs the native aarch64 programs when the release has them and otherwise the x86-64
-#    programs through its built-in x64 emulation; 32-bit Windows is refused.
+#    programs when Windows supports x64 emulation; 32-bit Windows is refused.
 # 2. Downloads the latest release zip (or the version in $env:PTG_VERSION, for example 0.5.0)
 #    and checks the zip and every file in it against the release's SHA256SUMS. The build
 #    that was chosen is printed.
@@ -40,7 +40,6 @@ $bin = Join-Path $root "bin"
 $libexec = Join-Path $root "libexec"
 
 # 1. The machine.
-if (-not [Environment]::Is64BitOperatingSystem) { throw "process-tree-guard needs 64-bit Windows." }
 # On Windows on Arm, x64 PowerShell can report the emulated architecture.
 if (-not ('ProcessTreeGuard.Installer.WindowsArchitecture' -as [type])) {
     Add-Type -TypeDefinition @'
@@ -56,6 +55,26 @@ namespace ProcessTreeGuard.Installer
 
         [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
         private static extern int IsWow64Process2(IntPtr process, out ushort processMachine, out ushort nativeMachine);
+
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        private static extern int GetMachineTypeAttributes(ushort machine, out uint attributes);
+
+        public static bool CanRunX64()
+        {
+            uint attributes;
+            try
+            {
+                int result = GetMachineTypeAttributes(0x8664, out attributes);
+                if (result != 0)
+                    throw new InvalidOperationException("Cannot query Windows x64 emulation support. HRESULT 0x" + result.ToString("X8"));
+                return (attributes & 1) != 0; // UserEnabled
+            }
+            catch (EntryPointNotFoundException)
+            {
+                // Windows 10 on Arm supports x86 emulation only.
+                return false;
+            }
+        }
 
         public static string GetNativeArchitecture()
         {
@@ -82,6 +101,10 @@ namespace ProcessTreeGuard.Installer
 '@
 }
 $arch = [ProcessTreeGuard.Installer.WindowsArchitecture]::GetNativeArchitecture()
+# Older 32-bit .NET can report a 32-bit OS on Arm64. Prefer Windows' native result.
+if ($arch -notin @("AMD64", "ARM64") -and -not [Environment]::Is64BitOperatingSystem) {
+    throw "process-tree-guard needs 64-bit Windows."
+}
 if (-not $arch) {
     # IsWow64Process2 is unavailable before Windows 10 version 1709.
     $arch = $env:PROCESSOR_ARCHITEW6432
@@ -107,8 +130,10 @@ if ($arch -eq "ARM64") {
     if ($release.assets | Where-Object { $_.name -eq $nativeName }) {
         $zipName = $nativeName
         Write-Host "Build chosen: aarch64-pc-windows-msvc, native Arm64 programs."
-    } else {
+    } elseif ([ProcessTreeGuard.Installer.WindowsArchitecture]::CanRunX64()) {
         Write-Host "Build chosen: x86_64-pc-windows-msvc; this release has no aarch64 zip, so the programs run through Windows x64 emulation."
+    } else {
+        throw "Release v$version has no native Arm64 ZIP and this Windows installation does not support x64 emulation."
     }
 } elseif ($arch -eq "AMD64") {
     Write-Host "Build chosen: x86_64-pc-windows-msvc, native x86-64 programs."

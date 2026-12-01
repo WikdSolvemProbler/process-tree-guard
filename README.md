@@ -60,7 +60,7 @@ At the deadline, the guard closes the job and Windows ends every process in it.
 
 ## Quick start
 
-**1. Install.** The installer selects the native Windows build for x86-64 or Arm64. On Arm64 it falls back to x64 emulation when the release lacks an Arm64 ZIP. It verifies the archive and its files, sets up automatic mode, and adds the programs to your PATH. For supported install paths, it writes hook templates for detected coding agents under the installation’s `hooks` folder. Merge the desired template into your agent’s settings to enable it.
+**1. Install.** The installer selects the native Windows build for x86-64 or Arm64. On Arm64 it uses an x64 ZIP only when the release lacks an Arm64 ZIP and Windows supports x64 emulation. It verifies the archive and its files, sets up automatic mode, and adds the programs to your PATH. For supported install paths, it writes hook templates for detected coding agents under the installation’s `hooks` folder. Merge the desired template into your agent’s settings to enable it.
 
 Download the installer, read it if you like, then run it:
 
@@ -444,11 +444,9 @@ installation, default Linux dispatch and performance remain unqualified.
 
 ## Results
 
-The [latest 29 November exploratory Windows capture](tests/benchmark/windows-20261129-q307/README.md) completed all 1,940 slots and 54 overhead observations. The guard met 419 of 420 measured slot expectations; one deep-tree fixture published 35 of 40 requested processes and remains unqualified. Its eligible marginal medians were lowest in the four main timing groups, but the closest comparison had mixed individual results and does not establish consistent speed superiority. CPU-cost losses, other findings and an unevaluated gate keep the formal verdict incomplete. Forced outer cleanup earns no natural-cleanup credit. Exact measured executables, privacy-filtered observations and reproduction instructions are published with the capture. The [previous capture](tests/benchmark/windows-20261129-dadde440/README.md) remains unchanged.
+The 1 December Windows comparison preserved all 1,940 historical slots and 1,024 independently supervised short-command trials. With the observer off, the guard’s median was 9.14 ms lower than SysPrims in NO_WINDOW mode and 1.42 ms higher than Nuewframe in DETACHED mode. Neither p95 comparison established a winner. The report includes uncertainty, failures and instructions for replaying the published measurements. [Windows benchmark results](tests/benchmark/README.md#short-commands-with-independent-windows-job-supervision)
 
-The [later Windows Python harness run](tests/evidence/windows-current-full651-20261129-summary.json) recorded 647 passed, four skipped and zero failures. Its summary identifies the retained test executables and the limits of that result.
-
-A [separate outer-Job diagnostic](tests/evidence/windows-outer-job-console-member-20261129-summary.json) identified a console-host member in one malformed-timeout refusal. It does not identify the members in other campaign rows or establish a product defect.
+The Windows x64 suite at `d44ea3c` recorded 648 passes, four skips and zero failures. An earlier 64-command concurrency failure remains unexplained. The test now reports the native error for every mismatched exit. [CI run and artifacts](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46696756796)
 
 Results of the release test run for 0.5.0, Wednesday, 04NOV2026. The logs are attached to the v0.5.0 release.
 

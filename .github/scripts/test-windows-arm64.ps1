@@ -58,7 +58,7 @@ if (-not ($output -match '^test result: ok\. 6 passed; 0 failed; 0 ignored;')) {
     throw 'Unexpected native integration test totals.'
 }
 
-# Exercise the actual installer's first download with the architecture seen by an emulated shell.
+# Check the first download on native Arm64 with a misleading architecture environment variable.
 & {
     $saved = $env:PROCESSOR_ARCHITEW6432
     try {
@@ -70,14 +70,17 @@ if (-not ($output -match '^test result: ok\. 6 passed; 0 failed; 0 ignored;')) {
         }
         function Invoke-WebRequest($Uri) {
             if ($Uri -cne $names[0]) { throw "Installer selected $Uri on native Arm64." }
-            throw [OperationCanceledException]::new('Verified native Arm64 asset selection')
+            throw [OperationCanceledException]::new('Asset selection verified')
         }
-        try {
-            & (Join-Path $PSScriptRoot '../../install.ps1')
-            throw 'Installer did not request the expected release asset.'
-        } catch [OperationCanceledException] {
-            if ($_.Exception.Message -cne 'Verified native Arm64 asset selection') { throw }
-            Write-Output $_.Exception.Message
+        foreach ($nativeAvailable in @($true, $false)) {
+            if (-not $nativeAvailable) { $names = $names[1..2] }
+            try {
+                & (Join-Path $PSScriptRoot '../../install.ps1')
+                throw 'Installer did not request the expected release asset.'
+            } catch [OperationCanceledException] {
+                if ($_.Exception.Message -cne 'Asset selection verified') { throw }
+                Write-Output "Verified Arm64 installer selection: $($names[0])"
+            }
         }
     } finally {
         $env:PROCESSOR_ARCHITEW6432 = $saved
