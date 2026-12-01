@@ -2679,6 +2679,8 @@ mod deadline;
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu", ptg_linux_ordinary_build))]
 pub use sys::ordinary_linux;
+#[cfg(any(windows, all(target_os = "linux", target_arch = "x86_64", target_env = "gnu", ptg_linux_ordinary_build)))]
+pub use deadline::MAX_SECONDS;
 "#;
     let service_cfg = counted(&["ptg_linux_separate_service_build"]);
     let ordinary_cfg = counted(&["ptg_linux_ordinary_build"]);
@@ -2710,7 +2712,7 @@ fn main() {
     expected_service_cfg.push(("ptg.rs".to_string(), 2));
     checks.check("G93", "the Linux build cfgs are confined to the CLI entries, Windows-only command refusals, backend selector and ordinary library exports",
         service_cfg == expected_service_cfg && windows_roles_match && full_entries_match
-            && ordinary_cfg == [("lib".to_string(), 2), ("sys".to_string(), 2)]
+            && ordinary_cfg == [("lib".to_string(), 3), ("sys".to_string(), 2)]
             && module_source("lib").contains(ordinary_export), format!("{:?} / {:?}", service_cfg, ordinary_cfg));
     let build_source = include_str!("../build.rs").replace("\r\n", "\n");
     let native_gate = r#"    if !is_windows && env::var_os("CARGO_FEATURE_LINUX_SEPARATE_SERVICE").is_some() {
