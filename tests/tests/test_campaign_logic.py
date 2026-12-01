@@ -3802,7 +3802,7 @@ class StoppedCampaignTests(unittest.TestCase):
             run_dir = os.path.join(out, "stopped")
             seen = {}
 
-            def fake_slot(slot, _config):
+            def fake_slot(slot, slot_config):
                 if "manifest" not in seen:
                     with open(os.path.join(run_dir, "run.json"),
                               encoding="utf-8") as handle:
@@ -3813,9 +3813,10 @@ class StoppedCampaignTests(unittest.TestCase):
                 record = measured(slot.arm, 50.0, path=slot.path,
                                   context=slot.context, rep=slot.rep,
                                   kind=slot.kind)
-                record["slot_job"] = {
-                    "active_before": 0, "terminated": False, "active_after": 0,
-                }
+                if slot_config["_windows_slot_jobs"]:
+                    record["slot_job"] = {
+                        "active_before": 0, "terminated": False, "active_after": 0,
+                    }
                 return record
 
             original = harness_mod.run_slot
