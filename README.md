@@ -389,12 +389,14 @@ enrollment, policy and descriptor context. Only conditions actually observed by
 the implementation can be refused; the caller must uphold the dynamic safety
 obligations.
 
-`Ok(Outcome::Unconfirmed(_))` reports that the component could not
-establish a complete native outcome. After this result or `Err`, keep the
-surrounding finite owned supervision and cleanup context until independent
-settlement. Before retrying or reusing that context, confirm that descendants
-and helper actors have retired and that the caller has recovered exclusive
-child-wait custody.
+`Err` reports a Rust validation or owner-capture failure before native launch.
+`Outcome::NotStarted(errno)` reports a native setup failure before the first
+child-creation attempt, for example when the required helper is missing.
+`Outcome::ExecRefused(errno)` reports that the guard started, the payload's
+exec failed, and the guard verified settlement. Both can carry `ENOENT`.
+After `Outcome::Unconfirmed(errno)`, keep the surrounding finite supervision
+until independent observation confirms that descendants and helpers have
+retired and that the caller has recovered exclusive child-wait custody.
 
 The [Cargo build evidence](tests/evidence/linux-ordinary-cargo-build-20261127-summary.json)
 covers compilation, downstream linkage, emitted-code inspection and package

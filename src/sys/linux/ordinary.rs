@@ -59,6 +59,9 @@ pub enum Outcome {
     OwnerEnded,
     /// Native execution of the original command was rejected with this error.
     ExecRefused(i32),
+    /// Native setup failed before this invocation attempted to create its first child.
+    /// Carries the positive Linux errno.
+    NotStarted(i32),
     /// The component could not establish a complete native outcome.
     Unconfirmed(i32),
 }
@@ -81,11 +84,12 @@ pub enum Outcome {
 /// custody while this call owns it. The caller must retain the enrolled policy
 /// and descriptor context until the call returns.
 ///
-/// Neither `Ok(Outcome::Unconfirmed(_))` nor `Err` alone establishes
-/// complete cleanup. In either case, keep the surrounding finite owned
-/// supervision and cleanup context until settlement is established
-/// independently. Do not retry or reuse the child-wait context merely
-/// because this call returned.
+/// An `Err` occurs during Rust validation or owner capture, before native launch.
+/// `Ok(Outcome::NotStarted(_))` identifies a native setup failure before the
+/// first child-creation attempt. Both guarantees apply only to this invocation.
+/// For `Ok(Outcome::Unconfirmed(_))`, retain the surrounding finite supervision
+/// until independent settlement establishes that the helper and descendants
+/// have retired and that the caller has recovered exclusive child-wait custody.
 pub unsafe fn run_manual(program: &Path, argv: &[OsString], seconds: f64) -> Result<Outcome, GuardError> {
     if !program.is_absolute() {
         return Err(GuardError("ordinary Linux requires an absolute executable path".into()));
@@ -100,6 +104,7 @@ pub unsafe fn run_manual(program: &Path, argv: &[OsString], seconds: f64) -> Res
         Native::TimedOut => Outcome::TimedOut,
         Native::OwnerEnded => Outcome::OwnerEnded,
         Native::ExecRefused(error) => Outcome::ExecRefused(error),
+        Native::NotStarted(error) => Outcome::NotStarted(error),
         Native::Unconfirmed(error) => Outcome::Unconfirmed(error),
     })
 }

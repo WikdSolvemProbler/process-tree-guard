@@ -8,6 +8,10 @@ The watchdog and reaper retain physical cgroup cleanup. The intake and boundary 
 
 ## Current qualification
 
+One enrolled x86-64 VM verified the distinction between two `ENOENT` results. With the helper absent, the public API returned `NotStarted(2)`. After installation, an oversized argument list returned `NotStarted(7)` and a missing payload returned `ExecRefused(2)`. Each caller joined and the enrolled cgroup was empty after each call. The normal payload returned `Exited(7)` with its 18 input bytes, EOF, both output streams, empty argument and non-UTF-8 argument verified. The cgroup retired and the VM exited 0. The original host validator exited 1 after it read a variable before assignment. A corrected offline replay verified all four cases from the original recording.
+
+The consumer SHA-256 was `1848f3b58c65531f8a287bb3569f955e7ab47bcefb9aab61dc69433682098c6a` and the helper SHA-256 was `e8ddbd590fabdb681a42ade66102599f6a92f1577973df73edcd57f7832ce384`. The no-child guarantee comes from recording the first spawn attempt in the caller. An empty cgroup after return alone cannot establish it.
+
 The [compile and link record](../../../evidence/linux-protected-intake-compile-20261129-summary.json) identifies the exact 16 changed native source files, complete package, compiler outputs and linked artifacts. All 45 build and inspection commands completed successfully. The record preserves the earlier transport and compiler failures and their corrections.
 
 The table records one enrolled x86-64 Manual case per outcome on protected-intake revision 004. Each record identifies its separately linked caller and helper artifacts.

@@ -13,6 +13,7 @@ struct ptg220_bootstrap {
     int deadline;
     const int *owners;
     unsigned int owner_count;
+    int spawn_attempted;
     int granted;
 };
 

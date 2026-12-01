@@ -119,7 +119,11 @@ int ptg220_bootstrap_begin(uint64_t deadline_ns, const int *owner_pidfds, unsign
         if (changed < 0) status = (int)changed;
         else masked = 1;
     }
-    if (status == 0) status = ptg220_bootstrap_spawn(&state->intake, child);
+    if (status == 0) {
+        /* From this point, a failure alone cannot establish that no child was born. */
+        state->spawn_attempted = 1;
+        status = ptg220_bootstrap_spawn(&state->intake, child);
+    }
     long restoration = 0;
     if (masked) restoration = native(SYS_rt_sigprocmask, SIG_SETMASK, (long)&original_mask,
                                      0, sizeof(original_mask), 0);

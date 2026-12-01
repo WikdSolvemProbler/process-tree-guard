@@ -14,6 +14,8 @@ enum ptg220_outcome {
     PTG220_TIMED_OUT = 3,
     PTG220_OWNER_ENDED = 4,
     PTG220_EXEC_REFUSED = 5,
+    /* Local caller failure only. The helper wire accepts outcomes 1 through 5. */
+    PTG220_NOT_STARTED = 6,
 };
 
 struct ptg220_result {

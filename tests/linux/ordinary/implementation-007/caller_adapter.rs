@@ -14,6 +14,7 @@ pub(super) enum OrdinaryOutcome {
     TimedOut,
     OwnerEnded,
     ExecRefused(i32),
+    NotStarted(i32),
     Unconfirmed(i32),
 }
 
@@ -50,6 +51,35 @@ struct NativeResult {
 
 const _: () = assert!(std::mem::size_of::<NativeResult>() == 56);
 const _: () = assert!(crate::deadline::MAX_SECONDS == 86_400.0);
+
+impl NativeResult {
+    fn decode(&self, code: c_int) -> OrdinaryOutcome {
+        const EPROTO: c_int = 71; // x86-64 GNU/Linux
+        const NOT_STARTED: c_int = 6; // Local ptg220_run outcome, never a helper message.
+        if code != 0 {
+            if self.guard_errno <= 0 || self.guard_errno.checked_neg() != Some(code) {
+                return OrdinaryOutcome::Unconfirmed(EPROTO);
+            }
+            return match self.outcome {
+                NOT_STARTED if self.value == 0 && self.worker_wait.called == 0 =>
+                    OrdinaryOutcome::NotStarted(self.guard_errno),
+                0 => OrdinaryOutcome::Unconfirmed(self.guard_errno),
+                _ => OrdinaryOutcome::Unconfirmed(EPROTO),
+            };
+        }
+        if self.guard_errno != 0 {
+            return OrdinaryOutcome::Unconfirmed(EPROTO);
+        }
+        match self.outcome {
+            1 => OrdinaryOutcome::Exited(self.value),
+            2 => OrdinaryOutcome::Signaled(self.value),
+            3 => OrdinaryOutcome::TimedOut,
+            4 => OrdinaryOutcome::OwnerEnded,
+            5 => OrdinaryOutcome::ExecRefused(self.value),
+            _ => OrdinaryOutcome::Unconfirmed(EPROTO),
+        }
+    }
+}
 
 #[repr(C)]
 struct OwnerIdentity {
@@ -108,17 +138,6 @@ pub(super) fn run_ordinary(
         // The C caller returns a new, sealed CLOEXEC descriptor owned by this result.
         Some(unsafe { OwnedFd::from_raw_fd(native.evidence_fd) })
     };
-    let outcome = if code != 0 {
-        OrdinaryOutcome::Unconfirmed(native.guard_errno)
-    } else {
-        match native.outcome {
-            1 => OrdinaryOutcome::Exited(native.value),
-            2 => OrdinaryOutcome::Signaled(native.value),
-            3 => OrdinaryOutcome::TimedOut,
-            4 => OrdinaryOutcome::OwnerEnded,
-            5 => OrdinaryOutcome::ExecRefused(native.value),
-            _ => return Err("ordinary Linux returned an unknown terminal outcome".into()),
-        }
-    };
+    let outcome = native.decode(code);
     Ok(OrdinaryRun { outcome, evidence })
 }

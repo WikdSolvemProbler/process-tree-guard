@@ -417,6 +417,12 @@ static int drain_unexpected_adoption(int hard, uint64_t cutoff, struct ptg220_ev
     }
 }
 
+static int refuse_before_spawn(struct ptg220_result *result, int status) {
+    result->outcome = PTG220_NOT_STARTED;
+    result->guard_errno = -status;
+    return status;
+}
+
 int ptg220_run(const char *path, char *const argv[], char *const envp[],
                uint64_t deadline_ns, const int *original_owner_pidfds, unsigned int owner_count,
                const struct ptg220_owner_identity *originals, unsigned int owner_mode,
@@ -427,21 +433,14 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
     if (deadline_ns == 0 || deadline_ns > UINT64_MAX - PTG220_SETTLEMENT_NS) {
         status = -EOVERFLOW;
     }
-    if (status < 0) {
-        result->guard_errno = -status;
-        return status;
-    }
+    if (status < 0) return refuse_before_spawn(result, status);
     struct ptg220_descriptors descriptors;
     status = ptg220_descriptor_capture(&descriptors);
-    if (status < 0) {
-        result->guard_errno = -status;
-        return status;
-    }
+    if (status < 0) return refuse_before_spawn(result, status);
     const int request = ptg220_request_capture(path, argv, envp);
     if (request < 0) {
         ptg220_descriptor_drop(&descriptors);
-        result->guard_errno = -request;
-        return request;
+        return refuse_before_spawn(result, request);
     }
     uint64_t cutoff = deadline_ns + PTG220_SETTLEMENT_NS;
     /* Reserve the result timer before bootstrap can establish child custody. */
@@ -449,8 +448,7 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
     if (hard < 0) {
         close_fd(request);
         ptg220_descriptor_drop(&descriptors);
-        result->guard_errno = -hard;
-        return hard;
+        return refuse_before_spawn(result, hard);
     }
     struct ptg220_bootstrap state;
     struct ptg220_evidence evidence = {
@@ -510,6 +508,7 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
     if (sealed >= 0) result->evidence_fd = sealed;
     if (status == 0 && sealed < 0) status = sealed;
     if (status < 0) {
+        if (!state.spawn_attempted) return refuse_before_spawn(result, status);
         result->outcome = PTG220_UNCONFIRMED;
         result->guard_errno = -status;
     }
