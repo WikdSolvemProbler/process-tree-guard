@@ -793,7 +793,11 @@ pub(in super::super::super) fn capture_calling_umask()->Probe<u16>{
  let process=proc_process(&proc,std::process::id())?;let tasks=proc_directory(&process,c"task")?;require_fs(&tasks,PROC_MAGIC)?;check(Identity::from(&descriptor_stat(&tasks)?).same_mount(mount),"proc task directory mount differs")?;
  let name=CString::new(tid.to_string()).expect("decimalTID");let thread=proc_directory(&tasks,&name)?;require_fs(&thread,PROC_MAGIC)?;check(Identity::from(&descriptor_stat(&thread)?).same_mount(mount),"proc calling-thread directory mount differs")?;
  let status=proc_leaf(&thread,c"status")?;let raw=bounded_fd_bytes(&status,65536)?;require_name_matches(thread.as_raw_fd(),c"status",&status)?;
- let text=std::str::from_utf8(&raw).map_err(|_|"calling-thread status UTF8")?;let value=status_field(text,"Umask:")?;
+ // The task name may contain bytes outside UTF-8; only Umask is needed here.
+ let mut fields=raw.split(|byte|*byte==b'\n').filter_map(|line|line.strip_prefix(b"Umask:"));
+ let field=fields.next().ok_or("missing process status field Umask:")?;
+ let value=std::str::from_utf8(field).map_err(|_|"calling-thread status UTF8")?.trim();
+ check(fields.next().is_none(),"duplicate process status field")?;
  check(!value.is_empty()&&value.len()<=4&&value.bytes().all(|byte|(b'0'..=b'7').contains(&byte)),"calling-thread umask format refused")?;
  let mask=u16::from_str_radix(value,8).map_err(|_|"calling-thread umask octal")?;check(mask<=0o777,"calling-thread umask exceeds0777")?;Ok(mask)
 }

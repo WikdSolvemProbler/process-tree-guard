@@ -10,7 +10,7 @@ The watchdog and reaper retain physical cgroup cleanup. The intake and boundary 
 
 The [compile and link record](../../../evidence/linux-protected-intake-compile-20261129-summary.json) identifies the exact 16 changed native source files, complete package, compiler outputs and linked artifacts. All 45 build and inspection commands completed successfully. The record preserves the earlier transport and compiler failures and their corrections.
 
-The native records cover one enrolled x86-64 Manual case per outcome. They share the same protected-intake revision 004 source. Each record identifies its separately linked caller and helper artifacts.
+The table records one enrolled x86-64 Manual case per outcome on protected-intake revision 004. Each record identifies its separately linked caller and helper artifacts.
 
 | Public API outcome | Original caller exit | Native and host evidence |
 | --- | --- | --- |
@@ -18,6 +18,8 @@ The native records cover one enrolled x86-64 Manual case per outcome. They share
 | `TimedOut` | 124 | [Deadline](../../../evidence/linux-protected-intake-deadline-native-20261129-summary.json). The VM shut down cleanly. The original host collector exited 1. A separate corrected offline replay verified the typed outcome, original caller join, and unassisted retirement. |
 | `Exited(124)` | 124 | [Natural exit](../../../evidence/linux-protected-intake-natural124-native-20261129-summary.json). The owner remained live through retirement. The VM shut down cleanly. The original host collector exited 1. A separate corrected offline replay verified the typed natural outcome, original caller join, and unassisted retirement. |
 | `ExecRefused(ENOENT)` | 125 | [Exec refusal](../../../evidence/linux-protected-intake-exec-refused-native-20261129-summary.json). The original caller reported `ECHILD` after the typed refusal. The owner remained live and the original protected cgroup emptied and retired. The original host batch exited 0. |
+
+With the revised process identity and umask readers, the rebuilt x86-64 consumer again returned natural `Exited(124)`. The original cgroup retired and the offline VM exited 0 without a forced stop. The native-name comparison ran separately on ARM64. An ordinary ASCII task name and a multibyte name truncated by Linux yielded the same expected umask through the service reader and the extracted ordinary reader. The previous readers failed on the truncated name.
 
 The owner-loss, deadline and natural-exit witnesses checked seven original participant pidfds, their process relationships, separated protected and ordinary UIDs, and terminal poll results. The seven polls are observations on held original process objects. Consumed waits are recorded separately. The pre-payload exec-refusal case checks the original caller and protected cgroup. Its `ECHILD` and retirement observations cannot exclude every transient child birth.
 

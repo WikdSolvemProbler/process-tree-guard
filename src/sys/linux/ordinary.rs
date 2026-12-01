@@ -18,13 +18,16 @@ mod invocation {
         // The native ordinary path inherits the calling thread's fs context;
         // the Rust umask sample is carried only in shared invocation metadata.
         let status = std::fs::File::open("/proc/thread-self/status").map_err(|error| error.to_string())?;
-        let mut text = String::new();
-        status.take(65537).read_to_string(&mut text).map_err(|error| error.to_string())?;
-        if text.len() > 65536 {
+        // Task names in procfs are bytes. Decode only the requested field.
+        let mut bytes = Vec::new();
+        status.take(65537).read_to_end(&mut bytes).map_err(|error| error.to_string())?;
+        if bytes.len() > 65536 {
             return Err("calling-thread status exceeds its size bound".into());
         }
-        let mut fields = text.lines().filter_map(|line| line.strip_prefix("Umask:"));
-        let octal = fields.next().ok_or("missing calling-thread umask")?.trim();
+        let mut fields = bytes.split(|byte| *byte == b'\n')
+            .filter_map(|line| line.strip_prefix(b"Umask:"));
+        let octal = std::str::from_utf8(fields.next().ok_or("missing calling-thread umask")?)
+            .map_err(|_| "stream did not contain valid UTF-8")?.trim();
         if fields.next().is_some() || octal.len() != 4 || !octal.bytes().all(|byte| matches!(byte, b'0'..=b'7')) {
             return Err("invalid calling-thread umask".into());
         }
