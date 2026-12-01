@@ -367,7 +367,8 @@ absolute `PTG_ORDINARY_CC` and `PTG_ORDINARY_AR` tool paths.
 This is an experimental Manual component. It requires administrative enrollment
 of the protected cgroup-v2 parent and a separately deployed trusted native
 helper with the matching ABI. Current native checks require the initial user,
-PID and cgroup namespaces and `fs.suid_dumpable=0`. The Cargo package
+PID and cgroup namespaces and `fs.suid_dumpable=0`. At entry, the ordinary
+caller must have `NoNewPrivs` and all Linux securebits set to zero. The Cargo package
 includes the 33 retained component source files regardless of feature
 selection. Cargo compiles those inputs and the separate helper only when the
 feature is enabled for the supported Linux target. Build and packaging leave
