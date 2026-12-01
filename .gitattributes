@@ -89,3 +89,6 @@ tests/evidence/linux-result-cause-hosted-build-20261130-summary.json -text white
 
 tests/evidence/windows-hosted-full652-9c071338-20261130-summary.json -text whitespace=cr-at-eol
 tests/evidence/windows-f8-portable-install-fixture-20261130-summary.json -text whitespace=cr-at-eol
+
+# Preserve the exact prospectively sealed input binding bytes.
+tests/benchmark/windows-phase-a-current-cdbd2e1-20261130-binding.json -text whitespace=cr-at-eol
