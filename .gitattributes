@@ -97,3 +97,11 @@ tests/benchmark/windows-phase-a-current-cdbd2e1-20261130-binding.json -text whit
 tests/benchmark/windows-phase-a-current-cdbd2e1-20261130-protocol.md -text
 tests/benchmark/windows-phase-a-current-cdbd2e1-20261130-resume-protocol.md -text
 tests/benchmark/windows-phase-a-current-cdbd2e1-20261130-resume-binding.json -text
+
+# Preserve exact headless-workload and hosted correctness receipts.
+tests/evidence/windows-headless-workload-20261130-summary.json -text whitespace=cr-at-eol
+tests/evidence/windows-hosted-full652-a26ddbf-20261130-audit.json -text whitespace=cr-at-eol
+
+# Preserve the headless comparison preregistration bytes.
+tests/benchmark/windows-phase-a-current-a26ddbf-20261130-protocol.md -text
+tests/benchmark/windows-phase-a-current-a26ddbf-20261130-binding.json -text

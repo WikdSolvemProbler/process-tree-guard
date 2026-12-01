@@ -1,0 +1,97 @@
+{
+  "run_id": 46572809020,
+  "job_id": 142387811053,
+  "suite_artifact_id": 15451749068,
+  "head": "a26ddbf7dfff38b4144d5eb0d62ffc74dbe516a2",
+  "checkout": "a7b20d66c865eaa7e44a75119650a3440e2029d9",
+  "git_tree": "cb08398912ef48da2a4d5029913b76aeb981ecb2",
+  "suite_zip": {
+    "bytes": 580103,
+    "sha256": "26438a15febb87bdc54c009f5c4e10d2d9fce7302a4869189ff8a77ba6f4d9ea"
+  },
+  "whitelisted_files": 659,
+  "native_exit": 0,
+  "certificate_run_id": "run-20261201T042314Z-a7b20d66",
+  "certificates": 652,
+  "unique_and_same_certified_run": 652,
+  "passed": 648,
+  "skipped": 4,
+  "failed": 0,
+  "errors": 0,
+  "skip_test_ids": [
+    "test_campaign_logic.BatteryExitContractTests.test_real_battery_refuses_stale_case_a_without_windows",
+    "test_campaign_logic.CensusConsistencyTests.test_recorded_split_matches_the_derived_split",
+    "test_campaign_logic.Round26LandingTests.test_runner_non_unicode_shape_names_its_presentation_limit_here",
+    "test_guard_families.NegativeControlTests.test_missing_binary_raises_binary_missing"
+  ],
+  "skip_ids_match_prior_cdb": true,
+  "suite_seconds": 404.061,
+  "pre_suite_shipping_inputs_match_verified_artifact_count": 5,
+  "shipping_artifact_id": 15451652704,
+  "shipping_verification": {
+    "bytes": 5780,
+    "sha256": "c24a1f6b4171426caadcebea3b47bb92dbf730701fd523a079099efd7e306276"
+  },
+  "hosted_console_testkit": {
+    "binary": "testkit.exe",
+    "bytes": 676864,
+    "sha256": "ba026a027524bd99506ae1a507568002ddbc5f14dfce26c6a1178cef930ebd73"
+  },
+  "hosted_headless_testkit": {
+    "binary": "testkit-headless.exe",
+    "bytes": 676864,
+    "sha256": "d143cd5c865a3be28bcb518e6190ed68bcd2fe13ca327e6d3714d30c9b532a55"
+  },
+  "post_suite_matches": 7,
+  "receipt_files": {
+    "checkout.txt": {
+      "bytes": 41,
+      "sha256": "0069746460626e9e2938d02574e4a1f9cc20af1cc3e45ceb70e915366572a8a3"
+    },
+    "native-exit.txt": {
+      "bytes": 3,
+      "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+    },
+    "inputs.json": {
+      "bytes": 1298,
+      "sha256": "496e9b1e39eaec6ecba587d9f42c0e27e05af7289ccb9000d98a503a183aad58"
+    },
+    "post-images.json": {
+      "bytes": 354,
+      "sha256": "4ee8272e79a31dcf3ea0d3a197fc6a4da6ecc115cd84aed2e2aa38eb17535e8e"
+    },
+    "stderr.bin": {
+      "bytes": 771,
+      "sha256": "1eb6bd46f86f56f0b3f8d54f07fc3a90160b33be85272e7e965f27d7d4e0f2a7"
+    },
+    "stdout.bin": {
+      "bytes": 218,
+      "sha256": "3ac8e09a640796196206cdd645440ce974788a221ee853823a31c42856f46b87"
+    },
+    "certificates/index.json": {
+      "bytes": 1134,
+      "sha256": "08baf96393195761b8d269b71b5e63e5232df108d9fd5dbdc413702e5ddaeb2f"
+    }
+  },
+  "tested_against_index_metadata_only": [
+    {
+      "arm": "nuewframe",
+      "binary": "timeout.exe",
+      "sha256": "765a364afd529c10b58b7cfa1cd9f13cf955e7a053f1e4a2d467038f064d16e9",
+      "version": "1.0.0"
+    },
+    {
+      "arm": "processkit",
+      "binary": "processkit-cli.exe",
+      "sha256": "a79542cfe449f6916921845c2d7e02ea425c496c1a12d6359f7ca6b5f75141bb",
+      "version": "0.3.4"
+    },
+    {
+      "arm": "sysprims",
+      "binary": "sysprims.exe",
+      "sha256": "0a3144a6ca7b2df7ee382bbbac85d89f5ed75ee2643e1036356a8eaa4d490867",
+      "version": "0.2.4"
+    }
+  ],
+  "note": "Static audit of hosted correctness evidence. The suite tree_sha field records the checkout commit. Rival identifiers in the index do not establish comparative execution."
+}

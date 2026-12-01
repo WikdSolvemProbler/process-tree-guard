@@ -1,0 +1,114 @@
+{
+  "schema": "windows-headless-workload-qualification-summary-v1",
+  "scope": "Headless TestKit correctness qualification on 24 stock Windows campaign slots.",
+  "source_commit": "a26ddbf7dfff38b4144d5eb0d62ffc74dbe516a2",
+  "candidate": {
+    "source_commit": "cdbd2e15cc38a03a7bc9d12ddcffc243c5662842",
+    "bytes": 865280,
+    "sha256": "7d0f5e2ee7516c53de6ad1fd91fea4d119f5e4e8f5d79cca2fab0e239e4e9a01"
+  },
+  "headless_testkit": {
+    "bytes": 672256,
+    "sha256": "5cca212c35883527926616f344516c191a523679352578a4908c226e0e1a9473",
+    "windows_subsystem": 2
+  },
+  "console_testkit_build": {
+    "bytes": 672256,
+    "sha256": "1c279ec3d2510f073b47dc83cdc0eda88bed836e1ab62ad6da27332bc2920fda",
+    "windows_subsystem": 3
+  },
+  "contexts": [
+    "NO_WINDOW",
+    "DETACHED"
+  ],
+  "seed": 20261029,
+  "population": {
+    "attempted": 24,
+    "returned": 24,
+    "relay": 8,
+    "wide_72": 8,
+    "deep_40": 8
+  },
+  "original_result": {
+    "native_exit": 1,
+    "passed": false,
+    "original_handle_retained": true,
+    "original_joined": true,
+    "both_streams_joined": true,
+    "observation_error": null
+  },
+  "transport_and_presentation": {
+    "relay_exit_zero_and_both_literal_streams_exact": 8,
+    "retained_literal_streams": 16,
+    "wide_72_full_distinct_pid_sets": 8,
+    "deep_40_full_distinct_pid_sets": 8
+  },
+  "stock_outcomes": {
+    "ok": 20,
+    "scale_ok_without_pre_drain_survivor": 12,
+    "descendant_survived": 4,
+    "candidate_guard_scale_exit_124_no_pre_drain_survivor_no_forced_drain": 4,
+    "nuewframe_scale_descendant_survived": 4,
+    "nuewframe_wide_72_survived": 2,
+    "nuewframe_deep_40_survived": 2
+  },
+  "slot_job_cleanup": {
+    "drained_to_zero": 24,
+    "force_used": 5,
+    "force_nuewframe_scale": 4,
+    "force_sysprims_no_window_relay": 1
+  },
+  "desktop_observation": {
+    "surface": "WinSta0/Default",
+    "nominal_interval_ms": 50,
+    "observer_duration_seconds": 60.4355027,
+    "new_terminal_or_test_presentations_seen": 0,
+    "matched_log_bytes": 0,
+    "through_original_join_and_both_eofs": true
+  },
+  "input_postpins_verified": 170,
+  "processkit_event_logs_verified": 6,
+  "evidence_digests": {
+    "PLAN.json": {
+      "bytes": 55141,
+      "sha256": "2dc2b4fddf447c0657b89939465264cff4aab00d4c167e9ddbc45eb5fff3ac13"
+    },
+    "CONFIG.json": {
+      "bytes": 37184,
+      "sha256": "e9089f011c1f671b21e65b74c3b4a848a2d4750efa0a068fb10135d20b9e57f4"
+    },
+    "OPERATOR.py": {
+      "bytes": 5265,
+      "sha256": "237ee6e5c29e381f4e70e8a86de80d557fceac8657a695e4c1a72e89d5965ab1"
+    },
+    "OBSERVE-AND-RUN-003.ps1": {
+      "bytes": 8606,
+      "sha256": "02c1ddf47b0f6ad7b72380b35da3cc5045551cb887a43e8b795645aaa0363659"
+    },
+    "CARRIER.json": {
+      "bytes": 119,
+      "sha256": "a0b9cf9936733ee4e055a03f1638eb6d5fef581717e3e43c0ffa6e28689fa6a3"
+    },
+    "OBSERVER-RESULT-001.json": {
+      "bytes": 672,
+      "sha256": "134a8b4d336617159096a7435296a67571ea7fbd901cedb9231437b45b1a88e8"
+    },
+    "WINDOW-OBSERVER-001.jsonl": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "runtime-001/intent.jsonl": {
+      "bytes": 2930,
+      "sha256": "b958aac4618f0be25d94e27d8e048d2819a4f05268fbb7a6048cf53be7d1e660"
+    },
+    "runtime-001/observations.jsonl": {
+      "bytes": 41009,
+      "sha256": "cbb6c88bfb14bb309dd6ea7a5872f7e796da269d7c75b959d511ced8ef2d0511"
+    },
+    "runtime-001/RESULT.json": {
+      "bytes": 283,
+      "sha256": "7bf6d4657c13960bc3e23ff72fe9db0c70ca63795285abb022c6adab12ea56bd"
+    }
+  },
+  "limits": "Zero matching windows were detected in the sampled visible desktop. Windows between samples or on another desktop were outside observation. All four observed peer containment failures and the original nonzero qualification remain recorded. This cohort carries no benchmark timing credit."
+}
