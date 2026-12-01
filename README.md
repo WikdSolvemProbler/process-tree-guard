@@ -69,6 +69,8 @@ irm https://raw.githubusercontent.com/WikdSolvemProbler/process-tree-guard/main/
 .\install.ps1
 ```
 
+To select a different install directory, set `$env:PTG_ROOT` before running the script. A relative path starts at PowerShell’s current filesystem location.
+
 Or in one line. Warning: some antivirus tools flag a downloaded script piped straight into PowerShell; use the two steps above if yours does.
 
 ```powershell
@@ -123,7 +125,7 @@ The shells are `powershell`, `bash` and `cmd`. `SECONDS` is a finite number grea
 | `125` | A guard error, a parse error, a failed approval, or the owner process exited first. |
 | `2` | Hook forms only: a hook denial. A host reads code 2 as a block. |
 
-A parse error gives `125`, never `2`, outside a hook form. A script can therefore tell a deadline from a failure of the command and from a failure of the guard. The notices `PROCESS_TIMEOUT` and `PROCESS_OWNER_EXITED` on standard error name a deadline end and an owner end.
+A command can return `124` or `125` itself, so the exit code alone cannot identify the cause. On Windows the guard reports a deadline with `PROCESS_TIMEOUT` and an owner exit with `PROCESS_OWNER_EXITED` on standard error when it can write the notice. The command also inherits standard error. Outside hook mode a parse error returns `125`.
 
 [↑ Back to Contents](#contents)
 
@@ -319,8 +321,8 @@ Each platform claim carries its evidence tier. Proven means execution evidence. 
 
 | Target | Tier | State |
 |---|---|---|
-| Windows x86-64, Microsoft Visual C++ (MSVC) | Proven backend | The release target. Execution evidence for the final version comes from the release test run. |
-| Windows aarch64, MSVC | Release and native execution | Windows 11 ARM64 passed 286 library tests and six shared integration tests. The remaining native integration cases, including desktop tests, are pending. [CI evidence](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/42184000755/job/127779907330) |
+| Windows x86-64, Microsoft Visual C++ (MSVC) | Proven backend | The published release is `v0.5.0`. At `bf3f0e3`, the full x64 suite recorded 648 passes and four expected skips. [Release](https://github.com/WikdSolvemProbler/process-tree-guard/releases/tag/v0.5.0) · [CI results](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46716146441/job/142888635084) |
+| Windows aarch64, MSVC | Release and native execution | At `bf3f0e3`, Windows Arm64 passed 328 library tests and six selected integration tests. Installer checks verified native and x64 fallback asset selection. Full native integration and desktop coverage remain open. [CI results](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46716146441/job/142888634839) |
 | Windows i686, MSVC | Type-and-borrow | `cargo check` passes with zero warnings. Not a release target. |
 | Windows x86-64, GNU toolchain | Type-and-borrow | `cargo check` passes with zero warnings. The build carries no version resource. Not a release target. |
 | Linux x86-64 and ARM64, GNU | Opt-in execution | The acknowledged separate-service client and service have live test results. Default Linux builds refuse. [Linux execution evidence](src/sys/linux/README.md) |
@@ -338,7 +340,7 @@ Install a stable Rust toolchain, version 1.88 or later, with the MSVC build tool
 cargo build --release
 ```
 
-The four programs stand in `target\release\`. The build needs no crates and no resource compiler. [Building From Source](wiki/Building-From-Source.md) covers the version resource and the extra target checks.
+The four role executables and the short command `ptg.exe` are in `target\release\`. The build needs no crates and no resource compiler. [Building From Source](wiki/Building-From-Source.md) covers the version resource and the extra target checks.
 
 [↑ Back to Contents](#contents)
 
