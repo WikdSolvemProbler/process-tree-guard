@@ -19,6 +19,24 @@
       "date_utc": "2026-12-01",
       "guard_build_commit": "a26ddbf7dfff38b4144d5eb0d62ffc74dbe516a2",
       "guard_binary_sha256": "d7a84551ffd0dee6644f190c3dac83da6a303f193af5b4ff37f961c80a3733f0",
+      "historical_supervision": {
+        "outer_launcher": "process-tree-guard.exe",
+        "controller_launcher": "process-tree-guard.exe",
+        "launcher_sha256": "c1597d589dbf4c59e533ddb93f3c69cf4a3627a038f5f0b23151eef630062384",
+        "scope": "Both launchers were already running when individual slot timing began. The original campaign and its 512-slot DETACHED follow-up used product supervision for every arm."
+      },
+      "later_x64_build_comparison": {
+        "commit": "77dfef85f5619a39526e3b4b1defe743f352c52c",
+        "guard_binary_sha256": "9fef2e5847b5c4a9f7802042b5e90d2bab7922792bea3647480f4366601138f8",
+        "original_artifact_id": 15451652704,
+        "later_artifact_id": 15489978614,
+        "both_guard_files_bytes": 865280,
+        "identical_text_section_bytes": 738816,
+        "text_section_sha256": "e03884b5f8a678254557258e2a85faf02754f48e969ddfff9ce49b901d823fd4",
+        "differing_byte_count": 23,
+        "difference_fields": ["COFF TimeDateStamp", "debug directory TimeDateStamp", "CodeView RSDS GUID"],
+        "later_build_latency_measured_in_this_comparison": false
+      },
       "config_sha256": "efa6723b456719567419523055b2c7ad5c5200723d616441d37094055a4280ee",
       "reduced": false,
       "slots_planned": 1940,
