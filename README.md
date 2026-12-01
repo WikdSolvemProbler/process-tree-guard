@@ -355,8 +355,12 @@ This build path requires existing `cc` and `ar` tools and `HOST == TARGET`; it d
 
 ### Opt-in Linux ordinary component
 
-The experimental `linux-ordinary-library` feature exposes the unsafe
-`ordinary_linux::run_manual` entry point. Build only the library with
+The experimental `linux-ordinary-library` feature exposes two unsafe Rust
+entry points. `ordinary_linux::run_manual` watches the original parent.
+`ordinary_linux::run_auto` watches every original ancestor through PID 1,
+up to 248 ancestors. Auto requires the whole chain to be visible and stable
+during capture. Both take an explicit finite timeout and return a typed outcome.
+Build the library with
 `--lib --features linux-ordinary-library --target x86_64-unknown-linux-gnu`
 inside your finite process-tree supervision. Rust 1.88 is the crate minimum
 and the version used in the recorded build. The component requires GCC 13.3.0,
@@ -377,9 +381,8 @@ includes the 33 retained component source files regardless of feature
 selection. Cargo compiles those inputs and the separate helper only when the
 feature is enabled for the supported Linux target. Build and packaging leave
 helper deployment, caller enrollment and host settings to the administrator.
-The default Linux backend remains disabled. The provided ordinary entry
-point is the returning Rust API. The separate-service CLI above has a
-different deployment and execution context.
+The default Linux backend remains disabled. The separate-service CLI above
+has a different deployment and execution context.
 
 The caller must remain cooperative and single-threaded, already be a child
 subreaper, start without existing children, retain exclusive child-wait custody,

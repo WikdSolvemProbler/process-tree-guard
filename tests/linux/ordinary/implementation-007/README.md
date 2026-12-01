@@ -1,12 +1,21 @@
 # Experimental ordinary Linux component
 
-This opt-in component provides the ordinary Manual returning Rust API on the supported x86-64 GNU/Linux target. It remains an experimental, administratively enrolled component. The default Linux backend and general CLI routing are not enabled.
+This opt-in component provides the ordinary Manual and Auto Rust APIs on enrolled x86-64 GNU/Linux. Manual watches the original parent. Auto also watches its original ancestors through PID 1. The default Linux backend and general CLI routing remain disabled.
 
 The current source starts a protected intake as the original caller's direct child. After authenticating the ordinary caller and enrollment, the intake separates its real, effective and saved UID from the payload UID. The intake creates a boundary sentinel and watchdog, and the watchdog creates the reaper. The payload restores the original ordinary credentials. These are bounded per-invocation processes; no product daemon is installed.
 
 The watchdog and reaper retain physical cgroup cleanup. The intake and boundary participate in the same original first-stop cutoff and bounded settlement protocol. A positive returning result requires the original intake wait and the caller's empty child census in addition to the internal settlement evidence. Missing or late evidence remains unconfirmed; it cannot establish cleanup.
 
 ## Current qualification
+
+In an enrolled x86-64 guest, the public Auto API returned `Exited(7)` with all 18 input bytes and EOF, both output streams, an empty argument and a non-UTF-8 argument verified. During execution the observer matched four distinct caller-held pidfds to the original caller, its parent, its grandparent and PID 1. The command’s cgroup retired and the VM exited 0.
+
+In a second Auto run, the caller’s grandparent exited normally after the payload started. The API returned `OwnerEnded`. The caller’s original direct parent consumed its exit status of 126 and remained alive through cgroup retirement. All seven retained process handles indicated termination, and the VM exited 0 without a forced stop. The host checker exited 1 because it expected the Manual fixture’s parent relationship. A corrected offline check verified the Auto relationship against the same recording.
+
+| Auto case | Consumer SHA-256 | Helper SHA-256 |
+| --- | --- | --- |
+| Normal I/O | `28fb149037a06ccb10acf2b84560860f558d2cd0a1ca6ff59ff2213064992727` | `b378333e67453ba5b98595f9a32cbd024357f37f4c82dd35c47c970cec8d6e44` |
+| Grandparent exit | `656395ede16d24be002a14dd2117e2780bf0f4c18d9261b8698377d7db50912a` | `8f3f18548b9f6101e3d92a211af1f9794afe3e661c0f8d07c482887cd6c075e2` |
 
 One enrolled x86-64 VM verified the distinction between two `ENOENT` results. With the helper absent, the public API returned `NotStarted(2)`. After installation, an oversized argument list returned `NotStarted(7)` and a missing payload returned `ExecRefused(2)`. Each caller joined and the enrolled cgroup was empty after each call. The normal payload returned `Exited(7)` with its 18 input bytes, EOF, both output streams, empty argument and non-UTF-8 argument verified. The cgroup retired and the VM exited 0. The original host validator exited 1 after it read a variable before assignment. A corrected offline replay verified all four cases from the original recording.
 

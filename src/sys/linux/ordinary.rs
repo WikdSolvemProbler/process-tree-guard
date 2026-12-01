@@ -91,10 +91,29 @@ pub enum Outcome {
 /// until independent settlement establishes that the helper and descendants
 /// have retired and that the caller has recovered exclusive child-wait custody.
 pub unsafe fn run_manual(program: &Path, argv: &[OsString], seconds: f64) -> Result<Outcome, GuardError> {
+    run(program, argv, seconds, OwnerMode::Manual)
+}
+
+/// Run a resolved Unix command under a finite deadline while watching the
+/// original parent and every ancestor through PID 1. Pass the absolute
+/// executable path and the original argument vector, including argv[0].
+/// The caller must be able to capture and verify the entire ancestor chain.
+/// A missing ancestor, an inaccessible identity, or more than 248 ancestors
+/// causes refusal. This function always uses the supplied timeout.
+///
+/// # Safety
+///
+/// The enrollment, single-threaded subreaper, exclusive child-wait custody
+/// and independent settlement requirements of [`run_manual`] all apply.
+pub unsafe fn run_auto(program: &Path, argv: &[OsString], seconds: f64) -> Result<Outcome, GuardError> {
+    run(program, argv, seconds, OwnerMode::Auto)
+}
+
+fn run(program: &Path, argv: &[OsString], seconds: f64, mode: OwnerMode) -> Result<Outcome, GuardError> {
     if !program.is_absolute() {
         return Err(GuardError("ordinary Linux requires an absolute executable path".into()));
     }
-    let run = caller_adapter::run_ordinary(program.as_os_str(), argv, seconds, OwnerMode::Manual)
+    let run = caller_adapter::run_ordinary(program.as_os_str(), argv, seconds, mode)
         .map_err(GuardError)?;
     drop(run.evidence);
     use caller_adapter::OrdinaryOutcome as Native;
