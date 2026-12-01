@@ -6,18 +6,17 @@ Exact c2f64084 passed 11 ordinary native build/link steps and the same 12 existi
 
 ## Opt-in Cargo packaging
 
-The source package now includes the native C, headers and inactive deployment assets for the two dedicated separate-service entry points. On native x86-64 or ARM64 GNU Linux, with existing `cc` and `ar` tools:
+The opt-in Linux client is available as `process-tree-guard`, `ptg` and `process-tree-guard-client`. Each requires `--separate-service-context` and uses the same socket protocol. Build the four programs on native x86-64 or ARM64 GNU Linux with `cc` and `ar`.
 
 ```sh
-cargo build --locked --release --features linux-separate-service --bin process-tree-guard-root --bin process-tree-guard-client
+cargo build --locked --release --features linux-separate-service \
+  --bin process-tree-guard --bin ptg --bin process-tree-guard-client --bin process-tree-guard-root
 cargo test --locked --release --features linux-separate-service --bin process-tree-guard-client -- --test-threads=1
 ```
 
-Run this client suite serially so its descriptor leak checks can compare the process-wide file descriptor count between observations.
+The tests count open file descriptors for the entire process and must run serially. The default Linux build retains its unsupported-backend diagnostic. Windows uses its usual implementation for `process-tree-guard` and `ptg`. Its two Linux-specific entry points return 125. The administrator configures the protected account, policy and socket separately. [Deployment requirements](deployment/README.md)
 
-Select these binaries explicitly. Cross-compilation, non-GNU targets and other architectures refuse this opt-in build; default no-feature Linux builds retain the existing unsupported-backend error. Windows all-feature builds compile only exit-125 stubs for these two entries. The six native objects and archive are built inside Cargo's output directory and linked only to the two named binary targets, including the client's existing test harness.
-
-On ARM64 GNU Linux with Rust 1.99, the selected-bin build, the same 12 existing component tests, source packaging and a fresh rebuild from the extracted package passed. The default no-feature library check produced the exact unsupported-backend refusal without native outputs. A separate ARM64 GNU Linux run with Rust 1.88 built both release binaries and passed all 12 existing client tests. The build used signed-release toolchain inputs, an isolated offline Cargo home, and verified scratch and scope cleanup. [Rust 1.88 evidence](../../../tests/evidence/linux-rust-1-88-arm64-20261118-summary.json). Native GNU Linux x86-64 CI built both release binaries and passed all 12 existing client tests with Rust 1.88. [Native x86-64 CI](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/44432517131/job/135253169938). These compile, component-test and packaging results do not qualify a live Linux lifecycle or performance. The existing Linux implementation algorithms, native ABI, deadlines, credential policy and join checks are unchanged. Building or installing the executables does not perform protected deployment, render account policy or enable the service/socket. The acknowledged separate-service deployment requirements below remain mandatory; default dispatch and transparent Linux library execution remain unsupported.
+Rust 1.88 built all four programs on native ARM64. All three client commands returned 125 with the expected diagnostics for missing acknowledgment and for an acknowledged invocation without a payload. The existing client suite passed all 12 tests. Earlier builds qualified the dedicated pair on [ARM64](../../../tests/evidence/linux-rust-1-88-arm64-20261118-summary.json) and [x86-64](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/44432517131/job/135253169938).
 
 ## Current x86-64 runtime evidence
 

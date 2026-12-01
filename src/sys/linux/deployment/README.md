@@ -1,11 +1,13 @@
 # Linux separate-service deployment
 
-The opt-in archive contains two programs and inactive deployment files.
+The opt-in archive contains the service executable, three client entry points
+and inactive deployment files.
 
 - `process-tree-guard-root` is the systemd service executable. The supplied
   unit runs it at `/usr/libexec/process-tree-guard-root --service`.
-- `process-tree-guard-client` is the program users run to request a finite
-  deadline in the separate service context.
+- `process-tree-guard`, `ptg`, and `process-tree-guard-client` request
+  a finite deadline in the separate service context. Each requires
+  `--separate-service-context` as its first argument.
 - The socket, service unit and polkit template are inactive files. Deployment
   requires administrative configuration. The protected delegation policy
   denies requests unless it explicitly grants the caller's numeric UID.

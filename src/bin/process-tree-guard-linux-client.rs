@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Peter Shiller
-//! Opt-in Cargo entry for the acknowledged separate-service client component.
-#![allow(dead_code)]
+// Shared entry for the full command, its short name and the dedicated Linux client.
 
 #[cfg(all(target_os="linux",any(target_arch="aarch64",target_arch="x86_64")))]
+#[allow(dead_code)]
 #[path="../deadline.rs"]mod deadline;
 #[cfg(all(target_os="linux",any(target_arch="aarch64",target_arch="x86_64")))]
+#[allow(dead_code)]
 #[path="../sys/linux/mod.rs"]mod linux;
 #[cfg(all(target_os="linux",target_env="gnu",any(target_arch="aarch64",target_arch="x86_64")))]
 #[link(name="ptg_linux_native",kind="static")]

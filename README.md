@@ -344,14 +344,15 @@ The four programs stand in `target\release\`. The build needs no crates and no r
 
 ### Opt-in Linux separate-service components
 
-Native GNU Linux builds for x86-64 and ARM64 can select the acknowledged separate-service components explicitly:
+On native x86-64 or ARM64 GNU Linux with Rust 1.88 or later, `cc` and `ar`, build the client commands and service together.
 
 ```sh
-cargo build --locked --release --features linux-separate-service --bin process-tree-guard-root --bin process-tree-guard-client
-cargo test --locked --release --features linux-separate-service --bin process-tree-guard-client
+cargo build --locked --release --features linux-separate-service \
+  --bin process-tree-guard --bin ptg --bin process-tree-guard-client --bin process-tree-guard-root
+cargo test --locked --release --features linux-separate-service --bin process-tree-guard-client -- --test-threads=1
 ```
 
-This build path requires existing `cc` and `ar` tools and `HOST == TARGET`; it does not support cross-compilation or non-GNU targets. Select these two binaries rather than a bare feature-enabled build, which also selects the Windows programs. The executables do not install protected service files, configure an account or policy, or enable a socket. [Linux deployment requirements](src/sys/linux/README.md) still apply. On ARM64 GNU Linux with Rust 1.99, the selected-bin build, the same 12 existing component tests, source packaging and a fresh rebuild from the extracted package passed. The default no-feature library check produced the exact unsupported-backend refusal without native outputs. On ARM64 GNU Linux, Rust 1.88 also built both selected release binaries and passed all 12 existing client tests. [Rust 1.88 evidence](tests/evidence/linux-rust-1-88-arm64-20261118-summary.json). Native GNU Linux x86-64 CI built both release binaries and passed all 12 existing client tests with Rust 1.88. [Native x86-64 CI](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/44432517131/job/135253169938). See the [Linux runtime results](src/sys/linux/README.md) for the tested lifecycle cases. Default Linux execution and transparent library execution are still open.
+After an administrator configures the socket, service account and policy, an invocation can use any of the three client names. For example, `ptg --separate-service-context --timeout 10 -- /usr/bin/true` runs the command in the service's execution context. Each client requires that explicit acknowledgment. The build leaves service activation to the administrator. [Linux deployment and runtime coverage](src/sys/linux/README.md)
 
 ### Opt-in Linux ordinary component
 

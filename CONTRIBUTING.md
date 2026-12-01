@@ -144,8 +144,10 @@ release process.
 
 ## Opt-in Linux service archive
 
-The native x64 Linux CI artifact retains the tested separate-service binaries
-and their `SHA256SUMS`. The versioned separate-service tar.gz includes the
+The native x64 Linux CI artifact retains both dedicated separate-service
+binaries and their two-entry `SHA256SUMS`. The same artifact includes the
+`process-tree-guard` and `ptg` client entry points and a four-entry
+`SHA256SUMS.separate-service`. The versioned tar.gz includes all four programs, the
 inactive `process-tree-guard.socket` and `process-tree-guard@.service` units,
 the `50-process-tree-guard-ref.rules.in` polkit template, the deployment guide,
 license, notice and a payload checksum manifest. Extracting the archive

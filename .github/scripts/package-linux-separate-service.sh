@@ -17,7 +17,8 @@ stem="process-tree-guard-$version-separate-service-x86_64-unknown-linux-gnu"
 asset="$output/$stem.tar.gz"
 [[ ! -e $asset && ! -L $asset ]] || { echo "archive already exists" >&2; exit 1; }
 
-programs=(process-tree-guard-root process-tree-guard-client)
+legacy_programs=(process-tree-guard-root process-tree-guard-client)
+programs=("${legacy_programs[@]}" process-tree-guard ptg)
 templates=(50-process-tree-guard-ref.rules.in process-tree-guard.socket process-tree-guard@.service README.md)
 scratch=$(mktemp -d "$output/.ptg-linux-package.XXXXXX")
 # The owned temporary directory is a verified child of the output directory.
@@ -27,10 +28,15 @@ mkdir -p -- "$scratch/$stem/deployment"
 for program in "${programs[@]}"; do
     install -m 0755 -- "$raw/$program" "$scratch/$stem/$program"
 done
-# CI's raw manifest covers exactly these images, in this order.
-(cd -- "$scratch/$stem" && sha256sum --binary -- "${programs[@]}") |
-    sed 's/ \*/  /' > "$scratch/raw.SHA256SUMS"
-cmp -- "$raw/SHA256SUMS" "$scratch/raw.SHA256SUMS"
+# Check both exact manifests against the staged bytes and CI's filename order.
+verify_manifest() {
+    local manifest=$1
+    shift
+    (cd -- "$scratch/$stem" && sha256sum --binary -- "$@") |
+        sed 's/ \*/  /' | cmp -- "$raw/$manifest" -
+}
+verify_manifest SHA256SUMS "${legacy_programs[@]}"
+verify_manifest SHA256SUMS.separate-service "${programs[@]}"
 
 for template in "${templates[@]}"; do
     install -m 0644 -- "$source/src/sys/linux/deployment/$template" "$scratch/$stem/deployment/$template"

@@ -134,7 +134,7 @@ jobs:
           test "$(uname -m)" = x86_64
           timeout --signal=KILL 180s cargo build --release --locked --offline \
             --target x86_64-unknown-linux-gnu --features linux-separate-service \
-            --bin process-tree-guard-root --bin process-tree-guard-client
+            --bin process-tree-guard-root --bin process-tree-guard-client --bin process-tree-guard --bin ptg
 
       - name: Test the opt-in Linux client, release
         timeout-minutes: 4
@@ -143,6 +143,25 @@ jobs:
           timeout --signal=KILL 180s cargo test --release --locked --offline \
             --target x86_64-unknown-linux-gnu --features linux-separate-service \
             --bin process-tree-guard-client -- --test-threads=1
+
+      - name: Check the opt-in Linux client entry points before activation
+        working-directory: target/x86_64-unknown-linux-gnu/release
+        timeout-minutes: 1
+        run: |
+          check_refusal() {
+            local expected=$1 output status=0
+            shift
+            output=$(timeout --signal=KILL 5s "$@" 2>&1) || status=$?
+            if [[ "$status" != 125 || "$output" != "$expected" ]]; then
+              printf '%s returned %s with diagnostic %s\n' "$1" "$status" "$output" >&2
+              return 1
+            fi
+          }
+          for entry in process-tree-guard-client process-tree-guard ptg; do
+            check_refusal 'process-tree-guard: explicit --separate-service-context acknowledgment is required; transparent Linux execution remains unavailable' "./$entry"
+            check_refusal 'process-tree-guard: usage: --separate-service-context [auto] --timeout SECONDS -- PROGRAM ARGS' \
+              "./$entry" --separate-service-context --timeout 10 --
+          done
 
       - name: Build the opt-in ordinary Linux library and public API consumers, release
         timeout-minutes: 6
@@ -156,7 +175,10 @@ jobs:
       - name: Record native Linux program checksums
         working-directory: target/x86_64-unknown-linux-gnu/release
         timeout-minutes: 1
-        run: timeout --signal=KILL 20s sha256sum process-tree-guard-root process-tree-guard-client > SHA256SUMS
+        run: |
+          timeout --signal=KILL 20s sha256sum process-tree-guard-root process-tree-guard-client > SHA256SUMS
+          timeout --signal=KILL 20s sha256sum \
+            process-tree-guard-root process-tree-guard-client process-tree-guard ptg > SHA256SUMS.separate-service
 
       - name: Package the tested opt-in Linux programs and inactive deployment files
         timeout-minutes: 2
@@ -172,7 +194,10 @@ jobs:
           path: |
             target/x86_64-unknown-linux-gnu/release/process-tree-guard-root
             target/x86_64-unknown-linux-gnu/release/process-tree-guard-client
+            target/x86_64-unknown-linux-gnu/release/process-tree-guard
+            target/x86_64-unknown-linux-gnu/release/ptg
             target/x86_64-unknown-linux-gnu/release/SHA256SUMS
+            target/x86_64-unknown-linux-gnu/release/SHA256SUMS.separate-service
             target/x86_64-unknown-linux-gnu/release/process-tree-guard-*-separate-service-x86_64-unknown-linux-gnu.tar.gz
           if-no-files-found: error
           retention-days: 7
