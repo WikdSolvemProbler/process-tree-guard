@@ -21,6 +21,21 @@ The public reduced report has a short, offline reproduction procedure with its v
 
 The November 17 Windows capture is available as a numerical replay with every recorded slot. [Replay the Windows measurements](../evidence/windows-campaign-20261117/README.md)
 
+## Windows comparison, 1 December 2026 UTC
+
+The a26ddbf Windows release completed all 420 measured workloads with the expected outcomes. ProcessKit 0.3.4 and SysPrims 0.5.1 also passed 420. Nuewframe 1.0.0 passed 216 and left a marked descendant alive in all 180 timeout and 24 scaling cases. Observers checked for survivors before the harness drained each slot Job. [Protocol and input identities](windows-phase-a-current-a26ddbf-20261130-protocol.md) · [Download all observations and the result summary](../evidence/windows-current-competitors-a26ddbf-20261201.zip)
+
+| Fast workload, milliseconds | NO_WINDOW median | NO_WINDOW p95 | DETACHED median | DETACHED p95 |
+| --- | ---: | ---: | ---: | ---: |
+| process-tree-guard | 75.48 | 264.71 | 45.95 | 210.82 |
+| ProcessKit | 117.10 | 417.27 | 89.54 | 280.76 |
+| SysPrims | 77.29 | 177.38 | 54.42 | 207.96 |
+| Nuewframe | 69.51 | 339.27 | 42.64 | 81.50 |
+
+The guard had the lowest median and p95 for successful two-second timeout cleanup in both contexts. Nuewframe had the lowest fast-workload median in both. Both floor-control comparisons exceeded the preregistered 5% tolerance, and 23 of 144 parent-process resource comparisons missed the rank criterion, all on CPU. The campaign verdict is **incomplete** with 39 standing findings.
+
+The ZIP contains a JSON summary and two JSON Lines files with all 1,940 scheduled slots and 54 pricing observations. Its SHA-256 is `c7daa704574589e9470b85bb6ea35e6c9a655ae0d0b1b2619f2f61f12a5b3268`. To reproduce the table, select slots with `kind=measured`, `path=fast`, and `outcome=ok`. Within each arm and context, sort the 90 elapsed times in ascending order. The median averages values 45 and 46, and p95 takes value 86, counting from one. Keep rows that needed forced harness cleanup. The public rows support numerical reanalysis. Independent verification of original process handles and stream capture requires the private records.
+
 ## Windows capture, 29 November 2026
 
 The [full exploratory capture and runnable inputs](windows-20261129-c49a8d2/README.md) include every one of the 1,940 slots and 54 pricing observations. The guard met all 420 measured expectations; the fast NO_WINDOW comparison and CPU-cost checks still leave acceptance unmet. The 41 standing report findings include competitor failures and measurement qualifications, not 41 guard failures. Exact retained subject, fixture and controller binaries accompany numerical observations and source identities. This is a complete capture with an incomplete campaign verdict, not a certificate.

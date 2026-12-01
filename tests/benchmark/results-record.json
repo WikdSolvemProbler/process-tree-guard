@@ -1,6 +1,26 @@
 {
   "outcomes": [
     {
+      "record": "Windows Phase A headless workload comparison",
+      "date_utc": "2026-12-01",
+      "guard_build_commit": "a26ddbf7dfff38b4144d5eb0d62ffc74dbe516a2",
+      "guard_binary_sha256": "d7a84551ffd0dee6644f190c3dac83da6a303f193af5b4ff37f961c80a3733f0",
+      "config_sha256": "efa6723b456719567419523055b2c7ad5c5200723d616441d37094055a4280ee",
+      "reduced": false,
+      "slots_planned": 1940,
+      "slots_run": 1940,
+      "plan_counts": {"control": 36, "warmup": 224, "measured": 1680},
+      "pricing_rows": 54,
+      "campaign_status": "incomplete",
+      "original_standing_loss_count": 39,
+      "original_freeze_gate_failures": 2,
+      "evidence": {
+        "path": "../evidence/windows-current-competitors-a26ddbf-20261201.zip",
+        "sha256": "c7daa704574589e9470b85bb6ea35e6c9a655ae0d0b1b2619f2f61f12a5b3268",
+        "scope": "Ordered public numerical projections and results from one shared Windows host."
+      }
+    },
+    {
       "counted_once_total": 647,
       "errors": 0,
       "failures": 0,
