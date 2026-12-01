@@ -364,16 +364,22 @@ GNU ar and GNU ld. Native x86-64 GNU Linux builds can
 use existing tools; the reviewed ARM64 GNU Linux cross-build requires both
 absolute `PTG_ORDINARY_CC` and `PTG_ORDINARY_AR` tool paths.
 
-This is an experimental Manual component. It requires administrative enrollment
-of the protected cgroup-v2 parent and a separately deployed trusted native
-helper with the matching ABI. Current native checks require the initial user,
+The library opens the trusted helper at
+`/usr/libexec/process-tree-guard/ordinary-linux-helper`. The enrolled UID
+and its exact cgroup-v2 domain come from the root-owned
+`/etc/process-tree-guard/ordinary-linux.v1`. An administrator supplies
+the protected cgroup and matching static helper. Ordinary callers inherit
+their eligible open descriptors, including standard streams. The library
+opens its own owner pidfds. Current native checks require the initial user,
 PID and cgroup namespaces and `fs.suid_dumpable=0`. At entry, the ordinary
 caller must have `NoNewPrivs` and all Linux securebits set to zero. The Cargo package
 includes the 33 retained component source files regardless of feature
 selection. Cargo compiles those inputs and the separate helper only when the
 feature is enabled for the supported Linux target. Build and packaging leave
 helper deployment, caller enrollment and host settings to the administrator.
-The default Linux backend remains disabled.
+The default Linux backend remains disabled. The provided ordinary entry
+point is the returning Rust API. The separate-service CLI above has a
+different deployment and execution context.
 
 The caller must remain cooperative and single-threaded, already be a child
 subreaper, start without existing children, retain exclusive child-wait custody,

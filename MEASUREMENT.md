@@ -2,11 +2,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-How speed is argued for this tool, what each principal path costs counted
-from the source, what has been proved equivalent to what, and what has not
-been measured at all. The census in section 2 was counted from the source
-named in each row. Every number in it is a count of operations in the code
-as it stands; it can be recounted from the same functions.
+Sections 2 and 3 record source-level operation counts and differential checks.
+For measured Windows command latency, cleanup, memory and CPU, use the
+versioned [benchmark report and replay data](tests/benchmark/README.md#windows-comparison-1-december-2026-utc).
 
 ## Contents
 
@@ -22,13 +20,10 @@ as it stands; it can be recounted from the same functions.
 
 ## 1. The method
 
-On this class of tool, speed is argued by counting the external operations
-a path performs: the native calls it makes, the heap allocations that scale
-with its input or its environment, the threads it creates and the processes
-it spawns. Wall-clock measurement of the Windows product cannot run on the
-Linux machine this tree is developed on — there is no Windows and no MSVC
-target here — so a count is the evidence that can be produced and checked
-on this machine, and the campaign in section 4 is the evidence that cannot.
+The census counts native calls, heap allocations that scale with input or
+environment size, threads created and processes spawned. The Windows
+campaign measures elapsed time independently. Each run identifies the
+executable, workload, launch context and observation endpoints.
 
 The yardstick is the reference design's counted win: a spawn-and-die guard
 at about 14 external operations, with zero standing surface and one spawn
@@ -42,8 +37,8 @@ What a count is, and what it is not:
   spawns of a path are in its code, and a reader can recount them.
 - A count is not a time. What one native call, one allocation or one spawn
   costs on Windows is a price, and no price is measured by counting. Per-
-  operation prices on Windows, and MSVC startup behaviour, are theory
-  until the benchmark campaign of section 4 measures the built product.
+  operation prices and attribution of startup costs require their own
+  measurements.
 - A count therefore settles "what does each path cost, counted". It does
   not settle "who is faster". Only a measured campaign settles that, and
   no speed verdict in this tree rests on a count.
@@ -1341,103 +1336,53 @@ deliverable.
 
 ## 4. Evidence tiers, and what is not measured
 
-**Windows-proven** (the release test run for 0.5.0, Wednesday, 04NOV2026, on Windows 11, x86-64, with the Microsoft Visual C++ (MSVC) toolchain; the log `windows-cargo-test.log` is attached to the v0.5.0 release):
+**Source and build evidence.** The original 0.5.0 Windows x64 release log recorded
+437 tests, with 433 passes and four failures (G62, G72, G80 and G83).
+The Linux-hosted cross-target checks in that record compiled the code.
+The current Windows CI has native build and test jobs for both x64 and Arm64.
+[Original release and test log](https://github.com/WikdSolvemProbler/process-tree-guard/releases/tag/v0.5.0) · [Current CI definition](.github/workflows/ci.yml)
 
-- `cargo test --release --no-fail-fast`: 437 tests, 433 passed, 4 failed, 0 ignored. The four open tests (G62, G72, G80, G83) suspend the guard through a new handle to it, which the guard denies by design; they need redesign, not a product change.
-- The release build (`tests/build.ps1`) exits 0 and stages the four programs and the test helper.
+**Measured Windows performance.** The first 0.5.0 capture stopped after 922 of
+1,940 slots. The 6 November capture recorded all 1,940 and retained its
+incomplete verdict. The 1 December comparison measured the feature-free x64
+release from `a26ddbf` against ProcessKit 0.3.4, SysPrims 0.5.1 and Nuewframe
+1.0.0. All 420 measured guard workloads met their expected outcome. Fast
+launch rankings depended on the competitor, console context and percentile.
+The controller stopped elapsed timing before its independent Job drainage.
+[Earlier capture](tests/benchmark/README.md#windows-capture-6-november-2026) · [Current comparison, method and data](tests/benchmark/README.md#windows-comparison-1-december-2026-utc)
 
-**Linux-proven** (produced and checkable on the development machine):
+**Attribution.** The same-clock controller stages locate time within individual
+launches. A guard wait can include payload execution and time until the
+controller thread is scheduled again. The controlled DETACHED follow-up did
+not reproduce the earlier p95 gap. The records do not price each operation
+in the census or locate the historical tail in a particular function.
+[DETACHED timeline and limitations](tests/benchmark/README.md#detached-short-command-timing)
 
-- This census. It is counted from the source and can be recounted from
-  the functions it names.
-- The cross-target type and borrow check: `cargo check --target
-  x86_64-pc-windows-gnu --all-targets` passes on this tree (with no
-  warnings). That check also compiles the test code of
-  section 3; it does not execute it.
-- The same check at the same tier for the two architectures the
-  releases are not built for: `cargo check --target
-  aarch64-pc-windows-msvc --all-targets` passes, and `cargo check
-  --target i686-pc-windows-msvc --all-targets` passes. These are
-  cross-target type-and-borrow evidence that the declarations are
-  width-clean — not execution, and not a speed fact: nothing ran on
-  either architecture, and neither is a release target. Both
-  checks are kept permanent by the tree's own continuous integration `check` job
-  (`.github/workflows/ci.yml`), outside this record. The Windows test suite executes
-  where Windows runs, not here: tests cannot execute on this machine,
-  and no result in this document comes from running one.
-
-**Theory** (argued, not measured):
-
-- The price of any single operation on Windows: what a native call, a
-  heap allocation, a thread creation or a process spawn costs there, and
-  therefore what any tally in section 2 costs in time.
-- MSVC startup behaviour. The supported target is MSVC (the version
-  resource `build.rs` writes is linked only there; the GNU target is
-  unsupported, as `README.md` states). How the MSVC-built programs start
-  — runtime prologue, static data, import surface — is reasoned about
-  from the target's known shape and is not measured here, because there
-  is no MSVC and no Windows on this machine.
-
-**Windows benchmark campaign.** The 0.5.0 capture
-`run-20261104T230944Z-s20261029` stopped after 922 of 1,940 slots. A later
-Windows run recorded all 1,940 slots in the configured campaign, including
-36 controls, 224 warmups, and 1,680 measured trials. It ran under observed
-laptop load, and certification remained incomplete with 44 standing losses.
-The evidence pins both the harness and guard-build commits.
-[Capture outcomes and evidence](tests/benchmark/README.md#windows-capture-6-november-2026)
-
-The first quiet-host speed record remains open. The campaign uses six arms,
-separate `NO_WINDOW` and `DETACHED` console contexts, and the whole outer
-lifetime of the program under test, including controller work and cleanup.
-ProcessKit CLI v0.3.4, nuewframe/timeout v1.0.0, and SysPrims v0.2.4 run as
-found. The capture keeps all scheduled trials in their prescribed order,
-with one attempt and no exclusions or replacements.
-[Quiet-host requirement](https://github.com/WikdSolvemProbler/process-tree-guard/issues/7)
-
-**The self-measurement record is not a measurement of anything here.**
-`src/timing.rs` emits, only when both the trace name — read
-new-first as `PROCESS_TREE_GUARD_TRACE`, falling back to
-`PROCESS_GUARD_TRACE` — and the timing nonce — read new-first as
-`PROCESS_TREE_GUARD_TIMING_NONCE`, falling back to
-`PROCESS_GUARD_TIMING_NONCE` (exactly 32 lowercase hexadecimal
-characters) — are set, one `PROCESS_GUARD_NATIVE_TIMING_V1` record per
-fixed run, after cleanup. The nonce is read only when the trace is
-on, once per fixed run, and pays one extra failed `var_os` probe per
-traced fixed run when the new nonce name is unset. Its `assurance` field reads
-`SOURCE_PINNED_SELF_MEASUREMENT`. That label names the record's
-provenance — where its numbers come from: the running program's own
-clock reads, taken at the points its source pins. The label describes
-the record; it is not itself a result, and no speed verdict rests on
-it. A run without both variables emits no record and makes none of the
-record's clock, frequency or identity queries.
+**Optional self-measurement.** With tracing enabled and a valid timing nonce,
+`src/timing.rs` can emit a `PROCESS_GUARD_NATIVE_TIMING_V1` record for a
+fixed run. Its timestamps come from the instrumented guard. The published
+benchmark identifies the external controller and timing bracket used for
+comparisons. [Timing code](src/timing.rs)
 
 [↑ Back to Contents](#contents)
 
 ## 5. The claims discipline
 
-No new 1,620-slot performance result exists for this tree: the
-capture has not started, and there is no new speed verdict, no current
-speed win and no completed external campaign. Nothing in this
-document should be read as claiming one. The census of section 2 answers "what does each path cost,
-counted"; the campaign of section 4 answers "who is faster, measured".
-The first answer is complete on its own terms and is not the second
-answer in cheaper dress: a path can be counted to the last call and its
-speed still be unmeasured, which is the state of every path in this tree
-today. The wall-clock campaign — the 1,620-slot capture against the
-three competitors as found — remains owed and is the test suite's
-deliverable, and the census does not settle "is it slower".
+Report correctness, latency, cleanup and resource use separately for the
+revision and launch context that were measured. Keep incomplete runs and
+failed controls visible. Compare intervals within the same launch before
+attributing time to a stage. The overall Windows speed claim remains open.
+[Acceptance issue](https://github.com/WikdSolvemProbler/process-tree-guard/issues/7)
 
 [↑ Back to Contents](#contents)
 
 ## 6. Verification of this document
 
-- Every census number above was derived by reading the function it is
-  attributed to, in the tree as it stands.
-- `cargo check --target x86_64-pc-windows-gnu --all-targets` passes
-  on this tree (the document adds no code).
-- The `#[test]` count of the tree is 437; this document adds no test
-  and no code.
-- The test suite was not executed for this document: its tests target
-  Windows and cannot execute on this machine.
+The census began with the 0.5.0 source. Its rows identify the functions to
+recount. The stdin and wait-path counts received later revisions, so use the
+source corresponding to the row when comparing historical numbers.
+For a numerical replay of the Windows results, use the ordered observations,
+executable hashes and replay commands published with the run.
+[Census revision history](https://github.com/WikdSolvemProbler/process-tree-guard/commits/main/MEASUREMENT.md) · [Reproduce the Windows tables](tests/benchmark/README.md#reproduce-the-follow-up-tables)
 
 [↑ Back to Contents](#contents)
