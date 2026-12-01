@@ -601,9 +601,9 @@ def _run_until(deadline, argv, command_line=None):
     job = SlotJob(retain_build_members=True)
     proc = None
     try:
+        if deadline - time.monotonic() <= CLEANUP_TIMEOUT_S:
+            return 124
         try:
-            if deadline - time.monotonic() <= CLEANUP_TIMEOUT_S:
-                raise subprocess.TimeoutExpired(argv, seconds)
             proc = job.launch(argv, creationflags, stdin=subprocess.DEVNULL,
                               stdout=sys.stdout, stderr=sys.stderr, command_line=command_line)
             code = proc.wait(deadline - CLEANUP_TIMEOUT_S - time.monotonic())

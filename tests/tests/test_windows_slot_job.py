@@ -4,7 +4,9 @@
 
 from pathlib import Path
 import sys
+import time
 import unittest
+from unittest.mock import patch
 
 EVENT_SINK = None
 
@@ -95,6 +97,12 @@ class NativeCloseOwnershipTests(unittest.TestCase):
                     record("exact_fixture_recovery", handle=str(original))
                     if owner._handle == original:
                         owner._handle = None
+
+    def test_deadline_before_launch_returns_timeout(self):
+        with patch.object(slot.SlotJob, "launch", side_effect=AssertionError("child launch attempted")):
+            for remaining in (-1, slot.CLEANUP_TIMEOUT_S / 2):
+                with self.subTest(remaining=remaining):
+                    self.assertEqual(slot._run_until(time.monotonic() + remaining, []), 124)
 
     def test_job_retains_owner_when_native_close_is_refused(self):
         job = slot.SlotJob()
