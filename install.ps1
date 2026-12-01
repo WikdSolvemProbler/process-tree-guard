@@ -32,6 +32,11 @@ $repo = "WikdSolvemProbler/process-tree-guard"
 $target = "x86_64-pc-windows-msvc"
 $native = "aarch64-pc-windows-msvc"
 $root = if ($env:PTG_ROOT) { $env:PTG_ROOT } else { Join-Path $env:LOCALAPPDATA "Programs\process-tree-guard" }
+# Resolve relative paths against PowerShell's location, including destinations that do not exist yet.
+$provider = $null
+$drive = $null
+$root = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($root, [ref]$provider, [ref]$drive)
+if ($provider.Name -ne "FileSystem") { throw "PTG_ROOT must be a filesystem path." }
 $root = [IO.Path]::GetFullPath($root)
 if (-not $env:PTG_NO_PATH -and $root.Contains(";")) {
     throw "PTG_ROOT cannot contain a semicolon when adding the installation to PATH. Set PTG_NO_PATH or choose a different directory."
