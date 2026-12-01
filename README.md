@@ -77,7 +77,7 @@ Or in one line. Warning: some antivirus tools flag a downloaded script piped str
 irm https://raw.githubusercontent.com/WikdSolvemProbler/process-tree-guard/main/install.ps1 | iex
 ```
 
-On Windows, with Rust installed, `cargo install process-tree-guard` builds and installs the programs, `ptg` included, from [crates.io](https://crates.io/crates/process-tree-guard).
+On Windows, with Rust installed, `cargo install process-tree-guard` installs the executables from [crates.io](https://crates.io/crates/process-tree-guard) for direct deadline commands such as `ptg --timeout 30 -- ping 127.0.0.1`. Use the release installer above to set up automatic aliases, install `POLICY.md`, and generate hook templates.
 
 For a manual install, download the Windows ZIP for your machine and the release’s separate `SHA256SUMS` file. Run `Get-FileHash -Algorithm SHA256` on the ZIP and compare the result with its filename’s entry before extracting. The extracted folder contains a second `SHA256SUMS` for the individual files. For example, obtain the full command’s hash with
 
@@ -444,6 +444,10 @@ obligations.
 `Err` reports a Rust validation or owner-capture failure before native launch.
 `Outcome::NotStarted(errno)` reports a native setup failure before the first
 child-creation attempt, for example when the required helper is missing.
+If descriptor capture otherwise succeeds and an inherited descriptor without
+the close-on-exec flag is at or above the caller's soft limit, the library returns
+`NotStarted(ENOTSUP)`. Linux keeps that descriptor open after the limit is
+lowered. The helper would need to recreate its original number before exec.
 `Outcome::ExecRefused(errno)` reports that the guard started, the payload's
 exec failed, and the guard verified settlement. Both can carry `ENOENT`.
 After `Outcome::Unconfirmed(errno)`, keep the surrounding finite supervision

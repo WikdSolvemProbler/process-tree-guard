@@ -10,6 +10,7 @@
 #include <linux/magic.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
 #include <sys/vfs.h>
 #include <unistd.h>
@@ -70,6 +71,15 @@ static int descriptor_name(const char *p) {
     return fd;
 }
 
+static int check_highest_target(const struct ptg220_descriptor *last) {
+    /* The fresh duplicate proves that its number fits the current limit. */
+    if (last->target <= last->held) return 0;
+    struct rlimit limit;
+    if (getrlimit(RLIMIT_NOFILE, &limit) < 0) return -errno;
+    /* An older fd can survive a lowered limit, but the helper cannot dup3 it back. */
+    return (rlim_t)last->target < limit.rlim_cur ? 0 : -ENOTSUP;
+}
+
 int ptg220_descriptor_capture(struct ptg220_descriptors *set) {
     *set = (struct ptg220_descriptors){0};
     DIR *const table = opendir("/proc/thread-self/fd");
@@ -104,12 +114,12 @@ int ptg220_descriptor_capture(struct ptg220_descriptors *set) {
         if (result < 0) (void)close(held);
     }
     (void)closedir(table);
-    if (result < 0) {
-        ptg220_descriptor_drop(set);
-        return result;
+    if (result == 0 && set->count > 1) {
+        qsort(set->entries, set->count, sizeof(*set->entries), compare_target);
     }
-    if (set->count > 1) qsort(set->entries, set->count, sizeof(*set->entries), compare_target);
-    return 0;
+    if (result == 0 && set->count != 0) result = check_highest_target(&set->entries[set->count - 1]);
+    if (result < 0) ptg220_descriptor_drop(set);
+    return result;
 }
 
 static int compare_fd(const void *left, const void *right) {
