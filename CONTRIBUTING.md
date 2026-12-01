@@ -10,7 +10,7 @@ Issues and pull requests are welcome.
 - [Rules for changes](#rules-for-changes)
 - [Manual check of the prompts](#manual-check-of-the-prompts)
 - [License of contributions](#license-of-contributions)
-- [Windows release assets](#windows-release-assets)
+- [Release assets](#release-assets)
 - [Opt-in Linux service archive](#opt-in-linux-service-archive)
 
 ## Requirements
@@ -131,13 +131,14 @@ git commit -s
 
 [â†‘ Back to Contents](#contents)
 
-## Windows release assets
+## Release assets
 
-After the Windows x64 and Arm64 jobs pass, the CI workflow creates the
-`process-tree-guard-windows-release-assets` artifact from both jobs' programs
-and the same checkout. It contains both versioned ZIPs and the shared
-`SHA256SUMS` used by the Windows installer. The packager reads the version
-from `Cargo.toml`, verifies each executable's PE architecture and adds the
+After the Windows x64, Windows Arm64 and native Linux x64 jobs pass, the CI
+workflow stages their release assets in `process-tree-guard-windows-release-assets`.
+The existing artifact name is stable. It contains both versioned Windows ZIPs,
+the tested opt-in Linux tar.gz from the same run and their shared `SHA256SUMS`.
+The Windows installer uses the Windows entries. The packager reads the version
+from `Cargo.toml`, verifies each Windows executable's PE architecture and adds the
 release documents and an inner checksum manifest to each ZIP. CI uploads the
 assets to the workflow run. A maintainer publishes them through the existing
 release process.
@@ -147,7 +148,8 @@ release process.
 The native x64 Linux CI artifact retains both dedicated separate-service
 binaries and their two-entry `SHA256SUMS`. The same artifact includes the
 `process-tree-guard` and `ptg` client entry points and a four-entry
-`SHA256SUMS.separate-service`. The versioned tar.gz includes all four programs, the
+`SHA256SUMS.separate-service`. The packager reads the architecture from all four
+ELF executables and rejects mixed x64 and Arm64 inputs. The versioned tar.gz includes all four programs, the
 inactive `process-tree-guard.socket` and `process-tree-guard@.service` units,
 the `50-process-tree-guard-ref.rules.in` polkit template, the deployment guide,
 license, notice and a payload checksum manifest. Extracting the archive
