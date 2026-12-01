@@ -365,8 +365,28 @@ The experimental `linux-ordinary-library` feature exposes two unsafe Rust
 entry points. `ordinary_linux::run_manual` watches the original parent.
 `ordinary_linux::run_auto` watches every original ancestor through PID 1,
 up to 248 ancestors. Auto requires the whole chain to be visible and stable
-during capture. Both take an explicit finite timeout and return a typed outcome.
-Build from the source root inside your finite process-tree supervision. The
+during capture. Both return a typed outcome and require a positive finite
+timeout up to `process_tree_guard::MAX_SECONDS` (86,400 seconds).
+
+For an x86-64 GNU/Linux build, download the ordinary tarball from the
+`process-tree-guard-windows-release-assets` artifact of the desired successful
+[CI run](https://github.com/WikdSolvemProbler/process-tree-guard/actions/workflows/ci.yml).
+It contains the static helper, the matching Rust source crate and the source
+commit in `provenance.json`. Verify the archive against the outer `SHA256SUMS`
+and its contents before giving the helper to the administrator.
+
+```sh
+set -eu
+stem=process-tree-guard-0.5.0-ordinary-x86_64-unknown-linux-gnu
+sha256sum --check --ignore-missing SHA256SUMS
+tar -xzpf "$stem.tar.gz"
+(cd "$stem" && sha256sum --check SHA256SUMS)
+tar -xzf "$stem/process-tree-guard-0.5.0.crate" -C "$stem"
+```
+
+Use the extracted crate directory as a Cargo path dependency with the
+`linux-ordinary-library` feature. Building the library requires the same native
+toolchain as a checkout build. Build inside finite process-tree supervision. The
 component requires Rust 1.88 or later, GCC 13.3.0 targeting x86-64 GNU Linux,
 GNU ar, GNU ld, and the target glibc development headers and static libraries
 for linking the helper. Native x86-64 GNU Linux uses `gcc` and `ar` from PATH
@@ -394,8 +414,9 @@ install -m 0755 -- "$out/ordinary-linux-helper" "$stage/ordinary-linux-helper"
 printf '%s\n' "$stage/ordinary-linux-helper"
 ```
 
-Keep the staged helper with the library build that produced it. Give that
-copy to the administrator responsible for the enrolled environment.
+Keep the staged helper with the library build that produced it. When using
+the CI bundle, compare its helper with the locally built helper before deployment.
+If the binaries differ, give the administrator the helper from the local library build.
 The library opens the trusted helper at
 `/usr/libexec/process-tree-guard/ordinary-linux-helper`. The enrolled UID
 and its exact cgroup-v2 domain come from the root-owned
@@ -448,7 +469,7 @@ installation, default Linux dispatch and performance remain unqualified.
 
 The 1 December Windows comparison preserved all 1,940 historical slots and 1,024 independently supervised short-command trials. With the observer off, the guard’s median was 9.14 ms lower than SysPrims in NO_WINDOW mode and 1.42 ms higher than Nuewframe in DETACHED mode. Neither p95 comparison established a winner. The report includes uncertainty, failures and instructions for replaying the published measurements. [Windows benchmark results](tests/benchmark/README.md#short-commands-with-independent-windows-job-supervision)
 
-The Windows x64 suite at `d44ea3c` recorded 648 passes, four skips and zero failures. An earlier 64-command concurrency failure remains unexplained. The test now reports the native error for every mismatched exit. [CI run and artifacts](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46696756796)
+The Windows x64 suite at `bf53b23` recorded 649 passes, four skips and zero failures. An earlier 64-command concurrency failure remains unexplained. The test now reports the native error for every mismatched exit. [CI run and artifacts](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46736783844)
 
 Results of the release test run for 0.5.0, Wednesday, 04NOV2026. The logs are attached to the v0.5.0 release.
 

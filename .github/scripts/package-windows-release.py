@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Peter Shiller
-"""Stage installer-compatible Windows ZIPs and an optional same-run Linux tar."""
+"""Stage installer-compatible Windows ZIPs and optional same-run Linux archives."""
 
 import argparse
 from hashlib import sha256
@@ -54,14 +54,15 @@ def checksums(files):
     return "".join(f"{sha256(data).hexdigest()}  {name}\n" for name, data in files.items()).encode("ascii")
 
 
-def build(source, artifacts, output, linux_artifact=None):
+def build(source, artifacts, output, linux_artifact=None, linux_ordinary_artifact=None):
     if lexists(output):
         raise FileExistsError(f"the output path already exists: {output}")
     version = parse_version(source)
-    linux_asset = None
-    if linux_artifact is not None:
-        name = f"process-tree-guard-{version}-separate-service-x86_64-unknown-linux-gnu.tar.gz"
-        linux_asset = (name, (linux_artifact / name).read_bytes())
+    linux_assets = {}
+    for flavor, folder in (("separate-service", linux_artifact), ("ordinary", linux_ordinary_artifact)):
+        if folder is not None:
+            name = f"process-tree-guard-{version}-{flavor}-x86_64-unknown-linux-gnu.tar.gz"
+            linux_assets[name] = (folder / name).read_bytes()
     documents = {name: (source / name).read_bytes() for name in DOCUMENTS}
     packages = {}
     for target, machine in TARGETS.items():
@@ -94,8 +95,7 @@ def build(source, artifacts, output, linux_artifact=None):
             f"{stem}/{name}": data for stem, payload in packages.items()
             for name, data in payload.items()
         }
-        if linux_asset is not None:
-            name, data = linux_asset
+        for name, data in linux_assets.items():
             (stage / name).write_bytes(data)
             release_files[name] = data
         (stage / "SHA256SUMS").write_bytes(checksums(release_files))
@@ -110,5 +110,6 @@ if __name__ == "__main__":
     parser.add_argument("artifacts", type=Path, help="parent of the two downloaded CI artifacts")
     parser.add_argument("output", type=Path, help="new directory for the release assets")
     parser.add_argument("--linux-artifact", type=Path, help="downloaded same-run Linux CI artifact directory")
+    parser.add_argument("--linux-ordinary-artifact", type=Path, help="downloaded ordinary Linux CI artifact directory")
     args = parser.parse_args()
-    build(args.source, args.artifacts, args.output, args.linux_artifact)
+    build(args.source, args.artifacts, args.output, args.linux_artifact, args.linux_ordinary_artifact)

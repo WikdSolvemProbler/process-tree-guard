@@ -186,6 +186,20 @@ jobs:
           installed="$RUNNER_TEMP/ptg-linux-install/bin"
           timeout --signal=KILL 60s bash .github/scripts/package-linux-separate-service.sh . "$installed" "$installed"
 
+      - name: Rebuild the packaged ordinary library and stage the matching helper
+        timeout-minutes: 7
+        env:
+          PTG_ORDINARY_CC: /usr/bin/gcc-13
+          PTG_ORDINARY_AR: /usr/bin/ar
+        run: |
+          test "$(timeout --signal=KILL 10s git rev-parse HEAD)" = "$GITHUB_SHA"
+          timeout --signal=KILL 20s git diff --quiet HEAD --
+          target="$RUNNER_TEMP/ptg-ordinary-source"
+          timeout --signal=KILL 90s cargo package --locked --offline --no-verify --target-dir "$target"
+          timeout --signal=KILL 240s python3 -I -B .github/scripts/package-linux-ordinary.py \
+            Cargo.toml "$target" "$RUNNER_TEMP/ptg-ordinary-deadline" \
+            "$RUNNER_TEMP/ptg-linux-install/bin" "$GITHUB_SHA"
+
       - name: Upload the opt-in Linux programs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         timeout-minutes: 2
@@ -199,6 +213,7 @@ jobs:
             ${{ runner.temp }}/ptg-linux-install/bin/SHA256SUMS
             ${{ runner.temp }}/ptg-linux-install/bin/SHA256SUMS.separate-service
             ${{ runner.temp }}/ptg-linux-install/bin/process-tree-guard-*-separate-service-x86_64-unknown-linux-gnu.tar.gz
+            ${{ runner.temp }}/ptg-linux-install/bin/process-tree-guard-*-ordinary-x86_64-unknown-linux-gnu.tar.gz
           if-no-files-found: error
           retention-days: 7
 
@@ -459,7 +474,7 @@ jobs:
           pattern: process-tree-guard-*-pc-windows-msvc
           path: ${{ runner.temp }}/ptg-windows-inputs
 
-      - name: Download the tested opt-in Linux archive
+      - name: Download the tested opt-in Linux archives
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: process-tree-guard-x86_64-unknown-linux-gnu
@@ -469,7 +484,8 @@ jobs:
         run: |
           timeout --signal=KILL 45s python3 -I -B .github/scripts/package-windows-release.py \
             . "$RUNNER_TEMP/ptg-windows-inputs" "$RUNNER_TEMP/ptg-windows-release" \
-            --linux-artifact "$RUNNER_TEMP/ptg-linux-inputs"
+            --linux-artifact "$RUNNER_TEMP/ptg-linux-inputs" \
+            --linux-ordinary-artifact "$RUNNER_TEMP/ptg-linux-inputs"
 
       # Keep the existing bundle name for Windows consumers.
       - name: Upload staged release assets
