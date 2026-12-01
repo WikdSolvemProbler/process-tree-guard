@@ -378,10 +378,12 @@ and its contents before giving the helper to the administrator.
 ```sh
 set -eu
 stem=process-tree-guard-0.5.0-ordinary-x86_64-unknown-linux-gnu
-sha256sum --check --ignore-missing SHA256SUMS
+row=$(awk -v file="$stem.tar.gz" '$2 == file { print; n++ } END { exit (n != 1) }' SHA256SUMS)
+printf '%s\n' "$row" | sha256sum --strict --check -
 tar -xzpf "$stem.tar.gz"
 (cd "$stem" && sha256sum --check SHA256SUMS)
 tar -xzf "$stem/process-tree-guard-0.5.0.crate" -C "$stem"
+cd "$stem/process-tree-guard-0.5.0"
 ```
 
 Use the extracted crate directory as a Cargo path dependency with the
@@ -396,7 +398,8 @@ that finds the x86-64 target sysroot and reports an absolute GNU ld path.
 Install the Rust `x86_64-unknown-linux-gnu` target and configure a compatible
 target linker for downstream Rust executables when cross-building.
 
-Use `jq` to select the helper from this library build and stage it in a fresh directory.
+From the extracted crate directory or the repository root, use `jq` to select
+the helper from this library build and stage it in a fresh directory.
 
 ```sh
 set -eu
