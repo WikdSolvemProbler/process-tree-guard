@@ -34,19 +34,67 @@ The a26ddbf Windows release completed all 420 measured workloads with the expect
 
 The guard had the lowest median and p95 for successful two-second timeout cleanup in both contexts. Nuewframe had the lowest fast-workload median in both. Both floor-control comparisons exceeded the preregistered 5% tolerance, and 23 of 144 parent-process resource comparisons missed the rank criterion, all on CPU. The campaign verdict is **incomplete** with 39 standing findings.
 
-The ZIP contains a JSON summary and two JSON Lines files with all 1,940 scheduled slots and 54 pricing observations. Its SHA-256 is `c7daa704574589e9470b85bb6ea35e6c9a655ae0d0b1b2619f2f61f12a5b3268`. To reproduce the table, select slots with `kind=measured`, `path=fast`, and `outcome=ok`. Within each arm and context, sort the 90 elapsed times in ascending order. The median averages values 45 and 46, and p95 takes value 86, counting from one. Keep rows that needed forced harness cleanup. The public rows support numerical reanalysis. Independent verification of original process handles and stream capture requires the private records.
+The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `fc2c1c8bbed144d6f2aeb1ba693005dc137042be192857b1a5d8246043bc111b`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
 
-### Preregistered DETACHED fast-command follow-up
+### DETACHED short-command timing
 
-The original guard and Nuewframe p95s differed by 129.3169 ms. The published rows give whole-slot elapsed time and arm-process CPU. They lack payload lifecycle timestamps. The question is which interval grows on individual slow launches, and whether observing that interval changes the latency distribution.
+The original guard’s five slowest measured launches took 211–422 ms. They spanned three quarters of the run and recorded 0–31.25 ms of guard CPU. Original rows contain no payload lifecycle timestamps or per-slot scheduler history. The earlier endpoint and internal-trace studies used different guard builds and covered eight launches each. They locate a broad launch-and-wait interval in those comparisons. They cannot identify the cause of a slow launch in this run. [Earlier endpoint study](../evidence/windows-manual-endpoint-split-20261130-summary.json) · [Earlier internal trace](../evidence/windows-manual-internal-phase-20261130-summary.json)
 
-Use the exact a26 guard, Nuewframe 1.0.0, headless relay, CDB runner, affinity and DETACHED launch from the linked protocol. Keep the original 10-second subject deadline and 30-second slot. Use one run of 128 four-launch blocks. The four conditions are guard off, guard on, Nuewframe off and Nuewframe on. With these as 0 through 3, start a block at each value and add offsets 0, 1, 3, 2 modulo four. Shuffle 32 copies of each sequence with Python 3.12 `Random(20261201)`. This gives 128 observations per condition and seven observations at or above the nearest-rank p95. The 1,200-second driver deadline and 1,300-second outer tree deadline bound the run. Retain the scheduled suffix if interruption prevents execution. Ordinary subject failures remain in the record.
+The follow-up ran the same guard and Nuewframe executables, GUI relay, streams, affinity, time limits and quiet desktop. It isolated DETACHED fast commands in 128 randomized four-launch blocks. All 512 returned the expected bytes and exit code and drained naturally. The table gives unadjusted times. Intervals use 10,000 circular moving-block resamples of eight chronological blocks. [Prospective design](https://github.com/WikdSolvemProbler/process-tree-guard/blob/798dda461d1a44a2336cdbe6b7fe5d74fdc6c40f/tests/benchmark/README.md#preregistered-detached-fast-command-follow-up)
 
-Keep the original clock bracket from slot setup through output verification. Time independent Job drainage separately. On observed slots, match the original arm and payload generations using retained handles and Job membership. Record Windows process creation and exit times along with monotonic launch and wait boundaries. Creation marks the kernel's creation timestamp. The wait return marks when the harness saw completion. Bracket precise system-clock reads with the monotonic clock before and after the slot. Report missing events, other observed members, clock disagreement and any non-reconciling interval. FILETIME units are 100 ns. Event accuracy must be assessed separately.
+| Observation | Guard median / p95 (ms) | Nuewframe median / p95 (ms) | Guard minus Nuewframe p95 (95% interval, ms) |
+| --- | ---: | ---: | ---: |
+| Observer off, 128 per tool | 35.75 / 48.48 | 34.02 / 47.16 | +1.32 [−5.08, +5.22] |
+| Observer on, 128 per tool | 36.42 / 46.10 | 34.55 / 45.69 | +0.41 [−5.25, +5.05] |
 
-Use the median and nearest-rank p95 of successful elapsed times. For 95% percentile intervals resample chronological groups of eight complete four-launch blocks, with circular wraparound, 10,000 times using seed 20261202. Report position and predecessor effects. For observer overhead, compute on-minus-off for each tool and the difference between those two effects. Require each entire interval inside ±5 ms at the median and ±20 ms at p95. Assess resemblance to the original tail only if the unobserved p95 gap is positive and between half and 1.5 times 129.3169 ms. This is a descriptive transfer check on one PC.
+With the observer off, the median difference was +1.73 ms [−0.07, +3.02]. All six intervals for observer overhead met the declared bands. The new p95 gap fell below the prespecified 64.66 ms lower limit for interpreting it as a recurrence. Across chronological quarters the observer-off medians ranged from 34.48 to 37.83 ms for the guard and 33.81 to 35.45 ms for Nuewframe. Within-block position, predecessor and quarter results are in `analysis/other-results.json`.
 
-For attribution, require original-generation stage records on at least 95% of each tool's successful observed rows, including its slowest seven. Require before/after clock offset agreement and calibration bracket widths within 1 ms, and check the root event times against the launch and wait boundaries. Compute stages within each launch, retain signed residuals and show sensitivity to ±1 ms and ±15.625 ms per kernel event. Compare slow rows with the middle half of that tool's observed rows. A candidate stage must explain at least 10 ms and half of the within-arm excess, recur in a majority of the slow rows, and remain the largest contributor under the sensitivity analysis. Missing events, observer effects, inconsistent ordering or broad intervals can leave attribution unresolved. A stage identifies where to inspect the source. A repair requires a mechanism, a predicted timing change, a matched comparison and the existing protection checks.
+Same-clock controller stages reconciled on all 256 observed launches. Against each tool’s middle 64 rows, the wait for the original process had the largest increase in six of its seven slowest rows. The slowest guard launch took 88.67 ms. It spent 26.46 ms before entering native process creation, 9.09 ms inside creation, 32.82 ms in the wait, 20.18 ms after the wait and 0.11 ms between creation and wait. The wait spans payload execution, guard work, and time until the harness thread runs again.
+
+The initial observer retained 124 of 128 guard payloads and 126 of 128 rival payloads, including every observed tail row. An executable-name query after root exit failed with Windows error 31 in all 256 observed rows. It prevented collection of the root timestamps and the final Job process count. The elapsed results stand. No individual original tail delay could be assigned to a production function.
+
+The corrected collector checks identity on the original creation handle, reads terminal timestamps after the handle signals, and collects Job accounting independently. In a separate unscored 16-launch DETACHED check, it recovered all eight observed root and payload timelines, including the separate process-exit and harness-wait timestamps. All 16 relays passed and drained naturally. Windows creation timestamps mark kernel creation. First user-mode execution and per-thread scheduling were unmeasured. No production performance change qualified.
+
+### NO_WINDOW cleanup, CPU and 72-child trees
+
+The original fast workload needed independent Job drainage on 27 of 90 guard launches, 20 of 90 SysPrims launches and 15 of 90 ProcessKit launches. Drainage starts after elapsed timing ends. A separate 36-launch NO_WINDOW survey sampled the same Job immediately after the original wait and before the normal drain.
+
+| Survey, 12 launches per arm | Active member at first sample | Identified Windows console host | Still active before drain | Forced drain |
+| --- | ---: | ---: | ---: | ---: |
+| process-tree-guard | 12 | 12 | 1 | 1 |
+| SysPrims | 12 | 12 | 2 | 2 |
+| ProcessKit | 12 | 11 | 0 | 0 |
+
+One ProcessKit member’s image lookup failed. In three forced cases the same verified console-host process remained nonsignaled at its final handle check even though Job accounting reached zero. All three original PIDs were absent at a later readback. The surveys take time and can change which process remains visible. They identify members in these 36 launches only. Each relay passed, and the corrected collector recorded all 36 root terminal timestamps and Job totals.
+
+| Original parent-process CPU comparisons missed | Fast | Timeout | Scaling | Malformed | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Against ProcessKit | 0 | 0 | 0 | 1 | 1 |
+| Against SysPrims | 2 | 0 | 4 | 4 | 10 |
+| Against Nuewframe | 2 | 1 | 5 | 4 | 12 |
+
+The guard missed 23 of 72 CPU cells and passed all 72 peak-working-set cells. All 1,680 arm CPU readings fell on a 15.625 ms grid. A zero counter can include work below the observed granularity. Separate payload CPU, helper CPU and whole-tree CPU were unmeasured. The nine console-pricing pairs changed launch context along with console behavior, so their +22.68 ms median cannot price one console operation.
+
+| 72-child workload, elapsed ms in planned repetition order | NO_WINDOW | DETACHED |
+| --- | --- | --- |
+| process-tree-guard | 2501.26, 2720.14, 2196.96 | 2233.50, 2311.20, 2168.78 |
+| ProcessKit | 2330.85, 2320.56, 2305.71 | 2242.30, 2619.20, 2602.62 |
+| SysPrims | 2259.62, 2453.27, 2508.32 | 2233.23, 2193.66, 2120.34 |
+| Nuewframe (survivors in every case) | 7178.65, 7251.39, 7182.40 | 7193.96, 7243.89, 7169.92 |
+
+All 24 slots presented 72 distinct descendants. The guard, ProcessKit and SysPrims passed cleanup without forced drainage. The guard’s NO_WINDOW median exceeded ProcessKit’s by 180.70 ms and its DETACHED median exceeded SysPrims’ by 39.84 ms. Three observations per cell support description only.
+
+### Reproduce the follow-up tables
+
+Extract the linked ZIP into a fresh directory. From that directory, with `$guard` and `$python` set to absolute paths to the finite process-tree launcher and Python 3.12, run the following offline commands. The results and replay use relative event times and row-local member labels. The original process handles, command lines and private native launch bindings remain local.
+
+```powershell
+& $guard --timeout 60 -- $python -I -S -B detached/replay_timeline.py detached/observations.jsonl replay.json replay-rows.jsonl
+& $guard --timeout 30 -- $python -I -S -B detached/describe_qpc.py detached/observations.jsonl fresh-stages.json
+& $guard --timeout 30 -- $python -I -S -B analysis/other_results.py
+```
+
+Compare the first two outputs with `detached/summary.json` and `detached/same-clock.json`. The third command prints the order, CPU and wide-tree tables. `no-window/observations.jsonl` and `detached/qualification.jsonl` contain the separate functional checks. The corrected collector and reversible patch are in `detached/`. The package manifest binds the files, subject revision, controller and input verifications.
 
 ## Windows capture, 29 November 2026
 

@@ -10,13 +10,14 @@
       "slots_planned": 1940,
       "slots_run": 1940,
       "plan_counts": {"control": 36, "warmup": 224, "measured": 1680},
+      "follow_up_rows": {"detached_diagnostic": 512, "no_window_lifecycle": 36, "detached_collector_check": 16},
       "pricing_rows": 54,
       "campaign_status": "incomplete",
       "original_standing_loss_count": 39,
       "original_freeze_gate_failures": 2,
       "evidence": {
         "path": "../evidence/windows-current-competitors-a26ddbf-20261201.zip",
-        "sha256": "c7daa704574589e9470b85bb6ea35e6c9a655ae0d0b1b2619f2f61f12a5b3268",
+        "sha256": "fc2c1c8bbed144d6f2aeb1ba693005dc137042be192857b1a5d8246043bc111b",
         "scope": "Ordered public numerical projections and results from one shared Windows host."
       }
     },
