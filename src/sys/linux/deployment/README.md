@@ -1,4 +1,24 @@
-# Staged Linux product entry
+# Linux separate-service deployment
+
+The opt-in archive contains two programs and inactive deployment files.
+
+- `process-tree-guard-root` is the systemd service executable. The supplied
+  unit runs it at `/usr/libexec/process-tree-guard-root --service`.
+- `process-tree-guard-client` is the program users run to request a finite
+  deadline in the separate service context.
+- The socket, service unit and polkit template are inactive files. Deployment
+  requires administrative configuration. The protected delegation policy
+  denies requests unless it explicitly grants the caller's numeric UID.
+  The separate polkit reference template grants nothing until configured.
+
+On an already deployed system, an authorized user can verify the client with
+`/usr/bin/true`.
+
+```sh
+process-tree-guard-client --separate-service-context --timeout 10 -- /usr/bin/true
+```
+
+## Staged Linux product entry
 
 Current source adds a typed original-deadline cause to the strict private PTGOUTC2 result and a fixed CLI-only `PROCESS_TIMEOUT` notice after all required joins. Natural payload exits 124 and 125 remain unmarked. Capture-time expiry is separately typed as no launch. Notice I/O remains best effort under the unchanged timer, with one readiness poll and at most one write; the library performs no I/O. Exact c2f64084 passed 11 ordinary native build/link steps and the same 12 tests (0 failed or ignored), including pure classification, strict-wire and post-join controls. The 91 preserved artifacts do not establish a privileged C2 root/client lifecycle, emitted CLI marker or G18 result; those remain unqualified. Cleanup verified the 83 build and 8 unit-test artifacts, removed both exact owned scratch roots and confirmed both original scopes absent; local artifacts remain preserved. Service, socket, authorization, native C, Windows and default dispatch are unchanged.
 
@@ -13,9 +33,9 @@ The normal cross-platform selector remains fail-closed for Linux. Exact db383 po
 
 Historical validation: Historical d16 source passed11 ordinary build/link steps and12 tests. An actual run reached PID1 Started, then failed125 at ordinary public RefUnit before private presentation. Exact4b34 diagnostic/ref-template/socket-warning source passed11 ordinary build/link steps and12 existing tests (0 failed/ignored). The added formatter/ABI assertions are pure;44 actual-template decisions used mocked polkit objects only. All91 artifacts were preserved/verified; Cleanup017 had not executed at this metadata-preparation checkpoint, so no cleanup postcondition is claimed. Live rule loading/authorization/configured grants and full native lifecycle remain unqualified.
 
-- `../root_main.rs` builds the protected root-service executable installed as
+- `src/bin/process-tree-guard-linux-root.rs` builds the protected root-service executable installed as
   `/usr/libexec/process-tree-guard-root`. Its only accepted role is `--service`.
-- `../client_main.rs` builds the ordinary standalone client. It captures the
+- `src/bin/process-tree-guard-linux-client.rs` builds the ordinary standalone client. It captures the
   original parent/all-ancestor capabilities and absolute BOOTTIME cutoff before
   activation, then sets NNP only on its own process. It requires the explicit
   first flag `--separate-service-context`; no default context acknowledgment exists.

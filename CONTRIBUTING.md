@@ -11,6 +11,7 @@ Issues and pull requests are welcome.
 - [Manual check of the prompts](#manual-check-of-the-prompts)
 - [License of contributions](#license-of-contributions)
 - [Windows release assets](#windows-release-assets)
+- [Opt-in Linux service archive](#opt-in-linux-service-archive)
 
 ## Requirements
 
@@ -140,6 +141,15 @@ from `Cargo.toml`, verifies each executable's PE architecture and adds the
 release documents and an inner checksum manifest to each ZIP. CI uploads the
 assets to the workflow run. A maintainer publishes them through the existing
 release process.
+
+## Opt-in Linux service archive
+
+The native x64 Linux CI artifact retains the tested separate-service binaries
+and their `SHA256SUMS`. The versioned separate-service tar.gz includes the
+inactive `process-tree-guard.socket` and `process-tree-guard@.service` units,
+the `50-process-tree-guard-ref.rules.in` polkit template, the deployment guide,
+license, notice and a payload checksum manifest. Extracting the archive
+configures no policy and activates no service.
 
 ## Publication privacy
 
