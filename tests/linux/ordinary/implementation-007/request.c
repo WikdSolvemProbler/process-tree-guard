@@ -90,8 +90,10 @@ int ptg220_request_capture(const char *path, char *const argv[], char *const env
     if (path == NULL || *path == '\0' || argv == NULL || argv[0] == NULL) {
         return -EINVAL;
     }
+    /* glibc may set environ to NULL after clearenv(). */
+    char *const empty_env[] = {NULL};
     if (envp == NULL) envp = environ;
-    if (envp == NULL) return -EPROTO;
+    if (envp == NULL) envp = empty_env;
     const long arg_max = sysconf(_SC_ARG_MAX);
     if (arg_max <= 0) return -EINVAL;
     const size_t maximum = (size_t)arg_max;
