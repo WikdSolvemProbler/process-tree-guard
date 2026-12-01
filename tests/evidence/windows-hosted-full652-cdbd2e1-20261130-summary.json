@@ -1,0 +1,34 @@
+{
+  "schema": "ptg-hosted-windows-full652-evidence-v1",
+  "source_head": "cdbd2e15cc38a03a7bc9d12ddcffc243c5662842",
+  "tested_checkout": "792a9b75ef9d1ec3ebaa558ee93fa4eae08ae721",
+  "matching_git_tree": "7881c8b613639c6701911723c8b6dade89ffa83f",
+  "github_run": 46557122965,
+  "github_job": 142334894136,
+  "github_artifact": 15445700760,
+  "archive": "windows-full652-cdbd2e1-20261130.zip",
+  "archive_bytes": 579809,
+  "archive_sha256": "1626c31f261599d626a5af754d33faf7fb932827ff963a2e329606f4a68150c8",
+  "unique_cases": 652,
+  "passed": 648,
+  "skipped": 4,
+  "failed": 0,
+  "errors": 0,
+  "skip_test_ids": [
+    "test_campaign_logic.BatteryExitContractTests.test_real_battery_refuses_stale_case_a_without_windows",
+    "test_campaign_logic.CensusConsistencyTests.test_recorded_split_matches_the_derived_split",
+    "test_campaign_logic.Round26LandingTests.test_runner_non_unicode_shape_names_its_presentation_limit_here",
+    "test_guard_families.NegativeControlTests.test_missing_binary_raises_binary_missing"
+  ],
+  "all_certified_at_tested_checkout": true,
+  "post_image_matches": 6,
+  "native_exit": 0,
+  "shipping_artifact": 15445270293,
+  "shipping_inputs_match_count": 5,
+  "hosted_testkit": {
+    "binary": "testkit.exe",
+    "bytes": 676864,
+    "sha256": "2c7bafe3769db2bdfeafcd90d08f91c158e30bce6f06d738ff2918ce6a664716"
+  },
+  "scope": "Current quiet-console increment correctness suite. Does not establish comparative execution, speed superiority, or universal opaque-peer popup coverage."
+}
