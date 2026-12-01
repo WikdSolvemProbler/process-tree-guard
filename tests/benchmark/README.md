@@ -35,6 +35,12 @@ Each input had 12 paired blocks, balanced by which implementation ran first. Eac
 
 To reproduce the table, extract the archive and run `python -I -S -B analyze.py observations.json` under a finite deadline. The archive includes the frozen design, original order, clock readings, both C sources and a bounded rebuild script. [Linux request-capture data and replay](../evidence/linux-ordinary-request-capture-20261201.zip)
 
+### Preregistered request-buffer comparison
+
+The next comparison tests whether using the full existing 4 KiB label buffer reduces the time to serialize 12 arguments and 48 environment entries. The 1 KiB baseline is the shipped source at `eeb4c4c1`. The candidate changes one constant. Both use the same GCC 13.3.0 production object flags, including `-O2`. Separate untimed functions count writes and bytes. The timed functions capture the request and close its descriptor.
+
+One unprivileged x86-64 Linux VM run has 24 chronological blocks and four input shapes. Each shape occurs in every block, six times in each position overall, with 12 ABBA and 12 BAAB orders. Chunks contain 4,096 captures. The primary estimate is the geometric mean of paired block time ratios. The 95% interval uses 10,000 circular moving-block resamples of four consecutive blocks, jointly across shapes. Qualification requires an upper bound of at most −2% for the typical shape and +2% for each other shape, fewer typical writes, identical serialized bytes and all correctness checks passing. A failed or incomplete run remains in the record. This experiment measures warmed component throughput. The frozen input, schedule, build and analysis manifest has SHA-256 `18c59fa3a93a9e591d46c1ddfe9aaa7cc5f66dcb4d91a287392821b534141069`.
+
 ## Windows comparison, 1 December 2026 UTC
 
 The a26ddbf Windows release completed all 420 measured workloads with the expected outcomes. ProcessKit 0.3.4 and SysPrims 0.5.1 also passed 420. Nuewframe 1.0.0 passed 216 and left a marked descendant alive in all 180 timeout and 24 scaling cases. Observers checked for survivors before the harness drained each slot Job. [Protocol and input identities](windows-phase-a-current-a26ddbf-20261130-protocol.md) · [Download all observations and the result summary](../evidence/windows-current-competitors-a26ddbf-20261201.zip)
