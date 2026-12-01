@@ -60,7 +60,7 @@ At the deadline, the guard closes the job and Windows ends every process in it.
 
 ## Quick start
 
-**1. Install.** The installer picks the release for your machine (native x86-64; Windows on Arm64 uses the native build when the release has one, otherwise x86-64 under emulation), checks every file against the release checksums, sets up automatic mode, adds the programs to your PATH and writes hook settings with your machine's paths for the coding agents it finds.
+**1. Install.** The installer selects the native Windows build for x86-64 or Arm64. On Arm64 it falls back to x64 emulation when the release lacks an Arm64 ZIP. It verifies the archive and its files, sets up automatic mode, and adds the programs to your PATH. For supported install paths, it writes hook templates for detected coding agents under the installation’s `hooks` folder. Merge the desired template into your agent’s settings to enable it.
 
 Download the installer, read it if you like, then run it:
 
@@ -77,7 +77,7 @@ irm https://raw.githubusercontent.com/WikdSolvemProbler/process-tree-guard/main/
 
 On Windows, with Rust installed, `cargo install process-tree-guard` builds and installs the programs, `ptg` included, from [crates.io](https://crates.io/crates/process-tree-guard).
 
-To install by hand instead, download the x86-64 or Arm64 Windows release from the releases page of this repository. Check each program against the Secure Hash Algorithm 256 (SHA-256) list in `SHA256SUMS`:
+For a manual install, download the Windows ZIP for your machine and the release’s separate `SHA256SUMS` file. Run `Get-FileHash -Algorithm SHA256` on the ZIP and compare the result with its filename’s entry before extracting. The extracted folder contains a second `SHA256SUMS` for the individual files. For example, obtain the full command’s hash with
 
 ```powershell
 (Get-FileHash .\process-tree-guard.exe -Algorithm SHA256).Hash
@@ -344,6 +344,8 @@ The four programs stand in `target\release\`. The build needs no crates and no r
 
 ### Opt-in Linux separate-service components
 
+The CI release bundle contains `process-tree-guard-<version>-separate-service-x86_64-unknown-linux-gnu.tar.gz`. Verify the tarball against the bundle’s `SHA256SUMS`, then verify the files inside with `sha256sum -c SHA256SUMS` from the extracted directory. Extraction leaves the service inactive.
+
 On native x86-64 or ARM64 GNU Linux with Rust 1.88 or later, `cc` and `ar`, run the following from the source root. The Cargo alias builds and installs the four Linux executables in Cargo’s bin directory. Add `--root DIR` to stage them under `DIR/bin`.
 
 ```sh
@@ -362,14 +364,36 @@ entry points. `ordinary_linux::run_manual` watches the original parent.
 `ordinary_linux::run_auto` watches every original ancestor through PID 1,
 up to 248 ancestors. Auto requires the whole chain to be visible and stable
 during capture. Both take an explicit finite timeout and return a typed outcome.
-Build the library with
-`--lib --features linux-ordinary-library --target x86_64-unknown-linux-gnu`
-inside your finite process-tree supervision. Rust 1.88 is the crate minimum
-and the version used in the recorded build. The component requires GCC 13.3.0,
-GNU ar and GNU ld. Native x86-64 GNU Linux builds can
-use existing tools; the reviewed ARM64 GNU Linux cross-build requires both
-absolute `PTG_ORDINARY_CC` and `PTG_ORDINARY_AR` tool paths.
+Build from the source root inside your finite process-tree supervision. The
+component requires Rust 1.88 or later, GCC 13.3.0 targeting x86-64 GNU Linux,
+GNU ar, GNU ld, and the target glibc development headers and static libraries
+for linking the helper. Native x86-64 GNU Linux uses `gcc` and `ar` from PATH
+unless both `PTG_ORDINARY_CC` and `PTG_ORDINARY_AR` name absolute tool paths.
+On an ARM64 GNU Linux host, set both paths to the cross tools and use a GCC
+that finds the x86-64 target sysroot and reports an absolute GNU ld path.
+Install the Rust `x86_64-unknown-linux-gnu` target and configure a compatible
+target linker for downstream Rust executables when cross-building.
 
+Use `jq` to select the helper from this library build and stage it in a fresh directory.
+
+```sh
+set -eu
+stage=$(mktemp -d "${TMPDIR:-/tmp}/ptg-ordinary.XXXXXXXX")
+package=$(cargo pkgid --locked)
+cargo build --locked --release --lib --features linux-ordinary-library \
+  --target x86_64-unknown-linux-gnu --target-dir "$stage/target" \
+  --message-format=json-render-diagnostics > "$stage/build.jsonl"
+out=$(jq -ers --arg id "$package" '
+  map(select(.reason == "build-script-executed" and .package_id == $id
+             and (.cfgs | index("ptg_linux_ordinary_build"))))
+  | if length == 1 then .[0].out_dir else error("expected one ordinary build") end
+' "$stage/build.jsonl")
+install -m 0755 -- "$out/ordinary-linux-helper" "$stage/ordinary-linux-helper"
+printf '%s\n' "$stage/ordinary-linux-helper"
+```
+
+Keep the staged helper with the library build that produced it. Give that
+copy to the administrator responsible for the enrolled environment.
 The library opens the trusted helper at
 `/usr/libexec/process-tree-guard/ordinary-linux-helper`. The enrolled UID
 and its exact cgroup-v2 domain come from the root-owned
