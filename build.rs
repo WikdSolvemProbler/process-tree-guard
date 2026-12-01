@@ -152,6 +152,15 @@ fn native_tool(name: &str) -> PathBuf {
         .unwrap_or_else(|| panic!("native Linux build requires existing {name} on PATH"))
 }
 
+fn watch_native_tool(path: &std::path::Path) {
+    println!("cargo:rerun-if-changed={}", directive_path(path));
+    if let Ok(resolved) = fs::canonicalize(path) {
+        if resolved != path {
+            println!("cargo:rerun-if-changed={}", directive_path(&resolved));
+        }
+    }
+}
+
 fn build_linux_native() {
     let source = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"))
         .join("src/sys/linux");
@@ -161,6 +170,8 @@ fn build_linux_native() {
     directive_path(&archive);
     let cc = native_tool("cc");
     let ar = native_tool("ar");
+    watch_native_tool(&cc);
+    watch_native_tool(&ar);
     // Check every source/header before starting the first compiler.
     for asset in LINUX_NATIVE_OBJECTS.iter().map(|name| format!("{name}.c"))
         .chain(LINUX_NATIVE_HEADERS.iter().map(|name| (*name).to_string())) {
@@ -233,7 +244,6 @@ fn build_linux_ordinary() {
         let path = PathBuf::from(value);
         assert!(path.is_absolute() && path.is_file(),
             "{name} must name an absolute existing program");
-        println!("cargo:rerun-if-changed={}", directive_path(&path));
         path
     };
     let (gcc, ar) = match (env::var_os(CC), env::var_os(AR)) {
@@ -255,6 +265,9 @@ fn build_linux_ordinary() {
         else { native_tool(linker.to_str().expect("linker name must be UTF-8")) };
     assert!(ordinary_tool_output(&linker, "--version").starts_with("GNU ld "),
         "linux-ordinary-library requires the GCC-selected GNU ld");
+    for tool in [&gcc, &ar, &linker] {
+        watch_native_tool(tool);
+    }
 
     for asset in ORDINARY_C.iter().map(|name| source.join(format!("{name}.c")))
         .chain(ORDINARY_HEADERS.iter().map(|name| source.join(name)))
