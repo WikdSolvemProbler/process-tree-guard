@@ -1,0 +1,90 @@
+{
+  "schema": "ptg-private-console-fixture-v1",
+  "status": "Locally qualified private-console fixture repair; full hosted revision qualification is pending.",
+  "base_commit": "aec25bc2d423d3a28f3dedc38cb0b2c00b337fbe",
+  "source_windows_worktree_sha256": {
+    "tests/battery.rs": "f199930bd17916e75aa5018195c53dc846bd696405fb9a9745602831fcb15d83",
+    "tests/support/testkit.rs": "d4676a881d58fb8bb08d708646c6d65971c0ef9c8464dd3ff7dd46b798b0abeb"
+  },
+  "implementation": {
+    "b36": "The actual console-creating child receives CREATE_NEW_CONSOLE and an explicit verified nonvisible desktop. No intervening parent was added.",
+    "handles": "Only three inheritable standard-handle duplicates are listed; borrowed parent handle flags remain unchanged.",
+    "containment": "Original inherited Job membership, marker and survivor checks, and deadlines remain.",
+    "legacy_wrapper": "DETACHED_PROCESS and the original wait, cancellation, status and join bounds remain.",
+    "production_runtime_changed": false,
+    "new_test_cases_added": false
+  },
+  "verification": {
+    "msvc_release_build": {
+      "native_exit": 0,
+      "executable_artifacts": 7,
+      "scope": "Selected battery compilation, not seven executed tests."
+    },
+    "native_streams": {
+      "native_exit": 0,
+      "input_bytes": 8,
+      "stdout_bytes": 9,
+      "stderr_bytes": 13,
+      "stdin_stdout_stderr_and_eof_match": true
+    },
+    "existing_b36_to_b41": {
+      "native_exit": 0,
+      "rust_tests_passed": 1,
+      "rust_tests_failed": 0,
+      "filtered": 49,
+      "named_checks": [
+        "B36 CREATE_NEW_CONSOLE",
+        "B37 DETACHED_PROCESS",
+        "B38 CREATE_NEW_PROCESS_GROUP",
+        "B39 CREATE_NO_WINDOW",
+        "B40 cmd start",
+        "B41 PowerShell Start-Process"
+      ],
+      "markers_per_check": 1,
+      "live_marked_children_at_return": 0,
+      "test_worker": "DETACHED_PROCESS; popup permission disabled",
+      "images_post_match": true
+    },
+    "actual_cui_child": {
+      "native_exit": 0,
+      "parent_creation_flags": "DETACHED_PROCESS",
+      "child_creation_flags": "CREATE_NEW_CONSOLE plus required extended startup",
+      "station_visible": false,
+      "startup_desktop_supplied": true,
+      "console_code_page": 437,
+      "console_window_present": true,
+      "console_window_visible": false
+    },
+    "cmd_start_propagation": {
+      "native_exit": 0,
+      "station_visible": false,
+      "startup_desktop_supplied": true,
+      "scope": "GUI-subsystem metadata leaf via literal cmd start on existing private carrier path; separate from the full B40 CUI containment check."
+    },
+    "outside_runner_desktop_readback": {
+      "runners": [
+        "process-tree-guard official 6cf5f4f shipping image",
+        "ProcessKit 0.3.4",
+        "nuewframe timeout 1.0.0",
+        "SysPrims 0.5.1"
+      ],
+      "contexts": [
+        "NO_WINDOW",
+        "DETACHED"
+      ],
+      "valid_presentations": 8,
+      "leaf_station_visible": false,
+      "leaf_startup_desktop_supplied": true,
+      "job_active_after": 0,
+      "forced_drains_recorded": true,
+      "natural_retirement_claimed": false,
+      "scope": "GUI-subsystem metadata leaves only. No performance or universal descendant guarantee."
+    }
+  },
+  "preserved_observations": {
+    "original_relay_observer": "Native exit 0, but observer expected the unrelated G43 out|/err| convention. Original failed assertion and bytes retained. Corrected observer uses the existing relay contract: input plus LF, and error-stream plus LF.",
+    "sysprims_initial_presentations": "Both initial GUI metadata invocations exited 2 because leading-hyphen Python arguments require an explicit -- separator. Those refusals remain; two separately recorded valid presentations used the required separator. The frozen benchmark configuration was not changed.",
+    "guard_hop_hypothesis": "An earlier source-only suspicion that the inner guard lost the private desktop was not established. A retained carrier -> guard -> Python readback preserved a nonvisible station and supplied startup desktop. This is not claimed as the cause of the original reported popups."
+  },
+  "limits": "The full comparative run remains interrupted and has no new measured results. These observations support the covered Windows launch paths; they do not establish comparative superiority or arbitrary-process UI isolation."
+}

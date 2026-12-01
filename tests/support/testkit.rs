@@ -25,7 +25,7 @@ use std::ffi::{c_void, OsStr};
 use std::fs;
 use std::io::{Read, Write};
 use std::os::windows::fs::OpenOptionsExt;
-use std::os::windows::io::AsRawHandle;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{exit, Child, Command, Stdio};
@@ -372,102 +372,145 @@ fn command_line(args: &[&str]) -> String {
     args.iter().map(|arg| if arg.is_empty() || arg.contains(' ') { format!("\"{}\"", arg) } else { arg.to_string() }).collect::<Vec<_>>().join(" ")
 }
 
+fn hidden_command_args(args: &[String]) -> Vec<&str> {
+    // This launcher uses fixed fixture argv. Shell payloads use --command-b64.
+    if args.iter().any(|arg| arg.contains('"') || arg.ends_with('\\') || arg.chars().any(char::is_control)) {
+        usage("hidden-station fixture argv cannot contain quotes or control characters, or end in a backslash");
+    }
+    args.iter().map(String::as_str).collect()
+}
+
 fn run_on_hidden_station(guard: &str, cap: &str, timeout: &str, child: &[String]) -> i32 {
     let mut args: Vec<&str> = vec![guard, "--extendable", "--max-extension", cap, "--timeout", timeout, "--"];
     args.extend(child.iter().map(String::as_str));
     run_hidden_command(&args, 10_000)
 }
 
-/// Run fixed test argv on a noninteractive station. This is a UI context for
-/// containment fixtures, not a performance sample or an interactive-console test.
-fn run_hidden_command(args: &[&str], wait_limit_ms: u32) -> i32 {
+/// Start the actual fixture child on a verified nonvisible station.
+fn start_hidden_command(args: &[&str], creation_flags: u32) -> Result<OwnedHandle, i32> {
     const GENERIC_ALL: u32 = 0x1000_0000;
     const UOI_FLAGS: i32 = 1;
     const UOI_NAME: i32 = 2;
     const WSF_VISIBLE: u32 = 1;
-    const DETACHED_PROCESS: u32 = 0x8;
+    const EXTENDED_STARTUPINFO_PRESENT: u32 = 0x0008_0000;
+    const PROC_THREAD_ATTRIBUTE_HANDLE_LIST: usize = 0x0002_0002;
     const STARTF_USESTDHANDLES: u32 = 0x100;
-    const HANDLE_FLAG_INHERIT: u32 = 1;
+    const DUPLICATE_SAME_ACCESS: u32 = 2;
     unsafe {
         // A station with no name of its own: the system names it, and a named one is refused to a process that is not a service.
         let station = CreateWindowStationW(std::ptr::null(), 0, GENERIC_ALL, std::ptr::null_mut());
         if station.is_null() || SetProcessWindowStation(station) == 0 {
             eprintln!("testkit: cannot make a window station [WinError {}]", GetLastError());
-            return NO_HIDDEN_STATION_EXIT;
+            return Err(NO_HIDDEN_STATION_EXIT);
         }
         // USEROBJECTFLAGS: two Booleans, then the flags. The station that is current now must not be visible.
         let (mut flags, mut needed) = ([0u32; 3], 0u32);
         let current = GetProcessWindowStation();
         if current.is_null() || GetUserObjectInformationW(current, UOI_FLAGS, flags.as_mut_ptr() as *mut c_void, 12, &mut needed) == 0 || flags[2] & WSF_VISIBLE != 0 {
             eprintln!("testkit: the window station of this process is visible or cannot be read; nothing was started");
-            return NO_HIDDEN_STATION_EXIT;
+            return Err(NO_HIDDEN_STATION_EXIT);
         }
         let desktop = CreateDesktopW(wide("hidden").as_ptr(), std::ptr::null(), std::ptr::null_mut(), 0, GENERIC_ALL, std::ptr::null_mut());
         if desktop.is_null() {
             eprintln!("testkit: cannot make a desktop [WinError {}]", GetLastError());
-            return NO_HIDDEN_STATION_EXIT;
+            return Err(NO_HIDDEN_STATION_EXIT);
         }
+        // The single-purpose TestKit process keeps both USER handles alive until it exits.
         let mut station_name = [0u16; 256];
         if GetUserObjectInformationW(current, UOI_NAME, station_name.as_mut_ptr() as *mut c_void, 510, &mut needed) == 0 {
             eprintln!("testkit: cannot read the name of the window station [WinError {}]", GetLastError());
-            return NO_HIDDEN_STATION_EXIT;
+            return Err(NO_HIDDEN_STATION_EXIT);
         }
-        let station_name = String::from_utf16_lossy(&station_name[..station_name.iter().position(|unit| *unit == 0).unwrap_or(0)]);
-        let mut desktop_name = wide(&format!("{}\\hidden", station_name));
+        let name_len = station_name.iter().position(|unit| *unit == 0).unwrap_or(0);
+        if name_len == 0 {
+            eprintln!("testkit: the nonvisible window station has no readable name");
+            return Err(NO_HIDDEN_STATION_EXIT);
+        }
+        let mut desktop_name = station_name[..name_len].to_vec();
+        desktop_name.extend(wide("\\hidden"));
         let mut line = wide(&command_line(args));
-        let mut startup: StartupInfo = std::mem::zeroed();
-        startup.cb = std::mem::size_of::<StartupInfo>() as u32;
-        startup.desktop = desktop_name.as_mut_ptr();
-        startup.flags = STARTF_USESTDHANDLES;
-        // Keep substitutes alive through CreateProcessW without owning the
-        // standard handles borrowed from this process.
-        let mut null_stdio = [None, None, None];
+        let parent = GetCurrentProcess();
+        let mut streams = [std::ptr::null_mut(); 3];
+        let mut _owned_streams = [None, None, None];
         for (which, slot) in [(-10i32, 0usize), (-11, 1), (-12, 2)] {
-            let mut handle = GetStdHandle(which as u32);
-            if handle.is_null() || handle as isize == -1 {
-                let file = match fs::OpenOptions::new().read(slot == 0).write(slot != 0).open(r"\\.\NUL") {
-                    Ok(file) => file,
+            let handle = GetStdHandle(which as u32);
+            let fallback = if handle.is_null() || handle as isize == -1 {
+                match fs::OpenOptions::new().read(slot == 0).write(slot != 0).open(r"\\.\NUL") {
+                    Ok(file) => Some(file),
                     Err(error) => {
                         let _ = writeln!(std::io::stderr(), "testkit: cannot open NUL for standard handle {which}: {error}");
-                        return NO_HIDDEN_STATION_EXIT;
+                        return Err(NO_HIDDEN_STATION_EXIT);
                     }
-                };
-                handle = file.as_raw_handle();
-                null_stdio[slot] = Some(file);
-            }
-            if SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) == 0 {
+                }
+            } else {
+                None
+            };
+            let source = fallback.as_ref().map_or(handle, |file| file.as_raw_handle());
+            if DuplicateHandle(parent, source, parent, &mut streams[slot], 0, 1, DUPLICATE_SAME_ACCESS) == 0 {
                 let error = GetLastError();
-                let _ = writeln!(std::io::stderr(), "testkit: cannot inherit standard handle {which} [WinError {error}]");
-                return NO_HIDDEN_STATION_EXIT;
+                let _ = writeln!(std::io::stderr(), "testkit: cannot duplicate standard handle {which} [WinError {error}]");
+                return Err(NO_HIDDEN_STATION_EXIT);
             }
-            match slot {
-                0 => startup.std_input = handle,
-                1 => startup.std_output = handle,
-                _ => startup.std_error = handle,
-            }
+            _owned_streams[slot] = Some(OwnedHandle::from_raw_handle(streams[slot]));
         }
+
+        let mut size = 0usize;
+        InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &mut size);
+        if size == 0 {
+            eprintln!("testkit: cannot size the hidden child handle list [WinError {}]", GetLastError());
+            return Err(NO_HIDDEN_STATION_EXIT);
+        }
+        let mut list = vec![0usize; size.div_ceil(std::mem::size_of::<usize>())];
+        let attributes = list.as_mut_ptr().cast::<c_void>();
+        if InitializeProcThreadAttributeList(attributes, 1, 0, &mut size) == 0 {
+            eprintln!("testkit: cannot initialize the hidden child handle list [WinError {}]", GetLastError());
+            return Err(NO_HIDDEN_STATION_EXIT);
+        }
+        if UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+            streams.as_mut_ptr().cast::<c_void>(), std::mem::size_of_val(&streams), std::ptr::null_mut(), std::ptr::null_mut()) == 0 {
+            let error = GetLastError();
+            DeleteProcThreadAttributeList(attributes);
+            eprintln!("testkit: cannot set the hidden child handle list [WinError {error}]");
+            return Err(NO_HIDDEN_STATION_EXIT);
+        }
+
+        let mut startup: StartupInfoEx = std::mem::zeroed();
+        startup.startup.cb = std::mem::size_of::<StartupInfoEx>() as u32;
+        startup.startup.desktop = desktop_name.as_mut_ptr();
+        startup.startup.flags = STARTF_USESTDHANDLES;
+        [startup.startup.std_input, startup.startup.std_output, startup.startup.std_error] = streams;
+        startup.attributes = attributes;
         let mut info = ProcessInfo { process: std::ptr::null_mut(), thread: std::ptr::null_mut(), process_id: 0, thread_id: 0 };
-        let started = CreateProcessW(std::ptr::null(), line.as_mut_ptr(), std::ptr::null_mut(), std::ptr::null_mut(), 1, DETACHED_PROCESS,
-            std::ptr::null_mut(), std::ptr::null(), &mut startup, &mut info);
+        let started = CreateProcessW(std::ptr::null(), line.as_mut_ptr(), std::ptr::null_mut(), std::ptr::null_mut(), 1,
+            creation_flags | EXTENDED_STARTUPINFO_PRESENT, std::ptr::null_mut(), std::ptr::null(), &mut startup.startup, &mut info);
+        let spawn_error = if started == 0 { GetLastError() } else { 0 };
+        DeleteProcThreadAttributeList(attributes);
         if started == 0 {
-            eprintln!("testkit: cannot start the guard [WinError {}]", GetLastError());
-            return NO_HIDDEN_STATION_EXIT;
+            eprintln!("testkit: cannot start the hidden-station child [WinError {spawn_error}]");
+            return Err(NO_HIDDEN_STATION_EXIT);
         }
-        drop(null_stdio);
         CloseHandle(info.thread);
-        if WaitForSingleObject(info.process, wait_limit_ms) != 0 {
-            let terminated = TerminateProcess(info.process, 1);
-            let retired = WaitForSingleObject(info.process, 5_000);
-            CloseHandle(info.process);
+        Ok(OwnedHandle::from_raw_handle(info.process))
+    }
+}
+
+fn run_hidden_command(args: &[&str], wait_limit_ms: u32) -> i32 {
+    const DETACHED_PROCESS: u32 = 0x8;
+    let child = match start_hidden_command(args, DETACHED_PROCESS) {
+        Ok(child) => child,
+        Err(code) => return code,
+    };
+    let process = child.as_raw_handle();
+    unsafe {
+        if WaitForSingleObject(process, wait_limit_ms) != 0 {
+            let terminated = TerminateProcess(process, 1);
+            let retired = WaitForSingleObject(process, 5_000);
             eprintln!("testkit: the guard did not end within {} milliseconds (terminate {}, wait {}); the enclosing deadline still owns tree cleanup", wait_limit_ms, terminated, retired);
             return WAIT_TIMEOUT_EXIT;
         }
         let mut status = 0u32;
-        let queried = GetExitCodeProcess(info.process, &mut status);
-        let query_error = if queried == 0 { GetLastError() } else { 0 };
-        CloseHandle(info.process);
-        if queried == 0 {
-            eprintln!("testkit: cannot read hidden-station child exit status [WinError {}]", query_error);
+        if GetExitCodeProcess(process, &mut status) == 0 {
+            eprintln!("testkit: cannot read hidden-station child exit status [WinError {}]", GetLastError());
             return NO_HIDDEN_STATION_EXIT;
         }
         status as i32
@@ -997,10 +1040,22 @@ fn main() {
         "spawn-marked" | "spawn-marked-quiet" => {
             // Hold until MARK appears (a file, or a folder that gains a marker file), so a
             // slow process start cannot make the caller give up early.
-            need_at_least(rest, 4, "spawn-marked FLAGS|default MARK MAXSECONDS PROGRAM [ARGS...]");
-            let (flags, limit) = (fixture_creation_flags(&rest[0]), seconds(&rest[2]));
-            let args: Vec<&str> = rest[4..].iter().map(String::as_str).collect();
-            let _child = start(OsStr::new(&rest[3]), &args, flags, name == "spawn-marked-quiet");
+            need_at_least(rest, 4, "spawn-marked FLAGS|default|private-new-console MARK MAXSECONDS PROGRAM [ARGS...]");
+            const CREATE_NEW_CONSOLE: u32 = 0x10;
+            let private_console = rest[0] == "private-new-console";
+            let flags = if private_console { CREATE_NEW_CONSOLE } else { fixture_creation_flags(&rest[0]) };
+            let limit = seconds(&rest[2]);
+            let (_child, _hidden_child) = if private_console {
+                if name == "spawn-marked-quiet" {
+                    usage("private-new-console requires spawn-marked with inherited standard streams");
+                }
+                let args = hidden_command_args(&rest[3..]);
+                let child = start_hidden_command(&args, flags).unwrap_or_else(|code| exit(code));
+                (None, Some(child))
+            } else {
+                let args: Vec<&str> = rest[4..].iter().map(String::as_str).collect();
+                (Some(start(OsStr::new(&rest[3]), &args, flags, name == "spawn-marked-quiet")), None)
+            };
             let begun = Instant::now();
             while !marker_present(Path::new(&rest[1])) {
                 if begun.elapsed().as_secs_f64() > limit {
@@ -1690,12 +1745,7 @@ fn main() {
             if !(1.0..=120.0).contains(&limit) {
                 usage("hidden-station fixture limit must be between 1 and 120 seconds");
             }
-            // This entry serves fixed containment argv. Shell payloads must be
-            // --command-b64 values; reject forms the simple serializer cannot quote.
-            if rest[1..].iter().any(|arg| arg.contains('"') || arg.ends_with('\\') || arg.chars().any(char::is_control)) {
-                usage("hidden-station fixture argv cannot contain quotes or control characters, or end in a backslash");
-            }
-            let args: Vec<&str> = rest[1..].iter().map(String::as_str).collect();
+            let args = hidden_command_args(&rest[1..]);
             exit(run_hidden_command(&args, (limit * 1000.0) as u32));
         }
         "pty-guard" => {

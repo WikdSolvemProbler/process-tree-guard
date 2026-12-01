@@ -129,7 +129,7 @@ fn b36_to_b41_escape_attempts_are_contained() {
     let _serial = serial();
     let mut checks = Checks::new("escape attempts");
     let flags = [
-        ("B36", "CREATE_NEW_CONSOLE", "0x10"),
+        ("B36", "CREATE_NEW_CONSOLE", "private-new-console"),
         ("B37", "DETACHED_PROCESS", "0x8"),
         ("B38", "CREATE_NEW_PROCESS_GROUP", "0x200"),
         ("B39", "CREATE_NO_WINDOW", "0x08000000"),
@@ -139,8 +139,8 @@ fn b36_to_b41_escape_attempts_are_contained() {
         let dir_text = dir.text();
         // The parent leaves once its child has written a marker, however long the child takes to start.
         let result = if id == "B36" {
-            // Keep CREATE_NEW_CONSOLE real, but on a private window station so
-            // a containment test cannot put a console on the user's desktop.
+            // The branch that creates the console gives its actual child the
+            // private desktop while keeping CREATE_NEW_CONSOLE.
             let mut command = quiet_command(testkit());
             command.args(["hidden-station-fixture", "90", guard(), "--timeout", "60", "--",
                 testkit(), "spawn-marked", flag, &dir_text, "30", testkit(), "mark-dir", &dir_text, "60"]);
