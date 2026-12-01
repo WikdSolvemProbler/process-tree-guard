@@ -53,10 +53,14 @@ fn process_identity(fd:&OwnedFd,pid:u32)->CaptureResult<ProcessIdentity> {
     let close=bytes.iter().rposition(|b|*b==b')').ok_or(InvocationError::InvalidChain)?;
     if close<=open {return Err(InvocationError::InvalidChain);}
     let actual:u32=decimal(bytes[..open].trim_ascii())?;
-    let fields:Vec<_>=bytes[close+1..].split(|b|b.is_ascii_whitespace()).filter(|v|!v.is_empty()).collect();
-    if fields.len()<20 || actual!=pid || pid==0 {return Err(InvocationError::IdentityChanged);}
-    if fields[0]==b"Z" || fields[0]==b"X" {return Err(InvocationError::OwnerLost);}
-    let value=ProcessIdentity{pid,ppid:decimal(fields[1])?,start_ticks:decimal(fields[19])?};
+    // After comm, stat fields 3, 4 and 22 are state, parent PID and start time.
+    let mut fields = bytes[close + 1..].split(u8::is_ascii_whitespace).filter(|field| !field.is_empty());
+    let (Some(state), Some(parent), Some(start)) = (fields.next(), fields.next(), fields.nth(17)) else {
+        return Err(InvocationError::IdentityChanged);
+    };
+    if actual!=pid || pid==0 {return Err(InvocationError::IdentityChanged);}
+    if state==b"Z" || state==b"X" {return Err(InvocationError::OwnerLost);}
+    let value=ProcessIdentity{pid,ppid:decimal(parent)?,start_ticks:decimal(start)?};
     kernel(native::validate_pidfd(fd,pid as c_int,&mut native::PidfdObservation::default()))?;
     Ok(value)
 }

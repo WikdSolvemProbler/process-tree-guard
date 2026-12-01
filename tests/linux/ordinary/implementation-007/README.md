@@ -25,6 +25,25 @@ The [signal-permission record](../../../evidence/linux-protected-intake-signal-p
 
 The public Rust API closes its private v3 evidence descriptor internally, so these witnesses did not directly inspect its contents. These cases qualify the specific outcomes and enrollment recorded in the evidence. Injected faults, wider hostile-signal behavior, other enrollment environments, default Linux activation and comparative speed remain outside their scope. Each record identifies the original build and source hashes.
 
+### Cost of reading a process identity
+
+The shared Linux `process_identity` reads the state, parent PID and start time from procfs. Stopping at the last required field removes a temporary vector. Both pidfd validations and the procfs read are included in the timings below. The two parsers returned identical identities for the original process and its parent.
+
+One ARM64 GNU/Linux VM ran the baseline (Git blob `fa3199a4`) and candidate (`3945e569`) in the same Rust 1.88 executable, built with `-C opt-level=3 -C codegen-units=1`. Each block warmed up with 64 self/parent pairs, then timed batches of 32 pairs for at least 900 ms with `Instant`. Each pair used the same two held pidfds throughout.
+
+| Block | Parser | Self/parent pairs | Elapsed (ns) |
+| ---: | --- | ---: | ---: |
+| 1 | Baseline | 50,720 | 900,465,615 |
+| 2 | Candidate | 51,776 | 900,311,202 |
+| 3 | Candidate | 52,000 | 900,402,174 |
+| 4 | Baseline | 50,912 | 900,454,770 |
+| 5 | Candidate | 52,032 | 900,360,735 |
+| 6 | Baseline | 50,848 | 900,047,317 |
+| 7 | Baseline | 49,888 | 900,025,118 |
+| 8 | Candidate | 51,904 | 900,212,091 |
+
+Divide elapsed time by twice the pair count to get nanoseconds per identity. In the four adjacent block pairs, the candidate reduced that cost by 2.06%, 2.10%, 2.24% and 3.86%. The 2.17% median reduction met the predeclared threshold of four improvements and a median of at least 2%. This measures warm identity reads on one VM. End-to-end command latency and its tail remain unmeasured for this change.
+
 ## Historical reconstruction
 
 The 33 flat native C, header and Rust adapter files remain package inputs. Only the `linux-ordinary-library` feature compiles this component. The [ordinary component requirements](../../../../README.md#opt-in-linux-ordinary-component) describe caller eligibility and the continuing obligations after an unconfirmed result.
