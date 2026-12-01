@@ -14,9 +14,8 @@ static inline int send_step(int fd, uint64_t deadline, enum ptg220_bootstrap_ste
     return wire_send(fd, &packet, birth_fd);
 }
 
-static inline int receive_step(int channel, int timer, const int *owners, unsigned int count,
-                        pid_t sender, uid_t uid, uint64_t deadline, enum ptg220_bootstrap_step step,
-                        struct ptg220_bootstrap_message *message) {
+static inline int receive_intake_startup(int channel, int timer, const int *owners, unsigned int count,
+                                         uint64_t deadline, struct ptg220_bootstrap_message *message) {
     if (count > PTG_OWNER_WATCH_MAX) return -EINVAL;
     struct pollfd watched[PTG_OWNER_WATCH_MAX + 2];
     watched[0] = (struct pollfd){.fd = channel, .events = POLLIN};
@@ -40,12 +39,11 @@ static inline int receive_step(int channel, int timer, const int *owners, unsign
             if (ready) return -EPROTO;
         }
         if (!(watched[0].revents & POLLIN)) return -EPIPE;
-        result = wire_receive(channel, message);
+        result = wire_receive_impl(channel, message, NULL, PTG220_H_ENROLLMENT_REFUSAL);
         if (result == -EAGAIN || result == -EINTR) continue;
         if (result < 0) return result;
-        if (message->sender == sender && message->real_uid == uid &&
-            message->packet.deadline_ns == deadline && message->packet.step == (uint32_t)step &&
-            message->packet.payload == 0) return 0;
+        if (message->packet.step == PTG220_H_READY ||
+            message->packet.step == PTG220_H_ENROLLMENT_REFUSAL) return 0;
         wire_close(message);
         return -EPROTO;
     }

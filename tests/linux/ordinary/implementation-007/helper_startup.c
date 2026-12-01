@@ -156,7 +156,16 @@ int ptg220_helper_take_intake(int channel, struct ptg220_helper_startup *state,
         result = -EPERM;
         goto done;
     }
-    result = ptg220_read_enrollment(state->deadline_ns, &state->enrollment);
+    int cgroup_mismatch;
+    result = ptg220_read_enrollment(state->deadline_ns, &state->enrollment, &cgroup_mismatch);
+    if (result == -EXDEV && cgroup_mismatch && getppid() == state->caller &&
+        ptg220_boottime(&now) == 0 && now < state->deadline_ns) {
+        const struct ptg220_bootstrap_packet refusal = {
+            .version = 1, .step = PTG220_H_ENROLLMENT_REFUSAL, .pid = (uint32_t)getpid(),
+            .deadline_ns = state->deadline_ns, .payload = EXDEV,
+        };
+        (void)ptg220_bootstrap_send(channel, &refusal, -1);
+    }
     if (result == 0) result = ptg220_verify_inherited_security(&state->request);
     if (result == 0) result = ptg220_restrict_privileged_helper(&state->original_ids);
     if (result == 0) result = ptg220_restore_soft_stack(&state->request.stack);

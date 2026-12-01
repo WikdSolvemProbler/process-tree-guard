@@ -62,6 +62,10 @@ pub enum Outcome {
     /// Native setup failed before this invocation attempted to create its first child.
     /// Carries the positive Linux errno.
     NotStarted(i32),
+    /// The original helper reported a mismatch with the configured cgroup before
+    /// command admission. The caller reaped that helper and verified it had no
+    /// remaining children. Carries the positive Linux errno (`EXDEV`).
+    NotAdmitted(i32),
     /// The component could not establish a complete native outcome.
     Unconfirmed(i32),
 }
@@ -87,6 +91,8 @@ pub enum Outcome {
 /// An `Err` occurs during Rust validation or owner capture, before native launch.
 /// `Ok(Outcome::NotStarted(_))` identifies a native setup failure before the
 /// first child-creation attempt. Both guarantees apply only to this invocation.
+/// `Ok(Outcome::NotAdmitted(_))` means the original helper rejected the caller's
+/// cgroup and retired before the command was authorized.
 /// For `Ok(Outcome::Unconfirmed(_))`, retain the surrounding finite supervision
 /// until independent settlement establishes that the helper and descendants
 /// have retired and that the caller has recovered exclusive child-wait custody.
@@ -124,6 +130,7 @@ fn run(program: &Path, argv: &[OsString], seconds: f64, mode: OwnerMode) -> Resu
         Native::OwnerEnded => Outcome::OwnerEnded,
         Native::ExecRefused(error) => Outcome::ExecRefused(error),
         Native::NotStarted(error) => Outcome::NotStarted(error),
+        Native::NotAdmitted(error) => Outcome::NotAdmitted(error),
         Native::Unconfirmed(error) => Outcome::Unconfirmed(error),
     })
 }

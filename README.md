@@ -396,8 +396,12 @@ obligations.
 `Err` reports a Rust validation or owner-capture failure before native launch.
 `Outcome::NotStarted(errno)` reports a native setup failure before the first
 child-creation attempt, for example when the required helper is missing.
+`Outcome::NotAdmitted(EXDEV)` means the helper reported a cgroup mismatch
+before command admission. The caller reaped that helper and verified it had
+no remaining children. Other unverified setup failures remain `Unconfirmed`.
 `Outcome::ExecRefused(errno)` reports that the guard started, the payload's
-exec failed, and the guard verified settlement. Both can carry `ENOENT`.
+exec failed, and the guard verified settlement. A missing payload and a missing
+helper can both produce `ENOENT` through their respective outcomes.
 After `Outcome::Unconfirmed(errno)`, keep the surrounding finite supervision
 until independent observation confirms that descendants and helpers have
 retired and that the caller has recovered exclusive child-wait custody.

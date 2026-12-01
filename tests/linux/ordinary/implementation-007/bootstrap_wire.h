@@ -44,6 +44,7 @@ enum ptg220_bootstrap_step {
     PTG220_H_TIMER_ARMED,
     PTG220_H_RESULT,
     PTG220_H_FAILURE,
+    PTG220_H_ENROLLMENT_REFUSAL,
 };
 
 struct ptg220_bootstrap_packet {

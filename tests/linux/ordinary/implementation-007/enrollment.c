@@ -255,7 +255,26 @@ int ptg220_caller_preflight(void) {
     return result;
 }
 
-static int match_enrollment(int root, int task, uid_t uid, char path[4096]) {
+static const char cgroup_name_bytes[] =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-";
+
+static int valid_cgroup_path(const char *path, size_t length) {
+    /* The source is bounded and has a newline immediately after the path. */
+    const char *const end = path + length;
+    for (const char *name = path + 1; name < end;) {
+        const size_t bytes = strspn(name, cgroup_name_bytes);
+        if (bytes == 0 || (bytes == 1 && name[0] == '.') ||
+            (bytes == 2 && name[0] == '.' && name[1] == '.')) return 0;
+        name += bytes;
+        if (name == end) return 1;
+        if (*name != '/') return 0;
+        ++name;
+    }
+    return 0;
+}
+
+static int match_enrollment(int root, int task, uid_t uid, char path[4096],
+                            int *cgroup_mismatch) {
     const int etc = root_child(root, "etc");
     if (etc < 0) return etc;
     const int configuration = root_child(etc, "process-tree-guard");
@@ -283,8 +302,13 @@ static int match_enrollment(int root, int task, uid_t uid, char path[4096]) {
     const int observed = bounded_read(actual, path, 4096);
     (void)close(actual);
     if (observed < 0) return observed;
-    if ((size_t)observed != bound_length + 4 || memcmp(path, "0::", 3) != 0 ||
-        path[observed - 1] != '\n' || memcmp(path + 3, bound, bound_length) != 0) return -EXDEV;
+    if (observed < 5 || memcmp(path, "0::/", 4) != 0 ||
+        path[observed - 1] != '\n' || memchr(path, '\0', (size_t)observed) != NULL ||
+        memchr(path, '\n', (size_t)observed - 1) != NULL) return -EXDEV;
+    if ((size_t)observed != bound_length + 4 || memcmp(path + 3, bound, bound_length) != 0) {
+        *cgroup_mismatch = valid_cgroup_path(bound, bound_length);
+        return -EXDEV;
+    }
     memmove(path, path + 3, bound_length);
     path[bound_length] = '\0';
     return 0;
@@ -342,7 +366,7 @@ static int open_cgroup(int root, char *path) {
         char *end = strchr(name, '/');
         if (end != NULL) *end = '\0';
         if (!name[0] || strcmp(name, ".") == 0 || strcmp(name, "..") == 0 ||
-            strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") !=
+            strspn(name, cgroup_name_bytes) !=
             strlen(name)) {
             result = -EPROTO;
             break;
@@ -416,7 +440,9 @@ static int verify_current_thread(int parent, uint64_t deadline_ns) {
     return now < deadline_ns ? 0 : -ETIMEDOUT;
 }
 
-int ptg220_read_enrollment(uint64_t deadline_ns, struct ptg220_enrollment *enrolled) {
+int ptg220_read_enrollment(uint64_t deadline_ns, struct ptg220_enrollment *enrolled,
+                           int *cgroup_mismatch) {
+    *cgroup_mismatch = 0;
     *enrolled = (struct ptg220_enrollment){.parent = -1, .pid_namespace = -1};
     uid_t real, effective, saved;
     if (getresuid(&real, &effective, &saved) < 0) return -errno;
@@ -451,7 +477,7 @@ int ptg220_read_enrollment(uint64_t deadline_ns, struct ptg220_enrollment *enrol
         else (void)close(ns);
     }
     char path[4096];
-    if (result == 0) result = match_enrollment(root, task, real, path);
+    if (result == 0) result = match_enrollment(root, task, real, path, cgroup_mismatch);
     if (result == 0) {
         enrolled->parent = open_cgroup(root, path);
         if (enrolled->parent < 0) result = enrolled->parent;

@@ -169,14 +169,31 @@ int ptg220_bootstrap_begin(uint64_t deadline_ns, const int *owner_pidfds, unsign
 
 int ptg220_bootstrap_commit(struct ptg220_bootstrap *state) {
     struct ptg220_bootstrap_message ready;
-    int status = receive_step(state->channel, state->deadline, state->owners, state->owner_count,
-                               state->intake.pid, 0, state->deadline_ns, PTG220_H_READY, &ready);
+    int status = receive_intake_startup(state->channel, state->deadline, state->owners,
+                                        state->owner_count, state->deadline_ns, &ready);
     if (status < 0) return status;
+    if (ready.packet.step == PTG220_H_ENROLLMENT_REFUSAL) {
+        status = ptg220_authenticate_sender(&ready, &state->intake, getuid(), getgid());
+        const uint64_t reported = ready.packet.payload;
+        ready.packet.payload = 0;
+        if (status == 0 && (reported != EXDEV ||
+            ptg220_settlement_packet(&ready, PTG220_H_ENROLLMENT_REFUSAL, state->intake.pid,
+                                     state->deadline_ns, 0) < 0)) status = -EPROTO;
+        ptg220_bootstrap_close(&ready);
+        if (status < 0) return status;
+        uint64_t observed;
+        status = ptg220_boottime(&observed);
+        if (status < 0) return status;
+        if (observed >= state->deadline_ns) return -ETIMEDOUT;
+        state->enrollment_refusal_errno = (int)reported;
+        return -(int)reported;
+    }
     status = ptg220_authenticate_sender(&ready, &state->intake, 0, getgid());
     if (status == 0) status = ptg220_settlement_packet(&ready, PTG220_H_READY,
         state->intake.pid, state->deadline_ns, state->deadline_ns + PTG220_SETTLEMENT_NS);
     ptg220_bootstrap_close(&ready);
     if (status < 0) return status;
+    state->commit_attempted = 1;
     status = send_step(state->channel, state->deadline_ns, PTG220_COMMIT_H, state->intake.pid, -1);
     if (status == 0) state->granted = 1;
     return status;

@@ -13,6 +13,7 @@ struct ptg220_enrollment {
 int ptg220_open_fixed_helper(void);
 int ptg220_caller_preflight(void);
 /* Internal privileged lookup. Uses actual current credentials and context. */
-int ptg220_read_enrollment(uint64_t deadline_ns, struct ptg220_enrollment *enrolled);
+int ptg220_read_enrollment(uint64_t deadline_ns, struct ptg220_enrollment *enrolled,
+                           int *cgroup_mismatch);
 
 #endif

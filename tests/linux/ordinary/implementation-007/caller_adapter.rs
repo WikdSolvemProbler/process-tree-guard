@@ -15,6 +15,7 @@ pub(super) enum OrdinaryOutcome {
     OwnerEnded,
     ExecRefused(i32),
     NotStarted(i32),
+    NotAdmitted(i32),
     Unconfirmed(i32),
 }
 
@@ -56,6 +57,8 @@ impl NativeResult {
     fn decode(&self, code: c_int) -> OrdinaryOutcome {
         const EPROTO: c_int = 71; // x86-64 GNU/Linux
         const NOT_STARTED: c_int = 6; // Local ptg220_run outcome, never a helper message.
+        const NOT_ADMITTED: c_int = 7;
+        const EXDEV: c_int = 18;
         if code != 0 {
             if self.guard_errno <= 0 || self.guard_errno.checked_neg() != Some(code) {
                 return OrdinaryOutcome::Unconfirmed(EPROTO);
@@ -63,6 +66,9 @@ impl NativeResult {
             return match self.outcome {
                 NOT_STARTED if self.value == 0 && self.worker_wait.called == 0 =>
                     OrdinaryOutcome::NotStarted(self.guard_errno),
+                NOT_ADMITTED if self.guard_errno == EXDEV && self.value == 0 &&
+                    self.worker_wait.called == 0 && self.evidence_fd >= 0 =>
+                    OrdinaryOutcome::NotAdmitted(self.guard_errno),
                 0 => OrdinaryOutcome::Unconfirmed(self.guard_errno),
                 _ => OrdinaryOutcome::Unconfirmed(EPROTO),
             };

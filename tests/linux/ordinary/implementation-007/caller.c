@@ -462,7 +462,10 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
     enum ptg220_failure_stage failure_stage = PTG220_FAILURE_A_INTAKE_RESULT;
     if (status == 0) status = read_intake_result(&state, hard, result, &evidence, &cutoff);
 
-    if (!state.granted && state.intake.pidfd >= 0) {
+    const int enrollment_refused = state.spawn_attempted && !state.commit_attempted &&
+        !state.granted && state.enrollment_refusal_errno == EXDEV && status == -EXDEV;
+    int not_admitted = 0;
+    if (!state.granted && !enrollment_refused && state.intake.pidfd >= 0) {
         /* No protected birth is authorized. Signal only the exact original.
            The credential transition may already prohibit A's signal. */
         (void)ptg220_signal_original(state.intake.pidfd);
@@ -471,6 +474,7 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
     close_fd(state.deadline);
     if (state.intake.pidfd >= 0) {
         const int joined = ptg220_join_original_with_timer(&state.intake, cutoff, hard, &evidence.intake);
+        if (enrollment_refused && joined < 0) (void)ptg220_signal_original(state.intake.pidfd);
         if (status == 0 && joined < 0) {
             status = joined;
             failure_stage = PTG220_FAILURE_A_INTAKE_JOIN;
@@ -484,6 +488,11 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
         }
         if (ptg220_original_terminal(&state.intake, &evidence.intake)) {
             const int empty = observe_caller_empty(cutoff, &evidence.caller_empty);
+            const struct ptg220_wait_record *const intake = &evidence.intake;
+            not_admitted = enrollment_refused && joined == 0 && empty == 0 &&
+                valid_bracket(intake, cutoff) && intake->native_options == (WEXITED | WNOHANG) &&
+                intake->frame.uid == getuid() && intake->frame.code == CLD_EXITED &&
+                intake->frame.status == 125 && intake->after_ns <= evidence.caller_empty.before_ns;
             if (status == 0 && empty < 0) {
                 status = empty;
                 failure_stage = PTG220_FAILURE_A_INTAKE_JOIN;
@@ -509,7 +518,7 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
     if (status == 0 && sealed < 0) status = sealed;
     if (status < 0) {
         if (!state.spawn_attempted) return refuse_before_spawn(result, status);
-        result->outcome = PTG220_UNCONFIRMED;
+        result->outcome = not_admitted && sealed >= 0 ? PTG220_NOT_ADMITTED : PTG220_UNCONFIRMED;
         result->guard_errno = -status;
     }
     return status;
