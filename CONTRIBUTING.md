@@ -10,6 +10,7 @@ Issues and pull requests are welcome.
 - [Rules for changes](#rules-for-changes)
 - [Manual check of the prompts](#manual-check-of-the-prompts)
 - [License of contributions](#license-of-contributions)
+- [Windows release assets](#windows-release-assets)
 
 ## Requirements
 
@@ -19,7 +20,7 @@ Issues and pull requests are welcome.
 
 The library and the programs build with the Rust version that `rust-version` in `Cargo.toml` declares. The continuous integration job `minimum-rust` checks that on every change. The tests are run with the current stable toolchain only. A change that needs a newer Rust raises `rust-version` in the same commit. The change says so in the changelog.
 
-[↑ Back to Contents](#contents)
+[â†‘ Back to Contents](#contents)
 
 ## Rules for changes
 
@@ -43,7 +44,7 @@ The library and the programs build with the Rust version that `rust-version` in 
 - Five unit tests in `src/auth/tests.rs` run a copy of the test executable. They make checks that need no prompt. The checks hold under any guard. One checks the detection of a window station that is not visible. It also checks the refusal of the seat of the credential dialog there, on one of its own stations. One makes a buffer for a secret in a copy that nothing else has set up. It sees a panic zero that buffer. One begins the console prompt with a standard input that is not a console. It sees the prompt refused before anything is written. One puts a copy in a job of its own. It does so with the limit of a job of the guard, and without it. It checks that only the first job is taken for the job of a guard. One makes the owner window of the request for Windows Hello. It serves that window and destroys it. It does so on a desktop of a window station of its own that is not visible.
 - Run the suite from a terminal that is not under a guard to assert the rest.
 
-[↑ Back to Contents](#contents)
+[â†‘ Back to Contents](#contents)
 
 ## Manual check of the prompts
 
@@ -115,7 +116,7 @@ The desktop method asks Windows Hello first. It shows the credential dialog only
 - Another account: sign in as one account. Start the guard as another account. Windows Hello is set up for that account as well. Use `runas /user:OTHER` with a command prompt of that account, in the session of the first. Windows Hello may not be set up for OTHER. Then the credential dialog asks for the password of OTHER. That is the right behaviour. Run the step again with an account that has Windows Hello. The run is refused at once with 125, `method="hello"` and `attempt=0`. The reason names both accounts. The reason says that Windows Hello verifies only the signed-in user. No prompt of Windows Hello is shown. No credential dialog is shown.
 - A Remote Desktop session: from a Remote Desktop session of the user, run the command. Write down the availability that the log gives (`Windows Hello was not available: ...`). Or write down the prompt that appears. Write down that the run is decided in the same way as at the console.
 
-[↑ Back to Contents](#contents)
+[â†‘ Back to Contents](#contents)
 
 ## License of contributions
 
@@ -127,7 +128,18 @@ Sign off every commit to certify the [Developer Certificate of Origin](https://d
 git commit -s
 ```
 
-[↑ Back to Contents](#contents)
+[â†‘ Back to Contents](#contents)
+
+## Windows release assets
+
+After the Windows x64 and Arm64 jobs pass, the CI workflow creates the
+`process-tree-guard-windows-release-assets` artifact from both jobs' programs
+and the same checkout. It contains both versioned ZIPs and the shared
+`SHA256SUMS` used by the Windows installer. The packager reads the version
+from `Cargo.toml`, verifies each executable's PE architecture and adds the
+release documents and an inner checksum manifest to each ZIP. CI uploads the
+assets to the workflow run. A maintainer publishes them through the existing
+release process.
 
 ## Publication privacy
 
