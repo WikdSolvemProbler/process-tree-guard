@@ -1729,9 +1729,9 @@ def _recorded_run_field_problems(meta, namespace=None):
     (new_run_id), so one naming another seed is a foreign id;
     the recorded environment must agree with the manifest's
     own platform / python fields (cmd_run records both from
-    the same environment_record) and with itself (its os is
-    the platform string's own first component, as
-    platform.platform() composes it); and the recorded
+    the same environment_record) and with its own platform
+    components, accounting for Python's macOS product
+    spelling and release on Darwin; and the recorded
     templates must be the templates of the configuration the
     manifest's hash names, when that configuration is
     verifiable (the _package_expected_output anchor).
@@ -1742,9 +1742,9 @@ def _recorded_run_field_problems(meta, namespace=None):
     another run's date, is not this package's id); the
     recorded environment must carry exactly the fields
     environment_record writes and its anchored components
-    (os_release and, off Windows, machine are components of
-    the platform string platform.platform() composes from
-    them) must agree with that string; and a package whose
+    (release and, off Windows, machine) must agree with
+    the recorded platform where those fields anchor it;
+    and a package whose
     recorded config_templates cannot be checked against the
     run's configuration — the package carries neither the
     configuration's content nor a live anchor for it — is
@@ -1847,9 +1847,13 @@ def _recorded_run_field_problems(meta, namespace=None):
                 f"records {meta.get('python')!r}; the two are "
                 "recorded from the same environment record")
         os_value = environment.get("os")
-        if isinstance(os_value, str) \
-                and isinstance(platform_value, str) \
-                and platform_value.split("-", 1)[0] != os_value:
+        platform_os = (platform_value.split("-", 1)[0]
+                       if isinstance(platform_value, str) else None)
+        # platform.platform() uses the macOS product name and version when
+        # available. platform.system() and release() still report Darwin.
+        macos_platform = os_value == "Darwin" and platform_os == "macOS"
+        if isinstance(os_value, str) and platform_os is not None \
+                and platform_os != os_value and not macos_platform:
             problems.append(
                 f"run.json records environment os {os_value!r} "
                 f"but its recorded platform is "
@@ -1877,14 +1881,32 @@ def _recorded_run_field_problems(meta, namespace=None):
         # follows the release. Each anchored field is held to
         # its own component at its own position below, beside
         # the membership hold.
-        if isinstance(platform_value, str) \
-                and isinstance(os_value, str) and os_value \
-                and platform_value.startswith(os_value + "-"):
-            remainder = platform_value[len(os_value) + 1:]
+        if platform_os and (platform_os == os_value or macos_platform) \
+                and platform_value.startswith(platform_os + "-"):
+            remainder = platform_value[len(platform_os) + 1:]
             release_value = environment.get("os_release")
             machine_value = environment.get("machine")
             release_position_ok = True
-            if isinstance(release_value, str) and release_value:
+            if macos_platform:
+                product_release, _, remainder = remainder.partition("-")
+                if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", product_release):
+                    release_position_ok = False
+                    problems.append(
+                        f"run.json records platform {platform_value!r} "
+                        "without a macOS product release in its release slot")
+                kernel_version = environment.get("os_version")
+                kernel_release = (re.match(r"Darwin Kernel Version ([^:\s]+):",
+                                           kernel_version)
+                                  if isinstance(kernel_version, str) else None)
+                if kernel_release is None:
+                    problems.append(
+                        "run.json does not identify the Darwin kernel release in environment os_version")
+                elif release_value != kernel_release.group(1):
+                    problems.append(
+                        f"run.json records environment os_release "
+                        f"{release_value!r} but its Darwin kernel version "
+                        f"reports {kernel_release.group(1)!r}")
+            elif isinstance(release_value, str) and release_value:
                 if remainder == release_value:
                     release_position_ok = True
                     remainder = ""
@@ -1930,7 +1952,8 @@ def _recorded_run_field_problems(meta, namespace=None):
                         "place) is fabricated in this field")
         if isinstance(platform_value, str):
             release_value = environment.get("os_release")
-            if isinstance(release_value, str) and release_value \
+            if not macos_platform \
+                    and isinstance(release_value, str) and release_value \
                     and f"-{release_value}-" not in platform_value \
                     and not platform_value.endswith(
                         f"-{release_value}"):
