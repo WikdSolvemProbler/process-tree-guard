@@ -402,7 +402,10 @@ jobs:
       - name: Test shared process behavior natively
         shell: pwsh
         timeout-minutes: 8
-        run: ./.github/scripts/test-windows-arm64.ps1
+        run: |
+          $shell = (Get-Command pwsh.exe -CommandType Application).Source
+          python -I -S -B tests/campaign/windows_slot_job.py --run 450 $shell -NoLogo -NoProfile -NonInteractive -File .github/scripts/test-windows-arm64.ps1
+          exit $LASTEXITCODE
 
       - name: Build the feature-free Windows programs for upload
         shell: pwsh

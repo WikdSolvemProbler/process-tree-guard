@@ -591,6 +591,10 @@ def _run_build(seconds, payload):
     # Preserve the original cmd.exe /c suffix verbatim, including the
     # quoted vcvars batch path and its shell command separator.
     command_line = f'"{cmd}" /c {command}'
+    return _run_until(deadline, argv, command_line)
+
+
+def _run_until(deadline, argv, command_line=None):
     # Keep an attached console when stdout or stderr may be a console handle.
     # A caller without a console gets a child without a visible console window.
     creationflags = 0 if GetConsoleCP() else subprocess.CREATE_NO_WINDOW
@@ -617,10 +621,16 @@ def _run_build(seconds, payload):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4 or sys.argv[1] != "--build" or sys.argv[2] != "1800":
-        raise SystemExit(125)
     try:
-        result = _run_build(int(sys.argv[2]), sys.argv[3])
+        if len(sys.argv) == 4 and sys.argv[1:3] == ["--build", "1800"]:
+            result = _run_build(1800, sys.argv[3])
+        elif len(sys.argv) >= 4 and sys.argv[1] == "--run":
+            seconds = int(sys.argv[2])
+            if not CLEANUP_TIMEOUT_S < seconds <= 1800:
+                raise ValueError("deadline outside supported range")
+            result = _run_until(time.monotonic() + seconds, sys.argv[3:])
+        else:
+            result = 125
     except (OSError, ValueError):
         result = 125
     raise SystemExit(result)

@@ -5,6 +5,8 @@
 /NOTICE text eol=lf
 /README.md text eol=lf
 /POLICY.md text eol=lf
+# The downloadable Windows installer is stored with CRLF line endings.
+/install.ps1 -text whitespace=cr-at-eol
 # Frozen observer/protocol hashes must survive a Windows checkout unchanged.
 tests/campaign/observer-laptop-*/*.py -text
 tests/campaign/laptop-182-001/* -text

@@ -41,8 +41,52 @@ $libexec = Join-Path $root "libexec"
 
 # 1. The machine.
 if (-not [Environment]::Is64BitOperatingSystem) { throw "process-tree-guard needs 64-bit Windows." }
-$arch = $env:PROCESSOR_ARCHITEW6432
-if (-not $arch) { $arch = $env:PROCESSOR_ARCHITECTURE }
+# On Windows on Arm, x64 PowerShell can report the emulated architecture.
+if (-not ('ProcessTreeGuard.Installer.WindowsArchitecture' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+namespace ProcessTreeGuard.Installer
+{
+    public static class WindowsArchitecture
+    {
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        private static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+        private static extern int IsWow64Process2(IntPtr process, out ushort processMachine, out ushort nativeMachine);
+
+        public static string GetNativeArchitecture()
+        {
+            ushort processMachine, nativeMachine;
+            try
+            {
+                if (IsWow64Process2(GetCurrentProcess(), out processMachine, out nativeMachine) == 0)
+                    throw new InvalidOperationException("Cannot query native Windows architecture. Win32 error " + Marshal.GetLastWin32Error());
+            }
+            catch (EntryPointNotFoundException)
+            {
+                return null;
+            }
+
+            switch (nativeMachine)
+            {
+                case 0x8664: return "AMD64";
+                case 0xAA64: return "ARM64";
+                default: return "0x" + nativeMachine.ToString("X4");
+            }
+        }
+    }
+}
+'@
+}
+$arch = [ProcessTreeGuard.Installer.WindowsArchitecture]::GetNativeArchitecture()
+if (-not $arch) {
+    # IsWow64Process2 is unavailable before Windows 10 version 1709.
+    $arch = $env:PROCESSOR_ARCHITEW6432
+    if (-not $arch) { $arch = $env:PROCESSOR_ARCHITECTURE }
+}
 switch ($arch) {
     "AMD64" { Write-Host "Machine: Windows x86-64; the programs run natively." }
     "ARM64" { Write-Host "Machine: Windows on Arm64." }

@@ -21,51 +21,14 @@ function Assert-Arm64Pe($Path) {
     }
 }
 
-# The released guard owns the Job deadline while we test the current build.
-$asset = 'process-tree-guard-0.5.0-aarch64-pc-windows-msvc.zip'
-# The immutable asset API avoids the release-download gateway; the digest below still pins its bytes.
-$url = 'https://api.github.com/repos/WikdSolvemProbler/process-tree-guard/releases/assets/711818509'
-$sha256 = 'eca8fb7ad0abb2d9c72b99446a12011b6e7130288d1612da55a868694edc098a'
-$scratch = Join-Path $env:RUNNER_TEMP ("ptg-arm64-" + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $scratch | Out-Null
-$zip = Join-Path $scratch $asset
-$http = [Net.Http.HttpClient]::new()
-try {
-    $http.Timeout = [TimeSpan]::FromSeconds(45)
-    $http.MaxResponseContentBufferSize = 8MB
-    $http.DefaultRequestHeaders.UserAgent.ParseAdd('process-tree-guard-ci')
-    $http.DefaultRequestHeaders.Accept.ParseAdd('application/octet-stream')
-    $response = $http.GetAsync($url).GetAwaiter().GetResult()
-    try {
-        $null = $response.EnsureSuccessStatusCode()
-        [IO.File]::WriteAllBytes($zip, $response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult())
-    } finally {
-        $response.Dispose()
-    }
-} finally {
-    $http.Dispose()
-}
-if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $sha256) {
-    throw 'Unexpected released ARM64 guard archive digest.'
-}
-$bootstrap = Join-Path $scratch 'process-tree-guard.exe'
-$entryPath = [IO.Path]::GetFileNameWithoutExtension($asset) + '/process-tree-guard.exe'
-$archive = [IO.Compression.ZipFile]::OpenRead($zip)
-try {
-    $entries = @($archive.Entries | Where-Object { $_.FullName.Replace('\', '/') -ceq $entryPath })
-    if ($entries.Count -ne 1) { throw "Expected one $entryPath in the release archive." }
-    [IO.Compression.ZipFileExtensions]::ExtractToFile($entries[0], $bootstrap)
-} finally {
-    $archive.Dispose()
-}
-Assert-Arm64Pe $bootstrap
+$jobRunner = Join-Path $PSScriptRoot '../../tests/campaign/windows_slot_job.py'
 
 # Cargo identifies the test executable for this checkout and target.
 Remove-Item Env:PROCESS_TREE_GUARD_EXE, Env:PROCESS_GUARD_EXE -ErrorAction SilentlyContinue
 $cargo = (Get-Command cargo.exe -CommandType Application).Source
 $buildArgs = @('test', '--release', '--locked', '--target', 'aarch64-pc-windows-msvc',
     '--test', 'guard', '--no-run', '--message-format', 'json')
-$messages = & $bootstrap --timeout 240 -- $cargo @buildArgs
+$messages = & python -I -S -B $jobRunner --run 240 $cargo @buildArgs
 if ($LASTEXITCODE -ne 0) { throw "Bounded ARM64 test build exited $LASTEXITCODE" }
 $executables = @(
     $messages | ConvertFrom-Json | Where-Object {
@@ -84,7 +47,7 @@ $tests = @(
     'g18_timeout'
     'g19_g20_descendant_killed_on_timeout_and_normal_exit'
 )
-$output = & $bootstrap --timeout 90 -- $executables[0] --exact --color never --test-threads 1 @tests
+$output = & python -I -S -B $jobRunner --run 90 $executables[0] --exact --color never --test-threads 1 @tests
 $result = $LASTEXITCODE
 $output | Write-Output
 if ($result -ne 0) { throw "Bounded ARM64 integration tests exited $result" }
@@ -93,4 +56,30 @@ foreach ($test in $tests) {
 }
 if (-not ($output -match '^test result: ok\. 6 passed; 0 failed; 0 ignored;')) {
     throw 'Unexpected native integration test totals.'
+}
+
+# Exercise the actual installer's first download with the architecture seen by an emulated shell.
+& {
+    $saved = $env:PROCESSOR_ARCHITEW6432
+    try {
+        $env:PROCESSOR_ARCHITEW6432 = 'AMD64'
+        $names = @('process-tree-guard-1.0.0-aarch64-pc-windows-msvc.zip',
+                   'process-tree-guard-1.0.0-x86_64-pc-windows-msvc.zip', 'SHA256SUMS')
+        function Invoke-RestMethod {
+            @{ tag_name = 'v1.0.0'; assets = @($names | ForEach-Object { @{ name = $_; browser_download_url = $_ } }) }
+        }
+        function Invoke-WebRequest($Uri) {
+            if ($Uri -cne $names[0]) { throw "Installer selected $Uri on native Arm64." }
+            throw [OperationCanceledException]::new('Verified native Arm64 asset selection')
+        }
+        try {
+            & (Join-Path $PSScriptRoot '../../install.ps1')
+            throw 'Installer did not request the expected release asset.'
+        } catch [OperationCanceledException] {
+            if ($_.Exception.Message -cne 'Verified native Arm64 asset selection') { throw }
+            Write-Output $_.Exception.Message
+        }
+    } finally {
+        $env:PROCESSOR_ARCHITEW6432 = $saved
+    }
 }
