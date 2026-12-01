@@ -1617,7 +1617,7 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
             Ok(HEADER_BYTES)
         });
         assert_eq!(incomplete, Err(MemberCaptureFailure::IncompleteList {
-            assigned: 1, listed: 0, returned_bytes: HEADER_BYTES,
+            assigned: 1, listed: 0, returned_bytes: HEADER_BYTES, accounting: None,
         }));
         let mut calls = 0;
         let grown = cleanup_job_process_ids(&mut buffer, deadline, || start, |words, bytes| {

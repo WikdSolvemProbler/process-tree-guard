@@ -438,9 +438,20 @@ pub(super) fn terminate_and_wait(
     job_termination_error: &mut Option<u32>,
 ) -> bool {
     let mut members = CleanupMemberHandles(HandleList::new());
+    let pre_list_accounting = std::cell::Cell::new(None);
     if let Some(empty) = begin_job_cleanup(
-        deadline, Instant::now, || active_processes(job),
+        deadline, Instant::now, || {
+            let accounting = query_job_accounting(job);
+            pre_list_accounting.set(Some(accounting));
+            accounting.map(|snapshot| snapshot.active_processes)
+        },
         |failure| with_cleanup_job_process_ids(job, deadline, |ids| {
+            let ids = ids.map_err(|mut error| {
+                if let MemberCaptureFailure::IncompleteList { accounting, .. } = &mut error {
+                    *accounting = pre_list_accounting.get();
+                }
+                error
+            });
             capture_job_members_with_growth(ids, &mut members.0, failure,
                 |_| if Instant::now() >= deadline { Err(MemberCaptureFailure::BudgetExpired) } else { Ok(()) },
                 |id| open_cleanup_member(job, id, deadline));
@@ -518,7 +529,10 @@ pub(super) enum MemberCaptureFailure {
     MemberStorageAllocation { retained: usize },
     JobAccountingQuery { win32_error: u32 },
     JobAccountingOverdue { result: Result<u32, u32> },
-    IncompleteList { assigned: usize, listed: usize, returned_bytes: usize },
+    IncompleteList {
+        assigned: usize, listed: usize, returned_bytes: usize,
+        accounting: Option<Result<JobAccounting, u32>>,
+    },
     BudgetExpired,
     InvalidPid { reported_pid: usize },
     Open { reported_pid: usize, win32_error: u32 },
@@ -597,7 +611,9 @@ fn read_complete_job_process_ids(
         };
         if budget_expired() { return Err(MemberCaptureFailure::BudgetExpired); }
         let (assigned, listed) = job_id_counts(buffer);
-        let incomplete = MemberCaptureFailure::IncompleteList { assigned, listed, returned_bytes };
+        let incomplete = MemberCaptureFailure::IncompleteList {
+            assigned, listed, returned_bytes, accounting: None,
+        };
         let used_words = JOB_ID_HEADER_WORDS.checked_add(listed).ok_or(incomplete)?;
         let needed = used_words.checked_mul(WORD_BYTES).ok_or(incomplete)?;
         if listed > capacity || !(needed..=byte_capacity).contains(&returned_bytes) {
@@ -792,13 +808,27 @@ pub(super) fn observe_child_cleanup(
     observe_cleanup_wait(deadline, now, |milliseconds| wait(child, milliseconds))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct JobAccounting {
+    total_processes: u32,
+    active_processes: u32,
+}
+
 /// Query the exact held Job and retain the native error at the call boundary.
-fn active_processes(job: Handle) -> Result<u32, u32> {
+fn query_job_accounting(job: Handle) -> Result<JobAccounting, u32> {
     let mut info = BasicAccountingInformation::default();
     let ok = unsafe { QueryInformationJobObject(job, BASIC_ACCOUNTING_CLASS,
         &mut info as *mut _ as *mut c_void, std::mem::size_of::<BasicAccountingInformation>() as u32,
         std::ptr::null_mut()) };
-    if ok == 0 { Err(unsafe { GetLastError() }) } else { Ok(info.active_processes) }
+    if ok == 0 {
+        Err(unsafe { GetLastError() })
+    } else {
+        Ok(JobAccounting { total_processes: info.total_processes, active_processes: info.active_processes })
+    }
+}
+
+fn active_processes(job: Handle) -> Result<u32, u32> {
+    query_job_accounting(job).map(|snapshot| snapshot.active_processes)
 }
 
 fn wait_until_empty(job: Handle, deadline: Instant, failure: &mut Option<MemberCaptureFailure>) -> bool {
