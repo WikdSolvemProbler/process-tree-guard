@@ -50,11 +50,38 @@ Both implementations used GCC 13.3.0 and the Cargo production object flags, incl
 
 This comparison measured warmed request preparation. Individual-call p95 and full command latency remain unmeasured. To replay the paired effects and write counts, extract the archive and run `python3 -I -B capacity/analyze.py capacity/observations.txt` under an independent deadline. The `capacity` directory contains the sources, schedule, ordered times and build identity. [Preregistered criteria](https://github.com/WikdSolvemProbler/process-tree-guard/blob/45bcb8767532843c0e73dc2bb3b54aae84065358/tests/benchmark/README.md#preregistered-request-buffer-comparison) · [Request-capture data and replay](../evidence/linux-ordinary-request-capture-20261201.zip)
 
-### Preregistered Linux process-identity comparison
+### Linux process-identity comparison
 
-The Linux owner check reads the kernel’s information for each held process descriptor. Reserving 256 bytes before reading the complete UTF-8 record reduced read syscalls from 5,120 to 3,072 per 256 self/parent pairs in an unprivileged ARM64 screen. The complete identity check took 6.67% less time (95% interval, 6.42%–6.92% faster). Both arms checked the same live descriptors and returned the same identities.
+The selected owner-check change reserves 256 bytes on a best-effort basis and reads the complete pidfd information record as a stream. Both versions returned identical identities for the same held self and parent pidfds on unprivileged Linux.
 
-The first candidate used Rust’s size-aware file reader, which can issue an additional seek. The shipping candidate uses the same reservation and reads the complete record as a stream. One fresh run on each of ARM64 and x86-64 will use the same workload and schedule. Rust 1.88 will build both with optimization level 3 and one codegen unit. The x86-64 build also uses LTO, abort-on-panic and static linking. Each of 24 chronological blocks contains four chunks of 2,048 self/parent pairs in ABBA or BAAB order, with 12 blocks of each order. Time covers the full identity check. The effect is the geometric mean of within-block time ratios. The 95% interval uses 10,000 circular resamples of four consecutive blocks with seed 202612013. On each architecture, advancement requires identical identities, fewer reads in the separate fixed-count sample, every timed chunk present, and an upper interval bound of −2% or better. Preserve interruptions. A pass qualifies this warmed component on the tested hosts. End-to-end command times and individual tail times need their own observations. The frozen source, schedule and analysis-plan manifest has SHA-256 `75b7d4339d8a204a4056076e127757ceabedb7fe4eb179397316172cce708249`.
+| Architecture | Time change (95% interval) | Paired blocks faster | Read syscalls per 256 self/parent pairs |
+| --- | ---: | ---: | ---: |
+| ARM64 | −15.44% (−16.32% to −14.42%) | 24/24 | 5,120 → 3,072 |
+| x86-64 | −9.56% (−12.78% to −6.57%) | 21/24 | 4,096 → 3,072 |
+
+The initial ARM64-only screen used Rust’s size-aware file reader, which can issue a seek. That variant took 6.67% less time (95% interval, 6.42%–6.92% faster). The streaming variant was then confirmed on each architecture. Each run used 24 balanced ABBA/BAAB blocks, four chunks per block and 2,048 self/parent pairs per chunk. The estimate is the geometric mean of within-block time ratios. The 95% interval uses 10,000 circular resamples of four consecutive blocks with seed 202612013. Both confirmation runs passed the frozen criterion of complete observations, exact identity agreement, fewer read syscalls and an upper confidence bound at or below −2%. This measured the warmed identity check on the tested Linux hosts. Command startup, whole-guard runtime and tail latency were outside the measurement. [Preregistered plan](https://github.com/WikdSolvemProbler/process-tree-guard/blob/8ca611fb07fe4c9a6a0e677c5ff665f0f9e7913c/tests/benchmark/README.md#preregistered-linux-process-identity-comparison) · [Sources, plans and ordered observations](../evidence/linux-ordinary-request-capture-20261201.zip)
+
+Separate checks from the extracted Cargo package built the x86-64 release library and staged its matching static helper. On ARM64, the source install succeeded and all 12 native release client tests passed.
+
+Extract the owner-check directory from the archive. Within it, replay the three stored captures with Python 3.
+
+~~~sh
+timeout -s KILL 30s python3 replay.py initial/plan.json initial/arm64.txt
+timeout -s KILL 30s python3 replay.py confirmation/plan.json confirmation/arm64.txt
+timeout -s KILL 30s python3 replay.py confirmation/plan.json confirmation/x86-64.txt
+~~~
+
+To collect a new sample, run the following as an unprivileged user from owner-check/confirmation with Rust 1.88 and a native GNU/Linux toolchain. The ARM64 command also works in owner-check/initial for the screened variant. The x86-64 build requires the target linker and static C runtime.
+
+~~~sh
+# ARM64
+timeout -s KILL 90s rustc --edition=2021 --crate-name identity_ab -C opt-level=3 -C codegen-units=1 identity-ab.rs -o identity-ab
+# x86-64
+timeout -s KILL 90s rustc --edition=2021 --crate-name identity_ab -C opt-level=3 -C codegen-units=1 -C lto -C panic=abort -C strip=symbols -C target-feature=+crt-static -C relocation-model=static identity-ab.rs -o identity-ab
+# On the same architecture where the binary was built
+timeout -s KILL 30s ./identity-ab > new.txt
+timeout -s KILL 30s python3 ../replay.py plan.json new.txt
+~~~
 
 ## Windows comparison, 1 December 2026 UTC
 
