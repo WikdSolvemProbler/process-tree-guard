@@ -626,7 +626,7 @@ if __name__ == "__main__":
             result = _run_build(1800, sys.argv[3])
         elif len(sys.argv) >= 4 and sys.argv[1] == "--run":
             seconds = int(sys.argv[2])
-            if not CLEANUP_TIMEOUT_S < seconds <= 1800:
+            if not CLEANUP_TIMEOUT_S < seconds <= 7200:
                 raise ValueError("deadline outside supported range")
             result = _run_until(time.monotonic() + seconds, sys.argv[3:])
         else:
