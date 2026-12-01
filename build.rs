@@ -277,6 +277,10 @@ fn build_linux_ordinary() {
     }
     println!("cargo:rerun-if-env-changed=PATH");
 
+    // Use source-relative paths in the helper's DWARF.
+    let mut debug_prefix = std::ffi::OsString::from("-fdebug-prefix-map=");
+    debug_prefix.push(&manifest);
+    debug_prefix.push("=.");
     let objects = out.join("ptg-ordinary-objects");
     fs::create_dir_all(&objects).expect("create ordinary Linux object directory");
     let mut caller = Vec::with_capacity(ORDINARY_C.len() - 1);
@@ -284,6 +288,7 @@ fn build_linux_ordinary() {
     for name in ORDINARY_C {
         let object = objects.join(format!("{name}.o"));
         let mut compile = std::process::Command::new(&gcc);
+        compile.arg(&debug_prefix);
         compile.args(["-m64", "-std=c11", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-fno-lto"]);
         if name == "bootstrap_raw" {
             compile.args(["-ffreestanding", "-fno-stack-protector", "-fno-tree-loop-distribute-patterns", "-fstack-usage"]);
