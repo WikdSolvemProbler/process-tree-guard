@@ -134,7 +134,7 @@ int ptg220_request_capture(const char *path, char *const argv[], char *const env
     if (result == 0) result = write_bytes(fd, label, (size_t)security_bytes);
     if (result == 0) result = write_bytes(fd, path, path_length + 1);
     /* The label has been written. Reuse its storage for short records. */
-    const size_t capacity = 1024;
+    const size_t capacity = sizeof(label);
     size_t used = 0;
     for (unsigned int group = 0; result == 0 && group < 2; ++group) {
         char *const *entries = group == 0 ? argv : envp;

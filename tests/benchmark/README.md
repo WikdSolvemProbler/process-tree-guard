@@ -35,11 +35,20 @@ Each input had 12 paired blocks, balanced by which implementation ran first. Eac
 
 To reproduce the table, extract the archive and run `python -I -S -B analyze.py observations.json` under a finite deadline. The archive includes the frozen design, original order, clock readings, both C sources and a bounded rebuild script. [Linux request-capture data and replay](../evidence/linux-ordinary-request-capture-20261201.zip)
 
-### Preregistered request-buffer comparison
+### Reusing the full 4 KiB request buffer
 
-The next comparison tests whether using the full existing 4 KiB label buffer reduces the time to serialize 12 arguments and 48 environment entries. The 1 KiB baseline is the shipped source at `eeb4c4c1`. The candidate changes one constant. Both use the same GCC 13.3.0 production object flags, including `-O2`. Separate untimed functions count writes and bytes. The timed functions capture the request and close its descriptor.
+The ordinary Linux caller now batches argument and environment entries using all 4 KiB of its existing buffer. On the 12-argument, 48-entry input, the caller wrote the same 2,785 bytes in four writes, down from six. Capture and close took 5.92% less time under the paired analysis. The candidate was faster in 23 of the 24 blocks.
 
-One unprivileged x86-64 Linux VM run has 24 chronological blocks and four input shapes. Each shape occurs in every block, six times in each position overall, with 12 ABBA and 12 BAAB orders. Chunks contain 4,096 captures. The primary estimate is the geometric mean of paired block time ratios. The 95% interval uses 10,000 circular moving-block resamples of four consecutive blocks, jointly across shapes. Qualification requires an upper bound of at most −2% for the typical shape and +2% for each other shape, fewer typical writes, identical serialized bytes and all correctness checks passing. A failed or incomplete run remains in the record. This experiment measures warmed component throughput. The frozen input, schedule, build and analysis manifest has SHA-256 `18c59fa3a93a9e591d46c1ddfe9aaa7cc5f66dcb4d91a287392821b534141069`.
+| Input | 1 KiB, µs | 4 KiB, µs | Paired change, 95% interval | Writes, 1 KiB → 4 KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Tiny | 5.24 | 5.29 | +0.13% [−1.20%, +1.62%] | 4 → 4 |
+| 12 arguments and 48 environment entries | 6.12 | 5.70 | −5.92% [−7.06%, −4.72%] | 6 → 4 |
+| Mixed short and large records | 8.74 | 8.09 | −8.67% [−9.90%, −7.22%] | 10 → 6 |
+| Records near both buffer boundaries | 12.40 | 11.31 | −9.30% [−10.62%, −7.90%] | 16 → 10 |
+
+Both implementations used GCC 13.3.0 and the Cargo production object flags, including `-O2`. One unprivileged x86-64 Linux VM completed all 1,572,864 timed captures. Each time column is the median of 24 block means. The percentages use paired within-block ratios and 10,000 circular resamples of four consecutive blocks. The typical input cleared its 2% improvement threshold and all other inputs cleared their 2% non-regression limits. Counts came from separate untimed functions. Both arms produced identical sealed bytes and decoded records, preserved descriptor flags and offsets, and rejected oversized input. Two host setup failures occurred before either arm ran. The sampled VM exited naturally.
+
+This comparison measured warmed request preparation. Individual-call p95 and full command latency remain unmeasured. To replay the paired effects and write counts, extract the archive and run `python3 -I -B capacity/analyze.py capacity/observations.txt` under an independent deadline. The `capacity` directory contains the sources, schedule, ordered times and build identity. [Preregistered criteria](https://github.com/WikdSolvemProbler/process-tree-guard/blob/45bcb8767532843c0e73dc2bb3b54aae84065358/tests/benchmark/README.md#preregistered-request-buffer-comparison) · [Request-capture data and replay](../evidence/linux-ordinary-request-capture-20261201.zip)
 
 ## Windows comparison, 1 December 2026 UTC
 
