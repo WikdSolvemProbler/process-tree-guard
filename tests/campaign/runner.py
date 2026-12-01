@@ -155,7 +155,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from envcase import hidden_helper_kwargs, suppress_windows_error_dialogs  # noqa: E402
+from envcase import hidden_helper_kwargs, suppress_windows_error_dialogs, terminal_popup_kwargs  # noqa: E402
 
 from arms import arm_executable, expected_exit, expand_template, \
     expand_template_text, \
@@ -711,8 +711,9 @@ def _run_slot(slot, config, job, event_dir, *, retention=None):
             }
         try:
             launch = job.launch if job is not None else subprocess.Popen
+            window_kwargs = {} if job is not None else terminal_popup_kwargs()
             proc = launch(argv, creationflags=creation_flags(slot.context),
-                          **popen_streams)
+                          **popen_streams, **window_kwargs)
         except (OSError, UnicodeEncodeError) as error:
             # UnicodeEncodeError is the presentation limit of a
             # non-Unicode shape on a platform whose exec encoding

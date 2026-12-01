@@ -141,7 +141,7 @@ fn b36_to_b41_escape_attempts_are_contained() {
         let result = if id == "B36" {
             // Keep CREATE_NEW_CONSOLE real, but on a private window station so
             // a containment test cannot put a console on the user's desktop.
-            let mut command = Command::new(testkit());
+            let mut command = quiet_command(testkit());
             command.args(["hidden-station-fixture", "90", guard(), "--timeout", "60", "--",
                 testkit(), "spawn-marked", flag, &dir_text, "30", testkit(), "mark-dir", &dir_text, "60"]);
             exec_with(command, Opts { limit_secs: 110, ..Opts::default() })
@@ -162,7 +162,7 @@ fn b36_to_b41_escape_attempts_are_contained() {
     );
     // cmd start still creates a separate console, on the private station.
     // Encode the payload before crossing the fixture's simple argv serializer.
-    let mut command = Command::new(testkit());
+    let mut command = quiet_command(testkit());
     command.args(["hidden-station-fixture", "90", guard(), "--timeout", "60", "--shell", "cmd",
         "--command-b64", &base64(payload.as_bytes())]);
     let result = exec_with(command, Opts { limit_secs: 110, ..Opts::default() });

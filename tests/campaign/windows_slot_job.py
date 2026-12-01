@@ -10,7 +10,7 @@ import msvcrt
 import os
 import subprocess
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from ctypes import wintypes
 from functools import cmp_to_key
 
@@ -114,8 +114,8 @@ class BuildJobProcessIds(ctypes.Structure):
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 
-def _bind(name, args, result):
-    function = getattr(_kernel32, name)
+def _bind(name, args, result, library=_kernel32):
+    function = getattr(library, name)
     function.argtypes = args
     function.restype = result
     return function
@@ -166,6 +166,93 @@ def _checked(value, operation):
         code = ctypes.get_last_error()
         raise ctypes.WinError(code, f"{operation}: {ctypes.FormatError(code)}")
     return value
+
+
+_campaign_desktop = None
+
+
+@contextmanager
+def quiet_campaign_desktop():
+    """Bind the actual driver and its Job roots to a nonvisible station."""
+    global _campaign_desktop
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    handle, dword, pointer = wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p
+    create_station = _bind("CreateWindowStationW", [wintypes.LPCWSTR, dword, dword, pointer], handle, user)
+    get_station = _bind("GetProcessWindowStation", [], handle, user)
+    set_station = _bind("SetProcessWindowStation", [handle], wintypes.BOOL, user)
+    close_station = _bind("CloseWindowStation", [handle], wintypes.BOOL, user)
+    create_desktop = _bind("CreateDesktopW", [wintypes.LPCWSTR, wintypes.LPCWSTR, pointer,
+                                             dword, dword, pointer], handle, user)
+    get_desktop = _bind("GetThreadDesktop", [dword], handle, user)
+    set_desktop = _bind("SetThreadDesktop", [handle], wintypes.BOOL, user)
+    close_desktop = _bind("CloseDesktop", [handle], wintypes.BOOL, user)
+    get_information = _bind("GetUserObjectInformationW", [handle, ctypes.c_int, pointer,
+                                                           dword, ctypes.POINTER(dword)],
+                            wintypes.BOOL, user)
+
+    def read(object_handle, kind, value):
+        needed = dword()
+        _checked(get_information(object_handle, kind, ctypes.byref(value),
+                                 ctypes.sizeof(value), ctypes.byref(needed)),
+                 "GetUserObjectInformationW")
+        return value
+
+    def object_name(object_handle):
+        return read(object_handle, 2, ctypes.create_unicode_buffer(256)).value  # UOI_NAME
+
+    def is_visible(station):
+        return bool(read(station, 1, (dword * 3)())[2] & 1)  # UOI_FLAGS / WSF_VISIBLE
+
+    thread_id = _bind("GetCurrentThreadId", [], dword)()
+    original_station = _checked(get_station(), "GetProcessWindowStation")
+    original_desktop = _checked(get_desktop(thread_id), "GetThreadDesktop")
+    previous_scope = _campaign_desktop
+    station = desktop = None
+    try:
+        if is_visible(original_station):
+            # An unnamed station works without administrator privileges.
+            # The session can share that station, so give the desktop its own name.
+            station = _checked(create_station(None, 0, 0x10000000, None), "CreateWindowStationW")
+            _checked(set_station(station), "SetProcessWindowStation")
+            if is_visible(_checked(get_station(), "GetProcessWindowStation")):
+                raise OSError("test driver's window station is visible after binding")
+            desktop = _checked(create_desktop(f"ptg-campaign-{os.getpid()}", None, None,
+                                              0, 0x10000000, None), "CreateDesktopW")
+            _checked(set_desktop(desktop), "SetThreadDesktop")
+        active_station = _checked(get_station(), "GetProcessWindowStation")
+        active_desktop = _checked(get_desktop(thread_id), "GetThreadDesktop")
+        station_name, desktop_name = object_name(active_station), object_name(active_desktop)
+        if (not station_name or not desktop_name or is_visible(active_station)
+                or (station is not None and station_name != object_name(station))
+                or (desktop is not None and desktop_name != object_name(desktop))):
+            raise OSError("test driver's nonvisible station and desktop could not be verified")
+        _campaign_desktop = f"{station_name}\\{desktop_name}"
+        yield
+    finally:
+        _campaign_desktop = previous_scope
+        if station is not None:
+            cleanup_error = None
+
+            def cleanup(function, object_handle, operation):
+                nonlocal cleanup_error
+                try:
+                    _checked(function(object_handle), operation)
+                    return True
+                except OSError as error:
+                    if cleanup_error is None:
+                        cleanup_error = error
+                    return False
+
+            station_restored = cleanup(set_station, original_station, "restore process window station")
+            if station_restored:
+                desktop_restored = cleanup(set_desktop, original_desktop, "restore thread desktop")
+                if desktop is not None and desktop_restored:
+                    cleanup(close_desktop, desktop, "CloseDesktop")
+                cleanup(close_station, station, "CloseWindowStation")
+            if cleanup_error is not None:
+                if sys.exc_info()[1] is None:
+                    raise cleanup_error
+                print(f"quiet Windows desktop cleanup failed: {cleanup_error}", file=sys.stderr)
 
 
 def _cleanup_remaining(deadline):
@@ -270,12 +357,15 @@ class SlotJob:
             raise
 
     def launch(self, argv, creationflags, *, stdin, stdout, stderr, cwd=None,
-               command_line=None, env=None, hide_window=False):
+               command_line=None, env=None, hide_window=None):
         """Create the original process already in this Job, with the same stdio."""
         if self._handle is None:
             raise OSError("slot Job is closed")
         if self._original_build_member is not None:
             raise OSError("build Job already launched its original process")
+        if hide_window is None:
+            # This module also runs directly under python -I as the build entry.
+            hide_window = os.environ.get("PTG_TEST_ALLOW_TERMINAL_POPUPS") != "1"
         command_text = subprocess.list2cmdline(argv) if command_line is None else command_line
         if "\0" in command_text:
             raise ValueError("embedded null character")
@@ -319,7 +409,11 @@ class SlotJob:
                 startup = StartupInfoEx()
                 startup.info.size = ctypes.sizeof(startup)
                 startup.info.flags = STARTF_USESTDHANDLES
-                if hide_window:
+                # The stdio-only handle list deliberately prevents implicit
+                # desktop inheritance, so name the verified context explicitly.
+                if _campaign_desktop is not None:
+                    startup.info.desktop = _campaign_desktop
+                if hide_window or _campaign_desktop is not None:
                     startup.info.flags |= STARTF_USESHOWWINDOW
                     startup.info.show = subprocess.SW_HIDE
                 startup.info.stdin, startup.info.stdout, startup.info.stderr = stdio

@@ -32,6 +32,9 @@ use std::process::{exit, Child, Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+mod quiet_command;
+use quiet_command::quiet_command;
+
 /// A process in a snapshot (PROCESSENTRY32W).
 #[repr(C)]
 struct ProcessEntry {
@@ -1300,7 +1303,7 @@ fn main() {
             // Run PROGRAM with the streams of this process and wait for it, hold, and exit with its code.
             need_at_least(rest, 2, "run-wait HOLD PROGRAM [ARGS...]");
             let hold = seconds(&rest[0]);
-            let status = Command::new(&rest[1]).args(&rest[2..]).status().unwrap_or_else(|error| fail_spawn(&error));
+            let status = quiet_command(&rest[1]).args(&rest[2..]).status().unwrap_or_else(|error| fail_spawn(&error));
             pause(hold);
             exit(status.code().unwrap_or(1));
         }
@@ -1308,7 +1311,7 @@ fn main() {
             // Wait DELAY seconds, then run PROGRAM with the streams of this process and exit with its code.
             need_at_least(rest, 2, "after DELAY PROGRAM [ARGS...]");
             pause(seconds(&rest[0]));
-            let status = Command::new(&rest[1]).args(&rest[2..]).status().unwrap_or_else(|error| fail_spawn(&error));
+            let status = quiet_command(&rest[1]).args(&rest[2..]).status().unwrap_or_else(|error| fail_spawn(&error));
             exit(status.code().unwrap_or(1));
         }
         "par" | "par-loud" => {
@@ -1446,7 +1449,7 @@ fn main() {
             }
             unsafe { CloseHandle(read) };
             let closed = Stdio::from(unsafe { OwnedHandle::from_raw_handle(write) });
-            let mut command = Command::new(&rest[0]);
+            let mut command = quiet_command(&rest[0]);
             command.args(&rest[1..]);
             if name == "run-closed-stderr" {
                 command.stderr(closed);
@@ -1470,7 +1473,7 @@ fn main() {
                 usage(&format!("cannot make the pipe {}", unsafe { GetLastError() }));
             }
             let writer = fs::OpenOptions::new().write(true).open(&pipe_name).unwrap_or_else(|error| fail_spawn(&error));
-            let mut child = Command::new(&rest[0]).args(&rest[1..]).stderr(Stdio::from(writer)).spawn().unwrap_or_else(|error| fail_spawn(&error));
+            let mut child = quiet_command(&rest[0]).args(&rest[1..]).stderr(Stdio::from(writer)).spawn().unwrap_or_else(|error| fail_spawn(&error));
             let mut buffer = vec![0u8; 65536];
             loop {
                 let mut read = 0u32;

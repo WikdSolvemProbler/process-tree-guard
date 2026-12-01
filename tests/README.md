@@ -162,6 +162,10 @@ The build writes the record with or without staged competitors.
 .\run.ps1
 ```
 
+An interactive Windows terminal asks once whether to enable terminal popups. Press `Y` to allow them or `N` to keep them disabled. Disabled is recommended and takes effect after 15 seconds without an answer. Noninteractive runs and runs without console input start with popups disabled. Pass `-TerminalPopups Enabled` or `-TerminalPopups Disabled` to decide without a prompt.
+
+In disabled mode the Windows campaign binds its driver and slot roots to a nonvisible window station, and refuses before the first slot if it cannot verify that context. The run manifest records this choice under `windows_terminal_popup_mode`. The suite still tests real console behavior in dedicated fixtures and keeps the `NO_WINDOW` and `DETACHED` slot flags. Startup visibility for independently launched descendants remains under the program that launches them.
+
 For a tree at a non-default path, name the tree that the build built:
 `.\run.ps1 -Tree <folder the build built>`.
 The run executes the full campaign first.

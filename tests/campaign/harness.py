@@ -153,12 +153,13 @@ import os
 import platform
 import re
 import sys
+from contextlib import ExitStack
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from envcase import suppress_windows_error_dialogs  # noqa: E402
+from envcase import suppress_windows_error_dialogs, windows_terminal_popups_enabled  # noqa: E402
 
 from arms import fingerprint, probe_version, check_competitor_identities, expected_exit, materialized_list, has_sysprims_fast_workload  # noqa: E402
 from plan import DEFAULT_SEED, build_plan, check_plan, slot_key  # noqa: E402
@@ -3008,6 +3009,25 @@ def _pricing_for_render(config, probe_records):
 
 
 def cmd_run(args, *, laptop=None):
+    with ExitStack() as resources:
+        popup_mode = None
+        if os.name == "nt":
+            popup_mode = "enabled" if windows_terminal_popups_enabled() else "nonvisible-station"
+            if popup_mode == "nonvisible-station":
+                from windows_slot_job import quiet_campaign_desktop
+
+                try:
+                    resources.enter_context(quiet_campaign_desktop())
+                except OSError as error:
+                    print(f"campaign admission failure: cannot bind quiet Windows desktop: {error}",
+                          file=sys.stderr)
+                    print("campaign refused at pre-flight admission; no "
+                          "slot executed and no observations were written", file=sys.stderr)
+                    return EXIT_ADMISSION_FAILURE
+        return _run_campaign(args, laptop, popup_mode)
+
+
+def _run_campaign(args, laptop, popup_mode):
     config_path = os.path.abspath(args.config)
     try:
         raw_config = _read_config_bytes(config_path)
@@ -3090,6 +3110,8 @@ def cmd_run(args, *, laptop=None):
             for arm in PRODUCT_ARMS
         },
     }
+    if popup_mode is not None:
+        meta["windows_terminal_popup_mode"] = popup_mode
     if laptop is not None:
         meta.update(laptop.plan_identity())
     # The manifest is written BEFORE the first slot executes and

@@ -84,6 +84,17 @@ def suppress_windows_error_dialogs():
     return observed
 
 
+def windows_terminal_popups_enabled():
+    """Only explicit test-run permission enables terminal popup requests."""
+    import os
+    return os.name == "nt" and os.environ.get("PTG_TEST_ALLOW_TERMINAL_POPUPS") == "1"
+
+
+def terminal_popup_kwargs():
+    """Keep ordinary test-owned child startup quiet unless opted in."""
+    return {} if windows_terminal_popups_enabled() else hidden_helper_kwargs()
+
+
 def hidden_helper_kwargs():
     """Hide an incidental helper's initial window without changing its flags.
 

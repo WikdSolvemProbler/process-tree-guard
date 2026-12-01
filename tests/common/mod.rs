@@ -21,6 +21,10 @@ use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+#[path = "../support/quiet_command.rs"]
+mod quiet_command;
+pub(crate) use self::quiet_command::quiet_command;
+
 #[link(name = "kernel32")]
 extern "system" {
     fn OpenProcess(access: u32, inherit: i32, id: u32) -> *mut c_void;
@@ -717,7 +721,7 @@ pub fn refuse_prompt_in(command: &Command) {
 
 pub fn guard_cmd(args: &[&str]) -> Command {
     refuse_prompt(args);
-    let mut command = Command::new(guard());
+    let mut command = quiet_command(guard());
     command.args(args);
     command
 }
@@ -801,7 +805,7 @@ pub fn log_field(line: &str, name: &str) -> Option<String> {
 pub fn spawn_quiet(program: &str, args: &[&str]) -> Child {
     suppress_test_error_dialogs();
     refuse_prompt(args);
-    Command::new(program)
+    quiet_command(program)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

@@ -34,7 +34,7 @@ import sys
 SUITE_ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, SUITE_ROOT)
 
-from envcase import set_env_var, suppress_windows_error_dialogs  # noqa: E402
+from envcase import set_env_var, suppress_windows_error_dialogs, terminal_popup_kwargs  # noqa: E402
 ROLES = {
     "full": "process-tree-guard",
     "deadline": "process-tree-guard-deadline",
@@ -102,7 +102,7 @@ def run(argv, stdin=b"", deadline=RUN_DEADLINE_S, env_extra=None):
     start = time.perf_counter()
     try:
         done = subprocess.run(argv, input=stdin, capture_output=True,
-                              timeout=deadline, env=env)
+                              timeout=deadline, env=env, **terminal_popup_kwargs())
         return done.returncode, done.stdout, done.stderr, time.perf_counter() - start
     except subprocess.TimeoutExpired:
         raise AssertionError(f"invocation exceeded its {deadline:g} s deadline: {argv!r}")

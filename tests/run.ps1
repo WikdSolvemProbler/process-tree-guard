@@ -3,7 +3,7 @@
 # Run the full campaign, the battery, and the suite, writing
 # results in the specification's terms.
 #
-#   .\run.ps1 [-Tree <path-to-guard-tree>]
+#   .\run.ps1 [-Tree <path-to-guard-tree>] [-TerminalPopups Enabled|Disabled]
 #
 # Preconditions: .\build.ps1 has staged build\; campaign.json in this
 # folder names the staged guard (the anchor arm: the current gauntlet
@@ -74,10 +74,53 @@
 # commands were exercised there in reduced form against stub arms).
 
 param(
-    [string]$Tree = (Join-Path $PSScriptRoot "..")
+    [string]$Tree = (Join-Path $PSScriptRoot ".."),
+    [ValidateSet("Enabled", "Disabled")]
+    [string]$TerminalPopups
 )
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "support\windows-error-mode.ps1")
+
+function Read-TerminalPopupPermission {
+    if ($env:OS -ne "Windows_NT" -or $Host.Name -ne "ConsoleHost" -or
+        -not [Environment]::UserInteractive -or $env:CI -eq "true") { return $false }
+    # Honor PowerShell's noninteractive switch even on an attached console.
+    foreach ($argument in ([Environment]::GetCommandLineArgs() | Select-Object -Skip 1)) {
+        if ($argument -match '^[-/]noni' -and
+            "NonInteractive".StartsWith($argument.Substring(1), [StringComparison]::OrdinalIgnoreCase)) { return $false }
+        if ($argument -match '^[-/](f(ile)?|c(ommand)?|e(nc(odedcommand)?)?|commandwithargs)$') { break }
+    }
+    try {
+        if ([Console]::IsInputRedirected) { return $false }
+        # Test input availability before printing a prompt. Some hosts report
+        # an unredirected stream without supporting console key input.
+        $null = [Console]::KeyAvailable
+        Write-Host "Enable terminal popups? [y/N] Disabled is recommended and selected after 15 seconds."
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        while ($clock.ElapsedMilliseconds -lt 15000) {
+            if ([Console]::KeyAvailable -and $clock.ElapsedMilliseconds -lt 15000) {
+                $key = [Console]::ReadKey($true)
+                if ($clock.ElapsedMilliseconds -ge 15000) { return $false }
+                if ([string]$key.KeyChar -eq 'y') { return $true }
+                if ([string]$key.KeyChar -eq 'n' -or $key.Key -eq [ConsoleKey]::Enter) { return $false }
+            }
+            $remaining = 15000 - $clock.ElapsedMilliseconds
+            if ($remaining -gt 0) { Start-Sleep -Milliseconds ([Math]::Min(50, $remaining)) }
+        }
+    } catch [System.InvalidOperationException], [System.IO.IOException], [System.PlatformNotSupportedException] {
+        return $false
+    }
+    return $false
+}
+
+$previousPopupPermission = [Environment]::GetEnvironmentVariable("PTG_TEST_ALLOW_TERMINAL_POPUPS", "Process")
+$allowPopups = if ($PSBoundParameters.ContainsKey("TerminalPopups")) {
+    $TerminalPopups -eq "Enabled"
+} else {
+    Read-TerminalPopupPermission
+}
+try {
+[Environment]::SetEnvironmentVariable("PTG_TEST_ALLOW_TERMINAL_POPUPS", $(if ($allowPopups) { "1" } else { "0" }), "Process")
 
 # --- prerequisites -------------------------------------------------------
 # Preflight, before stage 1: Python 3 on PATH is required, or the
@@ -237,3 +280,6 @@ if ($failedStages.Count -gt 0) {
 }
 
 Write-Host "results in $results"
+} finally {
+    [Environment]::SetEnvironmentVariable("PTG_TEST_ALLOW_TERMINAL_POPUPS", $previousPopupPermission, "Process")
+}

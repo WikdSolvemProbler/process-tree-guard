@@ -2809,7 +2809,7 @@ pub use sys::ordinary_linux;
         let mut args = vec!["pty-guard", "5", guard(), "--extendable", "--max-extension", "100", "--timeout", "5"];
         args.extend_from_slice(options);
         args.extend(["--", testkit(), "args-json", "--authenticate", "console"]);
-        Command::new(testkit()).args(&args).stdin(std::process::Stdio::null()).output().map_or(-1, |output| output.status.code().unwrap_or(-1))
+        quiet_command(testkit()).args(&args).stdin(std::process::Stdio::null()).output().map_or(-1, |output| output.status.code().unwrap_or(-1))
     };
     checks.check("G93", "the helper that runs a guard in a pseudo console refuses a guard without --authenticate console, whatever its command's arguments say, and one whose last --authenticate is not console",
         pty(&[]) == 97 && pty(&["--authenticate", "desktop"]) == 97 && pty(&["--authenticate", "console", "--authenticate", "desktop"]) == 97
@@ -2898,7 +2898,7 @@ fn run_on_a_hidden_station(checks: &mut Checks, id: &str) -> Option<(Out, bool)>
     let dir = TempDir::new(&format!("{}-", id.to_ascii_lowercase()));
     let marker = dir.join("ran.txt");
     let marker_text = text(&marker);
-    let mut command = Command::new(testkit());
+    let mut command = quiet_command(testkit());
     command.args(["hidden-station-guard", guard(), HIDDEN_STATION_CAP, "5", testkit(), "mark", marker_text.as_str(), "20"]);
     let result = exec(command);
     if result.code == 96 {
@@ -3098,7 +3098,7 @@ fn g97_the_console_prompt_runs_in_a_pseudo_console_and_three_empty_answers_end_t
         let log = text(&dir.join("extension.log"));
         let child = [testkit(), "mark", marker_text.as_str(), "20"];
         let args = over_cap("86400", &["--extension-log", log.as_str()], &child);
-        let mut command = Command::new(testkit());
+        let mut command = quiet_command(testkit());
         command.args(["pty-guard", "40", guard()]).args(&args);
         let result = exec(command);
         ((dir, marker, log), result)
@@ -3155,7 +3155,7 @@ fn g98_a_guard_whose_starter_exits_while_the_console_prompt_is_open_is_refused_b
         let marker_text = text(&marker);
         let log = text(&dir.join("extension.log"));
         let child = [testkit(), "mark", marker_text.as_str(), "20"];
-        let mut command = Command::new(testkit());
+        let mut command = quiet_command(testkit());
         command.args(["pty-guard-quiet", "40", "cmd.exe", "/d", "/c", "start", "/b", "", guard()]);
         command.args(over_cap("86400", &["--extension-log", log.as_str()], &child));
         command.args(["&", "ping", "-n", "4", "127.0.0.1", ">nul"]);
