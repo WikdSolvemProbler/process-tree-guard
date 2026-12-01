@@ -92,3 +92,8 @@ tests/evidence/windows-f8-portable-install-fixture-20261130-summary.json -text w
 
 # Preserve the exact prospectively sealed input binding bytes.
 tests/benchmark/windows-phase-a-current-cdbd2e1-20261130-binding.json -text whitespace=cr-at-eol
+
+# Preserve exact prospective protocol and resumed capture bindings.
+tests/benchmark/windows-phase-a-current-cdbd2e1-20261130-protocol.md -text
+tests/benchmark/windows-phase-a-current-cdbd2e1-20261130-resume-protocol.md -text
+tests/benchmark/windows-phase-a-current-cdbd2e1-20261130-resume-binding.json -text

@@ -1,0 +1,133 @@
+{
+  "schema": "windows-phase-a-current-resume-input-binding-v1",
+  "scope": "Prospective input binding for one fresh launch after two interrupted captures. Exact review, publication and a fresh one-use dispatch precede capture.",
+  "retained_protocol": {
+    "publication": "7a56a688aedff39b681258fef410809b38642521",
+    "protocol": {
+      "bytes": 4977,
+      "sha256": "27122463006451b42c722bd0336710df449732ee438efde6cb8cc025c928042d"
+    },
+    "input_binding": {
+      "bytes": 8782,
+      "sha256": "b817edc7eea8da47badb9d625fc0f8166d0cc23ee2ede7761903b07f3da551fd"
+    }
+  },
+  "first_interruption": {
+    "candidate": {
+      "bytes": 865280,
+      "sha256": "7fb76f82432d2fc82bad7688e8fc4728533023a82cd4e19c559f9b27fd02aee8"
+    },
+    "recorded": 137,
+    "controls": 36,
+    "warmups": 101,
+    "measured": 0,
+    "pricing": 0,
+    "observations": {
+      "bytes": 156738,
+      "sha256": "b6e99739bd4fe924cbedf1636616ee89c14f5b55b480e2ddc1b77c3f39236d85"
+    },
+    "original_interruption": {
+      "bytes": 504,
+      "sha256": "24f65f31e1cded4ad0b7d851e044e444472792ef1620364ad3ed1a5db2f29bf2"
+    },
+    "original_retained_post_input_pins": {
+      "bytes": 61928,
+      "sha256": "08aeb21bd08e49d08190db59ae2a48a621df3da01056f2a32dbe4e83b7f013a3"
+    }
+  },
+  "second_interruption": {
+    "candidate": {
+      "bytes": 865280,
+      "sha256": "7d0f5e2ee7516c53de6ad1fd91fea4d119f5e4e8f5d79cca2fab0e239e4e9a01"
+    },
+    "original_terminal_exit": 1,
+    "measured": 339,
+    "warmups": 224,
+    "controls": 36,
+    "recorded": 599,
+    "pricing": 0,
+    "input_pins_reverified": 153,
+    "order_prefix_verified": 599,
+    "observations": {
+      "bytes": 743861,
+      "sha256": "f2ebd3f82fb7ddb1c2b951f907c98c07051f8f930586b402e2fbdb0a409013fe"
+    },
+    "run_manifest": {
+      "bytes": 131976,
+      "sha256": "95c23db724cf05728432a7985e85e68901f5994d3ee989e55f168a9cc666efd2"
+    },
+    "custody_audit": {
+      "bytes": 47328,
+      "sha256": "145c5584acb006f2e9e9e61bdc1999cfc6d9cecf085a88995a3fbff484e488bd"
+    },
+    "window_owner_identified": false,
+    "score_computed": false,
+    "eligible_for_pooling": false
+  },
+  "two_short_checks": {
+    "outer_launcher_only_exit": 0,
+    "outer_launcher_only_payload_seconds": 2,
+    "peer": "nuewframe/timeout 1.0.0",
+    "peer_outer_exit": 0,
+    "peer_native_exit": 124,
+    "peer_original_joined": true,
+    "peer_receipt": {
+      "bytes": 344,
+      "sha256": "6e3de3c504422a61c646e4691ba6ac72ae0b9ee2a5aceaa40c83ea75b96bb4e2"
+    },
+    "separate_window_observer_finished_before_peer_check": true,
+    "user_reported_no_terminal_windows_during_either_check": true,
+    "popup_owner_identified": false,
+    "user_authorized_fresh_benchmark_attempt": true
+  },
+  "population": {
+    "slots": 1940,
+    "controls": 36,
+    "warmups": 224,
+    "measured": 1680,
+    "pricing": 54
+  },
+  "seed": 20261029,
+  "affinity_mask": "0xf000",
+  "limits_seconds": {
+    "whole_tree": 7100,
+    "ordinary_carrier_and_streams": 7030,
+    "private_carrier": 7000,
+    "private_carrier_stop_join": 5,
+    "driver_tree": 6920,
+    "slot_arm": 30,
+    "fast_subject": 10,
+    "kill_or_scale_subject": 2,
+    "owned_slot_job_drain": 5,
+    "version_probe": 10,
+    "survivor_probe": 10,
+    "pricing_slot_arm": 30
+  },
+  "capture_inputs": {
+    "plan": {
+      "bytes": 52830,
+      "sha256": "7950a395dae44c0dd7e1974ccfd5ac6bd812bf8aa728dc1286a3c44ed1662c0a"
+    },
+    "launch": {
+      "bytes": 1374,
+      "sha256": "d575fe44f5d60ab166f8984ad837ca8335d6972715d35be29bb286da69b19d83"
+    },
+    "runner": {
+      "bytes": 3766,
+      "sha256": "b017063632e7a0c489dcf000477511cf08df5312106b1290f4ee7690ff5f14bf"
+    },
+    "config": {
+      "bytes": 37128,
+      "sha256": "41203359e4cb116b95847631933e2bee97a2549f85ad0c22be1a57cfba6685a0"
+    },
+    "controller_source": {
+      "bytes": 42724,
+      "sha256": "fd9a0ed3cbf1fbe00401c96144bd0d86ea301096ba9937ec33183b1c84e3a916"
+    },
+    "schedule": {
+      "bytes": 183696,
+      "sha256": "42e0cdfe252ce69270fca4d5c0c936a75670a26d571457b3f8add09a1e176a5f"
+    }
+  },
+  "scope_exclusions": "Partial captures remain unscored and separate. Phase B historical reference remains ineligible. Theory-battery A retains its refutation, and L, M, N and O retain open native qualification."
+}
