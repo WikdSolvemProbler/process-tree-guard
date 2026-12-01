@@ -350,20 +350,28 @@ fn b74_concurrent_guards() {
             let sub = dir.join(&index.to_string());
             std::fs::create_dir(&sub).unwrap();
             let sub_text = text(&sub);
-            std::thread::spawn(move || guarded("60", &[testkit(), "fan-wait", "1", &sub_text, &(index % 50).to_string()]).code)
+            std::thread::spawn(move || guarded("60", &[testkit(), "fan-wait", "1", &sub_text, &(index % 50).to_string()]))
         })
         .collect();
-    let codes: Vec<u32> = workers.into_iter().map(|worker| worker.join().unwrap()).collect();
+    let mut wrong = Vec::new();
+    for (index, worker) in workers.into_iter().enumerate() {
+        let output = worker.join().unwrap();
+        let expected = (index % 50) as u32;
+        if output.code != expected {
+            wrong.push((index, expected, output.code, output.err().trim().to_owned()));
+        }
+    }
     let seconds = began.elapsed().as_secs_f64();
-    let wrong: Vec<(usize, u32)> = codes.iter().enumerate().filter(|(i, c)| **c != (*i as u32) % 50).map(|(i, c)| (i, *c)).collect();
-    let ids: Vec<u32> = (0..64).flat_map(|index| ids_in(&dir.join(&index.to_string()))).collect();
+    let markers: Vec<_> = (0..64).map(|index| ids_in(&dir.join(&index.to_string()))).collect();
+    let marker_counts: Vec<_> = markers.iter().enumerate().filter_map(|(i, ids)| (ids.len() != 1).then_some((i, ids.len()))).collect();
+    let ids: Vec<u32> = markers.into_iter().flatten().collect();
     let running = count_alive(&ids);
     // Exit codes and orphans are correctness checks, so they are asserted whatever the timing variable says.
     checks.check(
         "B74",
         "64 concurrent guards: every exit code right, no orphans",
-        wrong.is_empty() && ids.len() == 64 && running == 0,
-        format!("{:.1}s wrong {:?} markers {} alive {}", seconds, &wrong[..wrong.len().min(5)], ids.len(), running),
+        wrong.is_empty() && marker_counts.is_empty() && ids.len() == 64 && running == 0,
+        format!("{seconds:.1}s mismatches (slot, expected, actual, stderr) {wrong:?} markers {} unexpected marker counts {marker_counts:?} alive {running}", ids.len()),
     );
     checks.finish();
 }
