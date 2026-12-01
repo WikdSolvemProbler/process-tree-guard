@@ -2682,8 +2682,21 @@ pub use sys::ordinary_linux;
 "#;
     let service_cfg = counted(&["ptg_linux_separate_service_build"]);
     let ordinary_cfg = counted(&["ptg_linux_ordinary_build"]);
-    checks.check("G93", "the Linux build cfgs occur only in the backend selector and the guarded ordinary library export and deadline module",
-        service_cfg == [("sys".to_string(), 1)]
+    let full_entry = r#"#[cfg(not(ptg_linux_separate_service_build))]
+fn main() {
+    process_tree_guard::cli_exit(process_tree_guard::Role::Full);
+}
+
+#[cfg(ptg_linux_separate_service_build)]
+"#;
+    let client_entries = [("main", "bin/process-tree-guard-linux-client.rs"), ("ptg.rs", "process-tree-guard-linux-client.rs")];
+    let full_entries_match = client_entries.iter().all(|&(name, include_path)| {
+        let dispatch = format!("{full_entry}include!(\"{include_path}\");");
+        program_sources.iter().any(|(file, source)| file == name && source.trim_end().ends_with(&dispatch))
+    });
+    checks.check("G93", "the Linux build cfgs are confined to the full CLI entries, backend selector and ordinary library exports",
+        service_cfg == [("main".to_string(), 2), ("sys".to_string(), 1), ("ptg.rs".to_string(), 2)]
+            && full_entries_match
             && ordinary_cfg == [("lib".to_string(), 2), ("sys".to_string(), 2)]
             && module_source("lib").contains(ordinary_export), format!("{:?} / {:?}", service_cfg, ordinary_cfg));
     let build_source = include_str!("../build.rs").replace("\r\n", "\n");
