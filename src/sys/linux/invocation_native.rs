@@ -92,7 +92,15 @@ pub(super) fn validate_pidfd(descriptor: &OwnedFd, pid: c_int, observed: &mut Pi
     if fs::read_link(format!("/proc/self/fd/{fd}"))?.as_os_str() != "anon_inode:[pidfd]" {
         return Err(PidfdError::NotPidfd);
     }
-    let information = fs::read_to_string(format!("/proc/self/fdinfo/{fd}"))?;
+    let information = {
+        use std::io::Read;
+        let file = fs::File::open(format!("/proc/self/fdinfo/{fd}"))?;
+        let mut contents = String::new();
+        let _ = contents.try_reserve_exact(256);
+        // Stream through EOF without seeking to estimate the size of a procfs record.
+        file.take(u64::MAX).read_to_string(&mut contents)?;
+        contents
+    };
     observed.pid = information.lines().find_map(|line| line.strip_prefix("Pid:"))
         .and_then(|field| field.trim().parse().ok());
     if observed.pid != Some(pid) {
