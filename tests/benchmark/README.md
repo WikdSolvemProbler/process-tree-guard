@@ -100,7 +100,7 @@ The latency rows below were measured on the Windows x64 CI build at `a26ddbf`. T
 
 The guard had the lowest median and p95 for successful two-second timeout cleanup in both contexts. Nuewframe had the lowest fast-workload median in both. Both floor-control comparisons exceeded the preregistered 5% tolerance, and 23 of 144 parent-process resource comparisons missed the rank criterion, all on CPU. The campaign verdict is **incomplete** with 39 standing findings.
 
-The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `b2d62a4ca426cb228cbc002428dc2562654c2519bdafdc2b1ae4487149d475a3`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
+The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `9f10ce8877003902bff9bbf19e3ec0f0983d644e4a6b8e0414dab9c1d5734773`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
 
 ### DETACHED short-command timing
 
@@ -171,6 +171,12 @@ DETACHED yielded 128/128 complete observed timelines per tool, including every t
 
 **What remained after return.** DETACHED drained naturally in every slot. NO_WINDOW required post-timing drainage in 23/128 guard and 19/128 SysPrims observer-off slots, and 28/128 and 17/128 observer-on slots. A verified console host was sampled after the root wait in 35 guard and 29 SysPrims observed slots. The collector retained first and last membership intervals for each generation, so the full sequence of queries at the wait boundary cannot be reconstructed. Among forced observed slots, the held console-host handle remained nonsignaled at the post-drain check in 13/28 guard slots and 12/17 SysPrims slots, even as Job accounting reached zero. All held relay handles in those slots had signaled. The unobserved slots provide Job counts only.
 
+### Windows cleanup diagnostic at `5ea5bf9`
+
+In hosted check G38 at `325f6fa`, the command exited 0 and the guard returned 125. The Job query reported one assigned process and listed none. A later query reported an empty Job. The missing process could not be identified. In 128 local direct-command controls, both immediate queries listed the one remaining process. In 32 separate controls that allowed up to 120 ms for retirement, the remaining member was a verified Windows console host in every case and all 32 exited naturally. The diagnostic at `5ea5bf9` reports the earlier Job accounting values on an incomplete list and retains the cleanup refusal. [Original CI failure](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46753625719/job/143023121449) · [Candidate CI](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46758178978)
+
+The registered comparison against `a4155ed` completed 151 of 512 timed launches under independent Windows Jobs. All 151 returned 0 and matched both output streams. Nine NO_WINDOW trials needed drainage after timing (four baseline, five candidate). Before launch 152, Windows denied replacement of the shared executable path (error 5). The file holder is unknown. The remaining 360 slots were never attempted. The stopping rule leaves the diagnostic's median and p95 overhead unresolved. The archive includes the ordered roster, raw elapsed values, direct-command controls, build hashes and replay. [Benchmark data](../evidence/windows-current-competitors-a26ddbf-20261201.zip) · [Issue #7](https://github.com/WikdSolvemProbler/process-tree-guard/issues/7)
+
 ### Reproduce the follow-up tables
 
 Extract the linked ZIP into a fresh directory. These Linux commands replay the Windows data with Python 3.12 and GNU timeout. The replay reads relative event times and row-local member labels from files. It does not execute either benchmarked tool. On Windows the same Python argument lists work under an independent finite Job controller.
@@ -182,9 +188,10 @@ timeout --kill-after=5s 30s python3.12 -I -S -B independent/replay.py order inde
 timeout --kill-after=5s 60s python3.12 -I -S -B detached/replay_timeline.py detached/observations.jsonl replay.json replay-rows.jsonl
 timeout --kill-after=5s 30s python3.12 -I -S -B detached/describe_qpc.py detached/observations.jsonl fresh-stages.json
 timeout --kill-after=5s 30s python3.12 -I -S -B analysis/other_results.py
+timeout --kill-after=5s 30s python3.12 -I -S -B diagnostic-cost/analyze.py diagnostic-cost/observations.jsonl diagnostic-cost/manifest.json
 ```
 
-Compare the first three outputs with `independent/detached-summary.json`, `independent/no-window-summary.json` and `independent/order.json`. The historical DETACHED summaries are `detached/summary.json` and `detached/same-clock.json`. The last command prints the original order, CPU and wide-tree tables. On Linux with Python 3.12.3 and macOS with Python 3.12.15, the six commands reproduced all seven saved JSON outputs. On both systems the original 1,940 slots and 54 pricing rows also yielded the same eight fast-workload medians and p95s. These are numerical replays of the Windows observations. The historical root manifest and `independent/manifest.json` identify the data and source for their respective captures.
+Compare the first three outputs with `independent/detached-summary.json`, `independent/no-window-summary.json` and `independent/order.json`. The historical DETACHED summaries are `detached/summary.json` and `detached/same-clock.json`. The sixth command prints the original order, CPU and wide-tree tables. The seventh reproduces `diagnostic-cost/summary.json` on Windows, Linux and macOS. On Linux with Python 3.12.3 and macOS with Python 3.12.15, the first six commands reproduced their seven saved JSON outputs. On both systems the original 1,940 slots and 54 pricing rows also yielded the same eight fast-workload medians and p95s. These are numerical replays of the Windows observations. The historical root manifest and `independent/manifest.json` identify the data and source for their respective captures.
 
 ## Windows capture, 29 November 2026
 
