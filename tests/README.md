@@ -166,6 +166,8 @@ An interactive Windows terminal asks once whether to enable terminal popups. Pre
 
 In disabled mode the Windows campaign binds its driver and slot roots to a nonvisible window station, and refuses before the first slot if it cannot verify that context. The run manifest records this choice under `windows_terminal_popup_mode`. The suite still tests real console behavior in dedicated fixtures and keeps the `NO_WINDOW` and `DETACHED` slot flags. Startup visibility for independently launched descendants remains under the program that launches them.
 
+Ordinary campaign payloads use `testkit-headless.exe`, a Windows-subsystem entry point for the same TestKit workload code. It receives the redirected streams without automatically allocating a console. The console-subsystem `testkit.exe` remains the fixture for explicit console tests. The workload executable and subsystem are benchmark inputs; results from different fixture builds remain separate.
+
 For a tree at a non-default path, name the tree that the build built:
 `.\run.ps1 -Tree <folder the build built>`.
 The run executes the full campaign first.

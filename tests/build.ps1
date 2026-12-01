@@ -115,7 +115,7 @@ New-Item -ItemType Directory -Force $stage | Out-Null
 $built = Join-Path $env:CARGO_TARGET_DIR "$target\release"
 foreach ($name in @("process-tree-guard.exe", "process-tree-guard-deadline.exe",
                     "process-tree-guard-gate.exe", "process-tree-guard-contain.exe",
-                    "testkit.exe")) {
+                    "testkit.exe", "testkit-headless.exe")) {
     $src = Join-Path $built $name
     if (-not (Test-Path $src)) {
         # A bin gated on a feature the dev-dependency enables (testkit)

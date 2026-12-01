@@ -12,7 +12,7 @@ repository = "https://github.com/WikdSolvemProbler/process-tree-guard"
 readme = "README.md"
 keywords = ["process", "deadline", "process-tree", "windows", "job-object"]
 categories = ["command-line-utilities"]
-include = ["/src/**/*.rs", "/build.rs", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE", "/NOTICE", "/POLICY.md", "/tests/support/testkit.rs", "/tests/support/quiet_command.rs",
+include = ["/src/**/*.rs", "/build.rs", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE", "/NOTICE", "/POLICY.md", "/tests/support/testkit.rs", "/tests/support/testkit-headless.rs", "/tests/support/quiet_command.rs",
     "/src/sys/linux/deployment/50-process-tree-guard-ref.rules.in",
     "/src/sys/linux/deployment/process-tree-guard.socket",
     "/src/sys/linux/deployment/process-tree-guard@.service",
@@ -70,6 +70,14 @@ path = "src/bin/ptg.rs"
 name = "testkit"
 path = "tests/support/testkit.rs"
 required-features = ["testkit"]
+
+# The same TestKit workloads without automatic Windows console allocation.
+[[bin]]
+name = "testkit-headless"
+path = "tests/support/testkit-headless.rs"
+required-features = ["testkit"]
+test = false
+bench = false
 
 # Dedicated acknowledged separate-service Linux components; never a default backend.
 [[bin]]

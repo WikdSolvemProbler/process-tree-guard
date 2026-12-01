@@ -32,8 +32,9 @@ use std::process::{exit, Child, Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+#[path = "quiet_command.rs"]
 mod quiet_command;
-use quiet_command::{quiet_command, quiet_creation_flags};
+use self::quiet_command::{quiet_command, quiet_creation_flags};
 
 /// A process in a snapshot (PROCESSENTRY32W).
 #[repr(C)]
@@ -947,7 +948,7 @@ fn library_handle_child(layout: &str, event: usize, result: &Path) -> ! {
     exit(37)
 }
 
-fn main() {
+pub(crate) fn main() {
     // Set this before any child starts. The harness also sets it before this
     // executable loads, so loader failures cannot open an error dialog either.
     unsafe {

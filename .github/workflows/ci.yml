@@ -279,8 +279,10 @@ jobs:
           $names = @('process-tree-guard.exe', 'process-tree-guard-deadline.exe', 'process-tree-guard-gate.exe', 'process-tree-guard-contain.exe', 'ptg.exe')
           if (Compare-Object $names @($shipping.binary) -CaseSensitive) { throw 'Unexpected shipping image roster' }
           if ($testkit.binary -cne 'testkit.exe') { throw 'Unexpected TestKit image' }
-          $expectedImages = @($shipping) + $testkit
-          $images = foreach ($name in $names + 'testkit.exe') {
+          $headless = Get-Item -LiteralPath (Join-Path $release 'testkit-headless.exe') -ErrorAction Stop
+          $headlessImage = [pscustomobject]@{binary=$headless.Name; bytes=$headless.Length; sha256=(Get-FileHash -LiteralPath $headless.FullName).Hash.ToLowerInvariant()}
+          $expectedImages = @($shipping) + $testkit + $headlessImage
+          $images = foreach ($name in $names + @('testkit.exe', 'testkit-headless.exe')) {
             Copy-Item -LiteralPath (Join-Path $release $name) -Destination $env:PTG_SUITE_BUILD
             $file = Get-Item -LiteralPath (Join-Path $env:PTG_SUITE_BUILD $name)
             $sha = (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant()

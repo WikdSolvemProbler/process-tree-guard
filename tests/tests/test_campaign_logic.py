@@ -16392,7 +16392,7 @@ class Round41LandingTests(unittest.TestCase):
                              "NO_WINDOW", 0)
         self.assertEqual(
             runner_mod.child_for(slot, cfg),
-            ("build\\testkit.exe", ["relay", "0"]))
+            ("build\\testkit-headless.exe", ["relay", "0"]))
         cfg = copy.deepcopy(base)
         cfg["children"]["fast"]["args"] = \
             (x for x in ["relay", "0"])
@@ -16852,10 +16852,10 @@ class Round42LandingTests(unittest.TestCase):
             "args": (x for x in ["relay", "0"])})
         self.assertEqual(
             runner_mod.child_for(slot, cfg),
-            ("build\\testkit.exe", ["relay", "0"]))
+            ("build\\testkit-headless.exe", ["relay", "0"]))
         self.assertEqual(
             runner_mod.child_for(slot, cfg),
-            ("build\\testkit.exe", ["relay", "0"]))
+            ("build\\testkit-headless.exe", ["relay", "0"]))
         # Derivation: the same proxy spec derives, twice,
         # identically to the plain-dict construction (7).
         cfg = copy.deepcopy(base)
@@ -16870,7 +16870,7 @@ class Round42LandingTests(unittest.TestCase):
             (7, None))
         self.assertEqual(
             runner_mod.child_for(slot, cfg),
-            ("build\\testkit.exe", ["relay", "0"]))
+            ("build\\testkit-headless.exe", ["relay", "0"]))
         # Templates under a MappingProxyType: resolution and
         # derivation agree, first and second (no 5-then-1).
         cfg = copy.deepcopy(base)
@@ -16900,7 +16900,7 @@ class Round42LandingTests(unittest.TestCase):
             (7, None))
         self.assertEqual(
             runner_mod.child_for(slot, cfg),
-            ("build\\testkit.exe", ["relay", "0"]))
+            ("build\\testkit-headless.exe", ["relay", "0"]))
         cfg = copy.deepcopy(base)
         templates = frozen(cfg["arms"]["guard"]["templates"])
         dict.__setitem__(
@@ -16991,7 +16991,7 @@ class Round42LandingTests(unittest.TestCase):
                              "NO_WINDOW", 0)
         self.assertEqual(
             runner_mod.child_for(slot, cfg),
-            ("build\\testkit.exe", ["relay", "0"]))
+            ("build\\testkit-headless.exe", ["relay", "0"]))
         cfg = shipped_config()
         before = json.dumps(cfg, sort_keys=True)
         recs = complete_records()
@@ -17264,7 +17264,7 @@ class Round43LandingTests(unittest.TestCase):
         self.assertEqual(pricing_mod._guard_argv(cfg)[-2:],
                          ["relay", "0"])
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         self.assertEqual(
             report_mod._plan_fast_argv_derivation("guard", cfg),
             (7, None))
@@ -17276,11 +17276,11 @@ class Round43LandingTests(unittest.TestCase):
         self.assertEqual(pricing_mod._guard_argv(cfg)[-2:],
                          ["relay", "0"])
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         # Runner first, plain dict.
         cfg = gen_cfg()
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         self.assertEqual(pricing_mod._guard_argv(cfg)[-2:],
                          ["relay", "0"])
         self.assertEqual(
@@ -17297,7 +17297,7 @@ class Round43LandingTests(unittest.TestCase):
             report_mod._plan_fast_argv_derivation("guard", cfg),
             (7, None))
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         self.assertEqual(pricing_mod._guard_argv(cfg)[-2:],
                          ["relay", "0"])
         shapes = list(pricing_mod._shapes(
@@ -17369,9 +17369,9 @@ class Round43LandingTests(unittest.TestCase):
         cfg["children"]["fast"]["args"] = \
             OneShotIterable(["relay", "0"])
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         cfg = copy.deepcopy(base)
         cfg["arms"]["guard"]["templates"]["fast"] = \
             OneShotIterable(["{timeout_s}", "x", "y", "z",
@@ -17388,9 +17388,9 @@ class Round43LandingTests(unittest.TestCase):
         cfg["children"]["fast"]["args"] = \
             OneShotListSub(["relay", "0"])
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         cfg = copy.deepcopy(base)
         cfg["children"]["fast"]["args"] = \
             OneShotListSub(["relay", "0"])
@@ -17429,9 +17429,9 @@ class Round43LandingTests(unittest.TestCase):
         value = ListSub(["relay", "0"])
         cfg["children"]["fast"]["args"] = value
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         self.assertIs(cfg["children"]["fast"]["args"], value)
         cfg = shipped_config()
         before = json.dumps(cfg, sort_keys=True)
@@ -17594,7 +17594,7 @@ class Round44LandingTests(unittest.TestCase):
             OneShotListSub(["relay", "0"])
         harness_mod.admission_failures(cfg)
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         self.assertEqual(
             report_mod._plan_fast_argv_derivation("guard", cfg),
             (7, None))
@@ -17661,7 +17661,7 @@ class Round44LandingTests(unittest.TestCase):
         self.assertTrue(any("args is" in f and "not a list" in f
                             for f in fails))
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
 
     # ---------------------------------------------------------- F3
     def test_the_slot_cache_holds_factory_mappings_of_any_mapping_type(self):
@@ -17812,14 +17812,14 @@ class Round44LandingTests(unittest.TestCase):
         backing.append("9")
         self.assertEqual(list(value), ["relay", "0", "9"])
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe",
+                         ("build\\testkit-headless.exe",
                           ["relay", "0"]))
         # Runner: the value survives its own construction.
         cfg = copy.deepcopy(base)
         value2 = Reiterable(["relay", "0"])
         cfg["children"]["fast"]["args"] = value2
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         self.assertIs(cfg["children"]["fast"]["args"], value2)
         # Template resolution: the value survives.
         cfg = copy.deepcopy(base)
@@ -17841,7 +17841,7 @@ class Round44LandingTests(unittest.TestCase):
         cfg["children"]["fast"]["args"] = (
             t for t in ["relay", "0"])
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         self.assertEqual(cfg["children"]["fast"]["args"],
                          ["relay", "0"])
         cfg = copy.deepcopy(base)
@@ -18146,7 +18146,7 @@ class Round45LandingTests(unittest.TestCase):
         value2 = RestartingIterator(["relay", "0"])
         cfg["children"]["fast"]["args"] = value2
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         self.assertIs(cfg["children"]["fast"]["args"], value2)
         # Template resolution: the value is never
         # rewritten, and a second resolution still
@@ -18171,7 +18171,7 @@ class Round45LandingTests(unittest.TestCase):
         cfg["children"]["fast"]["args"] = (
             t for t in ["relay", "0"])
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         self.assertEqual(cfg["children"]["fast"]["args"],
                          ["relay", "0"])
         cfg = copy.deepcopy(base)
@@ -18235,7 +18235,7 @@ class Round45LandingTests(unittest.TestCase):
         cfg["children"]["fast"]["args"] = \
             HandshakeIterable(stated)
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", honest))
+                         ("build\\testkit-headless.exe", honest))
         # Derivation then construction, on one object:
         # the construction builds what the derivation
         # priced, the full honest vector.
@@ -18246,7 +18246,7 @@ class Round45LandingTests(unittest.TestCase):
             report_mod._plan_fast_argv_derivation("guard", cfg),
             (8, None))
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", honest))
+                         ("build\\testkit-headless.exe", honest))
 
     # ---------------------------------------------------------- F5
     def test_the_unproven_class_has_one_semantics_across_runner_derivation_and_pricing(self):
@@ -18296,7 +18296,7 @@ class Round45LandingTests(unittest.TestCase):
             (7, None))
         backing.append("9")
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         self.assertEqual(
             report_mod._plan_fast_argv_derivation("guard", cfg),
             (7, None))
@@ -18311,7 +18311,7 @@ class Round45LandingTests(unittest.TestCase):
         value = StatefulReiterable(backing)
         cfg["children"]["fast"]["args"] = value
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         backing.append("9")
         self.assertEqual(
             report_mod._plan_fast_argv_derivation("guard", cfg),
@@ -18330,9 +18330,9 @@ class Round45LandingTests(unittest.TestCase):
         priced = arms_mod.materialized_child_args(
             cfg["children"]["fast"])
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", priced))
+                         ("build\\testkit-headless.exe", priced))
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", priced))
+                         ("build\\testkit-headless.exe", priced))
         self.assertEqual(pricing_mod._guard_argv(cfg)[-2:],
                          priced)
         # Parity, runner first: the derivation prices
@@ -18341,7 +18341,7 @@ class Round45LandingTests(unittest.TestCase):
         cfg["children"]["fast"]["args"] = ParityIterable()
         built = runner_mod.child_for(slot, cfg)[1]
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", built))
+                         ("build\\testkit-headless.exe", built))
         self.assertEqual(
             report_mod._plan_fast_argv_derivation("guard", cfg),
             (7, None))
@@ -19176,7 +19176,7 @@ class Round47LandingTests(unittest.TestCase):
         cfg = copy.deepcopy(base)
         cfg["children"]["fast"]["args"] = SecondCallRaises()
         self.assertEqual(runner_mod.child_for(slot, cfg),
-                         ("build\\testkit.exe", ["relay", "0"]))
+                         ("build\\testkit-headless.exe", ["relay", "0"]))
         cfg = copy.deepcopy(base)
         cfg["arms"]["guard"]["templates"]["fast"] = \
             SecondCallRaises()
