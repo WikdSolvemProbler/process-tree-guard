@@ -38,7 +38,10 @@ pub(super) fn requested_ns(seconds:f64)->CaptureResult<u64> {
 }
 fn read_bounded(path:&str)->CaptureResult<Vec<u8>> {
     use std::io::Read;
-    let file=io(fs::File::open(path))?;let mut bytes=Vec::new();
+    let file=io(fs::File::open(path))?;
+    let mut bytes=Vec::new();
+    // Most stat records fit in one read. If the hint fails, grow as before.
+    let _ = bytes.try_reserve_exact(512);
     io(file.take(16385).read_to_end(&mut bytes))?;
     if bytes.len()>16384 {return Err(InvocationError::InvalidChain);}
     Ok(bytes)
