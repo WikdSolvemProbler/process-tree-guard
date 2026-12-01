@@ -2647,20 +2647,22 @@ class CensusConsistencyTests(unittest.TestCase):
         total = int(done.stdout.strip())
         guard_skipped = self.derived_skipped_count()
         self.assertGreater(guard_skipped, 0)
+        def requires_windows(node):
+            return any("skipUnless(sys.platform == 'win32'" in ast.unparse(decorator)
+                       for decorator in node.decorator_list)
+
         windows_only = 0
-        for name in ("test_windows_payload_observer.py",
+        for name in ("test_campaign_logic.py", "test_windows_payload_observer.py",
                      "test_windows_slot_job.py"):
             with open(os.path.join(HERE, name), encoding="utf-8") as fh:
                 module = ast.parse(fh.read())
-            for node in module.body:
-                if isinstance(node, ast.ClassDef) and any(
-                    "skipUnless(sys.platform == 'win32'" in ast.unparse(d)
-                    for d in node.decorator_list
-                ):
-                    windows_only += sum(
-                        isinstance(item, ast.FunctionDef)
-                        and item.name.startswith("test_")
-                        for item in node.body)
+            for case in (node for node in module.body if isinstance(node, ast.ClassDef)):
+                class_requires_windows = requires_windows(case)
+                windows_only += sum(
+                    isinstance(item, ast.FunctionDef)
+                    and item.name.startswith("test_")
+                    and (class_requires_windows or requires_windows(item))
+                    for item in case.body)
         executed = total - guard_skipped - windows_only
         with open(os.path.join(HERE, "..", "evidence", "test-run.txt"),
                   encoding="utf-8") as handle:
