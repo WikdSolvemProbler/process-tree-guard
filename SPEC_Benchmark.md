@@ -36,6 +36,7 @@ Produce evidence that another qualified person can inspect, challenge, and repro
    Increase load or duration systematically to identify where behavior degrades or fails. Use explicit limits and stopping rules. Select cases because they address a requirement or plausible failure mechanism, rather than to inflate the test count.
 6. Validate the measuring system.
    Establish that the harness detects known successes and deliberately introduced failures. Check timing resolution, measurement overhead, instrumentation effects, and result classification.
+   Run each process guard only as the subject of its assigned trial. Use an independent controller for deadlines, process-tree cleanup, and timing. On Windows, verify the controller's launch chain and use native Job Objects to contain the driver and each trial.
    Use independent observations where practical. Preserve uncertainty when the available evidence cannot establish what happened.
    Give each piece of benchmark infrastructure a specific purpose and an acceptance criterion. Add complexity only when it supports a stated claim.
    Validation matters more here, not less: because the campaign exists to make one product win, the measuring system is the only thing standing between a real win and a manufactured one.

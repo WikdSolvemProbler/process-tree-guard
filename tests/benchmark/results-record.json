@@ -42,15 +42,15 @@
       "slots_planned": 1940,
       "slots_run": 1940,
       "plan_counts": {"control": 36, "warmup": 224, "measured": 1680},
-      "follow_up_rows": {"detached_diagnostic": 512, "no_window_lifecycle": 36, "detached_collector_check": 16},
+      "follow_up_rows": {"detached_diagnostic": 512, "no_window_lifecycle": 36, "detached_collector_check": 16, "independent_detached_fast": 512, "independent_no_window_fast": 512},
       "pricing_rows": 54,
       "campaign_status": "incomplete",
       "original_standing_loss_count": 39,
       "original_freeze_gate_failures": 2,
       "evidence": {
         "path": "../evidence/windows-current-competitors-a26ddbf-20261201.zip",
-        "sha256": "fc2c1c8bbed144d6f2aeb1ba693005dc137042be192857b1a5d8246043bc111b",
-        "scope": "Ordered public numerical projections and results from one shared Windows host."
+        "sha256": "c58a0a069722a158a76408a7db65fa57b98bee490c62d5b387b4784bfd122965",
+        "scope": "Ordered public measurements from one shared Windows host. The independent directory contains the two product-free supervised comparisons, controller sources and offline replay."
       }
     },
     {
