@@ -50,6 +50,14 @@ Both implementations used GCC 13.3.0 and the Cargo production object flags, incl
 
 This comparison measured warmed request preparation. Individual-call p95 and full command latency remain unmeasured. To replay the paired effects and write counts, extract the archive and run `python3 -I -B capacity/analyze.py capacity/observations.txt` under an independent deadline. The `capacity` directory contains the sources, schedule, ordered times and build identity. [Preregistered criteria](https://github.com/WikdSolvemProbler/process-tree-guard/blob/45bcb8767532843c0e73dc2bb3b54aae84065358/tests/benchmark/README.md#preregistered-request-buffer-comparison) · [Request-capture data and replay](../evidence/linux-ordinary-request-capture-20261201.zip)
 
+### Linux argument preparation
+
+**Prospective comparison with `ba550eb`.** The ordinary Linux adapter converts each Unix argument to a C string. Compare this with storing all validated bytes and their terminators together. In both versions a null pointer ends the table. The static x86-64 Linux driver includes the exact conversion blocks in one Rust 1.88 executable. Check argument bytes, the sentinel and malformed inputs before timing. Measure preparation and destruction of the buffers with the live table passed to `black_box`. Exclude owner capture, native launch and cleanup.
+
+Run one warmup and 32 measured blocks. Randomize four inputs per block and balance ABBA with BAAB for each input. Use 32,768 calls per chunk for one short argument, 16,384 for four arguments with two adjacent empty entries and non-UTF-8 bytes, 128 for 1,024 arguments of 32 bytes each and 2,048 for one 32 KiB argument. Keep every timing. Compute geometric means of paired block ratios and percentile intervals from 16,000 joint circular resamples of four consecutive blocks. Assess order and chronological quarters. Use nominal 95% Bonferroni coverage across four inputs. To adopt the change, the upper bound on percentage time change must be ≤−5% for both multi-argument inputs and ≤+2% for both single-argument inputs. Require complete checks, clean retirement and an enrolled public API roundtrip with adjacent empty arguments and non-UTF-8 bytes. This comparison cannot establish whole-command speed or tail latency.
+
+SHA-256 of the candidate adapter, timing executable and replay script, respectively, are `f5cbb4a629763835a1fd4343860d2be6681832d631cc813a2c944ba7c3dbad1f`, `2a7dccf1c54d2800cd2f65e08fed0ee47b1dafc1a37f2a73bab6ab59146fe050` and `9114e3c285eddbf03537ac1539a867dd90fa892dc16989008b5b4c2c22a11104`.
+
 ### Linux process-identity comparison
 
 The selected owner-check change reserves 256 bytes on a best-effort basis and reads the complete pidfd information record as a stream. Both versions returned identical identities for the same held self and parent pidfds on unprivileged Linux.
