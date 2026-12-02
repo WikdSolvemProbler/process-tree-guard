@@ -475,12 +475,14 @@ covers compilation, downstream linkage, emitted-code inspection and package
 contents. A [separate extracted-package build](tests/evidence/linux-ordinary-cargo-package-20261127-summary.json)
 used the published source. It packaged with `--no-verify`, then verified the
 archive contents, rebuilt the extracted library offline with the lockfile, and
-linked a public API consumer. Each case below ran once in a fresh offline
-x86-64 Linux VM with an enrolled caller. The four [Manual consumers](tests/linux/ordinary)
-and their helper from [build `9cee0f9`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46808648127)
-matched [CI at `7c2441a`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46819291221)
-byte for byte. The two Auto consumers and their matching helper were
-cross-compiled separately from the library at `7c2441a`.
+linked a public API consumer.
+
+Each case below used the [argument preparation code at `77a57c8`](tests/benchmark/README.md#linux-argument-preparation)
+in a fresh offline x86-64 Linux VM with an enrolled caller. The four
+[Manual consumers](tests/linux/ordinary) and their matching helper came from
+[CI](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46888463392).
+The Auto consumers were cross-compiled separately. The exit codes in the table
+are the consumers’ choices. The library returns the typed outcomes.
 
 | Case | Library outcome | Consumer exit code | Original pidfds signaling exit on first poll |
 | --- | --- | ---: | ---: |
@@ -488,15 +490,15 @@ cross-compiled separately from the library at `7c2441a`.
 | Manual, parent exits | `OwnerEnded` | 126 | 7 of 7 |
 | Manual, command returns 124 | `Exited(124)` | 124 | 7 of 7 |
 | Manual, executable missing | `ExecRefused(2)` | 125 | 1 of 1 (caller) |
-| Auto, command returns 7 | `Exited(7)` | 7 | 7 of 7 |
-| Auto, higher ancestor exits | `OwnerEnded` | 126 | 7 of 7 |
 | Auto, inherited execution context | `Exited(7)` | 7 | 7 of 7 |
+| Auto, higher ancestor exits | `OwnerEnded` | 126 | 7 of 7 |
+| Auto, payload ends on SIGTERM | `Signaled(15)` | 143 | 7 of 7 |
 
 The observer checked each consumer's chosen exit code and the library outcome
 it printed. The library distinguishes timeout
 from a natural exit of 124. In the deadline case, the observer joined the
-caller 12.004 seconds after fixture release and recorded retirement at
-12.008 seconds. Auto preserved an empty argument, a non-UTF-8 argument,
+caller 12.003 seconds after fixture release and recorded retirement at
+12.009 seconds. Auto preserved three empty arguments, a non-UTF-8 argument,
 18 input bytes followed by EOF, and both output streams byte for byte.
 In the ancestor-loss case the immediate parent stayed alive through cleanup.
 Every cgroup and VM retired without fallback cleanup. Broader runtime
@@ -516,23 +518,30 @@ Its helper matched the Auto helper below.
 <details>
 <summary>Auto build and observation details</summary>
 
-The two private consumers used Rust 1.88 with a 12-second deadline.
-The context case reused the stream consumer and helper, which matched
-the rebuild at `2e082ee` byte for byte. The payload checked its working
+The three private consumers used Rust 1.88 with a 12-second deadline.
+The context run used the candidate adapter later committed byte for byte.
+The signal and ancestor runs used the pushed revision. The context payload checked its working
 directory, umask 027, soft open-file limit of 768, unchanged hard limit,
 empty and non-UTF-8 environment values, and binary data at offset 3 in
 inherited descriptor 64.
 The observer held the caller, intake, boundary, watchdog, reaper, payload
 and detached descendant by pidfd. In the ancestor-loss case, it joined the
-caller 1.690 ms after joining the higher ancestor and recorded retirement
-6.520 ms after that ancestor join on the guest boot clock. These intervals are between observations
+caller 1.651 ms after joining the higher ancestor and recorded retirement
+4.381 ms after that ancestor join on the guest boot clock. These intervals are between observations
 in one run. The exact process exit times are unknown. Raw VM logs stay
-private.
+private. [Previous build results](https://github.com/WikdSolvemProbler/process-tree-guard/blob/ba550eb0582ffe7add17a82ed1a54ff94669e12d/README.md#opt-in-linux-ordinary-component)
+
+The host rejected the first signal transcript when a login banner interrupted
+a record. Removing the banner from a copy recovered the guest’s recorded
+length and SHA-256. The table uses a second VM with an eight-second delay
+before the fixture started. The same binaries and validators passed without
+transcript correction. The first attempt remains recorded as unverified.
 
 | Auto executable | SHA-256 |
 | --- | --- |
-| Stream and argument consumer | `da0a833309a5cc9852a20913f5162704c7fa8c70ad7a00bcff0d525c96d7b894` |
-| Ancestor-loss consumer | `b33df6d622d730235023f7446ef5e26a224b80320ceb1fdebde22d74ede70931` |
+| Stream and argument consumer | `e2ed369f09899162acbb6a8961e7ad88ae95b06c8317ba96c300d2ed9bf1ca2c` |
+| Ancestor-loss consumer | `d0028f057f017c24173ed7c9a9db65bd6bdd01a5fc4642ae14e07b568b2d3b02` |
+| Signal consumer | `0ea5538c4ad7f948b463d9c12845474113f5a10dc112a80980ed1f98c549c320` |
 | Shared helper | `fdacf4616403e3ea948bcff1329af3d9d86dc51dbb851355eb10d2f96eac745e` |
 
 </details>
