@@ -166,7 +166,7 @@ The latency rows below were measured on the Windows x64 CI build at `a26ddbf`. T
 
 The guard had the lowest median and p95 for successful two-second timeout cleanup in both contexts. Nuewframe had the lowest fast-workload median in both. Both floor-control comparisons exceeded the preregistered 5% tolerance, and 23 of 144 parent-process resource comparisons missed the rank criterion, all on CPU. The campaign verdict is **incomplete** with 39 standing findings.
 
-The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `8bb78cf8defb5ff512d37e1b810c207ee818bdfec8617248bfeab5d7e8d83883`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
+The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `aa6345c25a44c2247891cb40ff380e4437502646a45e2cad373792f343690cf4`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
 
 ### Windows p95 rankings
 
@@ -257,7 +257,30 @@ Extract `analysis/ranks.py` from the [Windows data](../evidence/windows-current-
 
 The original cells were too small to rank cleanup at p95. The [x64 Windows release at `ef8a46e`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46928102425) competes against the published ProcessKit and SysPrims executables. The subject limit is two seconds. The headless fixture, survivor checker, four-CPU affinity, allowed streams and elapsed-time bracket are unchanged. Each session uses a hidden, independent supervisor and a fresh Windows Job for every launch. An incorrect exit, missing distinct descendant, survivor, overdue slot or unverified drain stops the session. An incomplete session has no rank.
 
-The 72-child design was set in-session before execution. The remaining six sessions are specified here before launch. Each session has 90 triplets in 15 shuffled sets of the six permutations of guard, ProcessKit and SysPrims. Seeds 729501 and 729502 specify wide-72 in NO_WINDOW and DETACHED order. Seeds 729601–729606 specify wide-8 detached, wide-8 no window, deep-40 no window, deep-40 detached, deep-4 detached and deep-4 no window, respectively. At 90 per arm p95 is the 86th ordered value. Each of 20,000 draws uses 15 joint circular runs of six adjacent triplets (seed plus 50). Report interpolated percentile intervals at 95% per contrast and Bonferroni-adjusted nominal 95% for the two families of four and twelve contrasts. Also report time after wait return and the exact slot at p95. No equivalence conclusion, selective repeat or pooling across sessions.
+The 72-child design was set in-session before execution. The six smaller-tree sessions were specified in the repository before launch. Each session has 90 triplets in 15 shuffled sets of the six permutations of guard, ProcessKit and SysPrims. Seeds 729501 and 729502 specify wide-72 in NO_WINDOW and DETACHED order. Seeds 729601–729606 specify wide-8 detached, wide-8 no window, deep-40 no window, deep-40 detached, deep-4 detached and deep-4 no window, respectively. At 90 per arm p95 is the 86th ordered value. Each of 20,000 draws uses 15 joint circular runs of six adjacent triplets (seed plus 50). Report interpolated percentile intervals at 95% per contrast and Bonferroni-adjusted nominal 95% for the two families of four and twelve contrasts. Also report time after wait return and the exact slot at p95. No equivalence conclusion, selective repeat or pooling across sessions.
+
+The six sessions that finished all 270 slots each placed G first at sample p95. Only two also passed the independent operator. Four required a forced drain of one unidentified member of the enclosing controller Job after the driver exited successfully. Those four rows are descriptive and ineligible for acceptance. Every trial Job emptied without forced drainage. All **627 guard slots** across complete and interrupted sessions returned the expected code, presented the required distinct descendants and passed the survivor check.
+
+| Tree / context | Operator | Ordered p95, ms (90 per arm) | G place | G − S, adjusted interval | G − P, adjusted interval | G post-wait ms in the slot at p95 |
+|---|---|---|---:|---|---|---:|
+| wide-72 / NO_WINDOW | Pass | G 2514.50 < S 2536.35 < P 2839.24 | 1/3 | -21.86 [-48.47, 44.73] | -324.74 [-392.35, -119.29] | 164.02 |
+| wide-8 / DETACHED | Forced | G 2230.29 < S 2264.23 < P 2373.97 | 1/3 | -33.94 [-137.22, 130.63] | -143.68 [-467.66, 14.85] | 210.43 |
+| wide-8 / NO_WINDOW | Forced | G 2237.36 < S 2254.92 < P 2295.38 | 1/3 | -17.57 [-155.21, 27.05] | -58.03 [-103.85, -27.36] | 174.67 |
+| deep-40 / DETACHED | Forced | G 2229.85 < S 2230.02 < P 2275.32 | 1/3 | -0.17 [-50.77, 97.10] | -45.47 [-96.92, 63.92] | 174.30 |
+| deep-4 / DETACHED | Pass | G 2191.62 < S 2213.80 < P 2263.46 | 1/3 | -22.18 [-347.13, 170.85] | -71.84 [-479.84, 121.19] | 178.71 |
+| deep-4 / NO_WINDOW | Forced | G 2219.04 < S 2246.13 < P 2293.35 | 1/3 | -27.10 [-66.63, 2.63] | -74.31 [-112.18, -51.29] | 173.59 |
+
+Only wide-72 NO_WINDOW against ProcessKit met the operator check and had an adjusted interval entirely below zero. The guard’s exact p95 slot included 0.874 ms before launch, 2,349.606 ms through wait return and 164.017 ms afterward. The external survivor check occupied 162.128 ms of the final interval. This decomposition applies to one slot. Launch through wait also includes host scheduling and controller wakeup.
+
+| Interrupted session | Passing slots G / S / P | First failed slot, zero-based | Operator drain |
+|---|---|---|---|
+| wide-72 DETACHED | 0 / 0 / 0 | 0, P | Natural |
+| deep-40 NO_WINDOW | 64 / 63 / 64 | 191, S | Forced |
+| Separate wide-72 DETACHED pair | 23 / 23 / absent | 46, S | Forced |
+
+The checker flagged a recorded PID in each failure. It treats both access denied and a nonsignaled handle as possible survival. It does not hold the original generation or distinguish those results in the exported status. Later empty Jobs cannot identify the flagged process. The separate two-arm session addressed the two arms never launched in the first detached wide-72 attempt. It planned 90 pairs, with both orders shuffled in each set of two (seed 729701), the same stop rules and one contrast. None of these three sessions supplies a p95 rank.
+
+The [Windows data](../evidence/windows-current-competitors-a26ddbf-20261201.zip) retain all 1,860 attempted slots, including the three failures. Extract the ZIP and run `python -I -B scale/analyze.py` under a finite deadline. The replay prints operator receipts, phase intervals for the exact slot at p95, pointwise and adjusted bounds. `scale/inputs.json` identifies the executables, fixture, checker and drivers by SHA-256. The [committed schedule](https://github.com/WikdSolvemProbler/process-tree-guard/blob/2c56f8d01906e4c7f8fdaf7931ff993935ec6875/tests/benchmark/README.md#matched-windows-scale-comparison) precedes the six smaller-tree sessions.
 
 ### DETACHED short-command timing
 
