@@ -139,7 +139,19 @@ One ProcessKit member’s image lookup failed. In three forced cases the same ve
 | Against SysPrims | 2 | 0 | 4 | 4 | 10 |
 | Against Nuewframe | 2 | 1 | 5 | 4 | 12 |
 
-The guard missed 23 of 72 CPU cells and passed all 72 peak-working-set cells. All 1,680 arm CPU readings fell on a 15.625 ms grid. A zero counter can include work below the observed granularity. Separate payload CPU, helper CPU and whole-tree CPU were unmeasured. The nine console-pricing pairs changed launch context along with console behavior, so their +22.68 ms median cannot price one console operation.
+The original CPU rule compares the ordered parent-process readings within each cell. The guard missed 23 of 72 cells because at least one guard reading exceeded the rival's at the same rank. Of 66 such ranks, 52 differed by 15.625 ms, 12 by 31.25 ms and two by 46.875 ms. All 1,680 readings fell on a 15.625 ms grid. A zero can include work below the observed granularity. Both tools passed their workload checks throughout 62 cells, and the guard missed the CPU rule in 17 of those. The six other misses involved Nuewframe trials that left a descendant alive. The guard passed all 72 peak-working-set cells. The nine console-pricing pairs changed launch context along with console behavior, so their +22.68 ms median cannot price one console operation.
+
+The independent Windows runs also retained CPU time for the original arm process. The following paired counts describe those captures. Ties mean equal counter readings.
+
+| Workload and rival | Guard lower / tied / higher | Median CPU, guard / rival | Median paired guard minus rival |
+| --- | ---: | ---: | ---: |
+| DETACHED short relay vs Nuewframe, observer off | 44 / 37 / 47 | 15.625 / 15.625 ms | 0 ms |
+| NO_WINDOW short relay vs SysPrims, observer off | 51 / 39 / 38 | 15.625 / 15.625 ms | 0 ms |
+| NO_WINDOW 72 children vs ProcessKit | 12 / 0 / 0 | 15.625 / 78.125 ms | −46.875 ms |
+
+ProcessKit separately emitted payload Job CPU readings for 402 of its 420 measured slots. Twelve malformed slots produced no resource summary and six lacked an event file. The tagged Windows code sums kernel and user time charged to active and exited Job members and emits whole milliseconds. On timeout it samples before teardown. The CLI parent runs outside that Job. The benchmark has no comparable Job reading across all four arms or separate CPU measurements for individual helpers. The measured ProcessKit executable matched the upstream Windows x64 release byte for byte. [ProcessKit release](https://github.com/ZelAnton/ProcessKit-CLI/releases/tag/v0.3.4) · [Windows Job counter](https://github.com/ZelAnton/ProcessKit-rs/blob/ba1a6fe77cedad7e1ceeb9f30b158c94b5dc1bb6/src/sys/windows.rs#L1281) · [Timeout sample](https://github.com/ZelAnton/ProcessKit-CLI/blob/abf1ca2aa2304b93e568ddbe5f59a648e662beb9/src/run/launch.rs#L651)
+
+To reproduce the CPU tables, extract the archive and run `python cpu/replay.py PATH_TO_ARCHIVE.zip`. The replay reads the ordered process observations and the per-slot ProcessKit event data. [Data and replay](../evidence/windows-current-competitors-a26ddbf-20261201.zip)
 
 | 72-child workload, elapsed ms in planned repetition order | NO_WINDOW | DETACHED |
 | --- | --- | --- |
