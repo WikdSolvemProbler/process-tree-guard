@@ -29,8 +29,8 @@ Linux test-harness checks cover the harness. The linked native runtime results i
 
 | Architecture | Tier |
 |---|---|
-| x86-64, Windows Microsoft Visual C++ (MSVC) | Release target. Proven: the release test run on Windows 11 passed 433 of 437 in-tree tests; the 4 open tests are named on the [Testing and Benchmark](Testing-and-Benchmark.md) page. |
-| aarch64, Windows MSVC | Release target. Windows 11 ARM64 passed 286 library tests and six shared integration tests covering validation, streams and exit codes, argument quoting, deadlines, and descendant cleanup. The remaining integration cases, including desktop tests, are pending. [Native CI evidence](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/42184000755/job/127779907330) · [v0.5.0 ARM64 ZIP and checksums](https://github.com/WikdSolvemProbler/process-tree-guard/releases/tag/v0.5.0) |
+| x86-64, Windows Microsoft Visual C++ (MSVC) | Release target. [Windows test results and coverage](../README.md#results) |
+| Arm64, Windows MSVC | Release target. The library and all four Rust integration targets run on native Windows 11 Arm64. [Results and coverage](../README.md#results) · [v0.5.0 ZIP and checksums](https://github.com/WikdSolvemProbler/process-tree-guard/releases/tag/v0.5.0) |
 | i686, Windows MSVC | Type-and-borrow tier only. No execution evidence stands. This target is not a release target. |
 | x86-64, Windows GNU toolchain | Type-and-borrow tier only. The build carries no version resource. This target is not a release target. |
 

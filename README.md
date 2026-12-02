@@ -326,7 +326,7 @@ Each platform claim carries its evidence tier. Proven means execution evidence. 
 | Target | Tier | State |
 |---|---|---|
 | Windows x86-64, Microsoft Visual C++ (MSVC) | Proven backend | [Published release](https://github.com/WikdSolvemProbler/process-tree-guard/releases/tag/v0.5.0) · [Windows test and benchmark results](#results) |
-| Windows aarch64, MSVC | Release and native execution | At `bf3f0e3`, Windows Arm64 passed 328 library tests and six selected integration tests. Installer checks verified native and x64 fallback asset selection. Full native integration and desktop coverage remain open. [CI results](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46716146441/job/142888634839) |
+| Windows Arm64, MSVC | Release and native execution | [Windows test results](#results) · [Published release](https://github.com/WikdSolvemProbler/process-tree-guard/releases/tag/v0.5.0) |
 | Windows i686, MSVC | Type-and-borrow | `cargo check` passes with zero warnings. Not a release target. |
 | Windows x86-64, GNU toolchain | Type-and-borrow | `cargo check` passes with zero warnings. The build carries no version resource. Not a release target. |
 | Linux x86-64 and ARM64, GNU | Opt-in execution | The acknowledged separate-service client and service have live test results. Default Linux builds refuse. [Linux execution evidence](src/sys/linux/README.md) |
@@ -503,6 +503,16 @@ Every cgroup and VM retired without fallback cleanup. Broader runtime
 contexts, general helper installation, default Linux dispatch and comparative
 performance remain unqualified.
 
+One separate enrolled Manual check used a temporary [missing-command consumer](tests/linux/ordinary/public_exec_refused_case.rs)
+variant against `9c295ea`. It duplicated stdout to fd 96 and lowered the soft
+open-file limit to 96. With fd 96 inheritable, the API returned
+`NotStarted(ENOTSUP)`. Setting close-on-exec gave `ExecRefused(ENOENT)` for the
+same command. The consumer checked both limits, the descriptor flag and
+`waitid` returning `ECHILD` after each call. The observer joined the original
+caller and found the protected parent cgroup empty. It did not track transient
+children. The consumer SHA-256 was `56afe3d6d7f69de68c9859e8124cbe4ba1993b495de2e0bd5faf6d8cef0b3c17`.
+Its helper matched the Auto helper below.
+
 <details>
 <summary>Auto build and observation details</summary>
 
@@ -533,9 +543,11 @@ Earlier builds have separate records for [timeout](tests/evidence/linux-x64-ordi
 
 The 1 December Windows comparison preserved all 1,940 historical slots and 1,024 independently supervised short-command trials. With the observer off, the guard’s median was 9.14 ms lower than SysPrims in NO_WINDOW mode and 1.42 ms higher than Nuewframe in DETACHED mode. Neither p95 comparison established a winner. The report includes uncertainty, failures and instructions for replaying the published measurements. [Windows benchmark results](tests/benchmark/README.md#short-commands-with-independent-windows-job-supervision)
 
-The [Windows x64 suite at `24873fe`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46855907237) recorded 650 passes, four skips and zero failures. All four G38 groups passed. An earlier run returned 125 after the command exited 0 because the guard could not identify a reported Job member. [G38 findings and replay](tests/benchmark/README.md#windows-cleanup-diagnostic-at-5ea5bf9)
+The [Windows x64 suite at `9c295ea`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46866434318) recorded 650 passes, four skips and zero failures. All four G38 groups passed. An earlier run returned 125 after the command exited 0 because the guard could not identify a reported Job member. [G38 findings and replay](tests/benchmark/README.md#windows-cleanup-diagnostic-at-5ea5bf9)
 
-Results of the release test run for 0.5.0, Wednesday, 04NOV2026. The logs are attached to the v0.5.0 release.
+On [Windows 11 Arm64 at `9c295ea`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46866434318/job/143408942689), all 328 library and 178 integration tests passed, including owner loss, slow descendant cleanup and all four G38 groups. Six integration cases also passed without the test feature. The installer selected the native archive and the x64 fallback as expected. Interactive desktop checks were outside this run. B76 skipped its optional comparison with a previous binary.
+
+The following results and logs belong to the v0.5.0 release of 4 November 2026.
 
 | Run | Where | Result |
 |---|---|---|
