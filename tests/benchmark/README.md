@@ -243,6 +243,25 @@ All 576 launches in 48 randomized blocks passed their exact exit and stream chec
 
 The direction of the timing and cycle effects remains unresolved. For valid commands the descriptive paired median elapsed differences for absolute and bare names were +0.70 and -0.37 ms in DETACHED, and -0.31 and +1.97 ms in NO_WINDOW. Every DETACHED trial drained naturally. Every NO_WINDOW trial required independent Job drainage after timing. Each p95 uses 48 observations per arm and context. These results leave the historical successful-command delay and release speed acceptance open. [Ordered data and replay](../evidence/windows-current-competitors-a26ddbf-20261201.zip)
 
+### Windows C runtime comparison
+
+At `2e082ee` the default MSVC build imports `VCRUNTIME140.dll`. A static build includes the runtime. Removing an import may reduce startup work, but enlarges the image. This comparison asks whether the optional build shortens the interval from launch to wait return and the complete fast-command latency in both contexts. It cannot attribute a difference to loading a specific DLL.
+
+Two local x64 builds share the source, compiler (Rust 1.98.1), locked offline release profile and target directory. Only B sets `-C target-feature=+crt-static`. Both use the published headless relay, exact stream checks, ten-second deadline, four-CPU mask 61440, private desktop and independent Jobs. Each slot retains the standard elapsed endpoint. Supplemental cycles use the same original process handle after Job drainage. No polling thread runs.
+
+| Input | SHA-256 |
+| --- | --- |
+| Default (A) | `5ba3f21ee9a3eab637852f5754880e64136b61aae40fa2bb1e9ce4817a036952` |
+| Static (B) | `46b58731e748994328aabe3324e91ac578ddcf628cdd3a47588db14f7a7c812d` |
+| Relay | `5cca212c35883527926616f344516c191a523679352578a4908c226e0e1a9473` |
+| Ordered plan | `61a96b649df626fabd11b1c379a82d5cfd0900362e939581154b34dd7ca9717b` |
+| Capture | `1961f5e2751b245833d1f04d1c15f1b8109a616de87c6b5bd57b7fb6954303ef` |
+| Replay | `7b8af5fb4169e4a2f7ca52816662e74418fc62decf6e11333810b9c2a662cec0` |
+
+The schedule uses eight pairs of equal-length paths, with placements randomly mirrored. Seed 202612024 produces one warmup per arm, site and context, then 32 rounds. Each round visits all sites in random order. Within each site the four launches cover both builds in DETACHED and NO_WINDOW. Each of the eight orders occurs once per round and once per site per eight-round cycle. At 256 measurements per cell, the nearest-rank p95 is the 13th slowest. This supports a descriptive upper tail on this host, with limited precision for small effects.
+
+Estimate B minus A separately for each end-to-end median and p95. Draw 10,000 circular moving-block samples of 16 consecutive-round pairs (seed 202612025). Every draw preserves site weights and overall order balance. Report two-sided 98.75% percentile intervals for the four contrasts and 95% intervals for each launch-to-wait median contrast. Advance to protection checks only if all six upper bounds are negative and all slots pass. Positive lower bounds indicate a slowdown on that endpoint. Intervals crossing zero are inconclusive. Report site and time variation, the 13 slowest launches per cell, original-process resources and forced post-timing drainage. Stop on the first failed slot, lost AC power, less than 896 MiB available, or 445 seconds elapsed at slot admission. The outer Job has a 500-second limit. Preserve every observation and do not repeat the capture.
+
 ### Reproduce the follow-up tables
 
 Extract the linked ZIP into a fresh directory. These Linux commands replay the Windows data with Python 3.12 and GNU timeout. The replay reads relative event times and row-local member labels from files. It does not execute either benchmarked tool. On Windows the same Python argument lists work under an independent finite Job controller.
