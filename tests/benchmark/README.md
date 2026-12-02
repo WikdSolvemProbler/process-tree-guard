@@ -100,7 +100,7 @@ The latency rows below were measured on the Windows x64 CI build at `a26ddbf`. T
 
 The guard had the lowest median and p95 for successful two-second timeout cleanup in both contexts. Nuewframe had the lowest fast-workload median in both. Both floor-control comparisons exceeded the preregistered 5% tolerance, and 23 of 144 parent-process resource comparisons missed the rank criterion, all on CPU. The campaign verdict is **incomplete** with 39 standing findings.
 
-The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `0dc18e0c3c507f60ec15eda2a766340bc7d2206ff744bd6d0974fb4cbc1707b4`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
+The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `fcf96850505614911ab139b1dae677a5a0fdd507d3f2365bccc2a621c7ba7385`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
 
 ### DETACHED short-command timing
 
@@ -304,13 +304,35 @@ The [archive](../evidence/windows-current-competitors-a26ddbf-20261201.zip) reta
 
 ### Windows console and process group flags
 
-**Plan recorded before execution.** Does the 14.79 ms launch-mode difference persist when the new process group setting stays fixed? Compare the unmodified x64 [release build at `faad7cf`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46870112570) and the original Nuewframe executable. Both use the published headless relay and byte checks, ten-second timeout, invisible desktop, independent Jobs, affinity mask `0xf000` and existing end-to-end clock bracket. Record the numeric flags at the root process creation call. Keep the common environment and attribute flags fixed. Vary `DETACHED_PROCESS` versus `CREATE_NO_WINDOW` and independently vary `CREATE_NEW_PROCESS_GROUP`. [Windows flag definitions](https://learn.microsoft.com/en-us/windows/win32/procthread/process-creation-flags)
+**Requesting `CREATE_NO_WINDOW` increased mean time by 15.73–17.33 ms across both tools and both group settings.** Every chronological quarter and both position strata (first versus later in the block) showed an increase. The process group setting alone cannot explain the mode effect. The historical 129.32 ms difference between the tools’ detached p95s remains unexplained.
 
-Run eight warmups and 24 randomized Williams designs of eight blocks each. Each block includes all eight combinations. Within each design, balance position and the preceding combination inside blocks. The 192 measured launches per cell make nearest-rank p95 the tenth slowest. Retain every slot. Stop on a failed check, a missing timing bracket, less than 896 MiB available, loss of AC power or a 440-second admission deadline. An incomplete run cannot decide the comparison.
+The [preregistered comparison](https://github.com/WikdSolvemProbler/process-tree-guard/blob/fff73f26365465d4bfe1c54620fc703135405525/tests/benchmark/README.md#windows-console-and-process-group-flags) used the unmodified [Windows x64 CI build at `faad7cf`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46870112570), the original Nuewframe binary and the same headless relay. All eight warmups and 1,536 measured launches passed. Each root received the recorded mask `0x80400 | mode | group`. Mode was detached (`0x8`) or no window (`0x8000000`). Group was zero or `0x200`. These flags describe the controller’s request for the tool, which chooses how to launch its own payload.
 
-Estimate ten differences of paired means in milliseconds. For each tool estimate the effect of console mode at each group setting and the effect of requesting a group in each mode. At each group setting compare the two tools’ mode effects. Use 10,000 circular bootstrap samples of 12 adjacent pairs of whole eight-block designs. Resample all cells together. Two-sided 99.5% percentile intervals give a nominal 95% Bonferroni family. A positive lower bound supports an increase. Call a group effect small relative to 14.79 ms only if its entire interval lies within ±2 ms. Otherwise its size remains unsettled. Report chronological quarters and first versus later positions. Median and p95 contrasts with marginal 95% intervals are exploratory. No historical stage attribution, equivalence decision or speed acceptance follows.
+Mean differences in ms with nominal 95% family coverage across ten comparisons. Mode means no window minus detached. Group means requested minus omitted.
 
-Preregistered SHA-256 values for capture and analysis, respectively, are `eb101ff8d3902ac4bbd34a287ec089ca43e2c7c0ddd0da761427a744fdbb9341` and `c96c6bb7595d5d15aeb2d9dc6c108f27217d399390c9cc361a3346bb4c5777fd`.
+| Tool | Mode, no group | Mode, group | Group, detached | Group, no window |
+| --- | ---: | ---: | ---: | ---: |
+| Guard | 15.73 [14.23, 17.52] | 16.26 [14.35, 19.31] | 0.61 [-0.55, 1.74] | 1.14 [-1.14, 4.17] |
+| Nuewframe | 16.60 [15.32, 17.96] | 17.33 [15.77, 19.03] | -1.18 [-2.24, -0.34] | -0.45 [-2.26, 1.41] |
+
+The guard’s mode effect minus Nuewframe’s was -0.87 [-2.77, 1.08] ms without a new group and -1.07 [-4.18, 2.86] ms with one. Neither interval establishes a difference or equivalence. Only the detached guard met the ±2 ms small-group criterion. Requesting a group lowered Nuewframe’s detached mean, with uncertainty extending beyond −2 ms.
+
+Of the mean mode increases above, 15.42 and 16.09 ms for the guard and 16.37 and 17.08 ms for Nuewframe fell between the controller calling its launcher and returning from its wait. This bracket includes command execution and controller wakeup. It cannot identify a specific Windows service or function.
+
+Exploratory quantiles in ms. Gaps are guard minus Nuewframe with marginal 95% intervals. Each p95 is the tenth slowest of 192. Drains count slots with one unnamed process left in the independent Job after timing. All Jobs ended empty.
+
+| Root launch | Guard median / p95 | Nuewframe median / p95 | Median gap | p95 gap | Drains, guard / rival |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Detached | 26.59 / 37.62 | 27.60 / 39.77 | -1.00 [-1.66, -0.24] | -2.15 [-7.17, 3.55] | 0 / 0 |
+| Detached + group | 26.91 / 43.89 | 26.69 / 38.84 | 0.23 [-0.48, 1.12] | 5.05 [-2.61, 9.92] | 0 / 0 |
+| No window | 41.25 / 60.03 | 44.18 / 56.89 | -2.93 [-4.15, -1.61] | 3.14 [-2.50, 9.70] | 24 / 22 |
+| No window + group | 42.02 / 58.12 | 42.92 / 58.16 | -0.90 [-2.08, -0.25] | -0.04 [-20.73, 4.41] | 38 / 23 |
+
+The guard had a lower observed median in three settings. All p95 gap intervals include zero. The original campaign used detached **with** a group and no window **without** a group. Changing the flags changes console or control-signal behavior. No default or speed acceptance changed. [Windows flag definitions](https://learn.microsoft.com/en-us/windows/win32/procthread/process-creation-flags)
+
+To replay, extract the [data package](../evidence/windows-current-competitors-a26ddbf-20261201.zip) and run `python -I -B flags/analyze.py` under a finite deadline. Compare with `flags/results.json`. Python 3.12.10 reproduced it byte for byte after newline normalization. Cells 0–3 follow the table order for the guard, then 4–7 for Nuewframe. `flags/design.json` holds the order and hashes of the guard, rival, relay and controller. Each record contains the index, cell, admission offset (ns), available MiB, AC state, native masks, outcome, exit code, two stream checks, elapsed ms, launch and wait offsets (ns), parent CPU ms, peak working set in bytes, and the Job counts before and after drainage separated by the termination flag. The first eight rows are warmups.
+
+The intervals use 10,000 circular resamples of 12 adjacent pairs of complete eight-block Williams designs. Cells stay paired. The ten primary intervals use Bonferroni correction. The replay checks position and preceding-cell balance within each design. Results include chronological quarters, position means and the stages of each cell’s ten longest launches. The intervals reflect this one run on this host.
 
 ### Reproduce the follow-up tables
 

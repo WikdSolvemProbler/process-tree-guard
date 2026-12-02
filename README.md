@@ -541,7 +541,7 @@ Earlier builds have separate records for [timeout](tests/evidence/linux-x64-ordi
 
 ## Results
 
-The 1 December Windows comparison preserved all 1,940 historical slots and 1,024 independently supervised short-command trials. With the observer off, the guard’s median was 9.14 ms lower than SysPrims in NO_WINDOW mode and 1.42 ms higher than Nuewframe in DETACHED mode. Neither p95 comparison established a winner. The report includes uncertainty, failures and instructions for replaying the published measurements. [Windows benchmark results](tests/benchmark/README.md#short-commands-with-independent-windows-job-supervision)
+In [1,536 short Windows commands](tests/benchmark/README.md#windows-console-and-process-group-flags), the guard averaged about 16 ms less with `DETACHED_PROCESS` than with `CREATE_NO_WINDOW`, with or without a new process group. Nuewframe showed the same direction. A launcher can request a detached process when the command needs no inherited console. Choose the process group separately for the required control-signal behavior. No p95 ranking was conclusive. [Earlier comparisons with Nuewframe and SysPrims](tests/benchmark/README.md#short-commands-with-independent-windows-job-supervision)
 
 The [Windows x64 suite at `9c295ea`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46866434318) recorded 650 passes, four skips and zero failures. All four G38 groups passed. An earlier run returned 125 after the command exited 0 because the guard could not identify a reported Job member. [G38 findings and replay](tests/benchmark/README.md#windows-cleanup-diagnostic-at-5ea5bf9)
 
