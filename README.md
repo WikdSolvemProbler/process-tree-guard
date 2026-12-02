@@ -490,6 +490,7 @@ cross-compiled separately from the library at `7c2441a`.
 | Manual, executable missing | `ExecRefused(2)` | 125 | 1 of 1 (caller) |
 | Auto, command returns 7 | `Exited(7)` | 7 | 7 of 7 |
 | Auto, higher ancestor exits | `OwnerEnded` | 126 | 7 of 7 |
+| Auto, inherited execution context | `Exited(7)` | 7 | 7 of 7 |
 
 The observer checked each consumer's chosen exit code and the library outcome
 it printed. The library distinguishes timeout
@@ -506,10 +507,15 @@ performance remain unqualified.
 <summary>Auto build and observation details</summary>
 
 The two private consumers used Rust 1.88 with a 12-second deadline.
+The context case reused the stream consumer and helper, which matched
+the rebuild at `2e082ee` byte for byte. The payload checked its working
+directory, umask 027, soft open-file limit of 768, unchanged hard limit,
+empty and non-UTF-8 environment values, and binary data at offset 3 in
+inherited descriptor 64.
 The observer held the caller, intake, boundary, watchdog, reaper, payload
-and detached descendant by pidfd. On the guest boot clock, it joined the
+and detached descendant by pidfd. In the ancestor-loss case, it joined the
 caller 1.690 ms after joining the higher ancestor and recorded retirement
-6.520 ms after that ancestor join. These intervals are between observations
+6.520 ms after that ancestor join on the guest boot clock. These intervals are between observations
 in one run. The exact process exit times are unknown. Raw VM logs stay
 private.
 
