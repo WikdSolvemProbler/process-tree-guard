@@ -210,7 +210,8 @@ impl BeforeChildOwner {
         // The private path just proved native no-child state/restoration and
         // an anchored never-activated leaf. Revalidate/unlink only that leaf
         // LAST, using the SAME original prearmed timer. No kill is invented.
-        match unsafe { created.remove_unactivated_after_empty(deadline) } {
+        let removal = unsafe { created.remove_unactivated_after_empty(deadline) };
+        match removal {
             Ok(receipt) => Ok(self.settled(Some(receipt))),
             Err(leaf) => Err(ArmingQuarantine::UnactivatedRemoval { owner: self, leaf }),
         }

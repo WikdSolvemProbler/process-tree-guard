@@ -676,7 +676,8 @@ impl TerminalRun {
             Some(value) => value,
             None => { self.domain = Some(DomainOwner::Killed(killed)); return Err(TerminalFault::Invariant); }
         };
-        match killed.drain(deadline, CLEANUP_GRACE_NS) {
+        let drained = killed.drain(deadline, CLEANUP_GRACE_NS);
+        match drained {
             Ok(value) => { self.domain = Some(DomainOwner::Drained(value)); Ok(()) }
             Err(value) => { self.domain = Some(DomainOwner::Quarantined(value)); Err(TerminalFault::Domain) }
         }
@@ -921,7 +922,8 @@ fn step_direct(
         ChildOwner::Reaped(value) => { *actor = Some(ChildOwner::Reaped(value)); return Ok(true); }
         ChildOwner::Failed(value) => { *actor = Some(ChildOwner::Failed(value)); return Err(TerminalFault::DirectReap); }
     };
-    match child_reaper::poll_reap(child, deadline) {
+    let step = child_reaper::poll_reap(child, deadline);
+    match step {
         Ok(ReapStep::Pending { child, observation, .. }) => {
             *actor = Some(ChildOwner::Live(child));
             *last_pending = Some(observation);

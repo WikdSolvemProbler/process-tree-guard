@@ -86,14 +86,12 @@ bench = false
 [[bin]]
 name = "process-tree-guard-root"
 path = "src/bin/process-tree-guard-linux-root.rs"
-edition = "2024"
 required-features = ["linux-separate-service"]
 test = false
 
 [[bin]]
 name = "process-tree-guard-client"
 path = "src/bin/process-tree-guard-linux-client.rs"
-edition = "2024"
 required-features = ["linux-separate-service"]
 test = true
 
