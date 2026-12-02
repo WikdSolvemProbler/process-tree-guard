@@ -172,7 +172,7 @@ A plain timeout ends only `npm test`; the red processes keep running. Under proc
 | Walk the tree and kill it, as `taskkill /T` does | The walk follows parent links at kill time. A process whose parent already exited has no link to follow, so it survives. A process can also start during the walk. |
 | process-tree-guard | The command is created suspended, placed in the job at creation with `PROC_THREAD_ATTRIBUTE_JOB_LIST`, then resumed. Every descendant inherits the job. The job refuses breakaway. The job carries kill on close, so closing it ends every process in it. |
 
-**Windows readiness blocker (2026-11-25):** The current cleanup path can still collect descendant handles before requesting termination. The extendable supervisor checks published holder snapshots and retained native handles without taking the worker ledger mutex. Pipe workers continue to enforce the effective deadline and can record late refusals independently. [Initial base-deadline selection](tests/evidence/windows-prepublication-selector-20261125-summary.json), [post-selection grant sealing](tests/evidence/windows-extension-stop-seal-20261125-summary.json), and [no-grant completion-port error handling](tests/evidence/windows-monitor-port-fallback-20261128-summary.json) record earlier extension fixes. Full readiness and speed acceptance remain withheld. [Finding and preserved evidence](tests/evidence/windows-enforcement-order-readiness-20261125.json).
+**Windows termination timing remains open.** When a complete, timely Job list contains only the original child, the guard waits on the handle it has held since atomic placement. Windows preserves the [process identifier](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/ns-processthreadsapi-process_information) for the held object and the [Job association](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects). Other active trees can still require member discovery and handle acquisition before termination. This work can delay the first stop request. An incomplete list still prevents a successful result. [Readiness finding](tests/evidence/windows-enforcement-order-readiness-20261125.json) · [Earlier extension fixes](https://github.com/WikdSolvemProbler/process-tree-guard/blob/67d3296f5168df1fc91c1667735b7ff6ec3149ce/README.md?plain=1#L175)
 
 A process-owning Windows CLI with `--extendable` starts and hardens four pipe workers, a Job monitor, and a worker for due extension notices before payload launch. With both audit destinations enabled, the two audit writers bring the prelaunch total to eight. Fixed Manual starts no extension workers. [Repair validation and local timing results](tests/evidence/windows-extension-snapshot-20261129-summary.json).
 
@@ -480,7 +480,7 @@ linked a public API consumer.
 Each case below used the [argument preparation code at `77a57c8`](tests/benchmark/README.md#linux-argument-preparation)
 in a fresh offline x86-64 Linux VM with an enrolled caller. The four
 [Manual consumers](tests/linux/ordinary) and their matching helper came from
-[CI](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46888463392).
+[CI at `67d3296`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46902001010).
 The Auto consumers were cross-compiled separately. The exit codes in the table
 are the consumers’ choices. The library returns the typed outcomes.
 
@@ -497,8 +497,8 @@ are the consumers’ choices. The library returns the typed outcomes.
 The observer checked each consumer's chosen exit code and the library outcome
 it printed. The library distinguishes timeout
 from a natural exit of 124. In the deadline case, the observer joined the
-caller 12.003 seconds after fixture release and recorded retirement at
-12.009 seconds. Auto preserved three empty arguments, a non-UTF-8 argument,
+caller 12.002 seconds after fixture release and recorded retirement at
+12.005 seconds. Auto preserved three empty arguments, a non-UTF-8 argument,
 18 input bytes followed by EOF, and both output streams byte for byte.
 In the ancestor-loss case the immediate parent stayed alive through cleanup.
 Every cgroup and VM retired without fallback cleanup. Broader runtime

@@ -431,13 +431,15 @@ impl Drop for CleanupMemberHandles {
 
 /// Retain verified original members before terminating the owned Job, so
 /// membership information released by termination cannot elide their waits.
+/// Supply `original` only from successful atomic creation in this exact Job.
 pub(super) fn terminate_and_wait(
-    job: Handle, code: u32, deadline: Instant,
+    job: Handle, original: Option<&ProcessInformation>, code: u32, deadline: Instant,
     member_wait_uncertainty: &mut Option<MemberWaitUncertainty>,
     member_capture_failure: &mut Option<MemberCaptureFailure>,
     job_termination_error: &mut Option<u32>,
 ) -> bool {
     let mut members = CleanupMemberHandles(HandleList::new());
+    let mut borrowed = None;
     let pre_list_accounting = std::cell::Cell::new(None);
     if let Some(empty) = begin_job_cleanup(
         deadline, Instant::now, || {
@@ -452,16 +454,16 @@ pub(super) fn terminate_and_wait(
                 }
                 error
             });
-            capture_job_members_with_growth(ids, &mut members.0, failure,
-                |_| if Instant::now() >= deadline { Err(MemberCaptureFailure::BudgetExpired) } else { Ok(()) },
+            borrowed = capture_for_termination(ids, original, deadline, &mut members.0, failure,
                 |id| open_cleanup_member(job, id, deadline));
         }),
         || unsafe { TerminateJobObject(job, code) }, member_capture_failure, job_termination_error,
     ) {
         return empty;
     }
-    for (index, chunk) in members.0.chunks(64).enumerate() {
-        let unvisited = members.0.len() - index * 64;
+    let retained: &[Handle] = borrowed.map(std::slice::from_ref).unwrap_or(&members.0);
+    for (index, chunk) in retained.chunks(64).enumerate() {
+        let unvisited = retained.len() - index * 64;
         if !observe_member_cleanup(chunk, deadline, Instant::now, unvisited, member_wait_uncertainty,
             |handles, milliseconds| unsafe {
                 WaitForMultipleObjects(handles.len() as u32, handles.as_ptr(), 1, milliseconds)
@@ -472,6 +474,30 @@ pub(super) fn terminate_and_wait(
     }
     drop(members);
     wait_until_empty(job, deadline, member_capture_failure)
+}
+
+/// A complete singleton can identify the object held since atomic placement.
+/// Its PID cannot be reused while the handle is held, and Job membership
+/// cannot be detached. Keep the borrowed handle out of the owning close list.
+pub(super) fn capture_for_termination<'a>(
+    ids: Result<&[usize], MemberCaptureFailure>, original: Option<&'a ProcessInformation>,
+    deadline: Instant, members: &mut HandleList, failure: &mut Option<MemberCaptureFailure>,
+    capture: impl FnMut(usize) -> Result<Handle, MemberCaptureFailure>,
+) -> Option<&'a Handle> {
+    if let (Ok([id]), Some(child)) = (ids, original) {
+        if *id != 0 && *id == child.process_id as usize && !child.process.is_null()
+            && child.process as isize != -1 && members.is_empty() {
+            if Instant::now() >= deadline {
+                failure.get_or_insert(MemberCaptureFailure::BudgetExpired);
+                return None;
+            }
+            return Some(&child.process);
+        }
+    }
+    capture_job_members_with_growth(ids, members, failure,
+        |_| if Instant::now() >= deadline { Err(MemberCaptureFailure::BudgetExpired) } else { Ok(()) },
+        capture);
+    None
 }
 
 /// An empty initial result needs no kill. A late result cannot certify cleanup.

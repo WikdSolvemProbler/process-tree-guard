@@ -657,7 +657,7 @@ fn run_job_core<D: Decisions>(
     let original_child_cleanup;
     unsafe {
         if assigned {
-            job_proven_empty = terminate_and_wait(job, EXIT_TIMEOUT as u32, teardown_deadline,
+            job_proven_empty = terminate_and_wait(job, Some(&info), EXIT_TIMEOUT as u32, teardown_deadline,
                 &mut member_wait_uncertainty, &mut member_capture_failure, &mut job_termination_error);
             trace(if job_proven_empty && member_wait_uncertainty.is_none() && member_capture_failure.is_none() && job_termination_error.is_none() { "job empty" } else { "job cleanup unconfirmed" });
         } else if !info.process.is_null() {

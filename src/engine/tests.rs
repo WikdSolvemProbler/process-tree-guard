@@ -1141,7 +1141,7 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
             assert_eq!(wait_extendable(&extension, &[original]), WAIT_TIMEOUT);
             assert!(began.elapsed() < Duration::from_secs(5));
             let deadline = Instant::now() + Duration::from_millis(u64::from(TEARDOWN_BUDGET_MS));
-            assert!(terminate_and_wait(job, EXIT_TIMEOUT as u32, deadline, &mut None, &mut None, &mut None));
+            assert!(terminate_and_wait(job, None, EXIT_TIMEOUT as u32, deadline, &mut None, &mut None, &mut None));
             assert_eq!(WaitForSingleObject(original, 0), WAIT_OBJECT_0);
             drop(held_ledger);
             running.wait().expect("reap the command");
@@ -1718,6 +1718,41 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
             || { calls += 1; 1 }, &mut captures, &mut termination);
         assert_eq!((observed, calls, termination), (Some(false), 1, None));
         assert_eq!(captures, Some(MemberCaptureFailure::BudgetExpired));
+    }
+
+    #[test]
+    fn cleanup_borrows_only_a_timely_complete_singleton_of_the_atomic_child() {
+        let child = ProcessInformation {
+            process: 8usize as Handle, thread: std::ptr::null_mut(), process_id: 42, thread_id: 0,
+        };
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut owned = HandleList::new();
+        let mut failure = None;
+        let held = capture_for_termination(Ok(&[42]), Some(&child), deadline, &mut owned, &mut failure,
+            |_| panic!("the original generation is already held"));
+        assert!(std::ptr::eq(held.unwrap(), &child.process));
+        assert!(owned.is_empty() && failure.is_none());
+
+        let incomplete = MemberCaptureFailure::IncompleteList {
+            assigned: 1, listed: 0, returned_bytes: 16, accounting: None,
+        };
+        for (ids, until, expected) in [
+            (Err(incomplete), deadline, incomplete),
+            (Ok(&[42usize][..]), Instant::now(), MemberCaptureFailure::BudgetExpired),
+        ] {
+            let mut fault = None;
+            assert!(capture_for_termination(ids, Some(&child), until, &mut owned, &mut fault,
+                |_| panic!("no admissible list")).is_none());
+            assert!(owned.is_empty());
+            assert_eq!(fault, Some(expected));
+        }
+        for ids in [&[43usize][..], &[42, 43]] {
+            let mut members = HandleList::new();
+            let held = capture_for_termination(Ok(ids), Some(&child), deadline, &mut members,
+                &mut failure, |id| Ok(id as Handle));
+            assert!(held.is_none() && failure.is_none());
+            assert!(members.iter().map(|h| *h as usize).eq(ids.iter().copied()));
+        }
     }
 
     #[test]
