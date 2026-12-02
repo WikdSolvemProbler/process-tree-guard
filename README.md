@@ -60,6 +60,10 @@ At the deadline, the guard closes the job and Windows ends every process in it.
 
 ## Quick start
 
+The Windows 0.5.0 ZIPs require `VCRUNTIME140.dll`. If Windows reports it missing,
+install Microsoft's [Visual C++ v14 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)
+for the guard's architecture. On x64 you can also [build with the runtime included](#build-from-source).
+
 **1. Install.** The installer selects the native Windows build for x86-64 or Arm64. On Arm64 it uses an x64 ZIP only when the release lacks an Arm64 ZIP and Windows supports x64 emulation. It verifies the archive and its files, sets up automatic mode, and places its `bin` directory first on your User PATH. For supported install paths, it writes hook templates for detected coding agents under the installation’s `hooks` folder. Merge the desired template into your agent’s settings to enable it.
 
 Download the installer, read it if you like, then run it:
@@ -341,6 +345,15 @@ cargo build --release
 ```
 
 The four role executables and the short command `ptg.exe` are in `target\release\`. The build needs no crates and no resource compiler. [Building From Source](wiki/Building-From-Source.md) covers the version resource and the extra target checks.
+
+To include the C runtime in the Windows x64 programs, use the following
+command with no overriding Rust flags. The output goes to
+`target\static\x86_64-pc-windows-msvc\release\`. Rebuild with updated MSVC
+tools to pick up fixes to the included runtime.
+
+```powershell
+cargo --config "build.rustflags=['-C','target-feature=+crt-static']" build --locked --release --bins --target x86_64-pc-windows-msvc --target-dir target/static
+```
 
 [↑ Back to Contents](#contents)
 
