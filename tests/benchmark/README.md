@@ -150,9 +150,21 @@ The guard missed 23 of 72 CPU cells and passed all 72 peak-working-set cells. Al
 
 All 24 slots presented 72 distinct descendants. The guard, ProcessKit and SysPrims passed cleanup without forced drainage. The guard’s NO_WINDOW median exceeded ProcessKit’s by 180.70 ms and its DETACHED median exceeded SysPrims’ by 39.84 ms. Three observations per cell support description only.
 
-**Registered Windows 72-child follow-up.** How much of the NO_WINDOW elapsed time passes after the harness observes the arm return, including the external survivor check? Use the published guard and ProcessKit executables, original headless fixture, two-second command deadline, four-CPU affinity and original end-to-end clock. Use independent Windows Jobs on a nonvisible desktop. Run 12 chronological pairs with one launch per tool per pair. Shuffle six guard-first and six ProcessKit-first pairs with seed 720203. This gives repeated observations in both orders for a descriptive breakdown. It does not support a p95 ranking.
+### Windows 72-child timing boundaries
 
-Record elapsed time from start to launch, launch to original wait return, wait return to checker entry, the checker call, and checker return to the original end. Use the same monotonic clock for all five stages and record Job drainage separately. Report per-arm checker duration and the fraction of elapsed time after the wait. Compute paired guard-minus-ProcessKit differences before summarizing, with results by order. Retain failures, incomplete timelines and forced drains. A paired timing comparison requires both arms to return the expected codes (guard 124, ProcessKit 106), present all 72 distinct descendants, pass the survivor check and settle their Jobs. Stop on unconfirmed isolation or missing correctness evidence. Stage attribution requires complete endpoints. The original three observations lack these endpoints. The wait also combines payload and guard execution, including native cleanup. [Original Windows data](../evidence/windows-current-competitors-a26ddbf-20261201.zip)
+In the original campaign, ProcessKit recorded 1–2 ms between its cleanup-start and cleanup-finish events in all six measured 72-child slots. Its first and last event were 2,046–2,125 ms apart. The last timestamp came from ProcessKit's own `runner_exit` event. The other tools lacked comparable internal events, and the historical harness did not timestamp the survivor check separately. [Six event sequences and original slot records](../evidence/windows-current-competitors-a26ddbf-20261201.zip)
+
+The follow-up reused the published guard and ProcessKit executables, two-second deadline, headless fixture, four-CPU affinity and NO_WINDOW context. Twelve randomized pairs balanced launch order. The same monotonic clock recorded five consecutive stages in every launch. All 24 returned the expected codes, presented 72 distinct descendants and passed the survivor check. Every subject Job emptied naturally. After the controller exited 0 and its streams closed, the enclosing Job still counted one member. Forced drainage reached zero and the operator returned 1. The recorded count cannot identify that member. [Design registered before execution](https://github.com/WikdSolvemProbler/process-tree-guard/blob/6d4794a3d06a468ee2cc2679a65151d07f98b3e2/tests/benchmark/README.md#no_window-cleanup-cpu-and-72-child-trees)
+
+| NO_WINDOW measure | Guard median | ProcessKit median | Median paired guard minus ProcessKit |
+| --- | ---: | ---: | ---: |
+| End to end | 2,216.18 ms | 2,302.83 ms | −111.86 ms |
+| Launch call through original wait return | 2,095.40 ms | 2,181.96 ms | −72.93 ms |
+| Wait return through timing end | 121.04 ms | 137.76 ms | −0.74 ms |
+| External survivor checker alone | 120.28 ms | 136.66 ms | −0.68 ms |
+| Fraction of elapsed time after wait return | 5.40% | 5.65% | — |
+
+The guard reached wait return sooner in all 12 pairs and finished the timed endpoint sooner in 11. The paired end-to-end difference ranged from −369.17 to +102.51 ms. The median was −99.14 ms with the guard first and −118.11 ms with ProcessKit first. The checker accounted for roughly 99% of post-wait time for each tool. These 12 pairs describe this capture. They cannot establish a p95 ranking or explain the historical 180.70 ms difference. The launch-to-wait interval includes startup, workload execution and cleanup. The public archive includes every ordered timing, the outer failure, and the replay. After extraction, run `python wide72/analyze.py` for the follow-up and `python wide72/analyze.py --historical` for ProcessKit's original events. [Data and replay](../evidence/windows-current-competitors-a26ddbf-20261201.zip)
 
 ### Short commands with independent Windows Job supervision
 
