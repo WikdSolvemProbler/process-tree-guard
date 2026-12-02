@@ -295,6 +295,25 @@ All measured DETACHED Jobs drained naturally. In NO_WINDOW, 22 unchanged and 23 
 
 The [archive](../evidence/windows-current-competitors-a26ddbf-20261201.zip) includes the temporary overlay, capture, ordered plan, relative timestamps and replay in `entry/`. The [Windows performance counter](https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps) ran at 10 MHz. Each record's `points_ns` starts at zero. Consecutive differences correspond to the stage names in `analyze.py`. Run `python -I -B entry/analyze.py` under a finite deadline and compare with `entry/results.json`. The replay includes the ten slowest launches per cell. Confidence intervals use 10,000 joint circular resamples of consecutive round pairs. No guard process is needed to reproduce the calculations.
 
+### Windows diagnostic output and timing
+
+**Primary question.** Does requesting a late stderr diagnostic increase the mean time from controller wait return to the original elapsed endpoint? The preceding entry study failed its overhead limit. This experiment changes the measurement channel and isolates the extra stderr output in the same executable. The earlier result stands.
+
+A is the default local MSVC release of `b1735ea`. B and C use the same temporary executable at the same path with the preceding eleven performance-counter marks. Every slot gets a new zeroed session-local memory buffer and an environment entry of constant length. After cleanup, B and C record the marks in that buffer. Only B additionally emits the same marks on stderr. All cells use the same in-bracket stream read and hashing path, timed by two common clock reads. Validate the entire stderr stream after the endpoint, including exact equality of B's two receipts. Bind the receipt to the slot and original process. A must leave its buffer unchanged. Retain and stop on any failure, including incomplete marks, wrong identity, clock disagreement or a host limit. Keep the same headless relay, four CPUs, independent Jobs, private desktop, deadline and clock bounds. No replacements or reruns.
+
+Each of 12 randomly mirrored site pairs has one fixed path per executable. After 72 warmups, 12 rounds visit all sites in randomized order for 144 measurements per cell. The six permutations of arm order times two choices of first context give 12 orders, each used once per round and per site. Seed 202612028 sets the schedule. Each paired mean uses the same site and round. For 10,000 circular bootstrap draws, sample six consecutive-round pairs jointly with seed 202612029. The small number of rounds limits precision and generalization. Tails are descriptive.
+
+Require a positive lower bound in both two-sided 97.5% intervals for B minus C post-wait time. Report the read/hash subinterval and launch-to-wait effect separately. For C alone, apply the [prior entry gates](https://github.com/WikdSolvemProbler/process-tree-guard/blob/7ec0c56f92d3f2a0f832d0aca4cf1d7741381ba0/tests/benchmark/README.md#windows-launch-mode-and-command-entry) against A without alteration. Withhold attribution wherever a gate fails. Even a pass cannot identify one Windows operation or transfer stage estimates to A or earlier trials.
+
+| Input | SHA-256 |
+| --- | --- |
+| overlay.py | `6ff54e1a3141a110f620b4e541b4f9c1c5273d7242747057aea9b14387e8cd8f` |
+| capture.py | `c51d0492ade8701d67088c7b667c95966d8a1307b4b3b26632bbdd56abf23954` |
+| analyze.py | `a9cede8463c748b991dc54c55084f5ec720a9641e1b7f54c5e4bfe2c992c0831` |
+| A.exe | `1de77118cbbecb55e754ef5d05e67e0eb99ae5848d9e4f44da0c7c10a52ff679` |
+| B.exe | `23b92e76454469b24d43b93e4014028f5543d8b2f2c2c0136207b51a31080169` |
+| order | `d2dd566e2f1fe119fd422f09cbcd11dcf746dbdde06848f1e1b267136c42e3ac` |
+
 ### Reproduce the follow-up tables
 
 Extract the linked ZIP into a fresh directory. These Linux commands replay the Windows data with Python 3.12 and GNU timeout. The replay reads relative event times and row-local member labels from files. It does not execute either benchmarked tool. On Windows the same Python argument lists work under an independent finite Job controller.
