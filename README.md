@@ -97,7 +97,7 @@ Put the programs and `POLICY.md` in one of the two layouts on [Policy File and L
 process-tree-guard --timeout 60 -- cargo test
 ```
 
-Standard input, standard output, standard error and the exit code of the command pass through unchanged.
+The command inherits standard input, standard output and standard error. On normal completion, the guard returns the command’s exit code after confirming cleanup.
 
 **3. Watch the deadline end a whole tree.** This command starts a background `ping` and a foreground `ping`, each set to run for about ten minutes:
 
@@ -124,9 +124,9 @@ The shells are `powershell`, `bash` and `cmd`. `SECONDS` is a finite number grea
 
 | Code | Meaning |
 |---|---|
-| The command's own code | The command ended before the deadline. The guard passes its code through. |
-| `124` | The deadline passed. The guard ended the whole tree. |
-| `125` | A guard error, a parse error, a failed approval, or the owner process exited first. |
+| The command's own code | The command finished normally and the guard confirmed cleanup. This includes nonzero exit codes. |
+| `124` | The deadline triggered a stop and the guard confirmed cleanup. |
+| `125` | Cleanup was unconfirmed, the owner exited first, approval failed, or another guard or parse error occurred. |
 | `2` | Hook forms only: a hook denial. A host reads code 2 as a block. |
 
 A command can return `124` or `125` itself, so the exit code alone cannot identify the cause. On Windows the guard reports a deadline with `PROCESS_TIMEOUT` and an owner exit with `PROCESS_OWNER_EXITED` on standard error when it can write the notice. The command also inherits standard error. Outside hook mode a parse error returns `125`.
@@ -325,7 +325,7 @@ Each platform claim carries its evidence tier. Proven means execution evidence. 
 
 | Target | Tier | State |
 |---|---|---|
-| Windows x86-64, Microsoft Visual C++ (MSVC) | Proven backend | The published release is `v0.5.0`. At `bf3f0e3`, the full x64 suite recorded 648 passes and four expected skips. [Release](https://github.com/WikdSolvemProbler/process-tree-guard/releases/tag/v0.5.0) · [CI results](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46716146441/job/142888635084) |
+| Windows x86-64, Microsoft Visual C++ (MSVC) | Proven backend | [Published release](https://github.com/WikdSolvemProbler/process-tree-guard/releases/tag/v0.5.0) · [Windows test and benchmark results](#results) |
 | Windows aarch64, MSVC | Release and native execution | At `bf3f0e3`, Windows Arm64 passed 328 library tests and six selected integration tests. Installer checks verified native and x64 fallback asset selection. Full native integration and desktop coverage remain open. [CI results](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46716146441/job/142888634839) |
 | Windows i686, MSVC | Type-and-borrow | `cargo check` passes with zero warnings. Not a release target. |
 | Windows x86-64, GNU toolchain | Type-and-borrow | `cargo check` passes with zero warnings. The build carries no version resource. Not a release target. |
@@ -533,7 +533,7 @@ Earlier builds have separate records for [timeout](tests/evidence/linux-x64-ordi
 
 The 1 December Windows comparison preserved all 1,940 historical slots and 1,024 independently supervised short-command trials. With the observer off, the guard’s median was 9.14 ms lower than SysPrims in NO_WINDOW mode and 1.42 ms higher than Nuewframe in DETACHED mode. Neither p95 comparison established a winner. The report includes uncertainty, failures and instructions for replaying the published measurements. [Windows benchmark results](tests/benchmark/README.md#short-commands-with-independent-windows-job-supervision)
 
-The Windows x64 suite at `7c2441a` recorded 650 passes, four skips and zero failures. An earlier 64-command concurrency failure remains unexplained. The test now reports the native error for every mismatched exit. [CI run and artifacts](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46819291221)
+The [Windows x64 suite at `24873fe`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46855907237) recorded 650 passes, four skips and zero failures. All four G38 groups passed. An earlier run returned 125 after the command exited 0 because the guard could not identify a reported Job member. [G38 findings and replay](tests/benchmark/README.md#windows-cleanup-diagnostic-at-5ea5bf9)
 
 Results of the release test run for 0.5.0, Wednesday, 04NOV2026. The logs are attached to the v0.5.0 release.
 

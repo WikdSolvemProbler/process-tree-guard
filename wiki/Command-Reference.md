@@ -62,13 +62,13 @@ The extension options without `--extendable` fail with a guard error. A cap over
 
 | Code | Meaning |
 |---|---|
-| The command code | The command ended. The guard passes the code through. |
+| The command code | The command finished normally and the guard confirmed cleanup. This includes nonzero exit codes. |
 | 0 | Success. A hook allow answer also uses code 0 for the rewrite vendors. |
 | 2 | A hook denial. The check family denies with code 2. The guard uses code 2 only in hook forms, because code 2 blocks a host hook event. |
-| 124 | The deadline passed. The guard ended the whole tree. |
-| 125 | A guard error ended the run, or the owner exited first, or an approval failed. |
+| 124 | The deadline triggered a stop and the guard confirmed cleanup. |
+| 125 | Cleanup was unconfirmed, the owner exited first, approval failed, or another guard error occurred. |
 
-A parse error gives exit code 125. A parse error never gives code 2 outside a hook form.
+The command itself can return 124 or 125. Check standard error for a guard diagnostic. Outside hook mode a parse error returns 125.
 
 [↑ Back to Contents](#contents)
 

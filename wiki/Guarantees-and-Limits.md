@@ -33,13 +33,13 @@ A system that cannot place a process at creation gets no backend. [Platform Supp
 
 The job object carries the kill on close flag. The close of the last job handle ends every process in the job. The job refuses breakaway. A child that asks to leave the job gets a refusal. Tier: Windows, proven backend.
 
-The guard uses one bounded 5-second cleanup budget to confirm that the job is empty and its original child has exited. An unconfirmed Job, failed or skipped retained-member wait, or unconfirmed original-child wait is a guard error (exit 125), even if the child returned zero or the deadline was reached. Kill on close remains the fallback; a termination request alone is not reported as confirmed completion. Windows termination can depend on outstanding I/O finishing or being canceled, so a guard error does not certify that every process has exited.
+During Windows cleanup, the guard has one five-second budget to confirm that its Job is empty, the original child has exited and every retained member handle has signaled. If the pre-termination member list remains incomplete after any permitted buffer growth, the guard requests termination and returns 125. A later zero count cannot clear that fault, a failed capture, a failed termination request or an unconfirmed wait. Kill on close remains the fallback. Pending I/O can delay process exit, so a cleanup error gives no assurance that every process exited.
 
 [↑ Back to Contents](#contents)
 
 ## Pass through
 
-The guard passes standard input, standard output, and standard error through unchanged. The guard passes the exit code of the command through unchanged. The owner rule ends the run early when the owner exits. That end gives exit code 125. The deadline end gives exit code 124. Tier: Windows, proven backend.
+The command inherits standard input, standard output and standard error. On normal completion, the guard returns the command’s exit code after confirming cleanup. A deadline stop with confirmed cleanup returns 124. Owner loss or unconfirmed cleanup returns 125. These guarantees apply to the Windows backend.
 
 [↑ Back to Contents](#contents)
 
