@@ -570,7 +570,7 @@ The [Windows x64 suite at `6ff995d`](https://github.com/WikdSolvemProbler/proces
 
 On [Windows 11 Arm64 at `6ff995d`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46920015905/job/143598545396), all 329 library and 178 integration tests passed, including owner loss, slow descendant cleanup and all four G38 groups. Six integration cases also passed without the test feature. The installer selected the native archive and the x64 fallback as expected. Interactive desktop checks were outside this run. B76 skipped its optional comparison with a previous binary.
 
-On an [enrolled x64 Linux VM](tests/benchmark/README.md#linux-short-commands-2-december-2026-utc), both ordinary modes propagated all eight short-command exits. Median elapsed time was 6.87 ms for Manual, 7.51 ms for Auto and 2.32 ms for GNU timeout. Both modes were slower in all eight blocks. This sample does not establish tail performance.
+In the [Windows p95 comparison](tests/benchmark/README.md#windows-p95-rankings), the guard ranked first for successful timeout cleanup in both original launch contexts. Short-command rankings changed across sessions. On [enrolled x64 Linux](tests/benchmark/README.md#short-command-p95-on-the-revised-helper), the guard returned all 512 expected short-command exits. GNU timeout was faster at p95. Manual and Auto were statistically unresolved.
 
 The following results and logs belong to the v0.5.0 release of 4 November 2026.
 

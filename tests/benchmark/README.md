@@ -40,6 +40,36 @@ Both callers subsequently verified refusal of a missing executable. The observer
 
 To reproduce the tables, extract the [Linux data](../evidence/linux-ordinary-request-capture-20261201.zip) and run `python -I -B short/analyze.py` with a finite deadline. The `short` folder includes ordered observations, SHA-256 identities, both consumers and the timing probe. The first comparison uses Rust `Instant`. The diagnostic uses `CLOCK_BOOTTIME` for every offset, in nanoseconds. Its seven columns mark native preflight entry, authorization entry and return, first stop selection, then completion of the payload, reaper and intake waits. These are observations, not kernel exit timestamps. All 16 recorded timelines were ordered and reconciled to elapsed time. Lowercase arms disable recording and use −1 for absent offsets.
 
+### Short-command p95 on the revised helper
+
+At [`bc3c4df`](https://github.com/WikdSolvemProbler/process-tree-guard/commit/bc3c4df50aabd6cbeede6a6fe3bf12aabc48ce2e), GNU timeout was faster at p95 than both enrolled modes on each command. All 1,024 launches produced the expected exit code and left no child for the caller to wait on. Direct execution is a timing control. The three guarded operations have different protection contracts.
+
+| x64 Linux, 128 per arm | Direct, ms | Fastest to slowest guarded operations, p95 ms | Manual / Auto place |
+|---|---:|---|---|
+| `true`, exit 0 | 1.63 | GNU timeout 4.32 < Manual 8.63 < Auto 9.42 | 2 / 3 |
+| `false`, exit 1 | 1.60 | GNU timeout 3.89 < Manual 9.80 < Auto 9.98 | 2 / 3 |
+
+| Difference of p95s, ms | Estimate | Paired 95% interval | Adjusted interval |
+|---|---:|---|---|
+| Exit 0, Manual − timeout | 4.31 | [3.45, 5.95] | [3.10, 6.45] |
+| Exit 0, Auto − timeout | 5.10 | [3.49, 6.13] | [3.19, 6.79] |
+| Exit 0, Manual − Auto | −0.78 | [−1.77, 1.02] | [−2.37, 1.51] |
+| Exit 1, Manual − timeout | 5.91 | [4.12, 7.26] | [3.83, 8.27] |
+| Exit 1, Auto − timeout | 6.09 | [4.06, 7.99] | [3.56, 8.72] |
+| Exit 1, Manual − Auto | −0.18 | [−2.16, 1.65] | [−3.88, 2.34] |
+
+The design was fixed before execution. One fresh VM used the same caller context, endpoints and limits as the shorter comparison, with no phase probe. Each of 32 rounds shuffled eight balanced orders (seed 61695). Each command had four blocks per round. The 122nd ordered value defines p95, leaving six higher observations per arm. Each of 20,000 draws sampled 16 adjacent circular pairs of rounds jointly across arms (seed 61696). The last column uses Bonferroni adjustment for nominal 95% coverage across six contrasts. The guard modes cannot be distinguished at p95. The intervals describe this VM session and are sensitive to the small number of upper-tail observations.
+
+### Startup and helper validation
+
+In a separate diagnostic build from `ef8a46e`, all 32 Manual calls succeeded. Sixteen recorded the existing clock sample before `execve`. The median fraction of elapsed time before that point was 68.7%. The within-launch intervals to that point, from there to first stop selection, and from selection to return had medians of 6.974, 1.744 and 1.370 ms. These include scheduling. In three launches, the helper began creating the boundary process before the caller recorded its return from authorization. The replay excludes that overlapping return from the sequential timeline. Median paired recording cost was +1.252 ms. Both arms used four extra helper clock samples and a larger private receipt. These timings cannot apportion the unmodified guard’s delay.
+
+The Linux helper had ten ELF program headers. The revised parser reads them in one batch on the held file after validating the table bounds. For larger tables the limit is 16 entries per batch. It still rejects interpreters, missing loadable segments and short reads. A transient short read can refuse a larger request. Tests with stable inputs matched the original parser at both sides of the batch boundary, including a truncated record after an interpreter.
+
+In a new VM, both parsers read the same held helper. All 24 balanced blocks favored batching. Median time per warmed validation fell from 2.165 to 0.402 µs. The median paired reduction was 81.30% (block range 74.18–87.88%). Each arm had 128 warmups, then 256 checks per block. Acceptance required at least 20 wins, a median paired reduction of at least 5%, and passing the input checks. All 32 subsequent commands and the final missing-executable refusal passed. An earlier diagnostic consumer failed to link before testing. No whole-command or tail improvement is established by this parser comparison.
+
+Extract the [Linux package](../evidence/linux-ordinary-request-capture-20261201.zip) and run `python -I -B short/tail/analyze.py` under a finite deadline. That folder contains ordered elapsed observations in ns, source overlays, binary hashes and the replay for these three independent VM sessions. The probes were confined to diagnostic builds. Each VM verified an empty protected cgroup and exited without forced cleanup.
+
 ## Linux ordinary request preparation, 1 December 2026 UTC
 
 The Linux caller writes the program arguments and environment into a sealed file before starting the helper. The change batches short records in 1 KiB of existing scratch space. The native comparison timed request capture and descriptor close in one x86-64 GNU/Linux VM. Both implementations produced identical sealed bytes, decoded arguments, environment, descriptor flags and final offsets. Both refused the oversized input.
@@ -136,7 +166,98 @@ The latency rows below were measured on the Windows x64 CI build at `a26ddbf`. T
 
 The guard had the lowest median and p95 for successful two-second timeout cleanup in both contexts. Nuewframe had the lowest fast-workload median in both. Both floor-control comparisons exceeded the preregistered 5% tolerance, and 23 of 144 parent-process resource comparisons missed the rank criterion, all on CPU. The campaign verdict is **incomplete** with 39 standing findings.
 
-The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `fcf96850505614911ab139b1dae677a5a0fdd507d3f2365bccc2a621c7ba7385`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
+The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `8bb78cf8defb5ff512d37e1b810c207ee818bdfec8617248bfeab5d7e8d83883`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
+
+### Windows p95 rankings
+
+G is process-tree-guard, S is SysPrims, P is ProcessKit and N is Nuewframe. Each cell lists eligible rivals from fastest to slowest in milliseconds. G’s place is descriptive. The original four-way run at `a26ddbf` used guard supervision. The endpoint includes the controller’s own work, including survivor checks on timeout, and excludes subsequent Job drainage.
+
+| Original workload | Context | n per eligible arm | Ordered p95, ms | G place |
+|---|---|---:|---|---:|
+| fast | DETACHED | 90 | N 81.50 < S 207.96 < G 210.82 < P 280.76 | 3/4 |
+| kill | DETACHED | 90 | G 2512.91 < S 2550.26 < P 2629.67 | 1/3 |
+| fast | NO_WINDOW | 90 | S 177.38 < G 264.71 < N 339.27 < P 417.27 | 2/4 |
+| kill | NO_WINDOW | 90 | G 2536.90 < S 2616.44 < P 2649.26 | 1/3 |
+
+Nuewframe left a descendant alive before the outer drain in 90/90 two-second timeouts and 12/12 scale trials in each context. Its cleanup success count was zero in those cells. Its elapsed times remain in the data but have no eligible time rank. Short-command ranks retain post-endpoint outer drainage.
+
+<details>
+<summary>Uncertainty in the original four-way comparison</summary>
+
+The controller shuffled individual slots globally. Equal repetition numbers do not identify contemporaneous pairs. The following sensitivity analysis uses order statistics 80 and 90 for each arm’s p95. Under independent, stationary sampling within each arm, binomial coverage exceeds 97.5% per arm. Subtracting opposite endpoints gives at least 95% coverage per difference. The host conditions do not establish the sampling assumptions. These bounds are unpaired and do not cover all contrasts simultaneously.
+
+| Workload / context | Rival | G minus rival p95, ms | Conditional bounds, ms |
+|---|---|---:|---|
+| fast / DETACHED | N | 129.32 | [-149.74, 352.78] |
+| fast / DETACHED | S | 2.86 | [-562.73, 345.35] |
+| fast / DETACHED | P | -69.94 | [-477.18, 230.59] |
+| kill / DETACHED | S | -37.36 | [-477.98, 1116.92] |
+| kill / DETACHED | P | -116.77 | [-435.68, 1085.01] |
+| fast / NO_WINDOW | S | 87.33 | [-572.26, 285.94] |
+| fast / NO_WINDOW | N | -74.56 | [-245.43, 285.85] |
+| fast / NO_WINDOW | P | -152.56 | [-468.13, 159.09] |
+| kill / NO_WINDOW | S | -79.54 | [-669.07, 384.02] |
+| kill / NO_WINDOW | P | -112.36 | [-699.92, 387.03] |
+
+</details>
+
+| Short-command session | Context | n per arm | Ordered p95, ms | G place | G minus rival, paired 95% interval, ms |
+|---|---|---:|---|---:|---|
+| Guard supervision, off | DETACHED | 128 | N 47.16 < G 48.48 | 2/2 | +1.32 [−5.08, +5.22] |
+| Guard supervision, on | DETACHED | 128 | N 45.69 < G 46.10 | 2/2 | +0.41 [−5.25, +5.05] |
+| Independent, off | DETACHED | 128 | G 90.45 < N 97.46 | 1/2 | −7.01 [−15.44, +10.61] |
+| Independent, on | DETACHED | 128 | N 88.45 < G 106.15 | 2/2 | +17.70 [−11.06, +30.87] |
+| Independent, off | NO_WINDOW | 128 | G 145.92 < S 166.96 | 1/2 | −21.05 [−38.68, +9.00] |
+| Independent, on | NO_WINDOW | 128 | G 138.50 < S 148.81 | 1/2 | −10.31 [−21.57, +0.32] |
+| Flags, no new group | DETACHED | 192 | G 37.62 < N 39.77 | 1/2 | −2.15 [−7.17, +3.55] |
+| Flags, new group | DETACHED | 192 | N 38.84 < G 43.89 | 2/2 | +5.05 [−2.61, +9.92] |
+| Flags, no new group | NO_WINDOW | 192 | N 56.89 < G 60.03 | 2/2 | +3.14 [−2.50, +9.70] |
+| Flags, new group | NO_WINDOW | 192 | G 58.12 < N 58.16 | 1/2 | −0.04 [−20.73, +4.41] |
+
+On and off refer to the external observer. The first six rows use the published executable. The flags comparison used `faad7cf`. Intervals use the original paired block resampling within each session. No interval demonstrates superiority, and spanning zero does not establish equivalence.
+
+<details>
+<summary>Sparse workloads and diagnostic samples</summary>
+
+For three or twelve observations the nearest-rank p95 is the largest single value. There is no defensible population ranking or finite two-sided distribution-free 95% interval for p95. Malformed inputs can elicit different behavior across tools. These are timings of the recorded responses only. All measured scale trials presented the required number of distinct descendants.
+
+| Original workload | Context | n per arm | Ordered sample maximum, ms | G place |
+|---|---|---:|---|---:|
+| deep-4 | DETACHED | 3 | S 2177.69 < G 2189.42 < P 2640.74 | 2/3 |
+| deep-40 | DETACHED | 3 | G 2256.71 < S 2261.51 < P 2373.49 | 1/3 |
+| empty-command | DETACHED | 3 | N 15.04 < G 24.37 < P 32.51 < S 45.93 | 2/4 |
+| malformed-timeout | DETACHED | 3 | S 14.38 < N 19.29 < P 32.88 < G 121.18 | 4/4 |
+| non-unicode-argument | DETACHED | 3 | N 21.98 < G 23.20 < S 32.83 < P 611.39 | 2/4 |
+| nonexistent-program | DETACHED | 3 | G 20.31 < N 21.11 < S 21.95 < P 184.01 | 1/4 |
+| out-of-range-timeout | DETACHED | 3 | G 18.96 < N 40.13 < S 50.52 < P 89.35 | 1/4 |
+| over-long-argument | DETACHED | 3 | G 40.52 < N 50.94 < S 55.00 < P 246.12 | 1/4 |
+| wide-72 | DETACHED | 3 | S 2233.23 < G 2311.20 < P 2619.20 | 2/3 |
+| wide-8 | DETACHED | 3 | P 2265.19 < G 2433.70 < S 2454.14 | 2/3 |
+| deep-4 | NO_WINDOW | 3 | G 2259.85 < P 2367.04 < S 2372.35 | 1/3 |
+| deep-40 | NO_WINDOW | 3 | P 2418.48 < S 2470.06 < G 2577.66 | 3/3 |
+| empty-command | NO_WINDOW | 3 | N 53.73 < P 53.86 < G 59.44 < S 360.90 | 3/4 |
+| malformed-timeout | NO_WINDOW | 3 | G 38.30 < N 40.54 < S 61.89 < P 67.77 | 1/4 |
+| non-unicode-argument | NO_WINDOW | 3 | G 33.59 < S 52.72 < P 214.90 < N 547.74 | 1/4 |
+| nonexistent-program | NO_WINDOW | 3 | S 63.82 < N 109.21 < G 179.24 < P 510.34 | 3/4 |
+| out-of-range-timeout | NO_WINDOW | 3 | G 47.52 < N 100.51 < P 133.00 < S 387.06 | 1/4 |
+| over-long-argument | NO_WINDOW | 3 | G 60.58 < N 67.33 < S 105.19 < P 329.58 | 1/4 |
+| wide-72 | NO_WINDOW | 3 | P 2330.85 < S 2508.32 < G 2720.14 | 3/3 |
+| wide-8 | NO_WINDOW | 3 | S 2580.01 < P 2673.16 < G 2676.19 | 3/3 |
+
+| Separate diagnostic | Context | n per arm | Ordered sample maximum, ms | G place |
+|---|---|---:|---|---:|
+| fast | NO_WINDOW | 12 | G 107.60 < S 124.34 < P 137.24 | 1/3 |
+| wide-72 | NO_WINDOW | 12 | G 2466.53 < P 2674.21 | 1/2 |
+
+</details>
+
+Extract `analysis/ranks.py` from the [Windows data](../evidence/windows-current-competitors-a26ddbf-20261201.zip). Run it with Python and the ZIP path as its only argument under a finite deadline. It calculates the eligible original ranks and conditional bounds and reads the paired contrasts from the separate sessions. macOS has no qualified guard or comparative timing sample.
+
+#### Matched Windows scale comparison
+
+The original cells were too small to rank cleanup at p95. The [x64 Windows release at `ef8a46e`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46928102425) competes against the published ProcessKit and SysPrims executables. The subject limit is two seconds. The headless fixture, survivor checker, four-CPU affinity, allowed streams and elapsed-time bracket are unchanged. Each session uses a hidden, independent supervisor and a fresh Windows Job for every launch. An incorrect exit, missing distinct descendant, survivor, overdue slot or unverified drain stops the session. An incomplete session has no rank.
+
+The 72-child design was set in-session before execution. The remaining six sessions are specified here before launch. Each session has 90 triplets in 15 shuffled sets of the six permutations of guard, ProcessKit and SysPrims. Seeds 729501 and 729502 specify wide-72 in NO_WINDOW and DETACHED order. Seeds 729601–729606 specify wide-8 detached, wide-8 no window, deep-40 no window, deep-40 detached, deep-4 detached and deep-4 no window, respectively. At 90 per arm p95 is the 86th ordered value. Each of 20,000 draws uses 15 joint circular runs of six adjacent triplets (seed plus 50). Report interpolated percentile intervals at 95% per contrast and Bonferroni-adjusted nominal 95% for the two families of four and twelve contrasts. Also report time after wait return and the exact slot at p95. No equivalence conclusion, selective repeat or pooling across sessions.
 
 ### DETACHED short-command timing
 
