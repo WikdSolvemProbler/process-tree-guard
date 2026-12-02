@@ -110,14 +110,35 @@ pub(super) fn run_ordinary(
 ) -> Result<OrdinaryRun, String> {
     let invocation = OriginalInvocation::capture(mode, seconds).map_err(|e| format!("{e:?}"))?;
     let path = CString::new(resolved_program.as_bytes()).map_err(|e| e.to_string())?;
-    let args = argv.iter()
-        .map(|arg| CString::new(arg.as_os_str().as_bytes()))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| e.to_string())?;
-    if args.is_empty() {
+    if argv.is_empty() {
         return Err("ordinary Linux requires argv[0]".into());
     }
-    let mut pointers: Vec<_> = args.iter().map(|arg| arg.as_ptr()).collect();
+    // Include one terminator per argument, even for empty arguments.
+    let mut size = argv.len();
+    for arg in argv {
+        let bytes = arg.as_os_str().as_bytes();
+        if bytes.contains(&0) {
+            // Preserve CString's original error and byte offset on invalid input.
+            CString::new(bytes).map_err(|e| e.to_string())?;
+        }
+        size = size.checked_add(bytes.len()).ok_or("ordinary Linux argument bytes exceed addressable memory")?;
+    }
+    let mut args = Vec::new();
+    args.try_reserve_exact(size).map_err(|e| e.to_string())?;
+    for arg in argv {
+        args.extend_from_slice(arg.as_os_str().as_bytes());
+        args.push(0);
+    }
+    // Only take pointers once the backing bytes are complete. Neither buffer
+    // is mutated or dropped during the synchronous native call.
+    let mut pointers = Vec::new();
+    let slots = argv.len().checked_add(1).ok_or("too many ordinary Linux arguments")?;
+    pointers.try_reserve_exact(slots).map_err(|e| e.to_string())?;
+    let mut offset = 0;
+    for arg in argv {
+        pointers.push(args[offset..].as_ptr().cast::<c_char>());
+        offset += arg.as_os_str().as_bytes().len() + 1;
+    }
     pointers.push(ptr::null());
     let owners: Vec<_> = invocation.pidfds().iter().map(AsRawFd::as_raw_fd).collect();
     let identities: Vec<_> = invocation.metadata().identities.iter().map(|entry| OwnerIdentity {

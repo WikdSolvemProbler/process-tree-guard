@@ -52,11 +52,20 @@ This comparison measured warmed request preparation. Individual-call p95 and ful
 
 ### Linux argument preparation
 
-**Prospective comparison with `ba550eb`.** The ordinary Linux adapter converts each Unix argument to a C string. Compare this with storing all validated bytes and their terminators together. In both versions a null pointer ends the table. The static x86-64 Linux driver includes the exact conversion blocks in one Rust 1.88 executable. Check argument bytes, the sentinel and malformed inputs before timing. Measure preparation and destruction of the buffers with the live table passed to `black_box`. Exclude owner capture, native launch and cleanup.
+The ordinary Linux adapter now validates argument bytes in order, copies them into one buffer and builds the pointer table after the final write. The native caller copies the arguments into its sealed request. The change met all four [adoption criteria](https://github.com/WikdSolvemProbler/process-tree-guard/blob/845c8e2d062f56b916eca8eeaecd921a68e7d392/tests/benchmark/README.md#linux-argument-preparation) against `ba550eb`. Execution time for the complete command and individual-call p95 were outside the comparison.
 
-Run one warmup and 32 measured blocks. Randomize four inputs per block and balance ABBA with BAAB for each input. Use 32,768 calls per chunk for one short argument, 16,384 for four arguments with two adjacent empty entries and non-UTF-8 bytes, 128 for 1,024 arguments of 32 bytes each and 2,048 for one 32 KiB argument. Keep every timing. Compute geometric means of paired block ratios and percentile intervals from 16,000 joint circular resamples of four consecutive blocks. Assess order and chronological quarters. Use nominal 95% Bonferroni coverage across four inputs. To adopt the change, the upper bound on percentage time change must be ≤−5% for both multi-argument inputs and ≤+2% for both single-argument inputs. Require complete checks, clean retirement and an enrolled public API roundtrip with adjacent empty arguments and non-UTF-8 bytes. This comparison cannot establish whole-command speed or tail latency.
+| Input | Original / packed ns per call | Time change and interval (%) | Faster blocks |
+| --- | ---: | ---: | ---: |
+| 1 short | 38.46 / 23.66 | -37.63 [-39.10, -33.69] | 31/32 |
+| 4 mixed | 67.26 / 35.64 | -47.06 [-47.42, -46.69] | 32/32 |
+| 1,024 × 32 bytes | 12810.55 / 4208.59 | -66.97 [-67.19, -66.75] | 32/32 |
+| 1 × 32 KiB | 1738.23 / 1633.24 | -7.03 [-9.88, -4.91] | 31/32 |
 
-SHA-256 of the candidate adapter, timing executable and replay script, respectively, are `f5cbb4a629763835a1fd4343860d2be6681832d631cc813a2c944ba7c3dbad1f`, `2a7dccf1c54d2800cd2f65e08fed0ee47b1dafc1a37f2a73bab6ab59146fe050` and `9114e3c285eddbf03537ac1539a867dd90fa892dc16989008b5b4c2c22a11104`.
+One offline x86-64 Linux VM ran both conversion blocks in a static Rust 1.88 executable (optimization level 2, fat LTO, one codegen unit). Timing covered preparation and release of the buffers. The first numeric column reports medians of block averages. The change is the geometric mean of paired block ratios minus one. Both orders and all quarters favored the packed version. The intervals use 16,000 joint circular resamples of four consecutive blocks, with nominal 95% Bonferroni coverage across four inputs. All 528 chunks are retained, including 16 warmups.
+
+Both blocks produced the same argument bytes, null sentinel and errors for an empty vector or embedded null bytes. In a separate enrolled Auto run the payload received three empty arguments, two adjacent, and one argument containing byte `0xff`. It consumed 18 bytes and EOF. Both streams matched, the API returned `Exited(7)` and all seven original pidfds signaled exit. Neither VM needed fallback cleanup. The temporary Auto consumer and helper SHA-256 values were `e2ed369f09899162acbb6a8961e7ad88ae95b06c8317ba96c300d2ed9bf1ca2c` and `fdacf4616403e3ea948bcff1329af3d9d86dc51dbb851355eb10d2f96eac745e`.
+
+Extract the [Linux data](../evidence/linux-ordinary-request-capture-20261201.zip) and run `python -I -B argv/analyze.py` under a finite deadline to reproduce `argv/results.json`. The timing source is `argv/argv.rs`. Ordered CSV fields are block (0 is warmup), input (0–3 in table order), chunk, packed flag, calls and elapsed nanoseconds. The preregistration pins the adapter, executable and analysis hashes.
 
 ### Linux process-identity comparison
 
