@@ -462,11 +462,13 @@ covers compilation, downstream linkage, emitted-code inspection and package
 contents. A [separate extracted-package build](tests/evidence/linux-ordinary-cargo-package-20261127-summary.json)
 used the published source. It packaged with `--no-verify`, then verified the
 archive contents, rebuilt the extracted library offline with the lockfile, and
-linked a public API consumer without executing it. A [separate native case](tests/evidence/linux-x64-ordinary-public-api-deadline-20261127-summary.json)
-then used that consumer in a fresh offline x86-64 GNU/Linux VM with an explicitly
-enrolled caller. Its Manual deadline expired with a detached descendant, and
-the original caller reported `Outcome::TimedOut`. The fixture verified
-termination of the original processes and retirement of the held cgroup.
+linked a public API consumer. The [enrolled deadline case](tests/evidence/linux-x64-ordinary-public-api-deadline-20261127-summary.json)
+also passed with the [consumer and helper built at `9cee0f9`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46808648127)
+in a fresh offline x86-64 Linux VM. With a 12-second deadline, the caller
+reported `Outcome::TimedOut` and exited 124. From fixture release, the observer
+joined the caller at 12.004 seconds and recorded retirement at 12.008 seconds.
+All seven original process descriptors, including the detached descendant's,
+signaled exit. The cgroup was removed without fallback cleanup.
 Additional enrolled native cases cover [owner loss](tests/evidence/linux-x64-ordinary-public-api-owner-loss-20261127-summary.json), [natural exit 124](tests/evidence/linux-ordinary-public-api-natural124-20261128-summary.json), and [a missing executable](tests/evidence/linux-ordinary-public-api-exec-refused-20261128-summary.json). The missing-executable case returned `Outcome::ExecRefused(2)` and left the caller with `ECHILD`, while its owner remained live and the held cgroup emptied before fallback.
 The [earlier single Manual deadline case](tests/evidence/linux-x64-ordinary-library-deadline-20261127-summary.json)
 used a different caller build. Broader runtime contexts, general helper
@@ -476,7 +478,7 @@ installation, default Linux dispatch and performance remain unqualified.
 
 The 1 December Windows comparison preserved all 1,940 historical slots and 1,024 independently supervised short-command trials. With the observer off, the guard’s median was 9.14 ms lower than SysPrims in NO_WINDOW mode and 1.42 ms higher than Nuewframe in DETACHED mode. Neither p95 comparison established a winner. The report includes uncertainty, failures and instructions for replaying the published measurements. [Windows benchmark results](tests/benchmark/README.md#short-commands-with-independent-windows-job-supervision)
 
-The Windows x64 suite at `bf53b23` recorded 649 passes, four skips and zero failures. An earlier 64-command concurrency failure remains unexplained. The test now reports the native error for every mismatched exit. [CI run and artifacts](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46736783844)
+The Windows x64 suite at `9cee0f9` recorded 650 passes, four skips and zero failures. An earlier 64-command concurrency failure remains unexplained. The test now reports the native error for every mismatched exit. [CI run and artifacts](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46808648127)
 
 Results of the release test run for 0.5.0, Wednesday, 04NOV2026. The logs are attached to the v0.5.0 release.
 
