@@ -1725,8 +1725,13 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
         use std::cell::{Cell, RefCell};
         let start = Instant::now();
         let deadline = start + Duration::from_secs(5);
+        // Hosted x64 G38 returned these header counts and byte length from
+        // the guard's own Job. Its preceding accounting values were not logged.
+        let g38 = MemberCaptureFailure::IncompleteList {
+            assigned: 1, listed: 0, returned_bytes: 16, accounting: None,
+        };
         for injected in [None, Some(MemberCaptureFailure::Query { win32_error: 6 }),
-            Some(MemberCaptureFailure::BudgetExpired)] {
+            Some(MemberCaptureFailure::BudgetExpired), Some(g38)] {
             let clock = Cell::new(start);
             let order = RefCell::new(Vec::new());
             let mut buffer = Vec::new();
@@ -1747,9 +1752,11 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
                     }
                     let header_bytes = 2 * std::mem::size_of::<u32>();
                     let header = words.as_mut_ptr().cast::<u32>();
-                    unsafe { header.write(1); header.add(1).write(1); }
+                    let listed = u32::from(injected != Some(g38));
+                    unsafe { header.write(1); header.add(1).write(listed); }
+                    // Scratch contents beyond the listed count carry no PID identity.
                     words[header_bytes / std::mem::size_of::<usize>()] = 42;
-                    Ok(header_bytes + std::mem::size_of::<usize>())
+                    if listed == 0 { Ok(16) } else { Ok(header_bytes + std::mem::size_of::<usize>()) }
                 });
                 capture_job_members(ids, &mut retained, fault, |id| {
                     order.borrow_mut().push("retain");
@@ -1768,9 +1775,14 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
             } else {
                 assert_eq!(order, ["accounting", "list", "kill"]);
                 assert!(retained.is_empty());
-                assert!(!finalize_cleanup(Ok(124), CleanupObservation {
-                    member_capture_failure: captures, ..cleanup_observation()
-                }).1);
+                // Model the later zero count and the already-signaled original child.
+                for code in [0, 124] {
+                    let (result, confirmed) = finalize_cleanup(Ok(code), CleanupObservation {
+                        member_capture_failure: captures, ..cleanup_observation()
+                    });
+                    assert!(!confirmed);
+                    assert!(result.unwrap_err().message().contains(&format!("original run result: exit code {code}")));
+                }
             }
         }
     }
