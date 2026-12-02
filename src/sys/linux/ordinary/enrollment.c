@@ -114,13 +114,23 @@ static int fixed_static_elf(int fd, const struct stat *metadata) {
         return -ENOEXEC;
     }
     int loadable = 0;
-    for (unsigned int i = 0; i < elf.e_phnum; ++i) {
-        Elf64_Phdr segment;
-        const off_t offset = (off_t)(elf.e_phoff + i * sizeof(segment));
-        result = read_exact_at(fd, &segment, sizeof(segment), offset);
-        if (result < 0) return result;
-        if (segment.p_type == PT_INTERP) return -ENOEXEC;
-        if (segment.p_type == PT_LOAD) loadable = 1;
+    Elf64_Phdr segments[16];
+    for (unsigned int i = 0; i < elf.e_phnum;) {
+        unsigned int count = elf.e_phnum - i;
+        if (count > sizeof(segments) / sizeof(*segments)) count = sizeof(segments) / sizeof(*segments);
+        const off_t offset = (off_t)(elf.e_phoff + i * sizeof(*segments));
+        const size_t bytes = count * sizeof(*segments);
+        const ssize_t got = pread(fd, segments, bytes, offset);
+        if (got < 0) return -errno;
+        if ((size_t)got > bytes) return -EPROTO;
+        /* A complete earlier interpreter record takes precedence over a
+           truncated later record. Never accept a short batch. */
+        for (size_t j = 0; j < (size_t)got / sizeof(*segments); ++j) {
+            if (segments[j].p_type == PT_INTERP) return -ENOEXEC;
+            if (segments[j].p_type == PT_LOAD) loadable = 1;
+        }
+        if ((size_t)got != bytes) return -EPROTO;
+        i += count;
     }
     return loadable ? 0 : -ENOEXEC;
 }
