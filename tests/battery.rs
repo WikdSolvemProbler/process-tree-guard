@@ -1030,11 +1030,11 @@ fn b130_library_run_by_a_caller_whose_parent_has_already_exited() {
     let _serial = serial();
     let mut checks = Checks::new("library parent gone");
     let dir = TempDir::new("bl-");
-    // The starter exits at once; its child makes the library call a second later and so
-    // has no parent to watch. Both calls would otherwise run a minute.
-    let start = |result: &Path| {
+    // The caller observes the requested state of the original starter before
+    // invoking the library. Dropping our handle alone cannot prove release.
+    let start = |result: &Path, state: &str| {
         let mut starter = quiet_command(testkit());
-        starter.args(["spawn-quiet", "default", "0", testkit(), "lib-run", &text(result), "30", "1", testkit(), "sleep", "60"])
+        starter.args(["lib-starter", testkit(), &text(result), state])
             .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         starter.spawn().expect("start the starter")
     };
@@ -1042,7 +1042,7 @@ fn b130_library_run_by_a_caller_whose_parent_has_already_exited() {
     // While another process still holds the parent's record (this test keeps its handle), the parent
     // can be opened and is already signalled: the command is ended at once and the call returns 125.
     let held = dir.join("held.txt");
-    let mut starter = start(&held);
+    let mut starter = start(&held, "held");
     let exited = wait_limited(&mut starter, 20).is_some();
     let outcome = published(&held, 20.0);
     checks.check("B130", "the parent has exited but its record is still held: the call returns 125 at once, without running the command to its end",
@@ -1052,7 +1052,7 @@ fn b130_library_run_by_a_caller_whose_parent_has_already_exited() {
     // Once nothing holds the record, Windows no longer knows the parent, and the call reports the
     // Windows error 87 text, as the program did in 1.x.
     let freed = dir.join("freed.txt");
-    let mut starter = start(&freed);
+    let mut starter = start(&freed, "freed");
     let exited = wait_limited(&mut starter, 20).is_some();
     drop(starter);
     let outcome = published(&freed, 20.0);

@@ -595,6 +595,35 @@ fn started_at(id: u32) -> Option<u64> {
     }
 }
 
+/// B130 must distinguish a signaled parent from a PID Windows can no longer
+/// open. Close each probe before sleeping so the probe cannot pin the parent.
+fn await_starter(id: u32, born: u64, freed: bool) -> Result<(), String> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let ready = unsafe {
+            let handle = OpenProcess(0x0010_1000, 0, id); // synchronize and query limited information
+            if handle.is_null() {
+                let code = GetLastError();
+                if !freed || code != 87 { return Err(format!("parent probe failed with {code}")); }
+                true
+            } else {
+                let (mut created, mut exit, mut kernel, mut user) = (0, 0, 0, 0);
+                let read = GetProcessTimes(handle, &mut created, &mut exit, &mut kernel, &mut user);
+                let waited = WaitForSingleObject(handle, 0);
+                let closed = CloseHandle(handle);
+                if read == 0 || closed == 0 || !matches!(waited, 0 | 258) {
+                    return Err("cannot verify parent handle".into());
+                }
+                if created != born { return Err("starter PID was reused".into()); }
+                !freed && waited == 0
+            }
+        };
+        if Instant::now() >= deadline { return Err("parent state deadline expired".into()); }
+        if ready { return Ok(()); }
+        sleep(Duration::from_millis(20));
+    }
+}
+
 /// The path of the file of the process `id`, in lower case; empty when it cannot be read.
 fn image_of(id: u32) -> String {
     unsafe {
@@ -1066,12 +1095,30 @@ pub(crate) fn main() {
                 sleep(Duration::from_millis(20));
             }
         }
+        "lib-starter" => {
+            need(rest, 3, "lib-starter KIT RESULT held|freed");
+            let id = std::process::id();
+            let born = started_at(id).expect("read starter creation time");
+            let state = format!("{}:{}:{}", rest[2], id, born);
+            let _child = start(OsStr::new(&rest[0]),
+                &["lib-run", &rest[1], "30", &state, &rest[0], "sleep", "60"],
+                fixture_creation_flags("default"), true);
+        }
         "lib-run" => {
-            // The library call `run`, made after DELAY seconds, so the caller can decide
-            // whether this process's parent is still there; the outcome is published.
+            // Ordinary callers supply a delay. B130 supplies the starter's
+            // state, PID and creation time. The library still checks its own parent.
             need_at_least(rest, 4, "lib-run RESULT SECONDS DELAY PROGRAM [ARGS...]");
-            let (limit, delay) = (seconds(&rest[1]), seconds(&rest[2]));
-            pause(delay);
+            let limit = seconds(&rest[1]);
+            if let Some((state, identity)) = rest[2].split_once(':') {
+                assert!(matches!(state, "held" | "freed"));
+                let (id, born) = identity.split_once(':').expect("starter identity");
+                if let Err(reason) = await_starter(id.parse().unwrap(), born.parse().unwrap(), state == "freed") {
+                    publish(Path::new(&rest[0]), &format!("fixture {reason}"));
+                    return;
+                }
+            } else {
+                pause(seconds(&rest[2]));
+            }
             let outcome = match process_tree_guard::run(&rest[3..], limit) {
                 Ok(code) => format!("ok {}", code),
                 Err(error) => format!("error {}", error),
