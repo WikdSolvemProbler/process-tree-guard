@@ -60,7 +60,7 @@ At the deadline, the guard closes the job and Windows ends every process in it.
 
 ## Quick start
 
-**1. Install.** The installer selects the native Windows build for x86-64 or Arm64. On Arm64 it uses an x64 ZIP only when the release lacks an Arm64 ZIP and Windows supports x64 emulation. It verifies the archive and its files, sets up automatic mode, and adds the programs to your PATH. For supported install paths, it writes hook templates for detected coding agents under the installation’s `hooks` folder. Merge the desired template into your agent’s settings to enable it.
+**1. Install.** The installer selects the native Windows build for x86-64 or Arm64. On Arm64 it uses an x64 ZIP only when the release lacks an Arm64 ZIP and Windows supports x64 emulation. It verifies the archive and its files, sets up automatic mode, and places its `bin` directory first on your User PATH. For supported install paths, it writes hook templates for detected coding agents under the installation’s `hooks` folder. Merge the desired template into your agent’s settings to enable it.
 
 Download the installer, read it if you like, then run it:
 
@@ -69,7 +69,7 @@ irm https://raw.githubusercontent.com/WikdSolvemProbler/process-tree-guard/main/
 .\install.ps1
 ```
 
-To select a different install directory, set `$env:PTG_ROOT` before running the script. A relative path starts at PowerShell’s current filesystem location.
+To select a different install directory, set `$env:PTG_ROOT` before running the script. A relative path starts at PowerShell’s current filesystem location. Set `$env:PTG_NO_PATH = "1"` to manage PATH yourself. After relocating, open a new terminal and run `Get-Command process-tree-guard, ptg` to check which programs your shell selects. Hooks configured with an absolute path need the updated template.
 
 Or in one line. Warning: some antivirus tools flag a downloaded script piped straight into PowerShell; use the two steps above if yours does.
 

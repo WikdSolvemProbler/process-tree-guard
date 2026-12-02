@@ -17,7 +17,7 @@
 #    deadline role's automatic copy, and POLICY.md stands at the root, one folder above both.
 #    Short names (ptg.exe and ptg-auto.exe) are installed beside the full program when the
 #    release carries ptg.exe.
-# 4. Adds bin\ to the user's PATH (skipped when $env:PTG_NO_PATH is set; $env:PTG_ROOT moves the install).
+# 4. Places bin\ first on the user's PATH (skipped when $env:PTG_NO_PATH is set; $env:PTG_ROOT moves the install).
 # 5. Finds the coding agents on this machine (Claude Code, Cursor, Codex, Antigravity, Meta Muse Code) and
 #    writes each one's hook configuration, with this machine's paths, to hooks\ under the
 #    install folder. It does not edit any agent's own settings; it prints where to merge each file.
@@ -40,6 +40,19 @@ if ($provider.Name -ne "FileSystem") { throw "PTG_ROOT must be a filesystem path
 $root = [IO.Path]::GetFullPath($root)
 if (-not $env:PTG_NO_PATH -and $root.Contains(";")) {
     throw "PTG_ROOT cannot contain a semicolon when adding the installation to PATH. Set PTG_NO_PATH or choose a different directory."
+}
+if (-not $env:PTG_NO_PATH -and $root.Contains("%")) {
+    # A literal percent sign can start a substitution in an expandable PATH.
+    $environment = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("Environment")
+    if ($environment) {
+        try {
+            if ($environment.GetValueNames() -contains "Path" -and $environment.GetValueKind("Path") -eq "ExpandString") {
+                throw "PTG_ROOT contains a percent sign and your User PATH expands variables. Set PTG_NO_PATH or choose a different directory."
+            }
+        } finally {
+            $environment.Dispose()
+        }
+    }
 }
 $bin = Join-Path $root "bin"
 $libexec = Join-Path $root "libexec"
@@ -221,12 +234,45 @@ try {
     }
     Write-Host "Installed process-tree-guard $version to $root"
 
-    # 4. PATH.
-    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-    $parts = @($userPath -split ";" | Where-Object { $_ })
-    if (-not $env:PTG_NO_PATH -and $parts -notcontains $bin) {
-        [Environment]::SetEnvironmentVariable("Path", (($parts + $bin) -join ";"), "User")
-        Write-Host "Added $bin to your PATH. Open a new terminal to use it."
+    # 4. Put this installation before older User PATH installations.
+    if (-not $env:PTG_NO_PATH) {
+        if (-not ('ProcessTreeGuard.Installer.UserEnvironment' -as [type])) {
+            Add-Type -Namespace ProcessTreeGuard.Installer -Name UserEnvironment -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+private static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr wParam,
+    string lParam, uint flags, uint timeout, out IntPtr result);
+
+public static void NotifyChange()
+{
+    // HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG.
+    IntPtr result;
+    SendMessageTimeout(new IntPtr(0xffff), 0x1a, IntPtr.Zero, "Environment", 2, 1000, out result);
+}
+'@
+        }
+
+        # Keep references such as %USERPROFILE% expandable across upgrades.
+        $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("Environment")
+        try {
+            $userPath = $key.GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            $kind = if ($null -eq $userPath) { [Microsoft.Win32.RegistryValueKind]::String } else { $key.GetValueKind("Path") }
+            if ($kind -notin @("String", "ExpandString")) { throw "User PATH is not a registry string." }
+            $parts = @($bin)
+            if ($userPath) {
+                $parts += @($userPath -split ";" | Where-Object {
+                    -not [string]::Equals($_.TrimEnd('\'), $bin, [StringComparison]::OrdinalIgnoreCase)
+                })
+            }
+            $updated = $parts -join ";"
+            $changed = -not [string]::Equals($userPath, $updated, [StringComparison]::Ordinal)
+            if ($changed) { $key.SetValue("Path", $updated, $kind) }
+        } finally {
+            $key.Dispose()
+        }
+        if ($changed) {
+            [ProcessTreeGuard.Installer.UserEnvironment]::NotifyChange()
+            Write-Host "Placed $bin first on your User PATH. Open a new terminal to use it."
+        }
     }
 
     # 5. Hook configuration for the coding agents found on this machine.
