@@ -462,25 +462,51 @@ covers compilation, downstream linkage, emitted-code inspection and package
 contents. A [separate extracted-package build](tests/evidence/linux-ordinary-cargo-package-20261127-summary.json)
 used the published source. It packaged with `--no-verify`, then verified the
 archive contents, rebuilt the extracted library offline with the lockfile, and
-linked a public API consumer. Four [existing consumers](tests/linux/ordinary)
-ran in separate offline x86-64 Linux VMs with enrolled callers. All four
-consumers and their shared helper from [build `9cee0f9`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46808648127)
-matched the [build at `dcbc844`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46812213236) byte for byte.
+linked a public API consumer. Each case below ran once in a fresh offline
+x86-64 Linux VM with an enrolled caller. The four [Manual consumers](tests/linux/ordinary)
+and their helper from [build `9cee0f9`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46808648127)
+matched [CI at `7c2441a`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46819291221)
+byte for byte. The two Auto consumers and their matching helper were
+cross-compiled separately from the library at `7c2441a`.
 
 | Case | Library outcome | Consumer exit code | Original pidfds signaling exit on first poll |
 | --- | --- | ---: | ---: |
-| 12-second deadline | `TimedOut` | 124 | 7 of 7 |
-| Owner exit | `OwnerEnded` | 126 | 7 of 7 |
-| Command returns 124 | `Exited(124)` | 124 | 7 of 7 |
-| Executable missing | `ExecRefused(2)` | 125 | 1 of 1 (caller) |
+| Manual, 12-second deadline | `TimedOut` | 124 | 7 of 7 |
+| Manual, parent exits | `OwnerEnded` | 126 | 7 of 7 |
+| Manual, command returns 124 | `Exited(124)` | 124 | 7 of 7 |
+| Manual, executable missing | `ExecRefused(2)` | 125 | 1 of 1 (caller) |
+| Auto, command returns 7 | `Exited(7)` | 7 | 7 of 7 |
+| Auto, higher ancestor exits | `OwnerEnded` | 126 | 7 of 7 |
 
 The observer checked each consumer's chosen exit code and the library outcome
 it printed. The library distinguishes timeout
 from a natural exit of 124. In the deadline case, the observer joined the
 caller 12.004 seconds after fixture release and recorded retirement at
-12.008 seconds. Every cgroup and VM retired without fallback cleanup.
-Each case ran once. Broader runtime contexts, general helper installation,
-default Linux dispatch and comparative performance remain unqualified.
+12.008 seconds. Auto preserved an empty argument, a non-UTF-8 argument,
+18 input bytes followed by EOF, and both output streams byte for byte.
+In the ancestor-loss case the immediate parent stayed alive through cleanup.
+Every cgroup and VM retired without fallback cleanup. Broader runtime
+contexts, general helper installation, default Linux dispatch and comparative
+performance remain unqualified.
+
+<details>
+<summary>Auto build and observation details</summary>
+
+The two private consumers used Rust 1.88 with a 12-second deadline.
+The observer held the caller, intake, boundary, watchdog, reaper, payload
+and detached descendant by pidfd. On the guest boot clock, it joined the
+caller 1.690 ms after joining the higher ancestor and recorded retirement
+6.520 ms after that ancestor join. These intervals are between observations
+in one run. The exact process exit times are unknown. Raw VM logs stay
+private.
+
+| Auto executable | SHA-256 |
+| --- | --- |
+| Stream and argument consumer | `da0a833309a5cc9852a20913f5162704c7fa8c70ad7a00bcff0d525c96d7b894` |
+| Ancestor-loss consumer | `b33df6d622d730235023f7446ef5e26a224b80320ceb1fdebde22d74ede70931` |
+| Shared helper | `fdacf4616403e3ea948bcff1329af3d9d86dc51dbb851355eb10d2f96eac745e` |
+
+</details>
 
 Earlier builds have separate records for [timeout](tests/evidence/linux-x64-ordinary-public-api-deadline-20261127-summary.json), [owner loss](tests/evidence/linux-x64-ordinary-public-api-owner-loss-20261127-summary.json), [natural exit 124](tests/evidence/linux-ordinary-public-api-natural124-20261128-summary.json) and [exec refusal](tests/evidence/linux-ordinary-public-api-exec-refused-20261128-summary.json).
 
@@ -488,7 +514,7 @@ Earlier builds have separate records for [timeout](tests/evidence/linux-x64-ordi
 
 The 1 December Windows comparison preserved all 1,940 historical slots and 1,024 independently supervised short-command trials. With the observer off, the guard’s median was 9.14 ms lower than SysPrims in NO_WINDOW mode and 1.42 ms higher than Nuewframe in DETACHED mode. Neither p95 comparison established a winner. The report includes uncertainty, failures and instructions for replaying the published measurements. [Windows benchmark results](tests/benchmark/README.md#short-commands-with-independent-windows-job-supervision)
 
-The Windows x64 suite at `dcbc844` recorded 650 passes, four skips and zero failures. An earlier 64-command concurrency failure remains unexplained. The test now reports the native error for every mismatched exit. [CI run and artifacts](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46812213236)
+The Windows x64 suite at `7c2441a` recorded 650 passes, four skips and zero failures. An earlier 64-command concurrency failure remains unexplained. The test now reports the native error for every mismatched exit. [CI run and artifacts](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46819291221)
 
 Results of the release test run for 0.5.0, Wednesday, 04NOV2026. The logs are attached to the v0.5.0 release.
 
