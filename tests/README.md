@@ -163,14 +163,13 @@ $shell = (Get-Command powershell.exe -CommandType Application).Source
 python -I -S -B .\campaign\windows_slot_job.py --run 7200 $shell -NoProfile -NonInteractive -File .\run.ps1 -TerminalPopups Disabled
 ```
 
-Start this command in the suite folder from a terminal outside every benchmarked product. The independent controller gives the whole run a two-hour Windows Job deadline. The command above disables terminal popups. An interactive invocation of `run.ps1` asks once and defaults to disabled after 15 seconds. Pass `-TerminalPopups Enabled` to opt in explicitly.
+Start this command in the suite folder from a terminal outside every benchmarked product. The independent controller gives the whole run a two-hour Windows Job deadline. The Windows campaign checks the live original ancestor chain before running product probes or scoring slots. A retired or reused parent ends the observed chain. An unresolved live ancestor or a benchmark product in the chain causes admission to fail. Use this independent launch for new runs. The legacy laptop command refuses new live runs because its protocol requires product supervision. Its archived runs can still be audited and replayed. The command above disables terminal popups. An interactive invocation of `run.ps1` asks once and defaults to disabled after 15 seconds. Pass `-TerminalPopups Enabled` to opt in explicitly.
 
 In disabled mode the Windows campaign binds its driver and slot roots to a nonvisible window station, and refuses before the first slot if it cannot verify that context. The run manifest records this choice under `windows_terminal_popup_mode`. The suite still tests real console behavior in dedicated fixtures and keeps the `NO_WINDOW` and `DETACHED` slot flags. Startup visibility for independently launched descendants remains under the program that launches them.
 
 Ordinary campaign payloads use `testkit-headless.exe`, a Windows-subsystem entry point for the same TestKit workload code. It receives the redirected streams without automatically allocating a console. The console-subsystem `testkit.exe` remains the fixture for explicit console tests. The workload executable and subsystem are benchmark inputs; results from different fixture builds remain separate.
 
-For a tree at a non-default path, name the tree that the build built:
-`.\run.ps1 -Tree <folder the build built>`.
+For a tree at a non-default path, append `-Tree <folder the build built>` to the bounded command above.
 The run executes the full campaign first.
 The campaign is the reference plan as configured: 1,940 slots — 36 control + 224 warmup + 1,680 measured.
 The measurement argument sets the size, not a quota.

@@ -4444,6 +4444,48 @@ class AdmissionTests(unittest.TestCase):
             tmp, "no-staging-record.json")
         return config
 
+    def test_windows_campaign_refuses_product_ancestor_before_version_probes(self):
+        from contextlib import nullcontext, redirect_stderr
+        from pathlib import Path
+        from types import SimpleNamespace
+        import harness as harness_mod
+
+        own = os.getpid()
+        parent = own + 1
+        product = Path("process-tree-guard.exe")
+        controller = Path("python.exe")
+        inventory = SimpleNamespace(
+            entries=lambda **_: ({own: SimpleNamespace(parent_pid=parent),
+                                  parent: SimpleNamespace(parent_pid=0)}, 300),
+            open_exact=nullcontext,
+            is_alive=lambda _: True,
+            identity=lambda pid: (controller, 200) if pid == own else (product, 100),
+            snapshot_identity=mock.Mock(),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "campaign.json")
+            out = os.path.join(tmp, "out")
+            with open(path, "w", encoding="utf-8") as stream:
+                json.dump({}, stream)
+            args = SimpleNamespace(config=path, out=out, seed=None, reduced=None, run_id=None)
+            windows_os = mock.Mock(wraps=os, name="windows_os")
+            windows_os.name = "nt"
+            def check(config):
+                harness_mod.check_windows_campaign_ancestry(config, inventory)
+
+            with (mock.patch.object(harness_mod, "os", windows_os),
+                  mock.patch.object(harness_mod, "admit_windows_campaign", side_effect=check),
+                  mock.patch.object(harness_mod, "arm_versions") as versions,
+                  mock.patch.object(harness_mod, "run_slot") as slot,
+                  redirect_stderr(io.StringIO()) as stderr):
+                self.assertEqual(harness_mod._run_campaign(args, None, None),
+                                 harness_mod.EXIT_ADMISSION_FAILURE)
+            self.assertIn("live benchmark product in Windows campaign ancestry", stderr.getvalue())
+            versions.assert_not_called()
+            slot.assert_not_called()
+            self.assertFalse(os.path.exists(out))
+
+
     def test_matching_identities_are_admitted(self):
         import harness as harness_mod
         with tempfile.TemporaryDirectory() as tmp:

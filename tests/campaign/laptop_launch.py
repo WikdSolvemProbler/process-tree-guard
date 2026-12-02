@@ -513,6 +513,9 @@ def command(args):
         manifest = verify_live_manifest(args.manifest, args.approved_sha)
         print(json.dumps({"manifest_sha256": args.approved_sha, "native_ready": manifest["native_ready"]}))
         return 0
+    if args.command in ("execute", "worker") and os.name == "nt":
+        raise ValueError("legacy live laptop campaign requires product ancestry. "
+                         "Use the independent Windows Job launch in tests/README.md.")
     if args.command == "execute":
         return execute(args.manifest, args.approved_sha)
     manifest = load_manifest(args.manifest, args.approved_sha)

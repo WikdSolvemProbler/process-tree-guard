@@ -155,6 +155,7 @@ import re
 import sys
 from contextlib import ExitStack
 from datetime import datetime, timezone
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -169,6 +170,13 @@ from runner import run_slot             # noqa: E402
 
 PRODUCT_ARMS = ("guard", "processkit", "nuewframe", "sysprims")
 COMPETITOR_ARMS = ("processkit", "nuewframe", "sysprims")
+WINDOWS_BENCHMARK_IMAGES = frozenset({
+    "process-tree-guard.exe", "process-tree-guard-auto.exe",
+    "process-tree-guard-deadline.exe", "process-tree-guard-deadline-auto.exe",
+    "process-tree-guard-contain.exe", "process-tree-guard-gate.exe",
+    "process-guard.exe", "process-guard-auto.exe", "ptg.exe", "ptg-auto.exe",
+    "processkit-cli.exe", "sysprims.exe", "nuewframe.exe",
+})
 
 # Distinct non-zero exit for a pre-flight admission refusal: the
 # campaign did not run at all (an infrastructure outcome, named),
@@ -3031,6 +3039,73 @@ def _pricing_for_render(config, probe_records):
     return pricing
 
 
+def check_windows_campaign_ancestry(config, inventory):
+    """Refuse live product ancestors using one original process snapshot."""
+    products = set()
+    for arm in PRODUCT_ARMS:
+        executable = _arm_executable(config, arm)
+        if isinstance(executable, str) and os.path.isfile(executable):
+            path = Path(executable)
+            # The synthetic plan invokes our interpreter with the in-tree arm stub.
+            templates = config["arms"][arm].get("templates") or {}
+            fast = templates.get("fast") or []
+            stub = Path(__file__).resolve().with_name("stubs.py")
+            synthetic = (path.samefile(sys.executable) and len(fast) >= 2
+                         and Path(fast[0]).resolve() == stub and fast[1] == "arm-fast")
+            if not synthetic:
+                products.add(inventory.image_digest(path))
+
+    snapshot, child_created = inventory.entries(capture_upper=True)
+    current = os.getpid()
+    visited = set()
+    with ExitStack() as handles:
+        while current:
+            if current in visited:
+                raise ValueError("Windows campaign ancestor chain contains a cycle")
+            visited.add(current)
+            entry = snapshot.get(current)
+            if entry is None:
+                if current == os.getpid():
+                    raise ValueError("Windows campaign controller missing from process snapshot")
+                return
+            try:
+                handle = handles.enter_context(inventory.open_exact(current))
+                if not inventory.is_alive(handle):
+                    return
+                image, created = inventory.identity(handle)
+            except OSError:
+                if current != os.getpid() and current not in inventory.entries():
+                    return
+                raise
+            if created > child_created and current != os.getpid():
+                # A recycled parent PID belongs to a generation that could
+                # not have created the child currently held by this walk.
+                return
+            inventory.snapshot_identity(entry, image, created, child_created)
+            if current != os.getpid():
+                name = image.name.casefold()
+                if (name in WINDOWS_BENCHMARK_IMAGES
+                        or (products and inventory.image_digest(image) in products)):
+                    raise ValueError(f"live benchmark product in Windows campaign ancestry: {image.name}")
+            child_created = created
+            current = entry.parent_pid
+
+
+def admit_windows_campaign(config):
+    inventory_dir = Path(__file__).resolve().parent / "observer-laptop-185-001"
+    sys.path.insert(0, str(inventory_dir))
+    try:
+        import inventory_gate
+        if Path(inventory_gate.__file__).resolve().parent != inventory_dir:
+            raise ValueError("Windows process inventory module is not from the campaign")
+        check_windows_campaign_ancestry(config, inventory_gate)
+    except (ImportError, OSError, ValueError) as error:
+        raise ValueError(f"{error}. Start outside every benchmark product using a finite "
+                         "independent Windows Job (see tests/README.md).") from error
+    finally:
+        sys.path.pop(0)
+
+
 def cmd_run(args, *, laptop=None):
     with ExitStack() as resources:
         popup_mode = None
@@ -3055,6 +3130,11 @@ def _run_campaign(args, laptop, popup_mode):
     try:
         raw_config = _read_config_bytes(config_path)
         config = _parse_config(config_path, raw_config)
+        if os.name == "nt":
+            if laptop is not None:
+                raise ValueError("legacy live laptop campaign requires product ancestry. "
+                                 "Use the independent Windows Job launch in tests/README.md.")
+            admit_windows_campaign(config)
         if has_sysprims_fast_workload(config) and any(
                 name.upper() == "RUST_LOG" for name in os.environ):
             raise ValueError(

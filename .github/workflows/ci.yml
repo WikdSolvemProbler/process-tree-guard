@@ -376,7 +376,7 @@ jobs:
             'test_guard_families.NegativeControlTests.test_missing_binary_raises_binary_missing'
           )
           $skips = @($cases | Where-Object outcome -CEQ 'skip' | ForEach-Object test)
-          $expectedCount = 653
+          $expectedCount = 654
           if ($index.certificates -ne $expectedCount -or $index.tree_sha -cne $env:GITHUB_SHA -or
               $cases.Count -ne $expectedCount -or @($cases.test | Sort-Object -Unique).Count -ne $expectedCount -or
               ($cases | Where-Object { $_.run_id -cne $index.run_id -or $_.tree_sha -cne $env:GITHUB_SHA }) -or
