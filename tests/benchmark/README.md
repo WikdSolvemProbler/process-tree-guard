@@ -21,6 +21,25 @@ The public reduced report has a short, offline reproduction procedure with its v
 
 The November 17 Windows capture is available as a numerical replay with every recorded slot. [Replay the Windows measurements](../evidence/windows-campaign-20261117/README.md)
 
+## Linux short commands, 2 December 2026 UTC
+
+Both enrolled modes returned the correct status and took longer than GNU `timeout` in all eight blocks. One single-threaded caller ran `true` or `false` four times each per arm on an offline Ubuntu 24.04 x64 VM with two virtual CPUs and 1,536 MiB RAM. The guard used the public API at [`6ff995d`](https://github.com/WikdSolvemProbler/process-tree-guard/commit/6ff995dccdaaa60e8093fa71e6e0a9564dc2b4f6). The controls have different cleanup and owner guarantees.
+
+| Caller operation | Median ms | Min–max ms | Median paired difference vs GNU timeout, ms |
+|---|---:|---:|---:|
+| Direct | 0.995 | 0.903–1.757 | — |
+| GNU timeout | 2.325 | 2.074–3.935 | — |
+| Manual | 6.874 | 5.846–7.701 | +4.406 |
+| Auto | 7.510 | 6.368–15.557 | +4.987 |
+
+The first launch was Auto and was its slowest. All 32 slots are included. The order balances positions and adjacent arms within blocks for each exit code. Elapsed time runs from before dispatch to the returned outcome, including command construction and wait for the controls. The guard and GNU timeout had two-second limits. Direct execution shared the outer finite VM supervision. A subsequent `waitid` returned `ECHILD` after every command.
+
+A second fresh VM used the same helper and a diagnostic caller with recording on or off. All 32 commands passed. In all eight recorded Manual calls, the largest interval ran from return of the startup authorization call to first stop selection (median 5.105 ms). It includes further guarded startup, scheduling, execution and exit observation. Stop selection to API return took a median 1.271 ms. The paired median with recording minus without was +0.041 ms for Manual and +1.388 ms for Auto. Auto exceeded the prespecified ±0.5 ms sensitivity screen. Neither estimate proves equivalence. The two VMs cannot apportion the GNU timeout gap or establish a p95 ranking.
+
+Both callers subsequently verified refusal of a missing executable. The observer joined the original caller and verified an empty protected cgroup in each VM. It did not independently hold every short-lived descendant. One preparation stopped before boot on an existing file. Neither VM needed forced cleanup.
+
+To reproduce the tables, extract the [Linux data](../evidence/linux-ordinary-request-capture-20261201.zip) and run `python -I -B short/analyze.py` with a finite deadline. The `short` folder includes ordered observations, SHA-256 identities, both consumers and the timing probe. The first comparison uses Rust `Instant`. The diagnostic uses `CLOCK_BOOTTIME` for every offset, in nanoseconds. Its seven columns mark native preflight entry, authorization entry and return, first stop selection, then completion of the payload, reaper and intake waits. These are observations, not kernel exit timestamps. All 16 recorded timelines were ordered and reconciled to elapsed time. Lowercase arms disable recording and use −1 for absent offsets.
+
 ## Linux ordinary request preparation, 1 December 2026 UTC
 
 The Linux caller writes the program arguments and environment into a sealed file before starting the helper. The change batches short records in 1 KiB of existing scratch space. The native comparison timed request capture and descriptor close in one x86-64 GNU/Linux VM. Both implementations produced identical sealed bytes, decoded arguments, environment, descriptor flags and final offsets. Both refused the oversized input.
@@ -48,7 +67,7 @@ The ordinary Linux caller now batches argument and environment entries using all
 
 Both implementations used GCC 13.3.0 and the Cargo production object flags, including `-O2`. One unprivileged x86-64 Linux VM completed all 1,572,864 timed captures. Each time column is the median of 24 block means. The percentages use paired within-block ratios and 10,000 circular resamples of four consecutive blocks. The typical input cleared its 2% improvement threshold and all other inputs cleared their 2% non-regression limits. Counts came from separate untimed functions. Both arms produced identical sealed bytes and decoded records, preserved descriptor flags and offsets, and rejected oversized input. Two host setup failures occurred before either arm ran. The sampled VM exited naturally.
 
-This comparison measured warmed request preparation. Individual-call p95 and full command latency remain unmeasured. To replay the paired effects and write counts, extract the archive and run `python3 -I -B capacity/analyze.py capacity/observations.txt` under an independent deadline. The `capacity` directory contains the sources, schedule, ordered times and build identity. [Preregistered criteria](https://github.com/WikdSolvemProbler/process-tree-guard/blob/45bcb8767532843c0e73dc2bb3b54aae84065358/tests/benchmark/README.md#preregistered-request-buffer-comparison) · [Request-capture data and replay](../evidence/linux-ordinary-request-capture-20261201.zip)
+This comparison measured warmed request preparation. This component comparison did not measure individual-call p95 or full command latency. To replay the paired effects and write counts, extract the archive and run `python3 -I -B capacity/analyze.py capacity/observations.txt` under an independent deadline. The `capacity` directory contains the sources, schedule, ordered times and build identity. [Preregistered criteria](https://github.com/WikdSolvemProbler/process-tree-guard/blob/45bcb8767532843c0e73dc2bb3b54aae84065358/tests/benchmark/README.md#preregistered-request-buffer-comparison) · [Request-capture data and replay](../evidence/linux-ordinary-request-capture-20261201.zip)
 
 ### Linux argument preparation
 
