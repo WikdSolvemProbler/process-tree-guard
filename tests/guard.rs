@@ -197,6 +197,22 @@ fn run_named(exe: &str, args: &[&str], input: Option<&[u8]>) -> Out {
     exec_with(command, Opts { input: input.map(|i| i.to_vec()), ..Opts::default() })
 }
 
+fn shell_failures(exe: &str) -> Vec<String> {
+    let mut failures = Vec::new();
+    for (shell, command) in [
+        ("powershell", "Write-Output 'guard-ok'"),
+        ("bash", "printf 'guard-ok\n'"),
+        ("cmd", "echo guard-ok"),
+    ] {
+        let result = run_named(exe, &["--timeout", "20", "--shell", shell, "--command-b64", &base64(command.as_bytes())], None);
+        let marker_seen = result.out().contains("guard-ok");
+        if result.code != 0 || !marker_seen {
+            failures.push(format!("{shell} exit {} marker_seen={marker_seen} stderr={:?}", result.code, result.err().trim()));
+        }
+    }
+    failures
+}
+
 #[test]
 fn g29_to_g33_both_names_behave_identically() {
     let mut checks = Checks::new("both program names");
@@ -227,16 +243,8 @@ fn g29_to_g33_both_names_behave_identically() {
             none.code == 125 && bogus.code == 125 && help.code == 0 && help.out().contains("--timeout"),
             format!("none {} bogus {} help {}", none.code, bogus.code, help.code));
 
-        let mut shells_ok = true;
-        let mut detail = String::new();
-        for (shell_name, command) in [("powershell", "Write-Output 'guard-ok'"), ("bash", "printf 'guard-ok\n'"), ("cmd", "echo guard-ok")] {
-            let result = run_named(&exe, &["--timeout", "20", "--shell", shell_name, "--command-b64", &base64(command.as_bytes())], None);
-            if result.code != 0 || !result.out().contains("guard-ok") {
-                shells_ok = false;
-                detail = format!("{} exit {} {}", shell_name, result.code, result.err().trim());
-            }
-        }
-        checks.check("G33", &format!("{}: PowerShell, Git Bash and cmd payloads run", name), shells_ok, detail);
+        let failures = shell_failures(&exe);
+        checks.check("G33", &format!("{}: PowerShell, Git Bash and cmd payloads run", name), failures.is_empty(), failures.join(" | "));
     }
     checks.finish();
 }
@@ -301,16 +309,8 @@ fn g35_to_g38_deadline_role_behaves_as_the_full_command() {
                 none.code == 125 && bogus.code == 125 && zero.code == 125 && help.code == 0 && help.out().contains("--timeout"),
                 format!("none {} bogus {} zero {} help {}", none.code, bogus.code, zero.code, help.code));
 
-            let mut shells_ok = true;
-            let mut detail = String::new();
-            for (shell_name, command) in [("powershell", "Write-Output 'guard-ok'"), ("bash", "printf 'guard-ok\n'"), ("cmd", "echo guard-ok")] {
-                let result = run_named(&exe, &["--timeout", "20", "--shell", shell_name, "--command-b64", &base64(command.as_bytes())], None);
-                if result.code != 0 || !result.out().contains("guard-ok") {
-                    shells_ok = false;
-                    detail = format!("{} exit {} {}", shell_name, result.code, result.err().trim());
-                }
-            }
-            checks.check("G38", &format!("{}: PowerShell, Git Bash and cmd payloads run", label), shells_ok, detail);
+            let failures = shell_failures(&exe);
+            checks.check("G38", &format!("{}: PowerShell, Git Bash and cmd payloads run", label), failures.is_empty(), failures.join(" | "));
 
             // The containment rules belong to the engine, so each program must hold them alike.
             let tricky = ["a b", "quote\"inside", "trail\\", "", "back\\\\slash \"mix\"", "\u{fc}n\u{ef}code"];

@@ -165,7 +165,19 @@ The observer-off comparison was primary. Each cell contains 128 trials, so its p
 
 Across chronological quarters, observer-off guard-minus-rival median differences were +0.91, −0.30, −4.51 and +3.70 ms in DETACHED. In NO_WINDOW they were −5.41, −4.99, −25.24 and −8.74 ms. Each quarter had 32 slots per arm. The data package also reports results by within-block position and the immediately preceding trial.
 
-**Where slow launches spent time.** In the slowest observed DETACHED guard trial (slot 268, 150.39 ms), 61.52 ms elapsed before the guard process existed. The next 15.25 ms preceded relay creation, the relay lived for 30.16 ms, and 30.93 ms elapsed between relay exit and guard exit. The harness observed the exit 3.33 ms later and ended timing after another 9.19 ms. In the slowest observed NO_WINDOW guard trial (slot 142, 287.30 ms), 110.42 ms preceded guard creation and 60.10 ms followed the harness wait. These are decompositions of individual launches. The original historical tail trials lack those timestamps.
+**Where slow launches spent time.** Each column follows the slowest observer-on launch for that tool and mode. Times are milliseconds. The root is the guard or rival executable. Process creation and exit come from the held process handles. Wait return and capture end are separate harness observations.
+
+| Stage | DETACHED guard #268 | DETACHED Nuewframe #190 | NO_WINDOW guard #142 | NO_WINDOW SysPrims #234 |
+| --- | ---: | ---: | ---: | ---: |
+| Capture start to root creation | 61.52 | 27.06 | 110.42 | 82.10 |
+| Root creation to relay creation | 15.25 | 57.64 | 55.93 | 51.41 |
+| Relay lifetime | 30.16 | 62.67 | 34.28 | 20.72 |
+| Relay exit to root exit | 30.93 | 2.79 | 20.98 | 10.49 |
+| Root exit to harness wait return | 3.33 | 2.64 | 5.59 | 2.76 |
+| Wait return to capture end | 9.19 | 40.94 | 60.10 | 23.20 |
+| **End to end** | **150.39** | **193.73** | **287.30** | **190.67** |
+
+All four timelines reconcile before rounding. Among the seven slowest DETACHED launches per tool, relay lifetime had the largest point estimate in five guard launches and six Nuewframe launches. In NO_WINDOW, root creation to relay creation had the largest estimate in three of five complete guard timelines and five of six complete SysPrims timelines. The seventh SysPrims launch lacked a confirmed helper exit. Stage uncertainty can change their ordering. The original historical tail trials lack these timestamps. [Ordered observations and clock bounds](../evidence/windows-current-competitors-a26ddbf-20261201.zip)
 
 DETACHED yielded 128/128 complete observed timelines per tool, including every tail trial. Four of six observer-effect intervals exceeded the prespecified limits. NO_WINDOW yielded 115/128 complete guard timelines and 116/128 complete SysPrims timelines, including five and six of the seven slowest, respectively. All six observer-effect checks missed their limits. Neither comparison identifies a production function whose repair would improve unobserved tail latency.
 
@@ -173,7 +185,9 @@ DETACHED yielded 128/128 complete observed timelines per tool, including every t
 
 ### Windows cleanup diagnostic at `5ea5bf9`
 
-In hosted check G38 at `325f6fa`, the command exited 0 and the guard returned 125. The Job query reported one assigned process and listed none. A later query reported an empty Job. The missing process could not be identified. In 128 local direct-command controls, both immediate queries listed the one remaining process. In 32 separate controls that allowed up to 120 ms for retirement, the remaining member was a verified Windows console host in every case and all 32 exited naturally. The diagnostic at `5ea5bf9` reports the earlier Job accounting values on an incomplete list and retains the cleanup refusal. [Original CI failure](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46753625719/job/143023121449) · [Candidate CI](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46758178978)
+In hosted check G38 at `325f6fa`, the `cmd` payload exited 0 and the guard returned 125. The Job query reported one assigned process and listed none. A later query reported an empty Job. The omitted process remains unidentified. G38 kept only its last shell failure, so the original log cannot establish how PowerShell and Bash fared in that group. All four G38 groups passed in each of the next five main-branch CI runs through `89a0c64`. [Original failure](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46753625719/job/143023121449) · [Fifth subsequent run](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46787893109/job/143142491660)
+
+In 128 local direct-command controls, both immediate queries listed the one remaining process. In 32 separate controls that allowed up to 120 ms for retirement, the remaining member was a verified Windows console host in every case and all 32 exited naturally. The diagnostic at `5ea5bf9` reports the preceding Job accounting when the list is incomplete. G33 and G38 now record each failed shell's exit code, stdout marker check, and stderr in execution order. [Diagnostic CI](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46758178978)
 
 The registered comparison against `a4155ed` completed 151 of 512 timed launches under independent Windows Jobs. All 151 returned 0 and matched both output streams. Nine NO_WINDOW trials needed drainage after timing (four baseline, five candidate). Before launch 152, Windows denied replacement of the shared executable path (error 5). The file holder is unknown. The remaining 360 slots were never attempted. The stopping rule leaves the diagnostic's median and p95 overhead unresolved. The archive includes the ordered roster, raw elapsed values, direct-command controls, build hashes and replay. [Benchmark data](../evidence/windows-current-competitors-a26ddbf-20261201.zip) · [Issue #7](https://github.com/WikdSolvemProbler/process-tree-guard/issues/7)
 
