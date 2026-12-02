@@ -271,6 +271,25 @@ Static used 32 KiB less median peak working set in both modes. Median parent cyc
 
 After extracting the [data](../evidence/windows-current-competitors-a26ddbf-20261201.zip), run `python -I -B runtime/analyze.py` under a finite deadline and compare its output with `runtime/results.json`. The package includes the capture script, build identities, order and numerical records. Each line of `runtime/records.jsonl` contains the schedule index, relative admission time (ns), available MiB, AC state, outcome, exit code, two stream checks, elapsed ms, launch and wait offsets (ns), parent CPU ms, peak working set (bytes), cycles, pre-drain count, forced-drain flag and final count. Site, order, quarter and tail indices are in the replay output.
 
+### Windows launch mode and command entry
+
+The previous comparison placed 16.71 of the 17.07 ms average context difference between launch and wait return. In earlier separate observer-on runs, guard creation to payload creation averaged 15.18 ms in DETACHED and 46.98 ms in NO_WINDOW across 128 and 115 complete traces respectively. Those unpaired estimates cannot locate the difference relative to guard code entry.
+
+**Primary question.** Does more than half the mean NO_WINDOW minus DETACHED elapsed difference in a temporary measurement build occur between the controller entering native process creation and the first timestamp inside `cli_exit`? This interval includes Windows, scheduling and runtime initialization. The endpoint is after Rust startup and before the guard sets up the command. The result applies only to the measurement build. Offsetting changes in individual stages of the unchanged build remain possible.
+
+Build A from `cddd2ce` and B with the temporary overlay using the same local x64 Rust 1.98.1 compiler and default locked release settings. Use the same relay, deadline, four CPUs, independent Jobs, streams and nonvisible desktop as the runtime comparison. Check stdout during capture and match all stderr bytes after timing for both builds. Only B must append a single record of eleven positive performance-counter values with the original process ID after cleanup. Save relative nanoseconds only. At each admission, check 16 counter reads against enclosing Python monotonic readings with a 10 MHz frequency and best bracket at most 10 µs. Require ordered marks within the original span, exact reconciliation and correct exit and streams. Stop on the first invalid record or host limit from the preceding plan. Retain failures and drainage. No replacement observations.
+
+Use 32 warmups then 24 randomized rounds of eight sites and four cells, balanced as in the runtime comparison, with seed 202612026. The 192 pairs per build target the mean. Tail observations are descriptive. Compute each contrast within a site and round, then average. Use 10,000 circular bootstrap samples of 12 consecutive-round pairs (seed 202612027). Both mean mode gaps must have positive two-sided 95% lower bounds. The 90% intervals for both B minus A mean overheads and their interaction must lie within ±4.2675 ms, one quarter of the previous mode gap. Require the lower 95% bound for the pre-entry increase minus half the elapsed increase in B to exceed 0.05 ms, allowing 50 µs for accumulated clock uncertainty. Otherwise withhold attribution. A positive result still cannot identify one Windows routine or explain the historical competitor gap.
+
+| Input | SHA-256 |
+| --- | --- |
+| overlay.py | `1cb660a34f336ef73892ec9aa0d3dff108f8827a86d0315bf143eaa3d14aeac8` |
+| capture.py | `67af59089a8470bcfdd46b918582b52404183f1bacae9e474b653db6e3078333` |
+| analyze.py | `857fb354195df373892d62601effe78da1424d2ec2608edfe97f7395a478abf7` |
+| A.exe | `af2807e4f261da7e72ddada165848d387c398065d773b861c80795f153542ce4` |
+| B.exe | `8e683dcbe5aa4e2f74cbc1a3515ce79048e93eba770b8dc3c56ac428f03ce8f3` |
+| order | `d6d18c031bdafd72e6151306b1f1e6276262c33fb5d7e4dd6c67368b51fb5354` |
+
 ### Reproduce the follow-up tables
 
 Extract the linked ZIP into a fresh directory. These Linux commands replay the Windows data with Python 3.12 and GNU timeout. The replay reads relative event times and row-local member labels from files. It does not execute either benchmarked tool. On Windows the same Python argument lists work under an independent finite Job controller.
