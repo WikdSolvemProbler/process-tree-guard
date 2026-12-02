@@ -100,7 +100,7 @@ The latency rows below were measured on the Windows x64 CI build at `a26ddbf`. T
 
 The guard had the lowest median and p95 for successful two-second timeout cleanup in both contexts. Nuewframe had the lowest fast-workload median in both. Both floor-control comparisons exceeded the preregistered 5% tolerance, and 23 of 144 parent-process resource comparisons missed the rank criterion, all on CPU. The campaign verdict is **incomplete** with 39 standing findings.
 
-The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `c6c39d2b3e8416b66502c0b0188528974b40d49c938cfd83d8de77027727ba6d`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
+The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `0dc18e0c3c507f60ec15eda2a766340bc7d2206ff744bd6d0974fb4cbc1707b4`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
 
 ### DETACHED short-command timing
 
@@ -273,46 +273,34 @@ After extracting the [data](../evidence/windows-current-competitors-a26ddbf-2026
 
 ### Windows launch mode and command entry
 
-**The diagnostic exceeded the allowed overhead.** The unchanged guard averaged 14.93 ms longer in NO_WINDOW than in DETACHED (95% interval 14.13–15.77 ms). The temporary diagnostic build averaged 15.19 ms longer (14.70–15.69 ms). The stage measurements below describe only the diagnostic build. We withheld attribution to the unchanged guard and left production code untouched. [Preregistered question, thresholds and build hashes](https://github.com/WikdSolvemProbler/process-tree-guard/blob/7ec0c56f92d3f2a0f832d0aca4cf1d7741381ba0/tests/benchmark/README.md#windows-launch-mode-and-command-entry)
+In a paired study on this PC, the unmodified guard averaged **14.79 ms longer in NO_WINDOW** than in DETACHED (95% interval 14.06–15.48). A temporary build that reported timestamps through memory also averaged 14.72 ms longer (13.85–15.46). In that build, **14.46 ms** of the difference occurred between the controller entering native process creation and the first mark in `cli_exit`, before command handling. This includes scheduling and runtime startup. The first mark follows Rust initialization. The launch modes differ in both console and process-group flags.
 
-The paired study used two local MSVC builds of `cddd2ce`, the short relay and the independent Windows controller. All 32 warmups and 768 measured launches passed exit, stream, cleanup and clock checks. The 24 randomized rounds yielded 192 observations per cell. The stages add up within each launch. Their means appear below in milliseconds.
-
-| Interval in the diagnostic build | DETACHED | NO_WINDOW |
+| Mean in the memory-only build (ms) | DETACHED | NO_WINDOW |
 | --- | ---: | ---: |
-| Capture start to native process creation call | 2.11 | 2.25 |
-| Native creation call to first mark inside `cli_exit` | 5.97 | 20.37 |
-| `cli_exit` to payload creation call | 0.51 | 0.52 |
-| Payload creation call to resume | 5.09 | 5.30 |
-| Resume to guard wait result | 8.08 | 7.97 |
-| Guard wait result to final diagnostic mark | 1.13 | 1.20 |
-| Final mark to controller wait return | 1.41 | 1.46 |
-| Controller wait return to timed endpoint | 9.28 | 9.70 |
-| **Elapsed** | **33.58** | **48.77** |
+| Native creation call to `cli_exit` | 6.46 | 20.92 |
+| Console attachment probe | 0.04 | 0.06 |
+| Console cleanup | 1.24 | 1.36 |
+| End to end | 28.41 | 43.13 |
 
-The pre-entry increase was 14.40 ms (95% interval 14.12–14.71). It exceeded half the diagnostic build's elapsed increase by 6.80 ms (6.58–7.02). This interval includes Windows process launch, scheduling and runtime startup. The elapsed difference between the two builds was +6.52 ms in DETACHED (90% interval 6.25–6.79) and +6.78 ms in NO_WINDOW (6.15–7.38). Both exceeded the ±4.2675 ms limit. The difference between those overheads was +0.26 ms (−0.51 to +1.00). The means after controller wait return increased by 6.49 and 6.54 ms respectively. The responsible operation is unknown. The data cannot explain the original competitor p95 gap.
+The paired pre-entry increase exceeded half the elapsed increase by 7.10 ms (95% interval 6.56–7.71), above the 0.05 ms clock allowance. Among the eight longest memory-only launches per mode, pre-entry averaged 9.46 of 42.54 ms in DETACHED and 33.93 of 64.71 ms in NO_WINDOW. These are descriptive means of stages in the same launches. No stage can be assigned a share of the historical 129.32 ms p95 difference between products. We kept the production build and console behavior unchanged.
 
-All measured DETACHED Jobs drained naturally. In NO_WINDOW, 22 unchanged and 23 diagnostic launches required outer Job termination after timing. Two warmups also required drainage. All outer Jobs ended empty. The remaining member identities were unobserved.
+#### Windows diagnostic output and timing
 
-The [archive](../evidence/windows-current-competitors-a26ddbf-20261201.zip) includes the temporary overlay, capture, ordered plan, relative timestamps and replay in `entry/`. The [Windows performance counter](https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps) ran at 10 MHz. Each record's `points_ns` starts at zero. Consecutive differences correspond to the stage names in `analyze.py`. Run `python -I -B entry/analyze.py` under a finite deadline and compare with `entry/results.json`. The replay includes the ten slowest launches per cell. Confidence intervals use 10,000 joint circular resamples of consecutive round pairs. No guard process is needed to reproduce the calculations.
+The first entry experiment at `cddd2ce` exceeded its allowed overhead of ±4.2675 ms in both modes. All 32 warmups and 768 measured slots passed the stream, exit, clock and cleanup checks. The temporary build with timestamped stderr increased mean elapsed time by 6.52 ms in DETACHED and 6.78 ms in NO_WINDOW. The failed gates still stand. [Original plan](https://github.com/WikdSolvemProbler/process-tree-guard/blob/7ec0c56f92d3f2a0f832d0aca4cf1d7741381ba0/tests/benchmark/README.md#windows-launch-mode-and-command-entry) · [Original results](https://github.com/WikdSolvemProbler/process-tree-guard/blob/b1735ea2f5f08918425bf7795bf97f165cc611b8/tests/benchmark/README.md#windows-launch-mode-and-command-entry)
 
-### Windows diagnostic output and timing
+The follow-up at `b1735ea` compared the unmodified local MSVC build (A) with one temporary executable at a shared path (B and C). After cleanup, B and C wrote eleven marks to a new memory buffer. Only B also emitted the same marks on stderr. Every slot included the same controller read and hash steps. The controller checked all stderr bytes after timing and verified B's two records agreed. [Plan, limits and executable hashes](https://github.com/WikdSolvemProbler/process-tree-guard/blob/151d7c967fccac919951ed0154f061e2de9c0d60/tests/benchmark/README.md#windows-diagnostic-output-and-timing)
 
-**Primary question.** Does requesting a late stderr diagnostic increase the mean time from controller wait return to the original elapsed endpoint? The preceding entry study failed its overhead limit. This experiment changes the measurement channel and isolates the extra stderr output in the same executable. The earlier result stands.
+| Extra time with the stderr line, B minus C (ms) | DETACHED | NO_WINDOW |
+| --- | ---: | ---: |
+| Launch to controller wait return | +0.47 | +0.03 |
+| Wait return to timed endpoint, 97.5% interval | +6.82 [6.49, 7.14] | +6.46 [6.05, 6.73] |
+| Within that last interval, in `_observe_output` | +6.79 | +6.46 |
 
-A is the default local MSVC release of `b1735ea`. B and C use the same temporary executable at the same path with the preceding eleven performance-counter marks. Every slot gets a new zeroed session-local memory buffer and an environment entry of constant length. After cleanup, B and C record the marks in that buffer. Only B additionally emits the same marks on stderr. All cells use the same in-bracket stream read and hashing path, timed by two common clock reads. Validate the entire stderr stream after the endpoint, including exact equality of B's two receipts. Bind the receipt to the slot and original process. A must leave its buffer unchanged. Retain and stop on any failure, including incomplete marks, wrong identity, clock disagreement or a host limit. Keep the same headless relay, four CPUs, independent Jobs, private desktop, deadline and clock bounds. No replacements or reruns.
+Both primary intervals cleared zero. The last row includes file access, hashing and scheduling during the call. The particular cause within the call is unknown. **Use the memory-only channel for these stage measurements.** The C minus A mean differences were +0.001 ms [−0.39, +0.38] and −0.070 ms [−1.20, +1.09]. Their interaction was −0.071 ms [−0.93, +0.77]. All three 90% intervals met the ±4.2675 ms limit. This bounds mean elapsed perturbation on this host. Individual stage timings inside A remain unobserved.
 
-Each of 12 randomly mirrored site pairs has one fixed path per executable. After 72 warmups, 12 rounds visit all sites in randomized order for 144 measurements per cell. The six permutations of arm order times two choices of first context give 12 orders, each used once per round and per site. Seed 202612028 sets the schedule. Each paired mean uses the same site and round. For 10,000 circular bootstrap draws, sample six consecutive-round pairs jointly with seed 202612029. The small number of rounds limits precision and generalization. Tails are descriptive.
+All 72 warmups and 864 measured slots passed, with 144 eligible records per cell. Post-timing drainage was needed in 11 warmups and 25, 20 and 13 NO_WINDOW measurements for A, B and C respectively. All measured DETACHED Jobs drained naturally. All ended empty. The remaining outer Job members were unidentified. The 12 rounds limit precision. Intervals use 10,000 joint circular resamples of consecutive round pairs.
 
-Require a positive lower bound in both two-sided 97.5% intervals for B minus C post-wait time. Report the read/hash subinterval and launch-to-wait effect separately. For C alone, apply the [prior entry gates](https://github.com/WikdSolvemProbler/process-tree-guard/blob/7ec0c56f92d3f2a0f832d0aca4cf1d7741381ba0/tests/benchmark/README.md#windows-launch-mode-and-command-entry) against A without alteration. Withhold attribution wherever a gate fails. Even a pass cannot identify one Windows operation or transfer stage estimates to A or earlier trials.
-
-| Input | SHA-256 |
-| --- | --- |
-| overlay.py | `6ff54e1a3141a110f620b4e541b4f9c1c5273d7242747057aea9b14387e8cd8f` |
-| capture.py | `c51d0492ade8701d67088c7b667c95966d8a1307b4b3b26632bbdd56abf23954` |
-| analyze.py | `a9cede8463c748b991dc54c55084f5ec720a9641e1b7f54c5e4bfe2c992c0831` |
-| A.exe | `1de77118cbbecb55e754ef5d05e67e0eb99ae5848d9e4f44da0c7c10a52ff679` |
-| B.exe | `23b92e76454469b24d43b93e4014028f5543d8b2f2c2c0136207b51a31080169` |
-| order | `d2dd566e2f1fe119fd422f09cbcd11dcf746dbdde06848f1e1b267136c42e3ac` |
+The [archive](../evidence/windows-current-competitors-a26ddbf-20261201.zip) retains both studies. Each folder includes the temporary source overlay, build identities, ordered plan, relative timestamps, analysis and results. The [Windows performance counter](https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps) ran at 10 MHz. Consecutive differences in `points_ns` give the stages named by the replay. `read_hash_ns` brackets the controller's output check. Run `python -I -B channel/analyze.py` under a finite deadline and compare with `channel/results.json`. Use `entry/` for the first study.
 
 ### Reproduce the follow-up tables
 
