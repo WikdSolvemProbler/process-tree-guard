@@ -100,7 +100,7 @@ The latency rows below were measured on the Windows x64 CI build at `a26ddbf`. T
 
 The guard had the lowest median and p95 for successful two-second timeout cleanup in both contexts. Nuewframe had the lowest fast-workload median in both. Both floor-control comparisons exceeded the preregistered 5% tolerance, and 23 of 144 parent-process resource comparisons missed the rank criterion, all on CPU. The campaign verdict is **incomplete** with 39 standing findings.
 
-The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `9f10ce8877003902bff9bbf19e3ec0f0983d644e4a6b8e0414dab9c1d5734773`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
+The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `256b3da2f4e26b103724641c3b9dda82beef9aa4736e7b69b64a8524a1920e4f`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
 
 ### DETACHED short-command timing
 
@@ -177,6 +177,19 @@ In hosted check G38 at `325f6fa`, the command exited 0 and the guard returned 12
 
 The registered comparison against `a4155ed` completed 151 of 512 timed launches under independent Windows Jobs. All 151 returned 0 and matched both output streams. Nine NO_WINDOW trials needed drainage after timing (four baseline, five candidate). Before launch 152, Windows denied replacement of the shared executable path (error 5). The file holder is unknown. The remaining 360 slots were never attempted. The stopping rule leaves the diagnostic's median and p95 overhead unresolved. The archive includes the ordered roster, raw elapsed values, direct-command controls, build hashes and replay. [Benchmark data](../evidence/windows-current-competitors-a26ddbf-20261201.zip) · [Issue #7](https://github.com/WikdSolvemProbler/process-tree-guard/issues/7)
 
+### Empty executable name on Windows
+
+The baseline at `e6e4da9` searched PATH and PATHEXT for an empty executable name. The repair returns the existing executable-not-found diagnostic and exit 125 before the first lookup. It preserves empty arguments following a valid executable. [Resolver change](https://github.com/WikdSolvemProbler/process-tree-guard/commit/745a5cd24bff0d9c946a89d15770de9aa666b8fe)
+
+All 576 launches in 48 randomized blocks passed their exact exit and stream checks on one Windows x64 PC. Each locally built MSVC release occupied one fixed, randomly assigned installation directory. The independent controller used a nonvisible desktop and one PATH directory. The intervals below cover the four primary comparisons simultaneously using 10,000 circular moving-block resamples. Negative paired differences favor the repair.
+
+| Empty name | Paired elapsed difference, ms (95% interval) | Paired guard cycles difference (95% interval) | Baseline / repaired p95, ms |
+| --- | ---: | ---: | ---: |
+| DETACHED | -0.26 [-1.05, +0.19] | -265,471 [-1,384,631, +370,958] | 22.36 / 19.20 |
+| NO_WINDOW | +1.19 [-0.19, +3.01] | +83,130 [-1,435,230, +1,096,605] | 47.74 / 55.04 |
+
+The direction of the timing and cycle effects remains unresolved. For valid commands the descriptive paired median elapsed differences for absolute and bare names were +0.70 and -0.37 ms in DETACHED, and -0.31 and +1.97 ms in NO_WINDOW. Every DETACHED trial drained naturally. Every NO_WINDOW trial required independent Job drainage after timing. Each p95 uses 48 observations per arm and context. These results leave the historical successful-command delay and release speed acceptance open. [Ordered data and replay](../evidence/windows-current-competitors-a26ddbf-20261201.zip)
+
 ### Reproduce the follow-up tables
 
 Extract the linked ZIP into a fresh directory. These Linux commands replay the Windows data with Python 3.12 and GNU timeout. The replay reads relative event times and row-local member labels from files. It does not execute either benchmarked tool. On Windows the same Python argument lists work under an independent finite Job controller.
@@ -189,9 +202,10 @@ timeout --kill-after=5s 60s python3.12 -I -S -B detached/replay_timeline.py deta
 timeout --kill-after=5s 30s python3.12 -I -S -B detached/describe_qpc.py detached/observations.jsonl fresh-stages.json
 timeout --kill-after=5s 30s python3.12 -I -S -B analysis/other_results.py
 timeout --kill-after=5s 30s python3.12 -I -S -B diagnostic-cost/analyze.py diagnostic-cost/observations.jsonl diagnostic-cost/manifest.json
+timeout --kill-after=5s 60s python3.12 -I -S -B empty-name/replay.py
 ```
 
-Compare the first three outputs with `independent/detached-summary.json`, `independent/no-window-summary.json` and `independent/order.json`. The historical DETACHED summaries are `detached/summary.json` and `detached/same-clock.json`. The sixth command prints the original order, CPU and wide-tree tables. The seventh reproduces `diagnostic-cost/summary.json` on Windows, Linux and macOS. On Linux with Python 3.12.3 and macOS with Python 3.12.15, the first six commands reproduced their seven saved JSON outputs. On both systems the original 1,940 slots and 54 pricing rows also yielded the same eight fast-workload medians and p95s. These are numerical replays of the Windows observations. The historical root manifest and `independent/manifest.json` identify the data and source for their respective captures.
+Compare the first three outputs with `independent/detached-summary.json`, `independent/no-window-summary.json` and `independent/order.json`. The historical DETACHED summaries are `detached/summary.json` and `detached/same-clock.json`. The sixth command prints the original order, CPU and wide-tree tables. The seventh reproduces `diagnostic-cost/summary.json` on Windows, Linux and macOS. The eighth checks all 576 empty-name and valid-control observations and reproduces `empty-name/summary.json`. On Linux with Python 3.12.3 and macOS with Python 3.12.15, the first six commands reproduced their seven saved JSON outputs. On both systems the original 1,940 slots and 54 pricing rows also yielded the same eight fast-workload medians and p95s. These are numerical replays of the Windows observations. The historical root manifest and `independent/manifest.json` identify the data and source for their respective captures.
 
 ## Windows capture, 29 November 2026
 
@@ -294,7 +308,7 @@ Two independent Sol reviewers approved the same frozen manifest. All 12 controls
 | DETACHED | Absolute path | +2.487 ms | +6.798 ms |
 | DETACHED | Bare name | -3.999 ms | +3.884 ms |
 
-The median paired lookup-form contrast was +4.721 ms in NO_WINDOW and -0.171 ms in DETACHED. Those contrasts describe end-to-end elapsed time. The candidate's observed paired medians were above Wake's in each cell. Its changes relative to the matched baseline had mixed signs, and these data do not isolate a consistent resolver cost. The candidate remains unmerged and the separate speed acceptance requirement remains open.
+The median paired lookup-form contrast was +4.721 ms in NO_WINDOW and -0.171 ms in DETACHED. Those contrasts describe end-to-end elapsed time. The candidate's observed paired medians were above Wake's in each cell. Its changes relative to the matched baseline had mixed signs, and these data do not isolate a consistent resolver cost. That candidate was left unmerged. The separate speed acceptance requirement remains open.
 
 The archive contains the protocol, source and executable identities, candidate patch, prior regression evidence, all raw slots and cleanup receipts, the approval and bounded invocation, and the replay. Archive SHA-256 is e7bdc5ff85068e8ed03176628db5a4ad60014cbc9973577b1891f381404c1293. [Diagnostic evidence and replay — raw archive withdrawn](../evidence/README.md#withdrawn-private-evidence)
 
