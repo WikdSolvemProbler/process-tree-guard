@@ -100,7 +100,7 @@ The latency rows below were measured on the Windows x64 CI build at `a26ddbf`. T
 
 The guard had the lowest median and p95 for successful two-second timeout cleanup in both contexts. Nuewframe had the lowest fast-workload median in both. Both floor-control comparisons exceeded the preregistered 5% tolerance, and 23 of 144 parent-process resource comparisons missed the rank criterion, all on CPU. The campaign verdict is **incomplete** with 39 standing findings.
 
-The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `256b3da2f4e26b103724641c3b9dda82beef9aa4736e7b69b64a8524a1920e4f`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
+The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `5b45c8b1fc68c51765a9944e82614acff123bd9d277c3f72ec64ab1bf01cd22b`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
 
 ### DETACHED short-command timing
 
@@ -245,22 +245,31 @@ The direction of the timing and cycle effects remains unresolved. For valid comm
 
 ### Windows C runtime comparison
 
-At `2e082ee` the default MSVC build imports `VCRUNTIME140.dll`. A static build includes the runtime. Removing an import may reduce startup work, but enlarges the image. This comparison asks whether the optional build shortens the interval from launch to wait return and the complete fast-command latency in both contexts. It cannot attribute a difference to loading a specific DLL.
+**Keep the default build.** Static linking removed the direct `VCRUNTIME140.dll` import and increased the x64 image from 866,816 to 965,632 bytes. All six preregistered latency intervals crossed zero. The data establish neither a speed advantage nor equivalence. The build setting stayed unchanged and the comprehensive battery did not run. [Plan, decision rule and executable hashes](https://github.com/WikdSolvemProbler/process-tree-guard/blob/fe5db4dc850edc90637f88c486c732a4cee39376/tests/benchmark/README.md#windows-c-runtime-comparison)
 
-Two local x64 builds share the source, compiler (Rust 1.98.1), locked offline release profile and target directory. Only B sets `-C target-feature=+crt-static`. Both use the published headless relay, exact stream checks, ten-second deadline, four-CPU mask 61440, private desktop and independent Jobs. Each slot retains the standard elapsed endpoint. Supplemental cycles use the same original process handle after Job drainage. No polling thread runs.
+Both releases were built locally from `2e082ee` with Rust 1.98.1. Only the static build enabled `-C target-feature=+crt-static`. The experiment used the same short relay, exact streams, four CPUs, ten-second deadline, nonvisible desktop and independent Jobs. All 32 warmups and 1,024 measured launches returned 0 and matched both streams. All timing and resource rows were complete. Each cell has 256 measurements. The nearest-rank p95 is the 13th slowest.
 
-| Input | SHA-256 |
-| --- | --- |
-| Default (A) | `5ba3f21ee9a3eab637852f5754880e64136b61aae40fa2bb1e9ce4817a036952` |
-| Static (B) | `46b58731e748994328aabe3324e91ac578ddcf628cdd3a47588db14f7a7c812d` |
-| Relay | `5cca212c35883527926616f344516c191a523679352578a4908c226e0e1a9473` |
-| Ordered plan | `61a96b649df626fabd11b1c379a82d5cfd0900362e939581154b34dd7ca9717b` |
-| Capture | `1961f5e2751b245833d1f04d1c15f1b8109a616de87c6b5bd57b7fb6954303ef` |
-| Replay | `7b8af5fb4169e4a2f7ca52816662e74418fc62decf6e11333810b9c2a662cec0` |
+| Context | Default median / p95 (ms) | Static median / p95 (ms) | Median difference (ms) | p95 difference (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| DETACHED | 29.03 / 37.84 | 29.30 / 40.43 | +0.28 [−0.57, +0.92] | +2.59 [−3.80, +6.33] |
+| NO_WINDOW | 45.75 / 60.36 | 46.42 / 59.27 | +0.67 [−0.51, +1.71] | −1.09 [−7.42, +11.32] |
 
-The schedule uses eight pairs of equal-length paths, with placements randomly mirrored. Seed 202612024 produces one warmup per arm, site and context, then 32 rounds. Each round visits all sites in random order. Within each site the four launches cover both builds in DETACHED and NO_WINDOW. Each of the eight orders occurs once per round and once per site per eight-round cycle. At 256 measurements per cell, the nearest-rank p95 is the 13th slowest. This supports a descriptive upper tail on this host, with limited precision for small effects.
+Differences use the static quantile minus the default quantile. The two-sided 98.75% intervals use 10,000 circular resamples of consecutive round pairs. Each round covers all eight installation sites and all eight launch orders. The static median was lower at four sites in each mode and in two of four chronological quarters in DETACHED and one in NO_WINDOW. The launch-to-wait median differences were −0.01 ms [−0.37, +0.68] and +0.69 ms [−0.17, +1.52] respectively, with 95% intervals.
 
-Estimate B minus A separately for each end-to-end median and p95. Draw 10,000 circular moving-block samples of 16 consecutive-round pairs (seed 202612025). Every draw preserves site weights and overall order balance. Report two-sided 98.75% percentile intervals for the four contrasts and 95% intervals for each launch-to-wait median contrast. Advance to protection checks only if all six upper bounds are negative and all slots pass. Positive lower bounds indicate a slowdown on that endpoint. Intervals crossing zero are inconclusive. Report site and time variation, the 13 slowest launches per cell, original-process resources and forced post-timing drainage. Stop on the first failed slot, lost AC power, less than 896 MiB available, or 445 seconds elapsed at slot admission. The outer Job has a 500-second limit. Preserve every observation and do not repeat the capture.
+Each row below averages the three stages of the same 13 slowest launches. The middle stage includes launch setup, the guard, the payload and time until the controller observes completion. It cannot isolate DLL loading. The first and last stages are outside the guard's lifetime.
+
+| Context and build | Before launch (ms) | Launch to wait return (ms) | After wait (ms) | Total (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| DETACHED, default | 4.11 | 37.46 | 5.04 | 46.61 |
+| DETACHED, static | 3.45 | 38.90 | 5.83 | 48.19 |
+| NO_WINDOW, default | 5.17 | 60.89 | 4.85 | 70.92 |
+| NO_WINDOW, static | 2.82 | 68.23 | 4.98 | 76.02 |
+
+**Exploratory context comparison.** Match the two modes by build, site and round, excluding warmups. NO_WINDOW took longer in 254 of 256 default pairs and all 256 static pairs. For the default build, the mean paired increase was 17.07 ms, of which 16.71 ms fell between launch and wait return. For static it was 17.61 ms, of which 17.31 ms fell in that interval. To reproduce, average the within-pair NO_WINDOW minus DETACHED differences in elapsed time and in the wait minus launch offset. The flags differ in both console and process-group behavior. This comparison cannot isolate one console operation or explain the original differences between products.
+
+Static used 32 KiB less median peak working set in both modes. Median parent cycles fell from 18.82 to 17.93 million in DETACHED and 22.50 to 21.67 million in NO_WINDOW. Parent CPU readings came in 15.625 ms steps. Their medians were 0 and 15.625 ms respectively for both builds. These descriptive counters exclude helpers and the payload. In NO_WINDOW, 45 default and 30 static slots required post-timing drainage of one unidentified member in the outer Job. All DETACHED slots and all warmups drained naturally.
+
+After extracting the [data](../evidence/windows-current-competitors-a26ddbf-20261201.zip), run `python -I -B runtime/analyze.py` under a finite deadline and compare its output with `runtime/results.json`. The package includes the capture script, build identities, order and numerical records. Each line of `runtime/records.jsonl` contains the schedule index, relative admission time (ns), available MiB, AC state, outcome, exit code, two stream checks, elapsed ms, launch and wait offsets (ns), parent CPU ms, peak working set (bytes), cycles, pre-drain count, forced-drain flag and final count. Site, order, quarter and tail indices are in the replay output.
 
 ### Reproduce the follow-up tables
 
