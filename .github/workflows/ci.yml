@@ -172,7 +172,7 @@ jobs:
           timeout --signal=KILL 300s bash tests/linux/ordinary/build_public_deadline_case.sh \
             "$RUNNER_TEMP/ptg-ordinary-deadline"
           timeout --signal=KILL 20s "$PTG_ORDINARY_CC" -std=c11 -O2 -Wall -Wextra -Werror \
-            tests/linux/ordinary/check_descriptor_limit.c tests/linux/ordinary/implementation-007/descriptors.c \
+            -Isrc/sys/linux/ordinary tests/linux/ordinary/check_descriptor_limit.c src/sys/linux/ordinary/descriptors.c \
             -o "$RUNNER_TEMP/check-descriptor-limit"
           timeout --signal=KILL 10s "$RUNNER_TEMP/check-descriptor-limit"
 

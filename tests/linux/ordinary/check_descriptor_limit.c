@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #define _GNU_SOURCE
-#include "implementation-007/descriptors.h"
+#include "descriptors.h"
 
 #include <assert.h>
 #include <errno.h>

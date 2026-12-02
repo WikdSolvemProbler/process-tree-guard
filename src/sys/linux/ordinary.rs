@@ -39,7 +39,7 @@ mod invocation {
 
 use invocation::{OriginalInvocation, OwnerMode};
 
-#[path = "../../../tests/linux/ordinary/implementation-007/caller_adapter.rs"]
+#[path = "ordinary/caller_adapter.rs"]
 mod caller_adapter;
 
 #[link(name = "ptg_ordinary_caller", kind = "static")]

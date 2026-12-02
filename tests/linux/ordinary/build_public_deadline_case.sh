@@ -128,7 +128,7 @@ done
     printf '%q ' "${rust_flags[@]}" "${link_flags[@]}"
     printf '\n'
     sha256sum -- "$rustc" "$cargo" "$cc" "$cc1" "$ar" "$ld" "${static_archives[@]}" \
-        Cargo.toml Cargo.lock build.rs "$consumer" tests/linux/ordinary/implementation-007/caller.c \
+        Cargo.toml Cargo.lock build.rs "$consumer" src/sys/linux/ordinary/caller.c \
         "$rlib" "$native/libptg_ordinary_caller.a" "${extra_cases[@]}"
 } > "$out/BUILD-RECEIPT.txt"
 (

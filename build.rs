@@ -203,8 +203,8 @@ fn build_linux_native() {
     println!("cargo:rustc-link-search=native={}", directive_path(&out));
 }
 
-// The candidate custody directory contains the exact source of the audited ELF.
-const ORDINARY_SOURCE: &str = "tests/linux/ordinary/implementation-007";
+// Build the native caller archive and its matching helper from the packaged sources.
+const ORDINARY_SOURCE: &str = "src/sys/linux/ordinary";
 const ORDINARY_C: [&str; 15] = [
     "bootstrap", "bootstrap_raw", "bootstrap_wire", "caller", "credentials", "descriptors",
     "enrollment", "evidence", "helper_main", "helper_startup", "lease", "lifecycle",

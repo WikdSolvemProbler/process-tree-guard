@@ -442,7 +442,7 @@ their eligible open descriptors, including standard streams. The library
 opens its own owner pidfds. Current native checks require the initial user,
 PID and cgroup namespaces and `fs.suid_dumpable=0`. At entry, the ordinary
 caller must have `NoNewPrivs` and all Linux securebits set to zero. The Cargo package
-includes the 33 retained component source files regardless of feature
+includes the 33 [ordinary component source files](src/sys/linux/ordinary) regardless of feature
 selection. Cargo compiles those inputs and the separate helper only when the
 feature is enabled for the supported Linux target. Build and packaging leave
 helper deployment, caller enrollment and host settings to the administrator.
@@ -515,10 +515,22 @@ caller and found the protected parent cgroup empty. It did not track transient
 children. The consumer SHA-256 was `56afe3d6d7f69de68c9859e8124cbe4ba1993b495de2e0bd5faf6d8cef0b3c17`.
 Its helper matched the Auto helper below.
 
+A temporary Auto caller at `8aed22a` checked the same sealed result twice.
+The genuine claim `Exited(7)` passed. For the second check, only the caller’s
+expected cause and value changed to a timeout and zero. The unchanged Rust API
+returned `Unconfirmed(EPROTO)`. The caller checked `ECHILD` and chose exit 125.
+All seven original pidfds signaled and the cgroup retired without assistance.
+The helper, payload and transmitted result were unchanged. This checks one
+simulated contradiction. Other unconfirmed outcomes still require independent
+supervision.
+
 <details>
 <summary>Auto build and observation details</summary>
 
 The three private consumers used Rust 1.88 with a 12-second deadline.
+After moving the 33 sources into `src`, the rebuilt context pair also passed
+the byte and exit checks with all seven original pidfds signaled. The helper’s
+debug paths and build ID changed. Keep the matching build pair together.
 The context run used the candidate adapter later committed byte for byte.
 The signal and ancestor runs used the pushed revision. The context payload checked its working
 directory, umask 027, soft open-file limit of 768, unchanged hard limit,
@@ -543,6 +555,8 @@ transcript correction. The first attempt remains recorded as unverified.
 | Ancestor-loss consumer | `d0028f057f017c24173ed7c9a9db65bd6bdd01a5fc4642ae14e07b568b2d3b02` |
 | Signal consumer | `0ea5538c4ad7f948b463d9c12845474113f5a10dc112a80980ed1f98c549c320` |
 | Shared helper | `fdacf4616403e3ea948bcff1329af3d9d86dc51dbb851355eb10d2f96eac745e` |
+| Context consumer after source move | `88883ea99a08575858926defc61a45ebf06e4f1727af643e50117fc51ba330a3` |
+| Matching helper after source move | `f81f5ac7f973366a467d99fa1432849ab2fd2b634dbce6389c32bed8b5457e55` |
 
 </details>
 
