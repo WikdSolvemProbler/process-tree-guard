@@ -172,6 +172,14 @@ fn g27_cmd_files_rejected() {
     let result = guarded("5", &[&text(&script)]);
     assert_eq!(result.code, 125, "{}", result.err());
     assert!(result.err().contains(".cmd/.bat"), "stderr: {}", result.err());
+
+    // A suffix alone is never the program, even when PATHEXT names an existing file.
+    std::fs::write(dir.join(".cmd"), b"").unwrap();
+    let mut empty = guard_cmd(&["--timeout", "5", "--", ""]);
+    empty.current_dir(dir.path()).env("PATH", dir.path()).env("PATHEXT", ".CMD");
+    let refused = exec_with(empty, Opts::default());
+    assert_eq!(refused.code, 125);
+    assert_eq!(refused.err().trim_end(), "PROCESS_GUARD_ERROR: executable not found:");
 }
 
 // ------------------------------------------------- the two program names (G29 to G34)

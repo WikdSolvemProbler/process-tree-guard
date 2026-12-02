@@ -84,6 +84,8 @@ fn read_search_dirs() -> SearchDirs {
 /// the guard's own files are never found this way.
 pub fn which(name: &str) -> Option<String> {
     use std::path::Path;
+    // A suffix from PATHEXT cannot supply a missing program name.
+    if name.is_empty() { return None; }
     let active = crate::cli_process::active();
     static PATHEXT: OnceLock<PathextList> = OnceLock::new();
     // The extensions are borrowed slices of the one environment read, compared
