@@ -4485,6 +4485,18 @@ class AdmissionTests(unittest.TestCase):
             slot.assert_not_called()
             self.assertFalse(os.path.exists(out))
 
+        # The parent's former parent PID can now be the controller's PID.
+        inventory.entries = lambda **_: ({own: SimpleNamespace(parent_pid=parent),
+                                           parent: SimpleNamespace(parent_pid=own)}, 300)
+        with self.assertRaisesRegex(ValueError, "live benchmark product"):
+            harness_mod.check_windows_campaign_ancestry({}, inventory)
+        inventory.identity = lambda pid: (controller, 200 if pid == own else 100)
+        inventory.open_exact = mock.Mock(side_effect=nullcontext)
+        harness_mod.check_windows_campaign_ancestry({}, inventory)
+        self.assertEqual(inventory.open_exact.call_args_list, [mock.call(own), mock.call(parent)])
+        inventory.identity = lambda _: (controller, 100)
+        with self.assertRaisesRegex(ValueError, "cycle"):
+            harness_mod.check_windows_campaign_ancestry({}, inventory)
 
     def test_matching_identities_are_admitted(self):
         import harness as harness_mod

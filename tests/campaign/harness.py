@@ -3057,12 +3057,15 @@ def check_windows_campaign_ancestry(config, inventory):
 
     snapshot, child_created = inventory.entries(capture_upper=True)
     current = os.getpid()
-    visited = set()
+    held_creations = {}
     with ExitStack() as handles:
         while current:
-            if current in visited:
+            if current in held_creations:
+                # The validated handle is still held. Apply the same recycled
+                # parent test even when the younger process is the controller.
+                if held_creations[current] > child_created:
+                    return
                 raise ValueError("Windows campaign ancestor chain contains a cycle")
-            visited.add(current)
             entry = snapshot.get(current)
             if entry is None:
                 if current == os.getpid():
@@ -3087,6 +3090,7 @@ def check_windows_campaign_ancestry(config, inventory):
                 if (name in WINDOWS_BENCHMARK_IMAGES
                         or (products and inventory.image_digest(image) in products)):
                     raise ValueError(f"live benchmark product in Windows campaign ancestry: {image.name}")
+            held_creations[current] = created
             child_created = created
             current = entry.parent_pid
 
