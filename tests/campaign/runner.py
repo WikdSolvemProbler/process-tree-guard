@@ -615,6 +615,7 @@ def _run_slot(slot, config, job, event_dir, *, retention=None):
         "output_stdout_match": None, "output_stderr_match": None,
     }
     proc = None
+    launch_ns = wait_return_ns = None
     marker = None
     marker_dir = None
     out_path = err_path = in_path = None
@@ -712,8 +713,10 @@ def _run_slot(slot, config, job, event_dir, *, retention=None):
         try:
             launch = job.launch if job is not None else subprocess.Popen
             window_kwargs = {} if job is not None else terminal_popup_kwargs()
-            proc = launch(argv, creationflags=creation_flags(slot.context),
-                          **popen_streams, **window_kwargs)
+            flags = creation_flags(slot.context)
+            if job is not None:
+                launch_ns = time.perf_counter_ns()
+            proc = launch(argv, creationflags=flags, **popen_streams, **window_kwargs)
         except (OSError, UnicodeEncodeError) as error:
             # UnicodeEncodeError is the presentation limit of a
             # non-Unicode shape on a platform whose exec encoding
@@ -760,7 +763,10 @@ def _run_slot(slot, config, job, event_dir, *, retention=None):
                     "arm not reaped; resource counters unavailable"
         else:
             try:
-                record["exit_code"] = proc.wait(timeout=SLOT_DEADLINE_S)
+                code = proc.wait(timeout=SLOT_DEADLINE_S)
+                if job is not None:
+                    wait_return_ns = time.perf_counter_ns()
+                record["exit_code"] = code
             except subprocess.TimeoutExpired:
                 timed_out = True
                 record["outcome"] = "infra-failure"
@@ -1005,6 +1011,11 @@ def _run_slot(slot, config, job, event_dir, *, retention=None):
             finally:
                 if proc is not None:
                     proc.close()
+            # Publish only relative times, after both the timed endpoint and
+            # the first drain sample. A failed original wait supplies no pair.
+            record["windows_launch_wait_ns"] = (
+                [launch_ns - start, wait_return_ns - start]
+                if wait_return_ns is not None else None)
         for handle in (out_handle, err_handle, in_handle):
             if handle is not None:
                 try:

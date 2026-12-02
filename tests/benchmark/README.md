@@ -206,6 +206,13 @@ Across chronological quarters, observer-off guard-minus-rival median differences
 | Root exit to harness wait return | 3.33 | 2.64 | 5.59 | 2.76 |
 | Wait return to capture end | 9.19 | 40.94 | 60.10 | 23.20 |
 | **End to end** | **150.39** | **193.73** | **287.30** | **190.67** |
+| Portion definitely outside the root lifetime | 69.29 | 65.92 | 168.03 | 103.11 |
+
+The last row is included in elapsed time. The controller recorded both boundaries on one monotonic clock for all 512 observer-on launches, including those with incomplete member records. For each row in `independent/detached.jsonl` or `independent/no-window.jsonl`, use `trace_quality.qpc_points_relative_to_capture_start_ms` and compute `native_create_enter + elapsed_end - wait_return`. The root could execute only inside the intervening bracket. The two outside intervals include file handling and any scheduling delays. Creation and the wait can contain further delays.
+
+For each tool and context, sort the 128 observer-on launches by elapsed time and average the seven longest. In DETACHED, the outside intervals accounted for 30.46 of 125.39 ms on average for the guard and 29.30 of 124.74 ms for Nuewframe. In NO_WINDOW the figures were 38.06 of 174.83 ms for the guard and 28.87 of 159.17 ms for SysPrims. These are descriptive lower bounds for the selected rows. The original campaign and the observer-off captures lack the two boundaries.
+
+Future Windows Job slots record `windows_launch_wait_ns` without a polling thread. The pair contains offsets from capture start just before the Job launch call and just after the original wait returns with the exit code. The launch call starts earlier than native creation, so this gives a more conservative outside bound. For a successful slot with ordered offsets `[a, b]`, the bound in milliseconds is `elapsed_ms - (b - a) / 1e6`. A failed launch or timed-out wait yields `null`. Failed output or cleanup checks can retain timestamps and still disqualify the result. The runner writes the pair after timing and drainage. The elapsed bracket includes the two extra clock reads, whose cost is unmeasured.
 
 All four timelines reconcile before rounding. Among the seven slowest DETACHED launches per tool, relay lifetime had the largest point estimate in five guard launches and six Nuewframe launches. In NO_WINDOW, root creation to relay creation had the largest estimate in three of five complete guard timelines and five of six complete SysPrims timelines. The seventh SysPrims launch lacked a confirmed helper exit. Stage uncertainty can change their ordering. The original historical tail trials lack these timestamps. [Ordered observations and clock bounds](../evidence/windows-current-competitors-a26ddbf-20261201.zip)
 
