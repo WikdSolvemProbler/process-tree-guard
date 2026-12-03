@@ -507,9 +507,11 @@ cross-builds. The library returns typed outcomes. Consumers choose the exit code
 
 The observer checked each consumer's chosen exit code and the library outcome
 it printed. The library distinguishes timeout
-from a natural exit of 124. In the deadline case, the observer joined the
-caller 12.006 seconds after fixture release and recorded retirement at
-12.010 seconds. [Earlier Manual build](https://github.com/WikdSolvemProbler/process-tree-guard/blob/ef8a46e98ce7d9dcac2fcf8249f975255435d28a/README.md#opt-in-linux-ordinary-component).
+from a natural exit of 124. The deadline case also ran with the public subreaper setup
+from [`a7e3889`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47195282232).
+In that fresh x64 VM the observer joined the caller at 12.003 seconds,
+found all seven original pidfds signaled on its first poll, and recorded
+retirement at 12.006 seconds. [Earlier Manual build](https://github.com/WikdSolvemProbler/process-tree-guard/blob/ef8a46e98ce7d9dcac2fcf8249f975255435d28a/README.md#opt-in-linux-ordinary-component).
 Auto preserved three empty arguments, a non-UTF-8 argument,
 18 input bytes followed by EOF, and both output streams byte for byte.
 In the ancestor-loss case the immediate parent stayed alive through cleanup.

@@ -196,7 +196,9 @@ The latency rows below were measured on the Windows x64 CI build at `a26ddbf`. T
 
 The guard had the lowest median and p95 for successful two-second timeout cleanup in both contexts. Nuewframe had the lowest fast-workload median in both. Both floor-control comparisons exceeded the preregistered 5% tolerance, and 23 of 144 parent-process resource comparisons missed the rank criterion, all on CPU. The campaign verdict is **incomplete** with 39 standing findings.
 
-The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `75b89c659e5072d283ab0839bd4bb553e3a4d9cfb23ee6a55342387203d3ffbe`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
+The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `79305c427e7f84510edfb76db2c791f07452c2ae221dca7fdc1c5ccaf6464e83`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
+
+The Windows archive also preserves the exact measured x64 guard images and common headless fixture under `inputs/`. See `inputs/README.md` for SHA-256 values, the pinned rival files and the scope of each image. Offline replay reads the existing data. A fresh run requires the documented independent Windows Job and host admission.
 
 ### Windows p95 rankings
 
