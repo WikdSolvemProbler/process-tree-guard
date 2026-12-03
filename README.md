@@ -451,9 +451,12 @@ helper deployment, caller enrollment and host settings to the administrator.
 The default Linux backend remains disabled. The separate-service CLI above
 has a different deployment and execution context.
 
-The caller must remain cooperative and single-threaded, already be a child
-subreaper, start without existing children, retain exclusive child-wait custody,
-and use default SIGCHLD handling. Signal handlers and callbacks must not create,
+A dedicated caller can set and verify its child-subreaper flag at startup with
+`ordinary_linux::enable_child_subreaper()?`. This process-wide setting survives
+exec and lets Linux reparent orphaned descendants to the caller. Before calling
+Manual or Auto, the caller must be a child subreaper. It must remain cooperative
+and single-threaded, start without existing children, retain exclusive child-wait
+custody, and use default SIGCHLD handling. Signal handlers and callbacks must not create,
 reap or transfer children during the call. The caller must retain the required
 enrollment, policy and descriptor context. Only conditions actually observed by
 the implementation can be refused; the caller must uphold the dynamic safety

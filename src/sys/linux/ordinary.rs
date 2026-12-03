@@ -4,7 +4,8 @@
 //! Opt-in ordinary Linux component for an enrolled, cooperative caller.
 
 use crate::GuardError;
-use std::ffi::{c_int, OsString};
+use std::ffi::{c_int, c_ulong, OsString};
+use std::io;
 use std::path::Path;
 
 #[path = "invocation_native.rs"]
@@ -66,6 +67,39 @@ pub enum Outcome {
     Unconfirmed(i32),
 }
 
+/// Enable child-subreaper status for the calling process and verify it with Linux.
+///
+/// Call this once during startup of a dedicated caller, before it creates children.
+/// The setting survives exec. When an orphaned descendant is reparented to this
+/// process, the caller becomes responsible for waiting on it. The caller must
+/// still meet the enrollment and child-wait custody requirements of [`run_manual`]
+/// or [`run_auto`].
+///
+/// A failed `prctl` returns its OS error. If verification fails after setting the
+/// flag, the process may already be a subreaper.
+pub fn enable_child_subreaper() -> io::Result<()> {
+    const PR_SET_CHILD_SUBREAPER: c_int = 36;
+    const PR_GET_CHILD_SUBREAPER: c_int = 37;
+    unsafe extern "C" {
+        fn prctl(option: c_int, ...) -> c_int;
+    }
+
+    let zero: c_ulong = 0;
+    // The GNU/Linux prctl wrapper reads its four variadic slots as unsigned long.
+    if unsafe { prctl(PR_SET_CHILD_SUBREAPER, 1 as c_ulong, zero, zero, zero) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let mut observed: c_int = 0;
+    let address = (&raw mut observed).expose_provenance() as c_ulong;
+    if unsafe { prctl(PR_GET_CHILD_SUBREAPER, address, zero, zero, zero) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if observed != 1 {
+        return Err(io::Error::other("subreaper readback differed"));
+    }
+    Ok(())
+}
+
 /// Run one resolved Unix command under a finite Manual deadline. The original
 /// owner is the calling process's parent. The caller supplies the absolute
 /// executable path and the original argument vector, including its argv[0].
@@ -83,7 +117,8 @@ pub enum Outcome {
 /// default SIGCHLD handling, start without existing children, and have no
 /// signal handler or other callback that creates, reaps, or transfers child
 /// custody while this call owns it. The caller must retain the enrolled policy
-/// and descriptor context until the call returns.
+/// and descriptor context until the call returns. See [`enable_child_subreaper`] for
+/// setting the subreaper flag during caller startup.
 ///
 /// An `Err` occurs during Rust validation or owner capture, before native launch.
 /// `Ok(Outcome::NotStarted(_))` identifies a native setup failure before the
