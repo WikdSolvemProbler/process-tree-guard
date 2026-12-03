@@ -481,6 +481,7 @@ Each case used a fresh offline x86-64 Linux VM with an enrolled caller.
 The four [Manual consumers](tests/linux/ordinary) came from
 [CI at `bc3c4df`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46933321616).
 Their helper SHA-256 was `f52623b1fa30bd8c62fef6cbb498155b19b64870d81fe4e49b786eccf83f976e`.
+The [data package](tests/evidence/linux-ordinary-request-capture-20261201.zip) records each consumer’s hash, outcome, original pidfd polls and retirement time in `short/release-cases.json`.
 The [short-command timings](tests/benchmark/README.md#short-command-p95-on-the-revised-helper)
 used a separate cross-build of that revision. The Auto cases below used earlier
 cross-builds. The library returns typed outcomes. Consumers choose the exit codes.
