@@ -272,15 +272,24 @@ The six sessions that finished all 270 slots each placed G first at sample p95. 
 
 Only wide-72 NO_WINDOW against ProcessKit met the operator check and had an adjusted interval entirely below zero. The guard’s exact p95 slot included 0.874 ms before launch, 2,349.606 ms through wait return and 164.017 ms afterward. The external survivor check occupied 162.128 ms of the final interval. This decomposition applies to one slot. Launch through wait also includes host scheduling and controller wakeup.
 
+As a post-hoc check, we subtracted each trial's own survivor-check duration from its elapsed time and ranked the resulting observations. Both independently accepted sessions kept the same order. Each arm had 90 trials. The intervals use the original joint block resamples, adjusted across the 16 planned three-arm contrasts.
+
+| Accepted workload | p95 excluding the checker, ms (fastest first) | Guard minus SysPrims, ms (adjusted 95%) | Guard minus ProcessKit, ms (adjusted 95%) |
+|---|---|---:|---:|
+| Wide-72 / NO_WINDOW | G 2352.42 < S 2362.28 < P 2690.02 | −9.87 [−57.20, 66.56] | −337.61 [−582.76, −101.43] |
+| Deep-4 / DETACHED | G 2041.41 < S 2053.52 < P 2102.68 | −12.11 [−423.51, 0.74] | −61.27 [−509.72, −46.63] |
+
+The wide-8 DETACHED session required outer drainage. In that session, subtracting the checker time moved SysPrims ahead of the guard, 2061.01 versus 2064.32 ms. All 1,620 successful rows across the six complete sessions reconciled to their original timing endpoints. These secondary timings still include the workload, scheduling and other controller work. The acceptance decision uses the original endpoint.
+
 | Interrupted session | Passing slots G / S / P | First failed slot, zero-based | Operator drain |
 |---|---|---|---|
 | wide-72 DETACHED | 0 / 0 / 0 | 0, P | Natural |
 | deep-40 NO_WINDOW | 64 / 63 / 64 | 191, S | Forced |
 | Separate wide-72 DETACHED pair | 23 / 23 / absent | 46, S | Forced |
 
-The checker flagged a recorded PID in each failure. It treats both access denied and a nonsignaled handle as possible survival. It does not hold the original generation or distinguish those results in the exported status. Later empty Jobs cannot identify the flagged process. The separate two-arm session addressed the two arms never launched in the first detached wide-72 attempt. It planned 90 pairs, with both orders shuffled in each set of two (seed 729701), the same stop rules and one contrast. None of these three sessions supplies a p95 rank.
+In each failure, the historical checker flagged at least one recorded PID. Its exit status combined access denial with observing a nonsignaled process handle. It did not retain the original generation or identify which PID triggered the result. Later empty Jobs cannot identify the flagged process. The separate two-arm session addressed the two arms never launched in the first detached wide-72 attempt. It planned 90 pairs, with both orders shuffled in each set of two (seed 729701), the same stop rules and one contrast. None of these three sessions supplies a p95 rank.
 
-The [Windows data](../evidence/windows-current-competitors-a26ddbf-20261201.zip) retain all 1,860 attempted slots, including the three failures. Extract the ZIP and run `python -I -B scale/analyze.py` under a finite deadline. The replay prints operator receipts, phase intervals for the exact slot at p95, pointwise and adjusted bounds. `scale/inputs.json` identifies the executables, fixture, checker and drivers by SHA-256. The [committed schedule](https://github.com/WikdSolvemProbler/process-tree-guard/blob/2c56f8d01906e4c7f8fdaf7931ff993935ec6875/tests/benchmark/README.md#matched-windows-scale-comparison) precedes the six smaller-tree sessions.
+The [Windows data](../evidence/windows-current-competitors-a26ddbf-20261201.zip) retain all 1,860 attempted slots, including the three failures. Extract the ZIP and run `python -I -B scale/analyze.py` under a finite deadline. The replay prints operator receipts, phase intervals for the exact slot at p95, primary contrasts and the post-hoc checker analysis. `scale/inputs.json` identifies the executables, fixture, checker and drivers by SHA-256. The [committed schedule](https://github.com/WikdSolvemProbler/process-tree-guard/blob/2c56f8d01906e4c7f8fdaf7931ff993935ec6875/tests/benchmark/README.md#matched-windows-scale-comparison) precedes the six smaller-tree sessions.
 
 ### DETACHED short-command timing
 
