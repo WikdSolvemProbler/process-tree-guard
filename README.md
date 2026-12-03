@@ -432,16 +432,9 @@ printf '%s\n' "$stage/ordinary-linux-helper"
 
 Upgrade the helper and library together. The caller rejects an incompatible
 private result record. For a natural stop, the record distinguishes a program
-exit of 125 from a failed `execve` and carries the original errno. When using
-the CI bundle, compare its helper with the locally built helper before deployment.
-If the binaries differ, give the administrator the helper from the local library build.
-The library opens the trusted helper at
-`/usr/libexec/process-tree-guard/ordinary-linux-helper`. The enrolled UID
-and its exact cgroup-v2 domain come from the root-owned
-`/etc/process-tree-guard/ordinary-linux.v1`. An administrator supplies
-the protected cgroup and matching static helper. Ordinary callers inherit
-their eligible open descriptors, including standard streams. The library
-opens its own owner pidfds. Current native checks require the initial user,
+exit of 125 from a failed `execve` and carries the original errno.
+Ordinary callers inherit their eligible open descriptors, including standard
+streams. The library opens its own owner pidfds. Current native checks require the initial user,
 PID and cgroup namespaces and `fs.suid_dumpable=0`. At entry, the ordinary
 caller must have `NoNewPrivs` and all Linux securebits set to zero. The Cargo package
 includes the 33 [ordinary component source files](src/sys/linux/ordinary) regardless of feature
@@ -450,6 +443,38 @@ feature is enabled for the supported Linux target. Build and packaging leave
 helper deployment, caller enrollment and host settings to the administrator.
 The default Linux backend remains disabled. The separate-service CLI above
 has a different deployment and execution context.
+
+**Administrator installation and enrollment**
+
+The packaged and staged helper has mode `0755`. In root-controlled storage,
+verify the CI artifact ZIP against the digest for the selected Actions run and
+the helper against `helper_sha256` in its verified `provenance.json`. Compare
+it with the helper produced by the application's library build. If the bytes
+differ, use the helper and digest from that trusted application build.
+
+Install a fresh `root:root` regular file at
+`/usr/libexec/process-tree-guard/ordinary-linux-helper`. Verify its digest at
+that path before setting mode `04755` (set-user-ID root). The helper and policy
+directories must be `root:root` throughout, with no symlinks or group/other writes.
+
+Place the dedicated caller in a non-root cgroup-v2 domain with empty
+`cgroup.subtree_control`. From `/sys/fs/cgroup` to the domain, each directory
+and its `cgroup.procs` and `cgroup.threads` must be `root:root` with group/other
+writes disabled. Use one mount with no symlinks. Path components accept ASCII
+letters, digits, dots, underscores and hyphens. Empty components, `.` and `..` are rejected.
+
+Install `/etc/process-tree-guard/ordinary-linux.v1` as a `root:root` regular
+file with mode `0644`. Substitute the caller's nonzero real UID in decimal
+and its exact path after `0::` in the caller's `/proc/self/cgroup` entry.
+Use three LF-terminated lines, including the final LF.
+
+```text
+PTG-ORDINARY-LINUX-V1
+uid=2000
+cgroup=/system.slice/example.service/guarded
+```
+
+**Caller requirements**
 
 A dedicated caller can set and verify its child-subreaper flag at startup with
 `ordinary_linux::enable_child_subreaper()?`. This process-wide setting survives
