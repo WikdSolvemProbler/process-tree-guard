@@ -28,25 +28,11 @@ _Static_assert(sizeof(struct sigevent) == 64 && offsetof(struct sigevent, sigev_
 _Static_assert(sizeof(struct timespec) == 16 && sizeof(struct itimerspec) == 32,
                "x86-64 timer ABI");
 
-static const uint64_t ns_per_second = UINT64_C(1000000000);
 /* Linux 6.8 ktime_set saturates at the first ns of KTIME_SEC_MAX. */
 static const uint64_t first_saturating_cutoff = UINT64_C(9223372036000000000);
 
 /* Shared native algorithms. Each translation unit keeps its own compiler flags.
    The pre-exec audit includes these bodies whether inline or out of line. */
-static inline int control_boottime(uint64_t *now_ns) {
-    struct timespec now;
-    const long result = native(SYS_clock_gettime, CLOCK_BOOTTIME, (long)&now, 0, 0, 0);
-    if (result < INT_MIN || result > 0) return -EPROTO;
-    if (result < 0) return (int)result;
-    if (now.tv_sec < 0 || now.tv_nsec < 0 || (uint64_t)now.tv_nsec >= ns_per_second ||
-        (uint64_t)now.tv_sec > (UINT64_MAX - (uint64_t)now.tv_nsec) / ns_per_second) {
-        return -EOVERFLOW;
-    }
-    *now_ns = (uint64_t)now.tv_sec * ns_per_second + (uint64_t)now.tv_nsec;
-    return 0;
-}
-
 static inline struct itimerspec control_at(uint64_t deadline_ns) {
     return (struct itimerspec){
         .it_value = {

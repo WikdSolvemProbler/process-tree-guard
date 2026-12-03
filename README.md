@@ -462,6 +462,10 @@ obligations.
 `Err` reports a Rust validation or owner-capture failure before native launch.
 `Outcome::NotStarted(errno)` reports a native setup failure before the first
 child-creation attempt, for example when the required helper is missing.
+During descriptor capture, the caller checks its original deadline at entry,
+every 64 directory entries, and before accepting the result. If it observes
+expiry, it releases its duplicates and returns `NotStarted(ETIMEDOUT)`. A
+system call, scheduling delay, or cleanup can extend the time to return.
 If descriptor capture otherwise succeeds and an inherited descriptor without
 the close-on-exec flag is at or above the caller's soft limit, the library returns
 `NotStarted(ENOTSUP)`. Linux keeps that descriptor open after the limit is

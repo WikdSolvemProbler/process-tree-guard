@@ -424,7 +424,7 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
     }
     if (status < 0) return refuse_before_spawn(result, status);
     struct ptg220_descriptors descriptors;
-    status = ptg220_descriptor_capture(&descriptors);
+    status = ptg220_descriptor_capture(&descriptors, deadline_ns);
     if (status < 0) return refuse_before_spawn(result, status);
     const int request = ptg220_request_capture(path, argv, envp);
     if (request < 0) {
