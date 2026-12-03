@@ -21,9 +21,10 @@ workload records it, grandchild PID, and the arm's PID — and the
 survivor check is the shipped probe (probe.py) invoked with the
 recorded tree PIDs (the child PID where the workload
 records it, and the grandchild PID), per slot, before the slot's
-elapsed time closes. A kill slot whose probe is not configured, cannot run, or
-finds no recorded identity is infrastructure failure: survival was
-not verified, and the slot is never "ok" with survivor null.
+elapsed time closes. The stock probe checks a numeric PID after the arm
+returns. A live PID with no original generation, a refused inspection or a
+missing marker leaves cleanup unresolved and the slot ineligible. A configured
+checker using the exit-code-only protocol supplies its own survival verdict.
 
 Exit codes are checked against the per-arm expected-exit table
 (arms.expected_exit): fast slots must propagate the child's code;
@@ -531,15 +532,15 @@ def _checker_configured(config):
     return bool(checker)
 
 
-def descendants_alive(config, descendant_pids):
+def descendants_alive(config, descendant_pids, *, record=None):
     """Cleanup check for one kill slot: ask the configured probe.
 
     The probe is a command that receives the slot's recorded
     descendant PIDs as its final arguments and exits 0 when none of
-    them survives, 1 when at least one does, and any other code when
-    it cannot answer. Returns True (a descendant is alive), False
-    (none is), or None (the check did not run: no probe configured,
-    no identity recorded, or the probe itself failed)."""
+    them survives, 1 for observed survival, and another code when it
+    cannot answer. An explicit PID-only observation or a positive for a
+    different PID cannot identify an original descendant. Return None
+    for an inconclusive check, otherwise the checker's boolean result."""
     checker = config.get("survivor_checker")
     if not descendant_pids:
         return None
@@ -570,9 +571,73 @@ def descendants_alive(config, descendant_pids):
         return None
     if done.returncode == 0:
         return False
-    if done.returncode == 1:
-        return True
-    return None
+    if done.returncode not in (1, 2):
+        return None
+    detail = _probe_detail(done.stdout)
+    if detail is not None:
+        pid = detail["pid"]
+        if type(pid) is not int or pid <= 0 or pid not in descendant_pids:
+            return None
+        if done.returncode == 1:
+            if detail.keys() != {"pid"} and detail != {"pid": pid, "identity": "pid_only"}:
+                return None
+        else:
+            if detail.keys() != {"pid", "native_error"}:
+                return None
+            error = detail["native_error"]
+            if error is not None and (type(error) is not int or error <= 0):
+                return None
+        if record is not None:
+            record["survivor_probe"] = detail
+        if detail.get("identity") == "pid_only":
+            return None
+    # A custom checker may implement the original exit-code-only contract.
+    return True if done.returncode == 1 else None
+
+
+def _probe_detail(output):
+    if not output or len(output) > 256:
+        return None
+    import json
+
+    try:
+        value = json.loads(output)
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) and "pid" in value else None
+
+
+def _record_survivor_check(record, config, targets, timed_out):
+    observed = descendants_alive(config, targets, record=record)
+    record["survivor"] = observed
+    if observed is False:
+        return
+    detail = record.get("survivor_probe", {})
+    if observed is True:
+        message = (f"process at recorded PID {detail['pid']} survived until inspection"
+                   if detail else "survivor probe reported that a recorded process survived")
+        outcome = "descendant-survived"
+    else:
+        outcome = "infra-failure"
+        if detail.get("identity") == "pid_only":
+            message = (f"live process at recorded PID {detail['pid']}; "
+                       "original descendant generation unverified")
+        elif detail:
+            message = f"survivor probe could not inspect recorded PID {detail['pid']}"
+            if detail["native_error"] is not None:
+                message += f" (native error {detail['native_error']})"
+        elif not targets:
+            message = f"{record['path']}-path identity not recorded; survival unverified"
+        elif not _checker_configured(config):
+            message = f"survivor probe not configured; {record['path']}-path survival unverified"
+        else:
+            message = f"survivor probe did not answer; {record['path']}-path survival unverified"
+    if timed_out:
+        # The harness intervened; this slot cannot establish a competitor loss.
+        record["detail"] = f"{record['detail']}; {message}"
+    else:
+        record["outcome"] = outcome
+        record["detail"] = message
 
 
 def run_slot(slot, config, *, retention=None):
@@ -787,6 +852,7 @@ def _run_slot(slot, config, job, event_dir, *, retention=None):
                 record["resource_note"] = (
                     "platform exposes no per-child resource "
                     "accounting the runner can read (no wait4)")
+        record["arm_exit_observed"] = not timed_out and record["exit_code"] is not None
         if out_path is not None:
             # The arm has exited (or been killed): close the
             # capture handles and read the streams back into the
@@ -808,39 +874,7 @@ def _run_slot(slot, config, job, event_dir, *, retention=None):
             targets = [pid for pid in (record["child_pid"],
                                        record["grandchild_pid"])
                        if pid is not None]
-            record["survivor"] = descendants_alive(config, targets)
-            if record["survivor"] and not timed_out:
-                record["outcome"] = "descendant-survived"
-                record["detail"] = (
-                    f"descendant pid {record['grandchild_pid']} survived "
-                    "the kill")
-            elif record["survivor"] and timed_out:
-                # The arm exceeded its harness deadline and was
-                # killed by the harness: survival is recorded in the
-                # record and named here, but the slot remains the
-                # infrastructure failure it already is — it must not
-                # be reclassified as descendant-survived (which for a
-                # competitor would read as competitor-loss evidence
-                # for a kill the arm never performed).
-                record["detail"] = (
-                    f"{record.get('detail', '')}; descendant pid "
-                    f"{record['grandchild_pid']} survived (recorded; "
-                    "the slot remains an infrastructure failure "
-                    "because the arm exceeded its harness deadline)")
-            elif record["survivor"] is None and not timed_out:
-                record["outcome"] = "infra-failure"
-                if not targets:
-                    record["detail"] = (
-                        "kill-path identity not recorded (no marker PID); "
-                        "survival unverified")
-                elif not _checker_configured(config):
-                    record["detail"] = (
-                        "survivor probe not configured; kill-path "
-                        "survival unverified")
-                else:
-                    record["detail"] = (
-                        "survivor probe did not answer; kill-path "
-                        "survival unverified")
+            _record_survivor_check(record, config, targets, timed_out)
         if slot.path == "scale":
             # The scale child's tree identity: every PID the child
             # published into the marker directory — the wide
@@ -879,32 +913,7 @@ def _run_slot(slot, config, job, event_dir, *, retention=None):
             targets = [pid for pid in
                        [child_pid] + record["descendant_pids"]
                        if pid is not None]
-            record["survivor"] = descendants_alive(config, targets)
-            if record["survivor"] and not timed_out:
-                record["outcome"] = "descendant-survived"
-                record["detail"] = (
-                    f"descendant pid {record['grandchild_pid']} "
-                    f"of the {slot.variant} tree survived the kill")
-            elif record["survivor"] and timed_out:
-                record["detail"] = (
-                    f"{record.get('detail', '')}; descendant pid "
-                    f"{record['grandchild_pid']} survived (recorded; "
-                    "the slot remains an infrastructure failure "
-                    "because the arm exceeded its harness deadline)")
-            elif record["survivor"] is None and not timed_out:
-                record["outcome"] = "infra-failure"
-                if not targets:
-                    record["detail"] = (
-                        "scale-path identity not recorded (no "
-                        "published PID); survival unverified")
-                elif not _checker_configured(config):
-                    record["detail"] = (
-                        "survivor probe not configured; scale-path "
-                        "survival unverified")
-                else:
-                    record["detail"] = (
-                        "survivor probe did not answer; scale-path "
-                        "survival unverified")
+            _record_survivor_check(record, config, targets, timed_out)
             if record["survivor"] is False \
                     and record["outcome"] is None:
                 # The published count is held to the variant

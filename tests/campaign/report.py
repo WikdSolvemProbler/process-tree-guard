@@ -74,15 +74,14 @@ Binding rules implemented here:
   no elapsed_ms are each a named
   standing loss identifying the field and the slot; the campaign
   is INCOMPLETE and the freeze gate does not PASS the dimension
-  that record feeds. One precedence is exempt from the exit_code
-  rule: on the kill path the runner classifies a returned arm
-  that left a survivor as "descendant-survived" even when its
-  exit code also mismatches (survivor-before-exit precedence —
-  one label cannot carry both faults, and survival is the
-  graver one); such a record is not an inconsistency, and its
-  exit fault is listed separately by standing_losses() under
-  its own name. The
-  discipline runs in both directions: a negative classification
+  that record feeds. On kill and scale paths, the cleanup verdict
+  takes precedence over an unexpected exit. A recorded survivor
+  earns "descendant-survived"; an unresolved cleanup check earns
+  "infra-failure". An observed exit mismatch is listed separately
+  by standing_losses(). When cleanup is unresolved, only an exit
+  observed before harness intervention can substantiate that loss.
+  The discipline runs in both directions:
+  a negative classification
   must also be earned by the record's own fields. An
   "exit-mismatch" record whose exit_code is the expected code
   (or was never observed), a "descendant-survived" record whose
@@ -2689,6 +2688,8 @@ def _collected_record_state(dimension, records, config=None):
         if all(outcome == "ok" for outcome in outcomes):
             if dimension == DIM_SCALING:
                 for record in path_records:
+                    if _pid_only_cleanup(record):
+                        return "UNEVALUATED"
                     variant = _scale_variant_of(record)
                     owed = expected_descendants(variant)
                     published = record.get("descendant_pids")
@@ -2704,8 +2705,9 @@ def _collected_record_state(dimension, records, config=None):
                         return "UNEVALUATED"
             return "PASS"
         if dimension == DIM_SCALING and any(
-                outcome in ("descendant-survived", "exit-mismatch")
-                for outcome in outcomes):
+                r.get("outcome") in ("descendant-survived", "exit-mismatch")
+                and (not _pid_only_cleanup(r) or _evidenced_exit_mismatch(r, config))
+                for r in path_records):
             return "FAIL"
         return "UNEVALUATED"
     return "UNEVALUATED"
@@ -2864,7 +2866,7 @@ def _median(records, arm, path, context, kind="measured"):
     rendered decomposition distance."""
     values = [r["elapsed_ms"] for r in _planned_records(records)
               if r["arm"] == arm and r["path"] == path
-              and r["outcome"] == "ok"
+              and r["outcome"] == "ok" and not _pid_only_cleanup(r)
               and r.get("kind") == kind
               and r["context"] == context
               and _is_plausible_elapsed(r.get("elapsed_ms"))]
@@ -3370,6 +3372,9 @@ def _record_inconsistencies(records, expected_output=None,
                           f"compares equal"})
         if expected is not None and outcome != "exit-mismatch" \
                 and outcome != "descendant-survived" \
+                and not (_unresolved_cleanup(record)
+                         and isinstance(actual, int)
+                         and not isinstance(actual, bool)) \
                 and actual != expected \
                 and (actual is not None or outcome == "ok"):
             found.append({
@@ -3485,6 +3490,12 @@ def _record_inconsistencies(records, expected_output=None,
                                   f"path never writes states the "
                                   f"identity of a tree the path "
                                   f"never spawned"})
+        if _pid_only_cleanup(record) and (
+                outcome != "infra-failure" or record.get("survivor") is not None):
+            found.append({
+                "record": record, "field": "survivor", "slot": slot,
+                "detail": "the probe recorded a PID without verifying its original "
+                          "process identity; cleanup must be unresolved"})
         if path in ("kill", "scale"):
             marker = record.get("tree_marker")
             if not (isinstance(marker, str) and marker):
@@ -4833,6 +4844,7 @@ def _evidenced_survived(record):
     kill-path correctness loss for its arm, and no exclusion
     from the kill-latency comparison."""
     return record.get("outcome") == "descendant-survived" \
+        and not _pid_only_cleanup(record) \
         and record.get("survivor") is True \
         and record.get("exit_code") is not None \
         and isinstance(record.get("tree_marker"), str) \
@@ -4860,6 +4872,7 @@ def _survivor_true_under_a_returned_label(record):
     survivor True under another label; it is not a returned
     arm and is not held here."""
     return record.get("path") == "kill" \
+        and not _pid_only_cleanup(record) \
         and record.get("outcome") in ("exit-mismatch",
                                       "output-mismatch") \
         and record.get("survivor") is True \
@@ -4891,11 +4904,9 @@ def _kill_state(records, arm, context):
     descendant-survived label, or under a returned-arm label
     carrying an uncontradicted survivor True, see
     _survivor_true_under_a_returned_label), "clean" (at least
-    one "ok" slot and no survivor), and "unevaluated" (records
-    ran but none was classified "ok" or evidences a survival —
-    only infra-failure / exit-mismatch records, or survival
-    labels their own survivor fields refute, from which
-    correctness cannot be judged)."""
+    one "ok" slot, no survivor, and no unresolved cleanup), and
+    "unevaluated" (records ran, none evidences survival, and either
+    a cleanup check was unresolved or no slot was classified "ok")."""
     kills = _kill_records(records, arm, context)
     survived = [r for r in kills if _evidenced_survived(r)
                 or _survivor_true_under_a_returned_label(r)]
@@ -4903,6 +4914,8 @@ def _kill_state(records, arm, context):
         return "absent", kills, survived
     if survived:
         return "losing", kills, survived
+    if any(_unresolved_cleanup(r) for r in kills):
+        return "unevaluated", kills, survived
     if any(r.get("outcome") == "ok" for r in kills):
         return "clean", kills, survived
     return "unevaluated", kills, survived
@@ -5127,10 +5140,9 @@ def freeze_gate(records, expected_output=None, config=None):
             entries.append({
                 "dimension": "kill-path correctness", "context": context,
                 "outcome": "UNEVALUATED",
-                "detail": "guard kill slots ran in this context but "
-                          "none was classified ok or "
-                          "descendant-survived; kill-path correctness "
-                          "cannot be judged from them"})
+                "detail": "guard kill slots ran in this context, but "
+                          "cleanup is unresolved or no slot was classified "
+                          "ok; kill-path correctness cannot be judged"})
         elif inc("guard", "kill",
                  {"survivor", "child_pid", "grandchild_pid"}):
             bad = inc("guard", "kill",
@@ -5175,8 +5187,8 @@ def freeze_gate(records, expected_output=None, config=None):
                 detail = (
                     "kill-path correctness cannot be fully evaluated "
                     f"in this context: {', '.join(sorted(unevaluated))} "
-                    "unevaluated (no kill records, or no ok / "
-                    "descendant-survived kill record)")
+                    "unevaluated (no kill records, unresolved cleanup, "
+                    "or no ok / descendant-survived kill record)")
                 if losers:
                     detail += "; " + _loser_phrases(losers)
                 entries.append({
@@ -5201,15 +5213,20 @@ def freeze_gate(records, expected_output=None, config=None):
                      if r.get("kind") == "measured"
                      and r.get("arm") == "guard"
                      and r.get("context") == context]
-        mismatched = [r for r in guard_all
-                      if r.get("outcome") == "exit-mismatch"]
+        mismatched = [r for r in guard_all if _evidenced_exit_mismatch(r, config)]
         infra = [r for r in guard_all
-                 if r.get("outcome") == "infra-failure"]
+                 if r.get("outcome") == "infra-failure" or _pid_only_cleanup(r)]
         if not guard_all:
             entries.append({
                 "dimension": "exit-code correctness", "context": context,
                 "outcome": "UNEVALUATED",
                 "detail": "no guard slots ran in this context"})
+        elif mismatched:
+            entries.append({
+                "dimension": "exit-code correctness", "context": context,
+                "outcome": "FAIL",
+                "detail": f"{len(mismatched)} guard slot(s) produced "
+                          "an unexpected exit code"})
         elif infra:
             entries.append({
                 "dimension": "exit-code correctness", "context": context,
@@ -5218,12 +5235,11 @@ def freeze_gate(records, expected_output=None, config=None):
                           "were infrastructure failures; those planned "
                           "cases remain unqualified for exit-code "
                           "assessment, even when an exit code was recorded"})
-        elif mismatched:
+        elif any(r.get("outcome") == "exit-mismatch" for r in guard_all):
             entries.append({
                 "dimension": "exit-code correctness", "context": context,
                 "outcome": "FAIL",
-                "detail": f"{len(mismatched)} guard slot(s) produced "
-                          "an unexpected exit code"})
+                "detail": "guard records classified exit-mismatch require review"})
         elif inc("guard", "fast", {"exit_code"}) \
                 or inc("guard", "kill", {"exit_code"}):
             bad = inc("guard", "fast", {"exit_code"}) \
@@ -5837,6 +5853,19 @@ def _competitor_output_loss_entry(record):
           f"({record.get('kind')} rep {record['rep']})")
 
 
+def _pid_only_cleanup(record):
+    probe = record.get("survivor_probe")
+    return (record.get("path") in ("kill", "scale")
+            and isinstance(probe, dict) and probe.get("identity") == "pid_only")
+
+
+def _unresolved_cleanup(record):
+    return _pid_only_cleanup(record) or (
+        record.get("path") in ("kill", "scale")
+        and record.get("outcome") == "infra-failure"
+        and "survivor" in record and record["survivor"] is None)
+
+
 def _evidenced_exit_mismatch(record, config):
     """True when a record's exit fault is earned by its own
     fields: an observed exit code that differs from the expected
@@ -5853,6 +5882,11 @@ def _evidenced_exit_mismatch(record, config):
     a float, a boolean, a list) is a record inconsistency,
     named by _record_inconsistencies, and earns no fault
     here."""
+    if _unresolved_cleanup(record):
+        if record.get("arm_exit_observed") is not True:
+            return False
+    elif record.get("outcome") not in ("exit-mismatch", "descendant-survived"):
+        return False
     expected = _slot_expected_exit(record.get("arm"), record.get("path"), config)
     actual = record.get("exit_code")
     return expected is not None and actual is not None \
@@ -5898,7 +5932,8 @@ def competitor_losses(records, config=None):
     competitor measured slot whose exit fault is evidenced by
     its own exit_code field — classified "exit-mismatch", or
     classified "descendant-survived" on the kill path with a
-    mismatching exit code riding under the survival label. A label
+    mismatching exit code riding under the survival label or an
+    unresolved cleanup check. A label
     its own fields refute mints no entry here; it is a record
     inconsistency instead. Kill-path
     correctness is defined over measured slots (see
@@ -5926,9 +5961,7 @@ def competitor_losses(records, config=None):
                and record.get("arm") in PRODUCT_ARMS
                and record.get("arm") != "guard"]
     losses += [_competitor_exit_loss_entry(record, config) for record in planned
-               if record.get("outcome") in (
-                   "exit-mismatch", "descendant-survived")
-               and _evidenced_exit_mismatch(record, config)
+               if _evidenced_exit_mismatch(record, config)
                and record.get("kind") == "measured"
                and record.get("arm") in PRODUCT_ARMS
                and record.get("arm") != "guard"]
@@ -6043,14 +6076,10 @@ def standing_losses(records, plan_counts=None, expected_output=None,
                     f"exit mismatch in {record['arm']}/{record['path']}/"
                     f"{record['context']} rep {record['rep']}: "
                     f"{record.get('detail', 'no detail')}")
-        if record["outcome"] == "descendant-survived" \
+        if record["outcome"] != "exit-mismatch" \
                 and _evidenced_exit_mismatch(record, config):
-            # Survivor-before-exit precedence: the slot is
-            # classified by its survival, and its exit fault is
-            # listed here under its own name — for the guard and
-            # for warmup/control records as a campaign loss, for
-            # a competitor's measured slot as competitor-loss
-            # evidence beside the survival entry below.
+            # Cleanup takes precedence in the slot outcome. The observed
+            # exit fault remains separate evidence for the same slot.
             if record["arm"] in PRODUCT_ARMS \
                     and record["arm"] != "guard" \
                     and record.get("kind") == "measured" \
@@ -6062,11 +6091,8 @@ def standing_losses(records, plan_counts=None, expected_output=None,
                     f"{record['context']} rep {record['rep']}: "
                     f"exit code {record.get('exit_code')} != expected "
                     f"{_slot_expected_exit(record['arm'], record['path'], config)} "
-                    f"for {record['arm']}/{record['path']} (the slot "
-                    f"is classified descendant-survived: survivor "
-                    f"precedence carries the graver fault, and the "
-                    f"exit fault is listed separately, not as a "
-                    f"record inconsistency)")
+                    f"for {record['arm']}/{record['path']} (slot outcome "
+                    f"{record['outcome']})")
         if record["outcome"] == "output-mismatch" \
                 and record["arm"] == "guard":
             losses.append(
@@ -6113,7 +6139,7 @@ def standing_losses(records, plan_counts=None, expected_output=None,
                 f"{record['context']} rep {record['rep']}: "
                 f"{record.get('detail', 'no detail')}")
         if record["outcome"] == "descendant-survived" \
-                and record["arm"] == "guard":
+                and record["arm"] == "guard" and not _pid_only_cleanup(record):
             losses.append(_survivor_loss_entry(record))
         elif record["outcome"] == "descendant-survived" \
                 and record.get("path") == "kill" \

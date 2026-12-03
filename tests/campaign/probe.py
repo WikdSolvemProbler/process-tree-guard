@@ -4,24 +4,25 @@
 
 Usage: probe.py PID [PID ...]
 
-Exit codes: 0 when no named process is alive, 1 when at least one
-is alive, 2 on any usage or inspection error (no PIDs named, a PID
-that is not a positive integer, a Windows PID outside the DWORD
-range, or a liveness check the platform refused to answer). The campaign runner passes the descendant PIDs
-recorded for one kill slot; exit 2 is recorded by the runner as a
-check that did not run, never as "no survivor".
+Exit 0 reports no observed live process and writes nothing. Exit 1
+reports the first live process observed at a numeric PID as one JSON
+line ({"pid":123,"identity":"pid_only"}). The probe does not verify
+that this is the original process generation.
+Exit 2 reports a usage or inspection error as one JSON line with
+"pid" and "native_error" fields. The PID is null for invalid arguments;
+the native error is null when the platform supplies no error number.
+All arguments are validated first. A live process takes precedence
+over an unresolved check on another PID.
 
-On Windows the check opens a process for synchronization and tests
-whether its handle is signaled. An access-denied open means the
-process exists. Elsewhere it is a zero-signal probe.
-The probe inspects only the PIDs it is given: it attributes survival
-to exactly one slot, the slot whose recorded identity it was handed.
+On Windows the probe opens each PID for synchronization and checks
+whether the handle is signaled. An access-denied open leaves liveness
+unresolved. Elsewhere it uses a zero-signal probe. It checks only the
+PIDs supplied for this slot.
 """
 
 import os
 import sys
 
-ERROR_ACCESS_DENIED = 5
 ERROR_INVALID_PARAMETER = 87
 MAX_WINDOWS_PID = 0xFFFFFFFF
 
@@ -34,8 +35,6 @@ def pid_alive_windows(pid):
     try:
         handle = _winapi.OpenProcess(_winapi.SYNCHRONIZE, False, pid)
     except OSError as error:
-        if error.winerror == ERROR_ACCESS_DENIED:
-            return True
         if error.winerror == ERROR_INVALID_PARAMETER:
             return False
         raise
@@ -60,24 +59,44 @@ def pid_alive_posix(pid):
     return True
 
 
+def write_failure(details):
+    import json
+
+    print(json.dumps(details))
+
+
 def main(argv):
     if not argv:
+        write_failure({"pid": None, "native_error": None})
         return 2
     pids = []
     for text in argv:
         try:
             pid = int(text)
         except ValueError:
-            return 2
+            pid = 0
         if pid <= 0 or (sys.platform == "win32" and pid > MAX_WINDOWS_PID):
+            write_failure({"pid": None, "native_error": None})
             return 2
         pids.append(pid)
+
     check = pid_alive_windows if sys.platform == "win32" else pid_alive_posix
-    try:
-        for pid in pids:
-            if check(pid):
-                return 1
-    except OSError:
+    unresolved = None
+    for pid in pids:
+        try:
+            alive = check(pid)
+        except (OSError, OverflowError) as error:
+            if unresolved is None:
+                native_error = getattr(error, "winerror", None)
+                if native_error is None:
+                    native_error = getattr(error, "errno", None)
+                unresolved = {"pid": pid, "native_error": native_error}
+            continue
+        if alive:
+            write_failure({"pid": pid, "identity": "pid_only"})
+            return 1
+    if unresolved is not None:
+        write_failure(unresolved)
         return 2
     return 0
 

@@ -599,10 +599,10 @@ class FloorSpawnTests(unittest.TestCase):
 
 
 class KillTreeTests(unittest.TestCase):
-    """The kill child is a tree; the shipped probe, handed the
-    slot's recorded grandchild PID, decides survival per slot."""
+    """The stock probe retains numeric PID observations without claiming
+    that an observed live PID is the original descendant."""
 
-    def test_direct_only_arm_leaves_descendant_survived(self):
+    def test_direct_only_arm_leaves_live_pid_with_unverified_generation(self):
         with tempfile.TemporaryDirectory() as tmp:
             config = stub_config(tmp, kill_mode="arm-kill")
             config["_windows_slot_jobs"] = sys.platform == "win32"
@@ -610,11 +610,17 @@ class KillTreeTests(unittest.TestCase):
             rec = run_slot(Slot("measured", "nuewframe", "kill",
                                 "NO_WINDOW", 0), config)
             try:
-                self.assertEqual(rec["outcome"], "descendant-survived")
-                self.assertTrue(rec["survivor"])
+                self.assertEqual(rec["outcome"], "infra-failure")
+                self.assertIsNone(rec["survivor"])
                 self.assertIsInstance(rec["grandchild_pid"], int)
                 self.assertIsInstance(rec["child_pid"], int)
                 self.assertEqual(rec["exit_code"], 124)
+                self.assertIs(rec.get("arm_exit_observed"), True)
+                self.assertEqual(rec.get("survivor_probe"),
+                                 {"pid": rec["grandchild_pid"], "identity": "pid_only"})
+                self.assertIn("generation", rec["detail"])
+                self.assertEqual(report_mod.record_consistency_losses([rec]), [])
+                self.assertEqual(report_mod.competitor_losses([rec]), [])
             finally:
                 if sys.platform != "win32" and isinstance(rec.get("grandchild_pid"), int):
                     try:
@@ -634,14 +640,9 @@ class KillTreeTests(unittest.TestCase):
             self.assertIsInstance(rec["child_pid"], int)
             self.assertEqual(rec["exit_code"], 124)
 
-    def test_survivor_with_wrong_exit_is_classified_by_survival(self):
-        # Survivor-before-exit precedence, exercised end to end:
-        # an arm that kills only the direct child (the grandchild
-        # survives) and returns exit code 7 instead of the
-        # expected 124 is classified "descendant-survived" by the
-        # runner — and the report names no inconsistency for the
-        # record the runner itself produced, listing the exit
-        # fault separately instead.
+    def test_cleanup_and_wrong_exit_are_classified_independently(self):
+        # Both probe contracts take precedence in the outcome, and the
+        # actual arm exit remains separate evidence in either case.
         with tempfile.TemporaryDirectory() as tmp:
             config = stub_config(tmp, kill_mode="arm-kill")
             arm_py = os.path.join(tmp, "arm-wrong-exit.py")
@@ -659,25 +660,36 @@ class KillTreeTests(unittest.TestCase):
             config["_windows_slot_jobs"] = sys.platform == "win32"
             config["arms"]["guard"]["templates"]["kill"][0] = arm_py
             from plan import Slot
-            rec = run_slot(Slot("measured", "guard", "kill",
-                                "NO_WINDOW", 0), config)
-            try:
-                self.assertEqual(rec["outcome"], "descendant-survived")
-                self.assertTrue(rec["survivor"])
-                self.assertEqual(rec["exit_code"], 7)
-                self.assertEqual(
-                    report_mod.record_consistency_losses([rec]), [])
-                losses = report_mod.standing_losses([rec], FULL_COUNTS)
-                self.assertTrue(any(
-                    "exit mismatch" in loss
-                    and "descendant-survived" in loss
-                    for loss in losses), losses)
-            finally:
-                if sys.platform != "win32" and isinstance(rec.get("grandchild_pid"), int):
+            for third_party, outcome in ((False, "infra-failure"),
+                                         (True, "descendant-survived")):
+                with self.subTest(third_party=third_party):
+                    if third_party:
+                        config["survivor_checker"] = [
+                            sys.executable, "-I", "-B", "-c", "raise SystemExit(1)"]
+                    rec = run_slot(Slot("measured", "guard", "kill",
+                                        "NO_WINDOW", 0), config)
                     try:
-                        os.kill(rec["grandchild_pid"], signal.SIGKILL)
-                    except OSError:
-                        pass
+                        self.assertEqual(rec["outcome"], outcome)
+                        self.assertIs(rec["survivor"], True if third_party else None)
+                        self.assertEqual(rec["exit_code"], 7)
+                        self.assertIs(rec.get("arm_exit_observed"), True)
+                        if third_party:
+                            self.assertNotIn("survivor_probe", rec)
+                        else:
+                            self.assertEqual(rec.get("survivor_probe"), {
+                                "pid": rec["grandchild_pid"], "identity": "pid_only"})
+                            self.assertIn("generation", rec["detail"])
+                        self.assertEqual(report_mod.record_consistency_losses([rec]), [])
+                        losses = report_mod.standing_losses([rec], FULL_COUNTS)
+                        self.assertTrue(any(
+                            "exit mismatch" in loss and outcome in loss
+                            for loss in losses), losses)
+                    finally:
+                        if sys.platform != "win32" and isinstance(rec.get("grandchild_pid"), int):
+                            try:
+                                os.kill(rec["grandchild_pid"], signal.SIGKILL)
+                            except OSError:
+                                pass
 
     def test_missing_probe_is_infra_failure_never_ok(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -694,14 +706,17 @@ class KillTreeTests(unittest.TestCase):
         live = subprocess.run([sys.executable, PROBE, str(os.getpid())],
                               capture_output=True, timeout=30)
         self.assertEqual(live.returncode, 1)
+        self.assertEqual(json.loads(live.stdout), {"pid": os.getpid(), "identity": "pid_only"})
         child = subprocess.Popen([sys.executable, STUB, "exit0"])
         child.wait(timeout=30)
         dead = subprocess.run([sys.executable, PROBE, str(child.pid)],
                               capture_output=True, timeout=30)
         self.assertEqual(dead.returncode, 0)
+        self.assertEqual(dead.stdout, b"")
         no_args = subprocess.run([sys.executable, PROBE],
                                  capture_output=True, timeout=30)
         self.assertEqual(no_args.returncode, 2)
+        self.assertEqual(json.loads(no_args.stdout), {"pid": None, "native_error": None})
         if sys.platform == "win32":
             import _winapi
             import probe
@@ -710,13 +725,72 @@ class KillTreeTests(unittest.TestCase):
             self.assertEqual(child.wait(timeout=30), 259)
             self.assertFalse(probe.pid_alive_windows(child.pid))
 
-            for winerror, expected in ((5, 1), (87, 0), (123, 2)):
-                with self.subTest(winerror=winerror):
-                    error = OSError(0, "mocked OpenProcess error", None, winerror)
+            def answer(args):
+                stdout = io.StringIO()
+                with contextlib.redirect_stdout(stdout):
+                    code = probe.main(args)
+                output = stdout.getvalue()
+                return code, json.loads(output) if output else None
+
+            for native_error, expected in (
+                (5, (2, {"pid": 42, "native_error": 5})),
+                (87, (0, None)),
+                (123, (2, {"pid": 42, "native_error": 123})),
+            ):
+                with self.subTest(native_error=native_error):
+                    error = OSError(0, "mocked OpenProcess error", None, native_error)
                     with mock.patch.object(_winapi, "OpenProcess", side_effect=error):
-                        self.assertEqual(probe.main(["42"]), expected)
-            self.assertEqual(probe.main([str(1 << 32)]), 2)
-            self.assertEqual(probe.main([str(os.getpid()), str(1 << 32)]), 2)
+                        self.assertEqual(answer(["42"]), expected)
+
+            denied = OSError(0, "mocked access denied", None, 5)
+            for pids, opens, expected_pid in (
+                (["42"], [70], 42),
+                (["42", "43"], [denied, 70], 43),
+            ):
+                with (self.subTest(pids=pids),
+                      mock.patch.object(_winapi, "OpenProcess", side_effect=opens),
+                      mock.patch.object(_winapi, "WaitForSingleObject",
+                                        return_value=_winapi.WAIT_TIMEOUT) as wait,
+                      mock.patch.object(_winapi, "CloseHandle") as close):
+                    self.assertEqual(answer(pids),
+                                     (1, {"pid": expected_pid, "identity": "pid_only"}))
+                    wait.assert_called_once_with(70, 0)
+                    close.assert_called_once_with(70)
+
+            wait_error = OSError(0, "mocked WaitForSingleObject error", None, 6)
+            with (mock.patch.object(_winapi, "OpenProcess", return_value=70),
+                  mock.patch.object(_winapi, "WaitForSingleObject", side_effect=wait_error),
+                  mock.patch.object(_winapi, "CloseHandle") as close):
+                self.assertEqual(answer(["42"]), (2, {"pid": 42, "native_error": 6}))
+                close.assert_called_once_with(70)
+
+            invalid = (2, {"pid": None, "native_error": None})
+            self.assertEqual(answer([str(1 << 32)]), invalid)
+            self.assertEqual(answer([str(os.getpid()), str(1 << 32)]), invalid)
+
+    def test_runner_preserves_only_valid_probe_details(self):
+        config = {"survivor_checker": ["third-party-probe"]}
+        for exit_code, output, expected, detail in (
+            (0, b"", False, None),
+            (1, b"", True, None),
+            (2, b"", None, None),
+            (1, b'{"pid":43}\n', True, {"pid": 43}),
+            (2, b'{"pid":42,"native_error":5}\n', None,
+             {"pid": 42, "native_error": 5}),
+            (1, b'{"pid":43,"identity":"pid_only"}\n', None,
+             {"pid": 43, "identity": "pid_only"}),
+            (1, b'{"pid":99}\n', None, None),
+            (1, b'{"pid":99,"identity":"pid_only"}\n', None, None),
+            (2, b'{"pid":99,"native_error":5}\n', None, None),
+        ):
+            with self.subTest(exit_code=exit_code, output=output):
+                done = subprocess.CompletedProcess([], exit_code, stdout=output)
+                with mock.patch.object(runner_mod.subprocess, "run", return_value=done):
+                    record = {}
+                    self.assertIs(runner_mod.descendants_alive(
+                        config, [42, 43], record=record), expected)
+                    self.assertIs(runner_mod.descendants_alive(config, [42, 43]), expected)
+                self.assertEqual(record, {} if detail is None else {"survivor_probe": detail})
 
 
 class PerContextTests(unittest.TestCase):
@@ -6098,6 +6172,67 @@ class RecordConsistencyTests(unittest.TestCase):
         self.assertFalse(any("exit mismatch" in loss
                              for loss in campaign), campaign)
 
+    def test_unresolved_cleanup_preserves_a_separate_exit_loss(self):
+        record = measured("guard", 2100.0, path="kill",
+                          outcome="infra-failure", exit_code=7)
+        record["survivor"] = None
+        record["arm_exit_observed"] = True
+        record["detail"] = "survivor probe could not inspect recorded PID"
+        self.assertEqual(report_mod.record_consistency_losses([record]), [])
+        losses = report_mod.standing_losses([record], FULL_COUNTS)
+        self.assertTrue(any("infrastructure failure" in loss for loss in losses), losses)
+        self.assertTrue(any("exit mismatch" in loss and "exit code 7" in loss
+                            for loss in losses), losses)
+        entry = gate_entry([record], "kill-path correctness", record["context"])
+        self.assertEqual(entry["outcome"], "UNEVALUATED")
+
+        context = record["context"]
+
+        def exit_gate(rows):
+            return gate_entry(rows, "exit-code correctness", context)["outcome"]
+
+        self.assertEqual(exit_gate([record]), "FAIL")
+
+        rival = dict(record, arm="nuewframe")
+        self.assertEqual(len(report_mod.competitor_losses([rival])), 1)
+        timeout = dict(rival, arm_exit_observed=False)
+        legacy = dict(rival)
+        del legacy["arm_exit_observed"]
+        for unconfirmed in (timeout, legacy):
+            self.assertEqual(report_mod.record_consistency_losses([unconfirmed]), [])
+            self.assertEqual(report_mod.competitor_losses([unconfirmed]), [])
+            unknown_guard = dict(unconfirmed, arm="guard", rep=1)
+            self.assertEqual(exit_gate([unknown_guard]), "UNEVALUATED")
+            self.assertEqual(exit_gate([unknown_guard, record]), "FAIL")
+        for code in ("7", True, 7.0):
+            self.assertEqual(exit_gate([dict(record, exit_code=code)]), "UNEVALUATED")
+            self.assertEqual(report_mod.competitor_losses([dict(rival, exit_code=code)]), [])
+
+        clean = measured("guard", 2100.0, path="kill", rep=1)
+        arm, context = record["arm"], record["context"]
+        self.assertEqual(report_mod._kill_state([record, clean], arm, context)[0],
+                         "unevaluated")
+        survival = measured("guard", 2100.0, path="kill", rep=2,
+                            outcome="descendant-survived")
+        survival["survivor"] = True  # Custom exit-code-only checker.
+        self.assertEqual(report_mod._kill_state([record, clean, survival], arm, context)[0],
+                         "losing")
+        for saved in (survival, clean):
+            probe = {"pid": saved["grandchild_pid"], "identity": "pid_only"}
+            imported = dict(saved, survivor_probe=probe)
+            self.assertEqual(exit_gate([imported]), "UNEVALUATED")
+            self.assertTrue(any("original process identity" in loss for loss in
+                                report_mod.record_consistency_losses([imported])))
+            self.assertEqual(report_mod._kill_state([imported], arm, context)[0],
+                             "unevaluated")
+            self.assertEqual(report_mod.competitor_losses([dict(imported, arm="nuewframe")]), [])
+            self.assertFalse(any("path left a descendant alive" in loss for loss in
+                                 report_mod.standing_losses([imported], FULL_COUNTS)))
+            self.assertIsNone(report_mod._median([imported], arm, "kill", context))
+        for fabricated in (dict(record, exit_code="7"), dict(record, survivor=False)):
+            self.assertTrue(any("exit_code" in loss for loss in
+                                report_mod.record_consistency_losses([fabricated])))
+
     def test_output_match_false_on_ok_guard_fast_record_is_a_named_loss(self):
         # The negative direction for the output fields: a guard
         # fast record classified "ok" whose own stdout verdict is
@@ -8197,9 +8332,8 @@ class PricingStampTests(unittest.TestCase):
 
 class HarnessDeadlineKillTests(unittest.TestCase):
     """P10: a kill slot whose arm exceeds the harness deadline
-    stays infra-failure whatever the survivor probe answers;
-    survival is recorded, never reclassified — a competitor's
-    hanging slot is not competitor-loss evidence."""
+    stays an infrastructure failure. Probe observations are
+    preserved without awarding competitor losses."""
 
     def test_hanging_arm_stays_infra_failure_even_with_a_survivor(self):
         import runner as runner_mod
@@ -8216,33 +8350,43 @@ class HarnessDeadlineKillTests(unittest.TestCase):
             config["_windows_slot_jobs"] = sys.platform == "win32"
             config["arms"]["nuewframe"]["templates"]["kill"][0] = hang
             from plan import Slot
-            original = runner_mod.SLOT_DEADLINE_S
-            runner_mod.SLOT_DEADLINE_S = 2.0
-            rec = None
-            try:
-                rec = run_slot(Slot("measured", "nuewframe", "kill",
-                                    "NO_WINDOW", 0), config)
-            finally:
-                runner_mod.SLOT_DEADLINE_S = original
-                if sys.platform != "win32" and rec is not None:
-                    for pid in (rec.get("child_pid"),
-                                rec.get("grandchild_pid")):
-                        if isinstance(pid, int):
-                            try:
-                                os.kill(pid, signal.SIGKILL)
-                            except OSError:
-                                pass
-            self.assertEqual(rec["outcome"], "infra-failure")
-            self.assertTrue(rec["survivor"])
-            self.assertIn("harness deadline", rec["detail"])
-            self.assertIn("survived", rec["detail"])
-            if sys.platform == "win32":
-                self.assertEqual(rec["slot_job"]["active_after"], 0)
-            losses = report_mod.standing_losses([rec], FULL_COUNTS)
-            self.assertTrue(any(
-                "infrastructure failure" in loss
-                and "nuewframe/kill" in loss for loss in losses))
-            self.assertEqual(report_mod.competitor_losses([rec]), [])
+            for third_party in (False, True):
+                with self.subTest(third_party=third_party):
+                    if third_party:
+                        config["survivor_checker"] = [
+                            sys.executable, "-I", "-B", "-c", "raise SystemExit(1)"]
+                    rec = None
+                    try:
+                        with mock.patch.object(runner_mod, "SLOT_DEADLINE_S", 2.0):
+                            rec = run_slot(Slot("measured", "nuewframe", "kill",
+                                                "NO_WINDOW", 0), config)
+                    finally:
+                        if sys.platform != "win32" and rec is not None:
+                            for pid in (rec.get("child_pid"), rec.get("grandchild_pid")):
+                                if isinstance(pid, int):
+                                    try:
+                                        os.kill(pid, signal.SIGKILL)
+                                    except OSError:
+                                        pass
+                    self.assertEqual(rec["outcome"], "infra-failure")
+                    self.assertIs(rec["survivor"], True if third_party else None)
+                    self.assertIs(rec.get("arm_exit_observed"), False)
+                    self.assertIn("harness deadline", rec["detail"])
+                    if third_party:
+                        self.assertIn("survived", rec["detail"])
+                        self.assertNotIn("survivor_probe", rec)
+                    else:
+                        self.assertIn("generation", rec["detail"])
+                        probe = rec["survivor_probe"]
+                        self.assertEqual(probe["identity"], "pid_only")
+                        self.assertIn(probe["pid"], (rec["child_pid"], rec["grandchild_pid"]))
+                    if sys.platform == "win32":
+                        self.assertEqual(rec["slot_job"]["active_after"], 0)
+                    losses = report_mod.standing_losses([rec], FULL_COUNTS)
+                    self.assertTrue(any("infrastructure failure" in loss
+                                        and "nuewframe/kill" in loss for loss in losses))
+                    self.assertFalse(any("exit mismatch" in loss for loss in losses), losses)
+                    self.assertEqual(report_mod.competitor_losses([rec]), [])
 
 
 class Round21NeighbourTests(unittest.TestCase):
@@ -10763,9 +10907,9 @@ class Round26LandingTests(unittest.TestCase):
             "FloorSpawnTests.test_both_floor_arms_are_real_process_spawns",
             "FloorSpawnTests.test_floor_agreement_when_the_floor_medians_are_close",
             "FloorSpawnTests.test_sleeper_floor_arm_breaks_agreement_and_suppresses_distance",
-            "KillTreeTests.test_direct_only_arm_leaves_descendant_survived",
+            "KillTreeTests.test_direct_only_arm_leaves_live_pid_with_unverified_generation",
             "KillTreeTests.test_tree_killing_arm_leaves_no_survivor",
-            "KillTreeTests.test_survivor_with_wrong_exit_is_classified_by_survival",
+            "KillTreeTests.test_cleanup_and_wrong_exit_are_classified_independently",
             "KillTreeTests.test_missing_probe_is_infra_failure_never_ok",
             "KillTreeTests.test_probe_answers_for_the_named_pids_only",
             "PerContextTests.test_context_medians_are_never_pooled",
@@ -10790,6 +10934,7 @@ class Round26LandingTests(unittest.TestCase):
             "CompetitorLossKindTests.test_one_measured_competitor_exit_mismatch_is_evidence",
             "CompetitorLossKindTests.test_one_measured_survival_is_exactly_one_competitor_loss",
             "HarnessDeadlineKillTests.test_hanging_arm_stays_infra_failure_even_with_a_survivor",
+            "RecordConsistencyTests.test_unresolved_cleanup_preserves_a_separate_exit_loss",
             "Round21NeighbourTests.test_guard_kill_path_correctness_does_not_pass_over_survivor_true_under_exit_mismatch",
             "Round26LandingTests.test_runner_malformed_slot_records_the_arms_answer",
             "Round26LandingTests.test_runner_non_unicode_shape_names_its_presentation_limit_here",
