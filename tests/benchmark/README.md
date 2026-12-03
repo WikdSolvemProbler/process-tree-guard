@@ -198,7 +198,7 @@ The latency rows below were measured on the Windows x64 CI build at `a26ddbf`. T
 
 The guard had the lowest median and p95 for successful two-second timeout cleanup in both contexts. Nuewframe had the lowest fast-workload median in both. Both floor-control comparisons exceeded the preregistered 5% tolerance, and 23 of 144 parent-process resource comparisons missed the rank criterion, all on CPU. The campaign verdict is **incomplete** with 39 standing findings.
 
-The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `79305c427e7f84510edfb76db2c791f07452c2ae221dca7fdc1c5ccaf6464e83`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
+The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `39374cca09081cda0d64617c44dbf6bc7bc3e9361fecba0486b4fde768ca10b4`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
 
 The Windows archive also preserves the exact measured x64 guard images and common headless fixture under `inputs/`. See `inputs/README.md` for SHA-256 values, the pinned rival files and the scope of each image. Offline replay reads the existing data. A fresh run requires the documented independent Windows Job and host admission.
 
@@ -306,14 +306,18 @@ The six sessions that finished all 270 slots each placed G first at sample p95. 
 
 Only wide-72 NO_WINDOW against ProcessKit met the operator check and had an adjusted interval entirely below zero. The guard’s exact p95 slot included 0.874 ms before launch, 2,349.606 ms through wait return and 164.017 ms afterward. The external survivor check occupied 162.128 ms of the final interval. This decomposition applies to one slot. Launch through wait also includes host scheduling and controller wakeup.
 
-As a post-hoc check, we subtracted each trial's own survivor-check duration from its elapsed time and ranked the resulting observations. Both independently accepted sessions kept the same order. Each arm had 90 trials. The intervals use the original joint block resamples, adjusted across the 16 planned three-arm contrasts.
+Two post-hoc comparisons use each trial's own clock readings. The first subtracts the survivor check from total elapsed time. The second runs from immediately before the launch call until the controller's wait returned with the wrapper's exit code. It includes launch, execution and controller wakeup. All 90 trials per arm in both accepted sessions had both readings, the expected descendant count and a passing cleanup check.
 
-| Accepted workload | p95 excluding the checker, ms (fastest first) | Guard minus SysPrims, ms (adjusted 95%) | Guard minus ProcessKit, ms (adjusted 95%) |
-|---|---|---:|---:|
-| Wide-72 / NO_WINDOW | G 2352.42 < S 2362.28 < P 2690.02 | −9.87 [−57.20, 66.56] | −337.61 [−582.76, −101.43] |
-| Deep-4 / DETACHED | G 2041.41 < S 2053.52 < P 2102.68 | −12.11 [−423.51, 0.74] | −61.27 [−509.72, −46.63] |
+| Accepted workload | Timing interval | Ordered p95, ms | Guard minus SysPrims, ms (adjusted 95%) | Guard minus ProcessKit, ms (adjusted 95%) |
+|---|---|---|---:|---:|
+| Wide-72 / NO_WINDOW | Elapsed minus checker | G 2352.42 < S 2362.28 < P 2690.02 | −9.87 [−57.20, 66.56] | −337.61 [−582.76, −101.43] |
+| Wide-72 / NO_WINDOW | Launch to wait return | G 2349.61 < S 2359.10 < P 2686.95 | −9.49 [−43.78, 74.35] | −337.34 [−586.95, −101.36] |
+| Deep-4 / DETACHED | Elapsed minus checker | G 2041.41 < S 2053.52 < P 2102.68 | −12.11 [−423.51, 0.74] | −61.27 [−509.72, −46.63] |
+| Deep-4 / DETACHED | Launch to wait return | G 2040.46 < S 2050.28 < P 2101.71 | −9.82 [−423.66, 0.86] | −61.25 [−509.51, −45.30] |
 
-The wide-8 DETACHED session required outer drainage. In that session, subtracting the checker time moved SysPrims ahead of the guard, 2061.01 versus 2064.32 ms. All 1,620 successful rows across the six complete sessions reconciled to their original timing endpoints. These secondary timings still include the workload, scheduling and other controller work. The acceptance decision uses the original endpoint.
+Both secondary endpoints place the guard ahead of ProcessKit in these sessions. The adjusted intervals against SysPrims include zero. The exploratory intervals reuse the same 20,000 joint block resamples, with a separate adjustment for the 16 planned guard–rival contrasts within each endpoint. The original end-to-end comparison determines acceptance.
+
+The wide-8 DETACHED session required outer drainage. In that session, subtracting the checker time moved SysPrims ahead of the guard, 2061.01 versus 2064.32 ms. All 1,620 successful rows across the six complete sessions reconciled to their original timing endpoints.
 
 | Interrupted session | Passing slots G / S / P | First failed slot, zero-based | Operator drain |
 |---|---|---|---|
@@ -323,7 +327,7 @@ The wide-8 DETACHED session required outer drainage. In that session, subtractin
 
 In each failure, the historical checker flagged at least one recorded PID. Its exit status combined access denial with observing a nonsignaled process handle. It did not retain the original generation or identify which PID triggered the result. Later empty Jobs cannot identify the flagged process. The separate two-arm session addressed the two arms never launched in the first detached wide-72 attempt. It planned 90 pairs, with both orders shuffled in each set of two (seed 729701), the same stop rules and one contrast. None of these three sessions supplies a p95 rank. For new campaigns, the stock probe records the observed live PID or the PID and native inspection error. A PID-only sighting leaves the original descendant unidentified, so the runner marks cleanup unresolved and excludes that slot from qualifying latency and competitor cleanup losses.
 
-The [Windows data](../evidence/windows-current-competitors-a26ddbf-20261201.zip) retain all 1,860 attempted slots, including the three failures. Extract the ZIP and run `python -I -B scale/analyze.py` under a finite deadline. The replay prints operator receipts, phase intervals for the exact slot at p95, primary contrasts and the post-hoc checker analysis. `scale/inputs.json` identifies the executables, fixture, checker and drivers by SHA-256. The [committed schedule](https://github.com/WikdSolvemProbler/process-tree-guard/blob/2c56f8d01906e4c7f8fdaf7931ff993935ec6875/tests/benchmark/README.md#matched-windows-scale-comparison) precedes the six smaller-tree sessions.
+The [Windows data](../evidence/windows-current-competitors-a26ddbf-20261201.zip) retain all 1,860 attempted slots, including the three failures. Extract the ZIP and run `python -I -B scale/analyze.py` under a finite deadline. The replay prints operator receipts, the timing intervals for the exact slot at p95, and pointwise and adjusted intervals for the primary and secondary comparisons. `scale/inputs.json` identifies the executables, fixture, checker and drivers by SHA-256. The [committed schedule](https://github.com/WikdSolvemProbler/process-tree-guard/blob/2c56f8d01906e4c7f8fdaf7931ff993935ec6875/tests/benchmark/README.md#matched-windows-scale-comparison) precedes the six smaller-tree sessions.
 
 ### DETACHED short-command timing
 
