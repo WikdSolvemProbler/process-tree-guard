@@ -140,5 +140,38 @@
       "bytes": 187,
       "sha256": "cb534175f91deb84ea2943420f64e5705658d3c4925a097fd89c4b4e0d6096df"
     }
+  },
+  "release_revalidation": {
+    "source": "f29a75d6255dcb836178c21f969a4af08c0c0898",
+    "run": 47176168214,
+    "linux_build_job": 144502510080,
+    "artifact": 15760823118,
+    "artifact_sha256": "58d8c382117894586ec3f4093a8a8137e3b83982ad7fe6a52bbf5451d0af34e5",
+    "consumer_sha256": "0fc69143bf40ae8a126e793934e5e99f11e6ea6ab5257aadfd53ed55130116f8",
+    "helper_sha256": "c0105e3b33f863fe845537738856a898d29678c834a13dfedfd9ddcfe4c095f3",
+    "scope": "Enrolled Manual public client, natural exit 124 with a detached child, 12-second deadline, one offline x86-64 Linux VM.",
+    "preboot_refusals": [
+      "Wrong operator working directory",
+      "Interactive ancestry could not be established by the direct launcher"
+    ],
+    "vm_boots": 1,
+    "public_outcome": "Exited(124)",
+    "joined_caller_status": 124,
+    "terminal_original_pidfd_roles": [
+      "boundary",
+      "caller",
+      "detached",
+      "intake",
+      "payload",
+      "reaper",
+      "watchdog"
+    ],
+    "original_cgroup_state": "retired_enodev",
+    "cgroup_removed": true,
+    "original_emulator_joined": true,
+    "emulator_exit": 0,
+    "forced_host_drain": false,
+    "raw_host_receipt_sha256": "e6f54e83043dd48b0b6478630bf79fa62303540a907619b7e69cdb1a9546948a",
+    "serial_sha256": "d6a61ab66ffff7edf8d467125a21bab47fd99aea8568a34a04aa53a98bd2de08"
   }
 }
