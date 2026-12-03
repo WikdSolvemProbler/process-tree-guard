@@ -187,6 +187,13 @@ pub(crate) fn decide(settings: &Settings, held: bool, program: &str, parent: &st
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Observe the first planned sleep after a live owner poll, or zero if the wait expired.
+    pub(super) static ON_PAUSE: std::cell::RefCell<Option<Box<dyn FnOnce(Duration)>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 /// Wait `ms` milliseconds before the next attempt, looking at `owners` every `OWNER_SLICE_MS`:
 /// false when one has exited, which ends the wait early.
 pub(super) fn pause(owners: &Owners, ms: u64) -> bool {
@@ -196,10 +203,15 @@ pub(super) fn pause(owners: &Owners, ms: u64) -> bool {
             return false;
         }
         let left = end.saturating_duration_since(Instant::now());
+        let sleep = left.min(Duration::from_millis(OWNER_SLICE_MS));
+        #[cfg(test)]
+        if let Some(observe) = ON_PAUSE.with(|observer| observer.borrow_mut().take()) {
+            observe(sleep);
+        }
         if left.is_zero() {
             return true;
         }
-        std::thread::sleep(left.min(Duration::from_millis(OWNER_SLICE_MS)));
+        std::thread::sleep(sleep);
     }
 }
 

@@ -287,45 +287,45 @@
         // A name of this test's own, so that a prompt of a real guard in the same session is not touched.
         let name = format!("Local\\ProcessTreeGuardCoolDown{}", std::process::id());
         let kept = Arc::new(Mutex::new(Vec::new()));
-        let log = Log::capture(kept.clone(), None);
-        // Another thread tries to take the right as soon as the refusal is in the log, while the cool-down goes on.
-        let watcher = {
-            let (kept, name) = (kept.clone(), name.clone());
-            std::thread::spawn(move || {
-                let end = Instant::now() + Duration::from_secs(10);
-                while kept.lock().unwrap().is_empty() && Instant::now() < end {
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-                PromptLock::take_named(&name).is_ok()
-            })
-        };
+        let log = Log::capture_immediately(kept.clone());
+        // Probe the named object after the cancellation is recorded, during the actual cooldown.
+        let claimed_name = name.clone();
+        refusal::ON_PAUSE.with(|observer| {
+            assert!(observer.replace(Some(Box::new(move |sleep| {
+                assert!(sleep <= Duration::from_millis(OWNER_SLICE_MS));
+                assert_eq!(decisions(&lines_of(&kept)), ["refused"]);
+                assert!(matches!(PromptLock::take_named(&claimed_name), Err(reason) if reason.contains("another sign-in prompt")),
+                    "an existing prompt claim must refuse a second claimant");
+            }))).is_none());
+        });
         let started = Instant::now();
         let verifier = StubVerifier { right: "right", same_user: true, failure: None };
         assert!(authorize_with(&settings("x"), &HoldsALock(name.clone()), &verifier, &log).is_err(), "the cancel refuses the run");
         assert!(started.elapsed() >= Duration::from_millis(600), "the right is kept after the refusal: {:?}", started.elapsed());
-        log.finish(1_000);
-        assert!(!watcher.join().unwrap(), "a guard started in that time finds the right taken and is refused at once");
+        refusal::ON_PAUSE.with(|observer| assert!(observer.borrow().is_none(), "the cooldown must run the lock probe"));
         assert_eq!(COOL_DOWNS.with(|count| count.replace(0)), 1);
         assert!(PromptLock::take_named(&name).is_ok(), "the right returns when the guard has returned");
         // The same for a prompt that fails after it was shown, a failure of the system, and three names or passwords that were not accepted.
         for answers in [vec![Answer::Unavailable("the prompt failed")], vec![Answer::Password("right")], vec![Answer::Password("a"), Answer::Password("b"), Answer::Password("c")]] {
             let failing = StubVerifier { right: "other", same_user: true, failure: if answers.len() == 1 && matches!(answers[0], Answer::Password(_)) { Some(1909) } else { None } };
-            let log = Log::capture(Arc::new(Mutex::new(Vec::new())), None);
+            let log = Log::capture_immediately(Arc::new(Mutex::new(Vec::new())));
             assert!(authorize_with(&settings("x"), &StubPrompt::new(answers), &failing, &log).is_err());
-            log.finish(1_000);
             assert_eq!(COOL_DOWNS.with(|count| count.replace(0)), 1, "one cool-down for each refusal after a prompt");
         }
         // Not after an approval, a prompt that was never shown, a starter that has gone, or a prompt left open at its limit (the process
         // ends at once, which is expected to end the dialog or the read): nobody is shown a prompt that follows.
-        let log = Log::capture(Arc::new(Mutex::new(Vec::new())), None);
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let log = Log::capture_immediately(kept.clone());
         assert!(authorize_with(&settings("x"), &StubPrompt::new(vec![Answer::Abandoned("no answer within 300 seconds")]), &verifier, &log).is_err());
-        assert!(authorize_with(&settings("x"), &StubPrompt::new(vec![Answer::Password("right")]), &verifier, &log).is_ok());
+        authorize_with(&settings("x"), &StubPrompt::new(vec![Answer::Password("right")]), &verifier, &log)
+            .expect("the mock approval must reach the audit record");
+        assert_eq!(decisions(&lines_of(&kept)), ["refused", "approved"]);
         let mut closed = StubPrompt::new(vec![]);
         closed.closed = Some("nobody is present");
         assert!(authorize_with(&settings("x"), &closed, &verifier, &log).is_err());
         assert!(authorize_with(&settings("x"), &StubPrompt::new(vec![Answer::NotShown("the prompt could not be started")]), &verifier, &log).is_err());
         assert!(authorize_owned(&settings("x"), &StubPrompt::new(vec![Answer::Password("right")]), &verifier, &Owners::of(vec![event(true)]), &log).is_err());
-        log.finish(1_000);
+        assert_eq!(decisions(&lines_of(&kept)), ["refused", "approved", "refused", "refused", "refused"]);
         assert_eq!(COOL_DOWNS.with(|count| count.replace(0)), 0);
         RETRY_DELAY.with(|delay| delay.set(0));
     }
@@ -1345,46 +1345,40 @@
         RETRY_DELAY.with(|delay| delay.set(400));
         let waits = || RETRIES.with(|retries| retries.replace(0));
         waits();
-        let kept = Arc::new(Mutex::new(Vec::new()));
-        let log = Log::capture(kept.clone(), None);
+        let log = Log::capture_immediately(Arc::new(Mutex::new(Vec::new())));
         let started = Instant::now();
         assert!(authorize_with(&settings("x"), &StubPrompt::new(vec![Answer::Password("wrong"), Answer::Password("right")]), &verifier, &log).is_ok());
-        log.finish(1_000);
-        assert!(started.elapsed() >= Duration::from_millis(400) && waits() == 1, "the second prompt comes after the wait: {:?}", started.elapsed());
+        let elapsed = started.elapsed();
+        assert!(elapsed >= Duration::from_millis(400), "the second prompt comes after the wait: {elapsed:?}");
+        assert_eq!(waits(), 1);
         // Nothing is waited for after an approval, or after the last attempt: three attempts are two waits.
-        let log = Log::capture(Arc::new(Mutex::new(Vec::new())), None);
+        let log = Log::capture_immediately(Arc::new(Mutex::new(Vec::new())));
         assert!(authorize_with(&settings("x"), &StubPrompt::new(vec![Answer::Password("right")]), &verifier, &log).is_ok());
-        log.finish(1_000);
         assert_eq!(waits(), 0);
-        let log = Log::capture(Arc::new(Mutex::new(Vec::new())), None);
+        let log = Log::capture_immediately(Arc::new(Mutex::new(Vec::new())));
         assert!(authorize_with(&settings("x"), &StubPrompt::new(vec![Answer::Password("a"), Answer::Password("b"), Answer::Password("c")]), &verifier, &log).is_err());
-        log.finish(1_000);
         assert_eq!(waits(), 2);
-        // A starter that exits during the wait ends it at once, and the run is refused.
+        // Signal the starter after the retry wait has observed it still alive.
         RETRY_DELAY.with(|delay| delay.set(30_000));
         let starter = event(false);
-        struct ExitsDuringTheWait(Handle, Mutex<u32>);
-        impl Prompt for ExitsDuringTheWait {
-            fn begin(&self, _text: &str) -> Result<Claim, String> {
-                Ok(Claim::none())
-            }
-            fn ask(&self, _attempt: u32, _last_error: u32, _text: &str) -> Asked {
-                *self.1.lock().unwrap() += 1;
-                let handle = self.0 as usize;
-                std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_millis(300));
-                    unsafe { SetEvent(handle as Handle) };
-                });
-                Asked::Entered(Box::new(Credentials::with("me", "", "wrong")))
-            }
-        }
+        let owners = Owners::of(vec![starter]);
+        let previous = refusal::ON_PAUSE.with(|observer| observer.replace(Some(Box::new(move |sleep| {
+            assert_eq!(RETRIES.with(|retries| retries.get()), 1, "the retry wait has started");
+            assert!(!sleep.is_zero() && sleep <= Duration::from_millis(OWNER_SLICE_MS),
+                "the next owner poll is planned within one slice: {sleep:?}");
+            assert_ne!(unsafe { SetEvent(starter) }, 0, "signal the starter event");
+        }))));
+        assert!(previous.is_none(), "no previous wait observer");
         let kept = Arc::new(Mutex::new(Vec::new()));
-        let log = Log::capture(kept.clone(), None);
-        let prompt = ExitsDuringTheWait(starter, Mutex::new(0));
-        let started = Instant::now();
-        let error = authorize_owned(&settings("x"), &prompt, &verifier, &Owners::of(vec![starter]), &log).expect_err("the starter went");
-        log.finish(1_000);
-        assert!(started.elapsed() < Duration::from_secs(3) && *prompt.1.lock().unwrap() == 1 && error.message().contains("nobody is waiting for it"), "{:?} {}", started.elapsed(), error);
+        let log = Log::capture_immediately(kept.clone());
+        let prompt = StubPrompt::new(vec![Answer::Password("wrong")]);
+        let error = authorize_owned(&settings("x"), &prompt, &verifier, &owners, &log).expect_err("the starter went");
+        assert_eq!(prompt.asked().len(), 1);
+        assert_eq!(waits(), 1);
+        assert!(error.message().contains(OWNER_GONE), "{error}");
+        let lines = lines_of(&kept);
+        assert_eq!(decisions(&lines), ["refused", "refused"], "{lines:?}");
+        assert!(lines[0].contains(NOT_ACCEPTED) && lines[1].contains(OWNER_GONE), "{lines:?}");
         assert!(!pause(&Owners::of(vec![event(true)]), 30_000) && pause(&Owners::empty(), 20));
         RETRY_DELAY.with(|delay| delay.set(0));
     }

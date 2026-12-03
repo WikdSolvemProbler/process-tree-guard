@@ -64,6 +64,8 @@ pub(super) struct Sink {
     /// could only report that the materials are gone.
     pub(super) started: AtomicBool,
     protection_failed: AtomicBool,
+    #[cfg(test)]
+    write_on_caller: bool,
 }
 
 /// Write the notice for the lines dropped since the last one, if any.
@@ -89,7 +91,10 @@ impl Sink {
         let dropped = Arc::new(AtomicUsize::new(0));
         let progress = Arc::new((Mutex::new(Progress { written: 0, failed: 0 }), Condvar::new()));
         let pending = Pending { lines, write, idle, name: name.into() };
-        Ok(Sink { queue: Mutex::new(Some(sender)), queued: AtomicUsize::new(0), progress, dropped, thread: Mutex::new(None), pending: Mutex::new(Some(pending)), started: AtomicBool::new(false), protection_failed: AtomicBool::new(false) })
+        Ok(Sink { queue: Mutex::new(Some(sender)), queued: AtomicUsize::new(0), progress, dropped, thread: Mutex::new(None), pending: Mutex::new(Some(pending)), started: AtomicBool::new(false), protection_failed: AtomicBool::new(false),
+            #[cfg(test)]
+            write_on_caller: false,
+        })
     }
 
     /// Start the sink's thread, the first time a line is queued for it. The
@@ -223,6 +228,19 @@ impl Sink {
     /// sink queues a reference to the same text — an atomic count,
     /// not another allocation and copy of the whole line per sink.
     pub(super) fn enqueue_shared(&self, line: &Arc<str>) -> Option<usize> {
+        #[cfg(test)]
+        if self.write_on_caller {
+            let mut pending = relock(&self.pending);
+            let written = (pending.as_mut()?.write)(line);
+            let number = self.queued.fetch_add(1, Ordering::SeqCst) + 1;
+            let mut progress = relock(&self.progress.0);
+            progress.written = number;
+            if !written {
+                progress.failed += 1;
+            }
+            self.progress.1.notify_all();
+            return Some(number);
+        }
         self.ensure_started(false);
         let queue = relock(&self.queue);
         let sender = queue.as_ref()?;
@@ -438,6 +456,17 @@ impl Log {
     /// is clear as it is written; without it, the log has a file's rule and nothing is waited for.
     #[cfg(test)]
     pub(crate) fn capture(lines: Arc<Mutex<Vec<String>>>, fail: Option<Arc<AtomicBool>>) -> Log {
+        Self::test_capture(lines, fail, false)
+    }
+
+    /// Write each audit line on the calling thread for tests of decision policy.
+    #[cfg(test)]
+    pub(crate) fn capture_immediately(lines: Arc<Mutex<Vec<String>>>) -> Log {
+        Self::test_capture(lines, None, true)
+    }
+
+    #[cfg(test)]
+    fn test_capture(lines: Arc<Mutex<Vec<String>>>, fail: Option<Arc<AtomicBool>>, write_on_caller: bool) -> Log {
         let last_written = Arc::new(AtomicBool::new(true));
         let seen = last_written.clone();
         let failing = fail.clone();
@@ -447,7 +476,13 @@ impl Log {
             seen.store(written, Ordering::SeqCst);
             written
         };
-        let sink = Arc::new(Sink::start("test-log", Box::new(write), 16).expect("start the sink"));
+        let mut sink = Sink::start("test-log", Box::new(write), 16).expect("start the sink");
+        sink.write_on_caller = write_on_caller;
+        if write_on_caller {
+            // The capture consumes the writer in place. Prestarting workers must leave it there.
+            sink.started.store(true, Ordering::SeqCst);
+        }
+        let sink = Arc::new(sink);
         let only = fail.map(|_| StandardErrorOnly { sink: sink.clone(), last_written });
         Log { sinks: vec![sink], file_sink: None, blocked: Arc::new(AtomicBool::new(false)), only }
     }
