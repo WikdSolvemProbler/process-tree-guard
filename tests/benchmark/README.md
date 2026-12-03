@@ -112,11 +112,22 @@ Both implementations used GCC 13.3.0 and the Cargo production object flags, incl
 
 This comparison measured warmed request preparation. This component comparison did not measure individual-call p95 or full command latency. To replay the paired effects and write counts, extract the archive and run `python3 -I -B capacity/analyze.py capacity/observations.txt` under an independent deadline. The `capacity` directory contains the sources, schedule, ordered times and build identity. [Preregistered criteria](https://github.com/WikdSolvemProbler/process-tree-guard/blob/45bcb8767532843c0e73dc2bb3b54aae84065358/tests/benchmark/README.md#preregistered-request-buffer-comparison) · [Request-capture data and replay](../evidence/linux-ordinary-request-capture-20261201.zip)
 
-### Predeclared request prefix comparison
+### Batching the Linux request header and path
 
-At `484725d`, the ordinary Linux request writer emits its header, security label and program path separately. The candidate packs those fields into its existing 4 KiB buffer when they fit. The original writes handle longer prefixes. Both use the same write loop, seals and wire format. The component endpoint is warmed capture through descriptor close, in one unprivileged x86-64 Linux VM.
+When the header, security label and program path fit in the existing 4 KiB buffer, the ordinary Linux caller writes them with the arguments and environment. Longer prefixes still use the original writes. The comparison used the stock source at `484725d` and the exact source shipped in `9eb4e2e`. [Design published before the run](https://github.com/WikdSolvemProbler/process-tree-guard/blob/a7577b527e3e870827883067faf2d91a9990b6eb/tests/benchmark/README.md#predeclared-request-prefix-comparison)
 
-The fixed design has SHA-256 `6a06fc084fe1a16102a35ef8fb9e330c39dc58710a4467c97ae9ca26ff4d1976` and the candidate source has SHA-256 `8a911afe2fc9b935805f1a72a41e8ce436712788ad1e29200f3507b4cda6ae88`. Reuse the previous four inputs and schedule (seed 20261201), 24 paired blocks per input, half ABBA and half BAAB. Each block has 128 warmups per arm and four timed chunks of 4,096 captures. Estimate the geometric mean of within-block time ratios. Compute two-sided 95% intervals from 10,000 shared circular resamples of six runs of four adjacent blocks (seed 20261205). Adopt only if the upper endpoint is at most −2% for the typical request and at most +2% for each other input, and typical write count decreases. Check byte identity, decoding, seals, offsets, descriptor flags, oversized refusal, and prefix lengths of 4,096 and 4,097 bytes. Retain every observation and any interruption from the single run.
+| Input | Stock / revised, µs | Paired change in capture and close time, 95% interval | Writes stock → revised |
+| --- | ---: | ---: | ---: |
+| Tiny | 7.68 / 6.50 | −13.84% [−16.37%, −11.66%] | 4 → 1 |
+| 12 arguments and 48 environment entries | 8.05 / 7.61 | −8.00% [−11.37%, −4.67%] | 4 → 1 |
+| Mixed short and large records | 11.66 / 10.98 | −4.19% [−7.79%, +0.70%] | 6 → 3 |
+| Records near the buffer boundaries | 16.58 / 15.33 | −8.34% [−13.19%, −3.44%] | 10 → 7 |
+
+One unprivileged x86-64 Linux VM completed all 384 scheduled chunks (1,572,864 warmed captures). Each time column is a median of 24 block means. The percentage is the geometric mean of within-block time ratios. The intervals resample complete chronological blocks and apply per input. All four predeclared thresholds passed. The mixed input permits a small slowdown. Both writers produced identical sealed files, decoded arguments and environment, descriptor flags and offsets. Both rejected the oversized request. Prefixes of exactly 4,096 and 4,097 bytes passed the byte checks. This endpoint measures request preparation through file close. Whole-command latency and p95 were unmeasured.
+
+A separate offline VM ran the published release with a natural-exit consumer and detached descendant. The caller reported `Exited(124)`. All seven original process handles signaled, the protected cgroup retired, and the emulator exited without forced drainage. The packaged crate contained the measured serializer and the packaged helper matched the one run in the VM. [Release build and artifact](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47187652317/job/144544088046)
+
+To reproduce the result, extract the archive and run `python -I -B prefix/replay.py` under a finite deadline. The `--stage-build FRESH_DIRECTORY` option reconstructs the native fixture from the archived sources. [Ordered observations, sources and replay](../evidence/linux-ordinary-request-capture-20261201.zip)
 
 ### Linux argument preparation
 
