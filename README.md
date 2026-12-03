@@ -510,6 +510,15 @@ Every cgroup and VM retired without fallback cleanup. Broader runtime
 contexts, general helper installation, default Linux dispatch and comparative
 performance remain unqualified.
 
+An enrolled Manual caller at `e9aaf5f` distinguished a command's own exit 125
+from a missing executable (ENOENT) and a permission refusal (EACCES). It also
+received exit 7 and SIGTERM. After each call it found no children left to wait
+for. Separate VMs returned `TimedOut` and `OwnerEnded`. In each, the observer
+found all seven original process handles signaled on its first poll after joining
+the caller. The archive includes the consumer source, binary hashes and seven
+outcomes in `short/exec-classification-e9aaf5f.{json,rs}`. It also records one
+prelaunch refusal and one incomplete boot. [Repair](https://github.com/WikdSolvemProbler/process-tree-guard/commit/e9aaf5fe7362fe7fa9213594f177db0798603390) · [Data package](tests/evidence/linux-ordinary-request-capture-20261201.zip)
+
 One separate enrolled Manual check used a temporary [missing-command consumer](tests/linux/ordinary/public_exec_refused_case.rs)
 variant against `9c295ea`. It duplicated stdout to fd 96 and lowered the soft
 open-file limit to 96. With fd 96 inheritable, the API returned
