@@ -130,12 +130,19 @@ int ptg220_request_capture(const char *path, char *const argv[], char *const env
     const int fd = (int)native(SYS_memfd_create, (long)"ptg-ordinary-request",
                               MFD_CLOEXEC | MFD_ALLOW_SEALING, 0, 0, 0);
     if (fd < 0) return fd;
-    result = write_bytes(fd, &record, sizeof(record));
-    if (result == 0) result = write_bytes(fd, label, (size_t)security_bytes);
-    if (result == 0) result = write_bytes(fd, path, path_length + 1);
-    /* The label has been written. Reuse its storage for short records. */
     const size_t capacity = sizeof(label);
+    const size_t prefix_bytes = sizeof(record) + (size_t)security_bytes + path_length + 1;
     size_t used = 0;
+    if (prefix_bytes <= capacity) {
+        memmove(label + sizeof(record), label, (size_t)security_bytes);
+        memcpy(label, &record, sizeof(record));
+        memcpy(label + sizeof(record) + security_bytes, path, path_length + 1);
+        used = prefix_bytes;
+    } else {
+        result = write_bytes(fd, &record, sizeof(record));
+        if (result == 0) result = write_bytes(fd, label, (size_t)security_bytes);
+        if (result == 0) result = write_bytes(fd, path, path_length + 1);
+    }
     for (unsigned int group = 0; result == 0 && group < 2; ++group) {
         char *const *entries = group == 0 ? argv : envp;
         const uint32_t count = group == 0 ? record.argc : record.envc;
