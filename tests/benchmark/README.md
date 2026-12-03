@@ -84,6 +84,19 @@ Each input had 12 paired blocks, balanced by which implementation ran first. Eac
 
 To reproduce the table, extract the archive and run `python -I -S -B analyze.py observations.json` under a finite deadline. The archive includes the frozen design, original order, clock readings, both C sources and a bounded rebuild script. [Linux request-capture data and replay](../evidence/linux-ordinary-request-capture-20261201.zip)
 
+### Descriptor capture under an absolute deadline
+
+On 3 December 2026 the existing Linux caller scanned and duplicated 2,048 inheritable descriptors in a median 2.070 ms across 12 baseline blocks. The revised caller checks the original deadline during that scan and closes any partial set on expiry. A fresh x86-64 Linux guest ran 24 balanced paired blocks for each of six conditions, with 288 observations in total. The component ran before payload launch.
+
+| Workload | Stock median | Revised median | Median paired change, 95% block-bootstrap interval |
+| --- | ---: | ---: | ---: |
+| 2,048 inheritable, 1 ms budget, capture only | 3.410 ms | 1.259 ms | −1.614 ms [−2.538, −1.218] |
+| Same workload, through descriptor release | 3.584 ms | 1.259 ms | −1.787 ms [−2.744, −1.411] |
+
+Stock completed capture after the cutoff in all 24 pairs. The revision refused capture and released every duplicate in all 24. Return took 1.044–4.615 ms. Through-release time includes copying accepted descriptor numbers in the fixture. With a 10 ms budget both arms preserved the full set in all 24 pairs, and the revision cost 0.370 ms through release [0.187, 0.508]. For eight descriptors, the upper 95% bounds on extra capture time were 1.70 µs with close-on-exec and 8.45 µs with inheritance. The experiment measured neither command p95 nor whole-tree cleanup time.
+
+Four empty-set releases measured zero clock ticks. The initial host parser rejected those rows. Offline replay accepted zero for an empty set and retained all 288 original observations and the original decision thresholds. The archive includes the ordered rows, schedules, executable identities, sources and replay. [Linux data package](../evidence/linux-ordinary-request-capture-20261201.zip) · [Deadline repair](https://github.com/WikdSolvemProbler/process-tree-guard/commit/964be80dd67ba0fa68423a157d1ad88211a759ed)
+
 ### Reusing the full 4 KiB request buffer
 
 The ordinary Linux caller now batches argument and environment entries using all 4 KiB of its existing buffer. On the 12-argument, 48-entry input, the caller wrote the same 2,785 bytes in four writes, down from six. Capture and close took 5.92% less time under the paired analysis. The candidate was faster in 23 of the 24 blocks.
