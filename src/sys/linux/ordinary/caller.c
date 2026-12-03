@@ -60,18 +60,7 @@ static int valid_scope_evidence(const struct ptg220_evidence *evidence,
     if (observed == 0 || earlier > UINT64_MAX - PTG220_SETTLEMENT_NS ||
         cap != earlier + PTG220_SETTLEMENT_NS) return 0;
 
-    /* A natural stop may be refined by the payload wait or exec result. */
-    switch (outcome) {
-        case PTG220_EXITED:
-        case PTG220_SIGNALED:
-        case PTG220_EXEC_REFUSED:
-            return first_stop->cause == PTG220_EXITED;
-        case PTG220_TIMED_OUT:
-        case PTG220_OWNER_ENDED:
-            return first_stop->cause == outcome && value == 0;
-        default:
-            return 0;
-    }
+    return ptg220_stop_matches_result(first_stop->cause, evidence->natural_exec_errno, outcome, value);
 }
 
 static int read_result(struct ptg220_intake *state, const struct ptg220_birth *r,

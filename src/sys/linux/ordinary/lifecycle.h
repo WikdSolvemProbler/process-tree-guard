@@ -18,6 +18,24 @@ enum ptg220_outcome {
     PTG220_NOT_STARTED = 6,
 };
 
+static inline int ptg220_stop_matches_result(uint32_t cause, int32_t natural_exec_errno,
+                                            uint64_t outcome, uint32_t value) {
+    /* A natural stop may be refined by the payload wait or exec result. */
+    switch (outcome) {
+        case PTG220_EXITED:
+        case PTG220_SIGNALED:
+            return cause == PTG220_EXITED && natural_exec_errno == 0;
+        case PTG220_EXEC_REFUSED:
+            return cause == PTG220_EXITED && natural_exec_errno > 0 &&
+                (uint32_t)natural_exec_errno == value;
+        case PTG220_TIMED_OUT:
+        case PTG220_OWNER_ENDED:
+            return cause == outcome && value == 0;
+        default:
+            return 0;
+    }
+}
+
 struct ptg220_result {
     enum ptg220_outcome outcome;
     int value;

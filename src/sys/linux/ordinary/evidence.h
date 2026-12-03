@@ -6,7 +6,7 @@
 #include "bootstrap_wire.h"
 #include "native_control.h"
 
-#define PTG220_EVIDENCE_VERSION 3u
+#define PTG220_EVIDENCE_VERSION 4u
 
 struct ptg220_native_action {
     int64_t native_return;
@@ -74,7 +74,7 @@ struct ptg220_evidence {
     uint32_t version;
     int32_t final_error;
     int32_t watchdog_error;
-    uint32_t reserved;
+    int32_t natural_exec_errno; /* Reaper observed execve refusal after a natural stop. */
     uint64_t deadline;
     uint64_t cutoff;
     uint32_t stop_owner;
@@ -109,7 +109,8 @@ struct ptg220_evidence {
 _Static_assert(sizeof(struct ptg220_receive_observation) == 56, "private ancillary readback layout");
 _Static_assert(offsetof(struct ptg220_evidence, caller_retirement) == 1488, "prior native evidence prefix");
 _Static_assert(offsetof(struct ptg220_evidence, intake) == 1880, "prior version-two evidence prefix");
-_Static_assert(sizeof(struct ptg220_evidence) == 2976, "private version-three native evidence layout");
+_Static_assert(offsetof(struct ptg220_evidence, natural_exec_errno) == 12, "natural exec errno offset");
+_Static_assert(sizeof(struct ptg220_evidence) == 2976, "private version-four native evidence layout");
 
 static inline int ptg220_note_settlement_failure(struct ptg220_settlement_failure *failure,
     enum ptg220_failure_stage stage, int status, uint64_t cutoff, int detail,

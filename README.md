@@ -430,7 +430,9 @@ install -m 0755 -- "$out/ordinary-linux-helper" "$stage/ordinary-linux-helper"
 printf '%s\n' "$stage/ordinary-linux-helper"
 ```
 
-Keep the staged helper with the library build that produced it. When using
+Upgrade the helper and library together. The caller rejects an incompatible
+private result record. For a natural stop, the record distinguishes a program
+exit of 125 from a failed `execve` and carries the original errno. When using
 the CI bundle, compare its helper with the locally built helper before deployment.
 If the binaries differ, give the administrator the helper from the local library build.
 The library opens the trusted helper at

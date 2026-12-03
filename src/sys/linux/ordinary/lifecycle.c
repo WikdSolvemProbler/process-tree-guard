@@ -440,6 +440,7 @@ static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct sco
     if (result.outcome == PTG220_EXITED) {
         const unsigned int exec_stage = atomic_load_explicit(&scope->exec_stage, memory_order_acquire);
         if (exec_stage == 2 && scope->exec_errno > 0) {
+            scope->evidence.natural_exec_errno = scope->exec_errno;
             result.outcome = PTG220_EXEC_REFUSED;
             result.value = scope->exec_errno;
         } else if (exec_stage == 1) {

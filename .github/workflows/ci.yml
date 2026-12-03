@@ -175,6 +175,10 @@ jobs:
             -Isrc/sys/linux/ordinary tests/linux/ordinary/check_descriptor_limit.c src/sys/linux/ordinary/descriptors.c \
             -o "$RUNNER_TEMP/check-descriptor-limit"
           timeout --signal=KILL 10s "$RUNNER_TEMP/check-descriptor-limit"
+          timeout --signal=KILL 20s "$PTG_ORDINARY_CC" -std=c11 -O2 -Wall -Wextra -Werror \
+            -Isrc/sys/linux -Isrc/sys/linux/ordinary tests/linux/ordinary/check_exec_result.c \
+            src/sys/linux/ordinary/evidence.c -o "$RUNNER_TEMP/check-exec-result"
+          timeout --signal=KILL 10s "$RUNNER_TEMP/check-exec-result"
 
       - name: Record native Linux program checksums
         working-directory: ${{ runner.temp }}/ptg-linux-install/bin
