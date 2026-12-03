@@ -477,12 +477,13 @@ used the published source. It packaged with `--no-verify`, then verified the
 archive contents, rebuilt the extracted library offline with the lockfile, and
 linked a public API consumer.
 
-Each case below used the [argument preparation code at `77a57c8`](tests/benchmark/README.md#linux-argument-preparation)
-in a fresh offline x86-64 Linux VM with an enrolled caller. The four
-[Manual consumers](tests/linux/ordinary) and their matching helper came from
-[CI at `67d3296`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46902001010).
-The Auto consumers were cross-compiled separately. The exit codes in the table
-are the consumers’ choices. The library returns the typed outcomes.
+Each case used a fresh offline x86-64 Linux VM with an enrolled caller.
+The four [Manual consumers](tests/linux/ordinary) came from
+[CI at `bc3c4df`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46933321616).
+Their helper SHA-256 was `f52623b1fa30bd8c62fef6cbb498155b19b64870d81fe4e49b786eccf83f976e`.
+The [short-command timings](tests/benchmark/README.md#short-command-p95-on-the-revised-helper)
+used a separate cross-build of that revision. The Auto cases below used earlier
+cross-builds. The library returns typed outcomes. Consumers choose the exit codes.
 
 | Case | Library outcome | Consumer exit code | Original pidfds signaling exit on first poll |
 | --- | --- | ---: | ---: |
@@ -497,8 +498,9 @@ are the consumers’ choices. The library returns the typed outcomes.
 The observer checked each consumer's chosen exit code and the library outcome
 it printed. The library distinguishes timeout
 from a natural exit of 124. In the deadline case, the observer joined the
-caller 12.002 seconds after fixture release and recorded retirement at
-12.005 seconds. Auto preserved three empty arguments, a non-UTF-8 argument,
+caller 12.006 seconds after fixture release and recorded retirement at
+12.010 seconds. [Earlier Manual build](https://github.com/WikdSolvemProbler/process-tree-guard/blob/ef8a46e98ce7d9dcac2fcf8249f975255435d28a/README.md#opt-in-linux-ordinary-component).
+Auto preserved three empty arguments, a non-UTF-8 argument,
 18 input bytes followed by EOF, and both output streams byte for byte.
 In the ancestor-loss case the immediate parent stayed alive through cleanup.
 Every cgroup and VM retired without fallback cleanup. Broader runtime
@@ -570,7 +572,9 @@ The [Windows x64 suite at `6ff995d`](https://github.com/WikdSolvemProbler/proces
 
 On [Windows 11 Arm64 at `6ff995d`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46920015905/job/143598545396), all 329 library and 178 integration tests passed, including owner loss, slow descendant cleanup and all four G38 groups. Six integration cases also passed without the test feature. The installer selected the native archive and the x64 fallback as expected. Interactive desktop checks were outside this run. B76 skipped its optional comparison with a previous binary.
 
-In the [Windows p95 comparison](tests/benchmark/README.md#windows-p95-rankings), the guard ranked first for successful timeout cleanup in both original launch contexts. Short-command rankings changed across sessions. On [enrolled x64 Linux](tests/benchmark/README.md#short-command-p95-on-the-revised-helper), the guard returned all 512 expected short-command exits. GNU timeout was faster at p95. Manual and Auto were statistically unresolved.
+The guard passed all 627 [Windows tree trials](tests/benchmark/README.md#matched-windows-scale-comparison). With 72 children and no window, its p95 was 325 ms lower than ProcessKit’s. The SysPrims comparison was inconclusive. Only two of nine sessions passed every operator check. [Short-command rankings](tests/benchmark/README.md#windows-p95-rankings) varied across sessions.
+
+On [enrolled x64 Linux](tests/benchmark/README.md#short-command-p95-on-the-revised-helper), the guard returned all 512 expected short-command exits. GNU timeout was faster at p95. The difference between Manual and Auto remained inconclusive.
 
 The following results and logs belong to the v0.5.0 release of 4 November 2026.
 
