@@ -164,7 +164,7 @@ timeout -s KILL 30s python3 ../replay.py plan.json new.txt
 
 ## Windows comparison, 1 December 2026 UTC
 
-The `a26ddbf` Windows CI build completed all 420 measured workloads with the expected outcomes. ProcessKit 0.3.4 and SysPrims 0.5.1 also passed 420. Nuewframe 1.0.0 passed 216 and left a marked descendant alive in all 180 timeout and 24 scaling cases. Observers checked for survivors before the harness drained each slot Job. [Protocol and input identities](windows-phase-a-current-a26ddbf-20261130-protocol.md) · [Download all observations and the result summary](../evidence/windows-current-competitors-a26ddbf-20261201.zip)
+The `a26ddbf` Windows CI build completed all 420 measured workloads with the expected outcomes. ProcessKit 0.3.4 and SysPrims 0.5.1 also passed 420. Nuewframe 1.0.0 passed 216. The historical cleanup check rejected all 180 timeout and 24 scaling cases. Each of those 204 trial Jobs still had active members and required forced drainage. [Protocol and input identities](windows-phase-a-current-a26ddbf-20261130-protocol.md) · [Download all observations and the result summary](../evidence/windows-current-competitors-a26ddbf-20261201.zip)
 
 The latency rows below were measured on the Windows x64 CI build at `a26ddbf`. The x64 builds at `77dfef85` and `bf3f0e3` have the same 738,816-byte executable section as the measured guard. Its SHA-256 is `e03884b5f8a678254557258e2a85faf02754f48e969ddfff9ce49b901d823fd4`. The `a26ddbf` and `77dfef85` builds both used rustc 1.100.1 on Windows runner image `20261123.321.1`. Their 865,280-byte guard files differed at 23 bytes in PE timestamps and the CodeView identifier. Import, unwind and load-configuration data matched. At `bf3f0e3`, the full guard differed at 28 bytes in the PE headers and read-only data. Its file SHA-256 was `902eb1502ee88b5c0af893281d28741c80b4960a7ddcd0f6a3ed0512b9bf4b68`, compared with `d7a84551ffd0dee6644f190c3dac83da6a303f193af5b4ff37f961c80a3733f0` for the measured build. Runtime latency was measured only on `a26ddbf` in this comparison. [Measured build](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46572809020/job/142387811053) · [77dfef85 build](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46648631099/job/142646480020) · [bf3f0e3 build](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46716146441/job/142888635084)
 
@@ -192,7 +192,7 @@ G is process-tree-guard, S is SysPrims, P is ProcessKit and N is Nuewframe. Each
 | fast | NO_WINDOW | 90 | S 177.38 < G 264.71 < N 339.27 < P 417.27 | 2/4 |
 | kill | NO_WINDOW | 90 | G 2536.90 < S 2616.44 < P 2649.26 | 1/3 |
 
-Nuewframe left a descendant alive before the outer drain in 90/90 two-second timeouts and 12/12 scale trials in each context. Its cleanup success count was zero in those cells. Its elapsed times remain in the data but have no eligible time rank. Short-command ranks retain post-endpoint outer drainage.
+Nuewframe had zero accepted cleanups in 90 two-second timeouts and 12 scale trials per context. At drainage, every timeout Job reported one active member. Every scale Job reported 3, 39, 8 or 72 for deep-4, deep-40, wide-8 or wide-72, respectively. The archived PID check and Job counts do not identify the original process generations. Its elapsed times remain in the data but have no eligible time rank. Short-command ranks retain post-endpoint outer drainage.
 
 <details>
 <summary>Uncertainty in the original four-way comparison</summary>
@@ -341,7 +341,7 @@ One ProcessKit member’s image lookup failed. In three forced cases the same ve
 | Against SysPrims | 2 | 0 | 4 | 4 | 10 |
 | Against Nuewframe | 2 | 1 | 5 | 4 | 12 |
 
-The original CPU rule compares the ordered parent-process readings within each cell. The guard missed 23 of 72 cells because at least one guard reading exceeded the rival's at the same rank. Of 66 such ranks, 52 differed by 15.625 ms, 12 by 31.25 ms and two by 46.875 ms. All 1,680 readings fell on a 15.625 ms grid. A zero can include work below the observed granularity. Both tools passed their workload checks throughout 62 cells, and the guard missed the CPU rule in 17 of those. The six other misses involved Nuewframe trials that left a descendant alive. The guard passed all 72 peak-working-set cells. The nine console-pricing pairs changed launch context along with console behavior, so their +22.68 ms median cannot price one console operation.
+The original CPU rule compares the ordered parent-process readings within each cell. The guard missed 23 of 72 cells because at least one guard reading exceeded the rival's at the same rank. Of 66 such ranks, 52 differed by 15.625 ms, 12 by 31.25 ms and two by 46.875 ms. All 1,680 readings fell on a 15.625 ms grid. A zero can include work below the observed granularity. Both tools passed their workload checks throughout 62 cells, and the guard missed the CPU rule in 17 of those. The six other misses involved Nuewframe trials rejected by the historical cleanup check. The guard passed all 72 peak-working-set cells. The nine console-pricing pairs changed launch context along with console behavior, so their +22.68 ms median cannot price one console operation.
 
 The independent Windows runs also retained CPU time for the original arm process. The following paired counts describe those captures. Ties mean equal counter readings.
 
@@ -360,7 +360,7 @@ To reproduce the CPU tables, extract the archive and run `python cpu/replay.py P
 | process-tree-guard | 2501.26, 2720.14, 2196.96 | 2233.50, 2311.20, 2168.78 |
 | ProcessKit | 2330.85, 2320.56, 2305.71 | 2242.30, 2619.20, 2602.62 |
 | SysPrims | 2259.62, 2453.27, 2508.32 | 2233.23, 2193.66, 2120.34 |
-| Nuewframe (survivors in every case) | 7178.65, 7251.39, 7182.40 | 7193.96, 7243.89, 7169.92 |
+| Nuewframe (all six cleanups rejected and drained by force) | 7178.65, 7251.39, 7182.40 | 7193.96, 7243.89, 7169.92 |
 
 All 24 slots presented 72 distinct descendants. The guard, ProcessKit and SysPrims passed cleanup without forced drainage. The guard’s NO_WINDOW median exceeded ProcessKit’s by 180.70 ms and its DETACHED median exceeded SysPrims’ by 39.84 ms. Three observations per cell support description only.
 
@@ -567,7 +567,7 @@ The [SysPrims 0.5.1 input packet](competitors-002/sysprims-0.5.1/README.md) cont
 
 The campaign recorded all 1,940 planned slots in 56 minutes 53 seconds. The seeded order, 1,680 measured rows, and 1,940 successful slot Job drain receipts verified. The harness reported an incomplete certification with 44 standing losses. The startup comparison was unevaluated under its full eligibility rules, and resource and scaling gates failed. Manual usability remained unevaluated. Host CPU before launch was 22.7–27.8%, so this capture does not establish a quiet-host speed record.
 
-The guard's measured fast-path medians were 65.0 ms in `NO_WINDOW` and 74.3 ms in `DETACHED`. ProcessKit measured 86.9 ms and 546.4 ms, and nuewframe measured 69.9 ms and 507.3 ms. These are whole-slot medians under the observed host conditions. SysPrims' default stderr did not match the relay workload. The guard left no observed survivors in 204 measured kill and scaling slots. Nuewframe left survivors in all 204 of its corresponding slots. The harness recorded these observations before draining the slot Jobs.
+The guard's measured fast-path medians were 65.0 ms in `NO_WINDOW` and 74.3 ms in `DETACHED`. ProcessKit measured 86.9 ms and 546.4 ms, and nuewframe measured 69.9 ms and 507.3 ms. These are whole-slot medians under the observed host conditions. SysPrims' default stderr did not match the relay workload. The historical checker accepted all 204 measured guard timeout and scaling slots and flagged all 204 corresponding Nuewframe slots before draining the Jobs. Its PID checks could not independently identify the original process generations.
 
 The archive contains the original report, all observations and ProcessKit event logs, the audit and host telemetry, the exact configuration, and both earlier stopped attempts. The capture process exited 1 after finalizing the package because its redirected Windows console could not encode a report character. A later display-only fix replayed the report under that code page without modifying the package. The archive index binds each file by SHA-256. [Download the evidence — raw archive withdrawn](../evidence/README.md#withdrawn-private-evidence)
 
