@@ -486,6 +486,38 @@ With lifecycle observation on, end-to-end p95 was 53.35 ms for Nuewframe and 55.
 
 #### Native Windows release comparison, 4 December 2026 UTC
 
+On native Windows x64 and ARM64, the staged `0c3ef99` guard ranked first at median and p95 for the short relay against SysPrims 0.5.1 and ProcessKit 0.3.4. Each tool contributed 128 measured launches per context. All 1,608 measured and warmup launches returned the expected exit code and stream bytes. [Shipping build](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47425005198) · [Hosted comparison](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47435604435)
+
+| Windows / launch context | Guard median / p95 (ms) | SysPrims median / p95 (ms) | ProcessKit median / p95 (ms) | Forced outer drains after timing, guard / SysPrims / ProcessKit |
+|---|---:|---:|---:|---:|
+| x64 DETACHED | 17.386 / 19.137 | 22.030 / 23.456 | 22.266 / 24.853 | 0 / 0 / 0 |
+| x64 NO_WINDOW | 26.311 / 28.586 | 30.909 / 33.209 | 31.018 / 34.867 | 128 / 124 / 107 |
+| ARM64 DETACHED | 26.421 / 28.821 | 28.018 / 29.354 | 35.342 / 38.011 | 0 / 0 / 0 |
+| ARM64 NO_WINDOW | 41.058 / 44.154 | 42.361 / 44.369 | 49.653 / 56.275 | 128 / 128 / 128 |
+
+Fourteen of the sixteen per-architecture adjusted intervals favored the guard. The two unresolved differences were ARM64 p95 against SysPrims. Every outer Job emptied. Forced drains followed the timed endpoint and each counts as an assisted cleanup. The [Nuewframe comparison](#windows-x64-release-comparison-with-nuewframe) used a separate hosted x64 session.
+
+<details>
+<summary>Paired guard-minus-rival differences for the staged build</summary>
+
+| Windows / launch context | Rival | Median difference [adjusted 95% interval] (ms) | p95 difference [adjusted 95% interval] (ms) |
+|---|---|---:|---:|
+| x64 DETACHED | SysPrims | −4.644 [−4.881, −4.339] | −4.319 [−5.503, −3.476] |
+| x64 DETACHED | ProcessKit | −4.880 [−5.230, −4.587] | −5.716 [−7.775, −4.411] |
+| x64 NO_WINDOW | SysPrims | −4.598 [−4.910, −4.207] | −4.623 [−7.387, −1.402] |
+| x64 NO_WINDOW | ProcessKit | −4.708 [−4.996, −4.383] | −6.281 [−27.155, −2.469] |
+| ARM64 DETACHED | SysPrims | −1.597 [−1.883, −1.199] | −0.534 [−8.568, +3.922] |
+| ARM64 DETACHED | ProcessKit | −8.921 [−9.256, −8.459] | −9.191 [−13.191, −4.676] |
+| ARM64 NO_WINDOW | SysPrims | −1.303 [−1.872, −0.906] | −0.215 [−2.083, +1.835] |
+| ARM64 NO_WINDOW | ProcessKit | −8.595 [−9.093, −8.177] | −12.121 [−20.728, −7.681] |
+
+</details>
+
+Replay `release-0c3ef99/x64` or `release-0c3ef99/arm64` from the [Windows evidence package](../evidence/windows-current-competitors-a26ddbf-20261201.zip) with `windows_release_speed.py --replay DIRECTORY`. Each design identifies all four executables, the controller and the shipping build.
+
+<details>
+<summary>Earlier shipping build def5962 and its controller timing analysis</summary>
+
 The shipping guard from `def5962` ranked ahead of SysPrims and ProcessKit on median and p95 for the short relay on native Windows x64 and Arm64. All 1,608 launches returned the expected exit code and stream bytes. On x64, the two DETACHED p95 differences remain unresolved. Each other adjusted interval favored the guard. The [hosted Nuewframe comparison](#windows-x64-release-comparison-with-nuewframe) used a separate x64 session. [Shipping binaries](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47393309687) · [Hosted comparison](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47400983959)
 
 | Windows / context | Guard median / p95, ms | SysPrims median / p95, ms | ProcessKit median / p95, ms | Outer Jobs forcibly drained after timing, guard / SysPrims / ProcessKit |
@@ -517,6 +549,8 @@ ProcessKit’s two slowest Arm64 DETACHED launches occupied consecutive blocks a
 
 As a post hoc check, applying the same resampling procedure to launch-to-wait time gives x64 DETACHED p95s of 19.4146 ms for the guard, 23.0412 ms for SysPrims and 23.9141 ms for ProcessKit. The guard-minus-rival differences were −3.6266 ms [−5.0450, −2.0799] and −4.4995 ms [−6.5748, −2.7882], respectively. The preregistered end-to-end p95 comparisons remain unresolved. Neither exceptional launch isolates a production function.
 
+</details>
+
 The manual `ci.yml` dispatch takes the run number of a successful `main` push. Each hosted architecture uses that run’s shipping guard and builds its headless relay from the same source revision. The native rivals are SysPrims 0.5.1 and ProcessKit CLI 0.3.4. Their published archives and executable hashes are pinned in [windows-release-inputs.json](windows-release-inputs.json). The historical Nuewframe release supplied a Windows x64 binary only.
 
 In each of DETACHED and NO_WINDOW, six warmup blocks precede 128 measured blocks. Each block runs all three tools against the same input and checks both output streams and exit status. The two contexts are interleaved. The primary time includes the controller’s stream handling and ends before independent Job drainage. The launch-to-wait interval is descriptive. Report forced drains separately. The ordinary command must finish with the expected output and exit status, and the outer Job must settle.
@@ -533,6 +567,17 @@ On the staged `0c3ef99` x64 binary, Nuewframe was faster at both median and p95 
 | NO_WINDOW | 25.175 / 27.184 | 26.508 / 30.032 | +1.332 [+0.922, +1.493] | +2.848 [+0.910, +3.981] |
 
 All 128 matched pairs per context had native creation and exit times from the original wrapper handle. In DETACHED, the guard took 1.393 ms longer end to end on average and its wrapper lived 1.345 ms longer. In NO_WINDOW those differences were 1.486 ms and 1.458 ms. These are paired means. Wrapper lifetime includes the payload, waiting and operating-system scheduling. This measurement cannot charge the delay to a particular guard function or explain the historical 129 ms p95 difference. Both tools emptied every DETACHED outer Job naturally. In NO_WINDOW, the harness forced 127 guard and 124 Nuewframe outer Jobs after timing. Every Job reached zero.
+
+The original wrapper CPU counters had a 15.625 ms observed increment. A secondary analysis paired the 128 measured launches by block within each context. The table reports guard minus Nuewframe in milliseconds of charged CPU. Each total is kernel plus user time for that same original process. A zero reading can occur on a short process that executed work.
+
+| Context | Mean total CPU, guard / rival | Kernel difference [interval] | User difference [interval] | Total difference [interval] | Zero total readings, guard / rival |
+|---|---:|---:|---:|---:|---:|
+| DETACHED | 8.667 / 7.202 | +1.099 [−0.977, +3.174] | +0.366 [−1.831, +2.563] | +1.465 [−1.343, +4.272] | 66 / 79 |
+| NO_WINDOW | 8.789 / 8.057 | +1.099 [−1.221, +3.540] | −0.366 [−2.563, +1.953] | +0.732 [−2.319, +3.906] | 63 / 74 |
+
+All six adjusted 95% intervals include zero. To reproduce them, difference the recorded `kernel_cpu_100ns`, `user_cpu_100ns` and their sum within each block. Use 20,000 joint circular resamples of 32 four-block runs with Python seed 916283. Average each resampled difference, divide by 10,000 for milliseconds, and use sorted ranks 84 and 19,917. These counters exclude the relay and other descendants.
+
+A separate local DETACHED comparison used the same two wrapper executables and one pinned GUI relay. Its relay differed from the hosted relay. After the elapsed endpoint and outer Job drainage, the collector read raw [process cycles](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryprocesscycletime) on the retained, signaled wrapper handle. All six warmup pairs and 64 measured pairs had valid readings and natural cleanup. The guard averaged 45.159 million cycles and Nuewframe 44.746 million. The paired difference was +0.412 million cycles (95% block-bootstrap interval −0.953 to +1.873 million). The readings leave the wrapper CPU difference unresolved. They cover its own threads and have no fixed conversion to elapsed milliseconds. The ordered data, executable identities and offline replay are in `release-0c3ef99/local-wrapper-cycles`.
 
 The shipping guard SHA-256 was `faa4aa7148d7de31f9643457af80759d5ff2d1203a8bb9a5aa79a1a731954406`. To reproduce this session, extract `release-0c3ef99/nuewframe-x64` from the [Windows evidence package](../evidence/windows-current-competitors-a26ddbf-20261201.zip) and pass that directory to `windows_release_speed.py --replay`. The comparison used the pinned x64 Nuewframe 1.0.0 executable and the same two-arm procedure as the preceding release. Separate hosted sessions cannot measure the performance effect of the console repair.
 
@@ -697,6 +742,8 @@ During review of console cleanup, the guard used to record a console's members a
 All 804 warmup and measured slots passed the exit and stream checks. All DETACHED Jobs emptied naturally. Among 128 measured NO_WINDOW slots per tool, the independent harness forced 93 drains for Nuewframe, 95 for baseline and 99 for candidate. Every Job ended empty. The eight intervals used 20,000 joint four-block circular bootstrap draws. All included zero. This comparison establishes neither a speed improvement nor equivalence. It measured ordinary short relays and did not count failed console flushes.
 
 The initial launcher refused before its first timed slot because qualification and collection inherited different environments. The amended launcher held one private desktop and fixed environment across both phases, retaining the original schedule and admission checks. The [Windows evidence package](../evidence/windows-current-competitors-a26ddbf-20261201.zip) preserves both outcomes. From its extracted `windows-console-fix-local-triad` directory, run `python -B replay.py REPOSITORY_ROOT` against a checkout of `070814f` to check the recorded analysis source hashes and recompute the table from the ordered rows.
+
+**First process access-control read.** An earlier [startup trace](../evidence/windows-startup-phases-20261129-summary.json) measured a median 0.371 ms from the start of the process access-control-list read to the assembled list. A local x64 experiment changed only that first read from `GetSecurityInfo` to `GetKernelObjectSecurity` plus `GetSecurityDescriptorDacl`. Every trial used a fresh process from one executable. Both arms reapplied the same validated access lists to their own process and thread with `SetSecurityInfo`, then checked the result. All 72 trials passed and their Jobs emptied naturally. Across 32 measured pairs the first read was 1.018 ms faster and the following write was 1.044 ms slower on average. The entire read/write sequence moved from 1.060 to 1.095 ms, a difference of +0.035 ms (95% interval −0.498 to +0.592 ms). This does not support replacing the production getter. The recorder captured the wrong field for the buffer-growth count, which remains unknown. Timing fields were unaffected. See `windows-self-process-getter-only` in the [Windows evidence package](../evidence/windows-current-competitors-a26ddbf-20261201.zip) for the fixture source, observations and replay.
 
 #### Windows diagnostic output and timing
 
