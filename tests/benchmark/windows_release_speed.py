@@ -20,7 +20,7 @@ from pathlib import Path
 from statistics import median
 
 TESTS = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(TESTS / "campaign"))
+sys.path[:0] = [str(TESTS / "campaign"), str(TESTS / "benchmark")]
 from laptop_analysis import ranked
 from plan import Slot
 
@@ -234,12 +234,13 @@ def collect(args, arms=ARMS):
     args.output.mkdir(parents=True, exist_ok=False)
     try:
         config, design = prepare(args, arms)
-    except (OSError, KeyError, ValueError, struct.error) as error:
+        if args.relay_phases:
+            from windows_relay_job import ObservedJob
+    except (OSError, KeyError, ValueError, ImportError, struct.error) as error:
         save(args.output / "preflight.json", {"arch": args.arch, "launched": 0,
                                                "error_type": type(error).__name__})
         raise
     if args.relay_phases:
-        from windows_relay_job import ObservedJob
         design["phase_order"] = relay_phase_order()
         design["order_seed"] = 712498
         design["method"] = ("DETACHED relay, six warmup and 128 measured four-treatment blocks. "
