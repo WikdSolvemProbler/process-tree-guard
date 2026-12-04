@@ -198,7 +198,7 @@ The latency rows below were measured on the Windows x64 CI build at `a26ddbf`. T
 
 The guard had the lowest median and p95 for successful two-second timeout cleanup in both contexts. Nuewframe had the lowest fast-workload median in both. Both floor-control comparisons exceeded the preregistered 5% tolerance, and 23 of 144 parent-process resource comparisons missed the rank criterion, all on CPU. The campaign verdict is **incomplete** with 39 standing findings.
 
-The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `39374cca09081cda0d64617c44dbf6bc7bc3e9361fecba0486b4fde768ca10b4`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
+The ZIP retains all 1,940 original slots, 54 pricing rows and the original summary byte for byte. Its updated SHA-256 is `e4c9dfb62f3bc671b91e6301e3e01b31f794dec0a8ead8493469225e31fea92f`. To reproduce the original table, select `kind=measured`, `path=fast`, `outcome=ok` and group by arm and context. Of the 90 ordered elapsed times, average values 45 and 46 for the median and take value 86 for p95. Keep forced-drain rows.
 
 The Windows archive also preserves the exact measured x64 guard images and common headless fixture under `inputs/`. See `inputs/README.md` for SHA-256 values, the pinned rival files and the scope of each image. Offline replay reads the existing data. A fresh run requires the documented independent Windows Job and host admission.
 
@@ -439,13 +439,28 @@ The last row is included in elapsed time. The controller recorded both boundarie
 
 For each tool and context, sort the 128 observer-on launches by elapsed time and average the seven longest. In DETACHED, the outside intervals accounted for 30.46 of 125.39 ms on average for the guard and 29.30 of 124.74 ms for Nuewframe. In NO_WINDOW the figures were 38.06 of 174.83 ms for the guard and 28.87 of 159.17 ms for SysPrims. These are descriptive lower bounds for the selected rows. The original campaign and the observer-off captures lack the two boundaries.
 
-Future Windows Job slots record `windows_launch_wait_ns` without a polling thread. The pair contains offsets from capture start just before the Job launch call and just after the original wait returns with the exit code. The launch call starts earlier than native creation, so this gives a more conservative outside bound. For a successful slot with ordered offsets `[a, b]`, the bound in milliseconds is `elapsed_ms - (b - a) / 1e6`. A failed launch or timed-out wait yields `null`. Failed output or cleanup checks can retain timestamps and still disqualify the result. The runner writes the pair after timing and drainage. The elapsed bracket includes the two extra clock reads, whose cost is unmeasured.
+The revised Windows Job runner records `windows_launch_wait_ns` without a polling thread. The pair contains offsets from capture start just before the Job launch call and just after the original wait returns with the exit code. The launch call starts earlier than native creation, so this gives a more conservative outside bound. For a successful slot with ordered offsets `[a, b]`, the bound in milliseconds is `elapsed_ms - (b - a) / 1e6`. A failed launch or timed-out wait yields `null`. Failed output or cleanup checks can retain timestamps and still disqualify the result. The runner writes the pair after timing and drainage. The elapsed bracket includes the two extra clock reads, whose cost is unmeasured.
 
 All four timelines reconcile before rounding. Among the seven slowest DETACHED launches per tool, relay lifetime had the largest point estimate in five guard launches and six Nuewframe launches. In NO_WINDOW, root creation to relay creation had the largest estimate in three of five complete guard timelines and five of six complete SysPrims timelines. The seventh SysPrims launch lacked a confirmed helper exit. Stage uncertainty can change their ordering. The original historical tail trials lack these timestamps. [Ordered observations and clock bounds](../evidence/windows-current-competitors-a26ddbf-20261201.zip)
 
 DETACHED yielded 128/128 complete observed timelines per tool, including every tail trial. Four of six observer-effect intervals exceeded the prespecified limits. NO_WINDOW yielded 115/128 complete guard timelines and 116/128 complete SysPrims timelines, including five and six of the seven slowest, respectively. All six observer-effect checks missed their limits. Neither comparison identifies a production function whose repair would improve unobserved tail latency.
 
 **What remained after return.** DETACHED drained naturally in every slot. NO_WINDOW required post-timing drainage in 23/128 guard and 19/128 SysPrims observer-off slots, and 28/128 and 17/128 observer-on slots. A verified console host was sampled after the root wait in 35 guard and 29 SysPrims observed slots. The collector retained first and last membership intervals for each generation, so the full sequence of queries at the wait boundary cannot be reconstructed. Among forced observed slots, the held console-host handle remained nonsignaled at the post-drain check in 13/28 guard slots and 12/17 SysPrims slots, even as Job accounting reached zero. All held relay handles in those slots had signaled. The unobserved slots provide Job counts only.
+
+#### Windows DETACHED relay, 4 December 2026 UTC
+
+The Windows x64 release from `79b3c35` ran the same short relay as Nuewframe 1.0.0. The frozen order interleaved 128 blocks of four launches with the lifecycle observer on or off. A prior qualification refused the launch before measurement. In the completed capture, all 512 launches returned the expected bytes and exit code, every slot Job emptied naturally, and the outer supervisor joined the original operator with exit 0. The older four-way comparison above used `a26ddbf`. [Measured build](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47201965136)
+
+| Endpoint (observer off) | Fastest to slowest p95, ms | Guard place | Guard minus Nuewframe, ms (paired 95% interval) |
+|---|---|---:|---:|
+| End to end (primary) | Guard 61.34 < Nuewframe 75.93 | 1/2 | −14.59 [−48.98, +47.74] |
+| Job launch entry to original wait return | Nuewframe 45.49 < Guard 51.22 | 2/2 | +5.73 [−4.48, +25.06] |
+
+Each arm contributed 128 launches. Intervals use 10,000 joint circular resamples of eight consecutive blocks. End-to-end medians were 41.94 ms for the guard and 41.30 ms for Nuewframe. The upper p95 difference bound was below the prespecified +64.66 ms threshold for recurrence of the historical penalty. Both intervals span zero. Superiority and equivalence remain unresolved.
+
+Across each tool’s seven slowest observer-off launches, the guard averaged 27.93 ms outside the launch-to-wait bracket out of 128.46 ms elapsed. Nuewframe averaged 78.10 out of 150.55 ms. Those outside intervals precede Job launch entry or follow wait return. The inner bracket includes OS launch, payload execution and scheduling. These same-launch measurements bound time spent outside the measured process lifetime. They cannot assign the historical 129.32 ms p95 gap to a guard operation.
+
+With lifecycle observation on, end-to-end p95 was 53.35 ms for Nuewframe and 55.98 ms for the guard. All three p95 observer-overhead checks missed their limits. Complete timelines covered 127/128 guard launches and 122/128 Nuewframe launches, including each arm’s seven slowest. One of Nuewframe’s middle 64 timelines was incomplete. These results do not qualify a production optimization. The public package includes the ordered observations, executable hashes, cleanup results and block-level CPU readings. [Replay data](../evidence/windows-current-competitors-a26ddbf-20261201.zip)
 
 ### Windows cleanup diagnostic at `5ea5bf9`
 
@@ -577,6 +592,8 @@ timeout --kill-after=5s 30s python3.12 -I -S -B analysis/other_results.py
 timeout --kill-after=5s 30s python3.12 -I -S -B diagnostic-cost/analyze.py diagnostic-cost/observations.jsonl diagnostic-cost/manifest.json
 timeout --kill-after=5s 60s python3.12 -I -S -B empty-name/replay.py
 ```
+
+For the December 4 capture, run `timeout --kill-after=5s 120s python3.12 -I -S -B current-detached-79b3c35/replay.py` from the extracted archive. Its output reproduces `current-detached-79b3c35/results.json` from the 512 ordered rows. The bindings identify the measured build and its supervision records.
 
 Compare the first three outputs with `independent/detached-summary.json`, `independent/no-window-summary.json` and `independent/order.json`. The historical DETACHED summaries are `detached/summary.json` and `detached/same-clock.json`. The sixth command prints the original order, CPU and wide-tree tables. The seventh reproduces `diagnostic-cost/summary.json` on Windows, Linux and macOS. The eighth checks all 576 empty-name and valid-control observations and reproduces `empty-name/summary.json`. On Linux with Python 3.12.3 and macOS with Python 3.12.15, the first six commands reproduced their seven saved JSON outputs. On both systems the original 1,940 slots and 54 pricing rows also yielded the same eight fast-workload medians and p95s. These are numerical replays of the Windows observations. The historical root manifest and `independent/manifest.json` identify the data and source for their respective captures.
 
