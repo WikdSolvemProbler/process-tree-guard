@@ -1,0 +1,336 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Peter Shiller
+"""Native Windows relay comparison. Collect under windows_slot_job.py --run SECONDS.
+Replay the same ordered observations without processes using --replay DIRECTORY.
+"""
+
+import argparse
+import ctypes
+import hashlib
+import itertools
+import json
+import os
+import random
+import re
+import struct
+import sys
+from collections import Counter
+from pathlib import Path
+from statistics import median
+
+TESTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TESTS / "campaign"))
+from laptop_analysis import ranked
+from plan import Slot
+
+ARMS = ("guard", "sysprims", "processkit")
+CONTEXTS = ("DETACHED", "NO_WINDOW")
+MACHINES = {"x64": 0x8664, "arm64": 0xAA64}
+VERSIONS = {"sysprims": "0.5.1", "processkit": "0.3.4"}
+INPUT_NAMES = {"sysprims": "sysprims.exe", "processkit": "processkit-cli.exe"}
+RELAY = {"args": ["relay", "0"], "stdin": "ptg-output-stdout",
+         "expected_stdout": "ptg-output-stdout\n", "expected_stderr": "error-stream\n"}
+BLOCKS, WARMUPS, DRAWS, LENGTH = 128, 6, 20000, 4
+ORDER_SEED, RESAMPLE_SEED = 947321, 916283
+QUANTILES = ("median", "p95")
+
+
+def schedule():
+    rng = random.Random(ORDER_SEED)
+    slots = []
+    for phase, count in (("warmup", WARMUPS), ("measured", BLOCKS)):
+        orders = {}
+        for context in CONTEXTS:
+            by_block = []
+            # Every complete six-block cycle presents every ordering once.
+            for _ in range(count // 6):
+                cycle = list(itertools.permutations(ARMS))
+                rng.shuffle(cycle)
+                by_block.extend(cycle)
+            if count % 6:
+                # Two final rotations put each arm in distinct positions.
+                start = rng.sample(ARMS, len(ARMS))
+                by_block.extend((start, start[1:] + start[:1]))
+            orders[context] = by_block
+        first_context = [i % 2 for i in range(count)]
+        rng.shuffle(first_context)
+        for block, first in enumerate(first_context):
+            for context in (CONTEXTS[first], CONTEXTS[1 - first]):
+                for arm in orders[context][block]:
+                    slots.append(Slot(phase, arm, "fast", context, block))
+    return slots
+
+
+def get_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def save(path, value):
+    with path.open("x", encoding="utf-8") as handle:
+        json.dump(value, handle, indent=2, allow_nan=False)
+        handle.write("\n")
+
+
+def identify(path, machine, relay=False):
+    image = path.read_bytes()
+    offset, = struct.unpack_from("<I", image, 0x3C)
+    pe_machine, = struct.unpack_from("<H", image, offset + 4)
+    magic, = struct.unpack_from("<H", image, offset + 24)
+    subsystem, = struct.unpack_from("<H", image, offset + 24 + 68)
+    if (image[:2] != b"MZ" or image[offset:offset + 4] != b"PE\0\0"
+            or pe_machine != machine or magic != 0x20B or (relay and subsystem != 2)):
+        raise ValueError(f"unexpected PE machine, image format or subsystem for {path.name}")
+    return {"sha256": hashlib.sha256(image).hexdigest(), "pe_machine": machine,
+            "bytes": len(image), "pe_subsystem": subsystem}
+
+
+def prepare(args):
+    from ctypes import wintypes
+    import runner
+    from windows_slot_job import CLEANUP_TIMEOUT_S
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    native, process = wintypes.USHORT(), wintypes.USHORT()
+    kernel.IsWow64Process2.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.USHORT),
+                                       ctypes.POINTER(wintypes.USHORT)]
+    if not kernel.IsWow64Process2(wintypes.HANDLE(-1), ctypes.byref(process), ctypes.byref(native)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    if native.value != MACHINES[args.arch] or process.value:
+        raise ValueError("native host and native Python must match the requested PE architecture")
+    subject, controller = (os.environ.get(key, "") for key in ("PTG_SUBJECT_SHA", "GITHUB_SHA"))
+    shipping_run = os.environ.get("BUILD_RUN", "")
+    if (any(not re.fullmatch(r"[a-fA-F0-9]{40}", sha) for sha in (subject, controller))
+            or not re.fullmatch(r"[1-9][0-9]*", shipping_run)):
+        raise ValueError("collection requires PTG_SUBJECT_SHA, GITHUB_SHA and BUILD_RUN")
+
+    config = get_json(TESTS / "campaign.json")
+    config["_windows_slot_jobs"] = True
+    fixture = config["children"]["fast"]
+    if {key: fixture[key] for key in RELAY} != RELAY:
+        raise ValueError("fast workload differs from the preregistered relay")
+    fixture["program"] = str(args.testkit.resolve(strict=True))
+    identities = {"testkit": identify(args.testkit, native.value, relay=True)}
+    pins = get_json(Path(__file__).with_name("windows-release-inputs.json"))[args.arch]
+    for arm in ARMS:
+        path = getattr(args, arm).resolve(strict=True)
+        identities[arm] = identify(path, native.value)
+        if arm in INPUT_NAMES and identities[arm]["sha256"] != pins[INPUT_NAMES[arm]]["exe_sha256"]:
+            raise ValueError(f"{arm} checksum differs from release {VERSIONS[arm]}")
+        config["arms"][arm]["executable"] = str(path)
+    templates = config["arms"]["sysprims"]["templates"]
+    readiness = get_json(TESTS / "benchmark/competitors-002/sysprims-0.5.1/readiness.json")
+    templates["fast_workload"] = readiness["method"]["fast_template"]
+    # Publish argv without runner-specific absolute paths or transient event filenames.
+    argv = {arm: [arm, *["{relay}" if arg == fixture["program"] else arg
+                         for arg in runner.fast_workload_argv(arm, config)[1:]]] for arm in ARMS}
+    return config, {"arch": args.arch, "versions": VERSIONS, "images": identities,
+                    "subject_commit": subject, "controller_commit": controller, "shipping_build_run": shipping_run,
+                    "python": sys.version.split()[0], "python_machine": native.value,
+                    "windows_build": sys.getwindowsversion().build, "job_cleanup_reserve_s": CLEANUP_TIMEOUT_S,
+                    "argv": argv, "relay": RELAY, "order_seed": ORDER_SEED,
+                    "blocks_per_context": BLOCKS, "warmup_blocks_per_context": WARMUPS,
+                    "slot_deadline_s": runner.SLOT_DEADLINE_S,
+                    "method": "Whole slot includes stream setup and byte checks. Separate descriptive "
+                              "launch-to-original-wait interval. Independent Job drain follows both. "
+                              "Arithmetic median and nearest-rank p95. Resample paired chronological "
+                              f"{LENGTH}-block circular runs jointly {DRAWS} times, seed {RESAMPLE_SEED}. "
+                              "Two-sided percentile intervals use Bonferroni .05/8 within architecture. "
+                              "An arm qualifies per context only with all six valid warmups and 128 valid "
+                              "trials. Rank qualified arms; compare guard with each qualified rival. "
+                              "Any missing/invalid row fails the full collection. Settled forced drains "
+                              "retain command timing and are counted separately."}
+
+
+def slot_key(slot):
+    return [slot.kind, slot.rep, slot.context, slot.arm]
+
+
+def observation(slot, record):
+    pair = record.get("windows_launch_wait_ns")
+    job = record.get("slot_job") or {}
+    row = {"slot": slot_key(slot), "outcome": record.get("outcome"),
+           "original_exit": record.get("exit_code"), "original_wait": record.get("arm_exit_observed"),
+           "elapsed_ns": (round(record["elapsed_ms"] * 1e6) if record.get("elapsed_ms") is not None else None),
+           "launch_wait_offsets_ns": pair, "active_before": job.get("active_before"),
+           "active_after": job.get("active_after"), "forced": job.get("terminated")}
+    if row["outcome"] == "infra-failure":
+        detail = record.get("detail") or ""
+        if "error" in job:
+            row["failure"] = "Job settlement failed"
+        elif detail.startswith("slot exceeded"):
+            row["failure"] = "original wait exceeded harness deadline"
+        elif detail.startswith("spawn failed"):
+            row["failure"] = "spawn failed"
+        else:
+            row["failure"] = "runner infrastructure failure"
+    for stream in ("stdout", "stderr"):
+        for field in ("len", "sha256", "match"):
+            key = f"output_{stream}_{field}"
+            row[key] = record.get(key)
+    return row
+
+
+def empty_job(row):
+    before = row["active_before"]
+    return (type(before) is int and before >= 0 and row["forced"] is bool(before)
+            and type(row["active_after"]) is int and row["active_after"] == 0)
+
+
+def valid(row):
+    pair, elapsed = row["launch_wait_offsets_ns"], row["elapsed_ns"]
+    if (row["outcome"] != "ok" or row["original_wait"] is not True
+            or type(row["original_exit"]) is not int or row["original_exit"] != 0
+            or not empty_job(row) or type(elapsed) is not int
+            or not isinstance(pair, list) or len(pair) != 2
+            or any(type(value) is not int for value in pair) or not (0 <= pair[0] < pair[1] <= elapsed)):
+        return False
+    for stream in ("stdout", "stderr"):
+        expected = RELAY[f"expected_{stream}"].encode()
+        if (row[f"output_{stream}_match"] is not True or row[f"output_{stream}_len"] != len(expected)
+                or row[f"output_{stream}_sha256"] != hashlib.sha256(expected).hexdigest()):
+            return False
+    return True
+
+
+def collect(args):
+    import runner
+    from windows_slot_job import quiet_campaign_desktop
+
+    args.output.mkdir(parents=True, exist_ok=False)
+    try:
+        config, design = prepare(args)
+    except (OSError, KeyError, ValueError, struct.error) as error:
+        save(args.output / "preflight.json", {"arch": args.arch, "launched": 0,
+                                               "error_type": type(error).__name__})
+        raise
+    slots = schedule()
+    save(args.output / "design.json", dict(design, order=[slot_key(slot) for slot in slots]))
+    with (args.output / "rows.jsonl").open("x", encoding="utf-8", buffering=1) as output:
+        with quiet_campaign_desktop():
+            for slot in slots:
+                try:
+                    row = observation(slot, runner.run_slot(slot, config))
+                except Exception as error:
+                    row = observation(slot, {"outcome": "runner-error"})
+                    row["error_type"] = type(error).__name__
+                    row["os_error"] = getattr(error, "winerror", None) or getattr(error, "errno", None)
+                print(json.dumps(row, allow_nan=False), file=output, flush=True)
+                if not empty_job(row):
+                    break  # No further slots after a failure to confirm Job settlement.
+    return replay(args.output)
+
+
+def quantiles(values):
+    ordered = sorted(values)
+    return median(ordered), ranked(ordered, 95, 100)
+
+
+def differences(cells, picks):
+    points = {}
+    for context, values in cells.items():
+        samples = {arm: quantiles([series[i] for i in picks]) for arm, series in values.items()}
+        if "guard" not in samples:
+            continue
+        for arm in ARMS[1:]:
+            if arm not in samples:
+                continue
+            for index, label in enumerate(QUANTILES):
+                points[context, arm, label] = samples["guard"][index] - samples[arm][index]
+    return points
+
+
+def intervals(cells):
+    rng = random.Random(RESAMPLE_SEED)
+    points = differences(cells, range(BLOCKS))
+    if not points:
+        return []
+    draws = {key: [] for key in points}
+    for _ in range(DRAWS):
+        starts = [rng.randrange(BLOCKS) for _ in range(BLOCKS // LENGTH)]
+        picks = [(start + offset) % BLOCKS for start in starts for offset in range(LENGTH)]
+        for key, value in differences(cells, picks).items():
+            draws[key].append(value)
+    result = []
+    for (context, rival, label), values in draws.items():
+        values.sort()
+        # .025/8 = 1/320 at either tail, eight two-sided contrasts.
+        low, high = ranked(values, 1, 320), ranked(values, 319, 320)
+        result.append({"context": context, "rival": rival, "quantile": label,
+                       "guard_minus_rival_ms": points[context, rival, label] / 1e6,
+                       "simultaneous_95_ms": [low / 1e6, high / 1e6],
+                       "direction": "guard lower" if high < 0 else "rival lower" if low > 0
+                                    else "unresolved"})
+    return result
+
+
+def summarize(rows):
+    slots = schedule()
+    if len(rows) > len(slots) or any(row["slot"] != slot_key(slot) for row, slot in zip(rows, slots)):
+        raise ValueError("rows differ from physical order")
+    result = {"complete": len(rows) == len(slots) and all(map(valid, rows)),
+              "scheduled": len(slots), "observed": len(rows), "counts": []}
+    measured = {context: {} for context in CONTEXTS}
+    result["cells"] = []
+    for context, arm in itertools.product(CONTEXTS, ARMS):
+        eligible = True
+        for phase, planned in (("warmup", WARMUPS), ("measured", BLOCKS)):
+            group = [row for row in rows if row["slot"][0] == phase and row["slot"][2:] == [context, arm]]
+            admitted = [row for row in group if valid(row)]
+            eligible = eligible and len(admitted) == planned
+            result["counts"].append({"context": context, "arm": arm, "phase": phase,
+                                     "planned": planned, "observed": len(group), "valid": len(admitted),
+                                     "outcomes": dict(Counter(row["outcome"] for row in group)),
+                                     "post_endpoint_forced": sum(row["forced"] is True for row in group),
+                                     "job_unverified": sum(not empty_job(row) for row in group)})
+            if phase == "measured" and admitted:
+                elapsed = [row["elapsed_ns"] for row in admitted]
+                original = [end - start for start, end in (r["launch_wait_offsets_ns"] for r in admitted)]
+                if eligible:
+                    measured[context][arm] = elapsed
+                cell = {"context": context, "arm": arm, "n": len(admitted), "eligible": eligible}
+                for name, values in (("elapsed", elapsed), ("launch_wait", original)):
+                    for label, ns in zip(QUANTILES, quantiles(values)):
+                        cell[f"{name}_{label}_ms"] = ns / 1e6
+                result["cells"].append(cell)
+    for cell in result["cells"]:
+        if cell["eligible"]:
+            # Ties share a rank among qualified arms for this launch context.
+            cell["sample_p95_place"] = 1 + sum(
+                other["elapsed_p95_ms"] < cell["elapsed_p95_ms"] for other in result["cells"]
+                if other["context"] == cell["context"] and other["eligible"])
+    result["cells"].sort(key=lambda c: (c["context"], c.get("sample_p95_place", len(ARMS) + 1), c["arm"]))
+    result["paired_intervals"] = intervals(measured)
+    return result
+
+
+def replay(directory):
+    design = get_json(directory / "design.json")
+    if design["order"] != [slot_key(slot) for slot in schedule()]:
+        raise ValueError("saved design differs from the fixed schedule")
+    with (directory / "rows.jsonl").open(encoding="utf-8") as handle:
+        rows = [json.loads(line) for line in handle]
+    result = dict(arch=design["arch"], **summarize(rows))
+    print(json.dumps(result, indent=2, allow_nan=False))
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--replay", type=Path, metavar="DIRECTORY")
+    parser.add_argument("--arch", type=str.lower, choices=MACHINES)
+    for arm in ARMS:
+        parser.add_argument(f"--{arm}", type=Path)
+    parser.add_argument("--testkit", "--relay", type=Path)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    if args.replay:
+        return not replay(args.replay)["complete"]
+    if sys.platform != "win32" or not all(getattr(args, name) for name in (*ARMS, "arch", "testkit", "output")):
+        parser.error("collection requires native Windows, --arch, --guard, --sysprims, --processkit, --testkit and --output")
+    result = collect(args)
+    save(args.output / "summary.json", result)
+    return not result["complete"]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

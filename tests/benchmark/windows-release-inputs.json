@@ -1,0 +1,26 @@
+{
+  "x64": {
+    "sysprims.exe": {
+      "url": "https://github.com/3leaps/sysprims/releases/download/v0.5.1/sysprims-0.5.1-windows-amd64.zip",
+      "archive_sha256": "4112ce42220d2512043a22b62cddaab117f41e889a28b4e89658aeb2217a7c29",
+      "exe_sha256": "1663257bbfae52b9207e1f4a05a2a978d4e083b5183a0e11784d4e135008797b"
+    },
+    "processkit-cli.exe": {
+      "url": "https://github.com/ZelAnton/ProcessKit-CLI/releases/download/v0.3.4/processkit-cli-v0.3.4-x86_64-pc-windows-msvc.zip",
+      "archive_sha256": "285204634bc2164ace2f74c2f3ec58be329ff92cee95d03b38aef53c685aa789",
+      "exe_sha256": "a79542cfe449f6916921845c2d7e02ea425c496c1a12d6359f7ca6b5f75141bb"
+    }
+  },
+  "arm64": {
+    "sysprims.exe": {
+      "url": "https://github.com/3leaps/sysprims/releases/download/v0.5.1/sysprims-0.5.1-windows-arm64.zip",
+      "archive_sha256": "45fec16be7539aa4f3127778b353cc63d1a5a52fd161c7544a9ae409840e9f0e",
+      "exe_sha256": "1fbc0eeff1a53a5260085aa3b686ac1907e9ac721277498c8a2a1701f1395798"
+    },
+    "processkit-cli.exe": {
+      "url": "https://github.com/ZelAnton/ProcessKit-CLI/releases/download/v0.3.4/processkit-cli-v0.3.4-aarch64-pc-windows-msvc.zip",
+      "archive_sha256": "1ce7e2a71c1d7c4707b6540b47741f514672ae3a95793df9adc83bfec482730a",
+      "exe_sha256": "5e86e242af110c278e208ae5497e5b58e00c7e80cd26aa8708b095afcd3e0b69"
+    }
+  }
+}

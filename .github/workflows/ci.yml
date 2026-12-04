@@ -23,12 +23,18 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Successful main push CI run containing both Windows shipping artifacts
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -38,6 +44,7 @@ env:
 
 jobs:
   check:
+    if: github.event_name != 'workflow_dispatch'
     name: check (${{ matrix.target }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -72,6 +79,7 @@ jobs:
         run: cargo check --release --locked --all-targets --target "${{ matrix.target }}"
 
   minimum-rust:
+    if: github.event_name != 'workflow_dispatch'
     name: minimum-rust (rust-version from Cargo.toml)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -243,6 +251,7 @@ jobs:
           retention-days: 7
 
   build:
+    if: github.event_name != 'workflow_dispatch'
     name: build (x86_64-pc-windows-msvc)
     runs-on: windows-latest
     timeout-minutes: 45
@@ -399,6 +408,7 @@ jobs:
           retention-days: 30
 
   build-arm64:
+    if: github.event_name != 'workflow_dispatch'
     name: build (aarch64-pc-windows-msvc)
     runs-on: windows-11-arm
     timeout-minutes: 45
@@ -470,6 +480,111 @@ jobs:
             target/aarch64-pc-windows-msvc/release/process-tree-guard-gate.exe
             target/aarch64-pc-windows-msvc/release/process-tree-guard-contain.exe
             target/aarch64-pc-windows-msvc/release/ptg.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  windows-release-speed:
+    if: github.event_name == 'workflow_dispatch'
+    name: Short-command latency (${{ matrix.arch }})
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, host: windows-latest, target: x86_64-pc-windows-msvc }
+          - { arch: arm64, host: windows-11-arm, target: aarch64-pc-windows-msvc }
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 22
+    env:
+      ARCH: ${{ matrix.arch }}
+      TARGET: ${{ matrix.target }}
+      BUILD_RUN: ${{ inputs.build_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Identify the tested main revision
+        id: subject
+        shell: pwsh
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:BUILD_RUN -cnotmatch '^[0-9]+$') { throw 'Expected a CI run number' }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -or $run.path -cne '.github/workflows/ci.yml' -or $run.head_branch -cne 'main' -or
+              $run.event -cne 'push' -or $run.conclusion -cne 'success' -or
+              $run.head_repository.full_name -cne $env:GITHUB_REPOSITORY -or $run.head_sha -cnotmatch '^[0-9a-f]{40}$') {
+            throw 'Expected a successful main push on this repository'
+          }
+          "sha=$($run.head_sha)" >> $env:GITHUB_OUTPUT
+      - name: Check out the matching headless workload
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.subject.outputs.sha }}
+          path: workload-source
+          persist-credentials: false
+      - name: Download the feature-free shipping programs
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: process-tree-guard-${{ matrix.target }}
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+          path: shipping
+      - name: Select native Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          architecture: ${{ matrix.arch }}
+      - name: Select the native Rust target
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          python -I -S -B tests/campaign/windows_slot_job.py --run 180 rustup toolchain install stable --profile minimal --no-self-update --target $env:TARGET
+          exit $LASTEXITCODE
+      - name: Build the native headless relay
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          python -I -S -B tests/campaign/windows_slot_job.py --run 300 cargo +stable build --manifest-path workload-source/Cargo.toml --target-dir fixture-build --release --locked --target $env:TARGET --features testkit --bin testkit-headless
+          exit $LASTEXITCODE
+      - name: Verify the native rival programs
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $pins = (Get-Content -Raw tests/benchmark/windows-release-inputs.json | ConvertFrom-Json -AsHashtable)[$env:ARCH]
+          foreach ($name in @('sysprims.exe', 'processkit-cli.exe')) {
+            $pin = $pins[$name]
+            $archive = Join-Path $env:RUNNER_TEMP "$name.zip"
+            $exe = Join-Path $env:RUNNER_TEMP $name
+            Invoke-WebRequest $pin.url -OutFile $archive -TimeoutSec 45
+            if ((Get-FileHash $archive).Hash -ne $pin.archive_sha256) { throw "$name archive hash mismatch" }
+            $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+            try {
+              [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry($name), $exe)
+            } finally { $zip.Dispose() }
+            if ((Get-FileHash $exe).Hash -ne $pin.exe_sha256) { throw "$name executable hash mismatch" }
+          }
+      - name: Measure short commands
+        id: measure
+        shell: pwsh
+        timeout-minutes: 12
+        env:
+          PTG_TEST_ALLOW_TERMINAL_POPUPS: '0'
+          PTG_SUBJECT_SHA: ${{ steps.subject.outputs.sha }}
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'windows-speed'
+          $python = (Get-Command python -CommandType Application | Select-Object -First 1).Source
+          python -I -S -B tests/campaign/windows_slot_job.py --run 660 $python -I -B tests/benchmark/windows_release_speed.py --arch $env:ARCH --guard shipping/process-tree-guard.exe --testkit "fixture-build/$env:TARGET/release/testkit-headless.exe" --sysprims "$env:RUNNER_TEMP/sysprims.exe" --processkit "$env:RUNNER_TEMP/processkit-cli.exe" --output $out
+          exit $LASTEXITCODE
+      - name: Preserve measured slots and failures
+        if: always() && steps.measure.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-release-speed-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/windows-speed
           if-no-files-found: error
           retention-days: 30
 
