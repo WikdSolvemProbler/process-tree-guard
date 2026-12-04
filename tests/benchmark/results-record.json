@@ -49,7 +49,7 @@
       "original_freeze_gate_failures": 2,
       "evidence": {
         "path": "../evidence/windows-current-competitors-a26ddbf-20261201.zip",
-        "sha256": "1cef689a4833f268a588c7f9035c15c0d1cd04c90abff47b95e3afac52a85926",
+        "sha256": "098c33d385735d55ba6a729d2c56d086ebf7dd2574724e3c34764dcfb406d6e3",
         "scope": "Historical shared-host campaign, independently supervised follow-ups, hosted x64 and Arm64 short-command timings, and private-desktop x64 G38 diagnostics. The own-job-6d239f9 directory contains the before-termination identity sample and gated natural-exit control."
       }
     },
