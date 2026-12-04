@@ -525,6 +525,19 @@ Rank eligible arms by their observed median and p95. For each architecture, use 
 
 #### Windows x64 release comparison with Nuewframe
 
+Nuewframe ranked first in this session. All 536 launches returned 0 with the expected stdout and stderr. Each tool contributed 128 measured launches per context. Positive differences mean the guard took longer. [Hosted run](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47411806590) · [Original artifact](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47411806590/artifacts/15880359948)
+
+| Context | Endpoint | Nuewframe, ms | Guard, ms | Guard minus Nuewframe, ms [adjusted 95% interval] |
+|---|---|---:|---:|---:|
+| DETACHED | Median | 15.33 | 16.44 | +1.11 [+0.94, +1.35] |
+| DETACHED | p95 | 16.65 | 18.71 | +2.06 [−1.92, +5.07] |
+| NO_WINDOW | Median | 23.54 | 24.94 | +1.40 [+1.04, +1.58] |
+| NO_WINDOW | p95 | 25.19 | 27.23 | +2.04 [+0.63, +4.39] |
+
+The guard took longer in 121 of 128 DETACHED pairs and 122 of 128 NO_WINDOW pairs. To locate the difference, we split each elapsed observation at launch entry and original wait return, then averaged the paired differences. In DETACHED, **1.326 ms of the 1.332 ms mean difference** fell inside launch-to-wait. In NO_WINDOW, **1.470 ms of 1.487 ms** fell there. Both tool orders showed a positive mean difference in both contexts. This bracket includes process creation, both programs’ execution, scheduler delay and notification of exit. The controller read each wrapper’s native creation and exit timestamps from its retained handle when collecting CPU time, but discarded them. Those timestamps would distinguish time inside the wrapper’s lifetime from the rest of the bracket.
+
+Every measured DETACHED Job emptied naturally. In NO_WINDOW, both tools needed a forced outer drain after timing in 126 pairs. Each tool alone needed one in one other pair. The outer counts identify no process. The older shared-host Nuewframe session and the separate SysPrims/ProcessKit sessions used different machines or builds and have their own rankings. To reproduce this table, pass `release-def5962/nuewframe-x64` from the [public data package](../evidence/windows-current-competitors-a26ddbf-20261201.zip) to `windows_release_speed.py --replay`.
+
 The separate `nuewframe` dispatch compares the same feature-free `def5962` shipping executable from build run `47393309687` with the archived Nuewframe 1.0.0 x64 executable. The question is which tool completes the short relay sooner in DETACHED and NO_WINDOW on one hosted Windows x64 machine. Use the same bytes, subject deadline, private desktop, whole-slot stopwatch, process wait and independent Job supervision as the native comparison above. [Nuewframe release](https://github.com/nuewframe/timeout/releases/tag/v1.0.0) · [Upstream license](competitors-001/bins/LICENSE-nuewframe)
 
 Freeze one run with six warmup pairs and 128 measured pairs per context (536 launches). Shuffle the order within balanced two-block cycles and balance which context runs first. Use the arithmetic median and nearest-rank p95 of whole-slot time. Estimate guard-minus-Nuewframe differences using 20,000 joint circular resamples of four consecutive blocks and adjust across the four contrasts. An interval wholly on one side of zero supports that direction. A crossing leaves it unresolved. The p95 uses observation 122 of 128 per arm. These intervals describe within-session uncertainty.
