@@ -4,7 +4,7 @@
 //! A per-call lifetime byte and the server's retained read-only view.
 
 use crate::sys::windows::{
-    error_for, os_error, raw_handle, wide, Bool, FreeLibrary, GetCurrentProcess, GetLastError,
+    error_for, os_error, raw_handle, wide, AclSize, Bool, FreeLibrary, GetCurrentProcess, GetLastError,
     GetProcAddress, GetSecurityInfo, Handle, LoadLibraryExW, LocalFree,
     DACL_SECURITY_INFORMATION, LOAD_LIBRARY_SEARCH_SYSTEM32,
 };
@@ -223,13 +223,6 @@ impl Drop for LocalDescriptor {
     fn drop(&mut self) {
         unsafe { LocalFree(self.0.as_ptr()) };
     }
-}
-
-#[repr(C)]
-struct AclSize {
-    entries: u32,
-    used: u32,
-    free: u32,
 }
 
 fn validate_section_security(section: &OwnedHandle, expected_sid: &str) -> Result<(), GuardError> {

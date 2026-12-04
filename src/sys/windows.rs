@@ -61,6 +61,14 @@ pub struct ProcessInformation {
 
 #[repr(C)]
 #[derive(Default)]
+pub(crate) struct AclSize {
+    pub(crate) entries: u32,
+    pub(crate) used: u32,
+    pub(crate) free: u32,
+}
+
+#[repr(C)]
+#[derive(Default)]
 pub struct BasicLimitInformation {
     pub per_process_user_time_limit: i64,
     pub per_job_user_time_limit: i64,
@@ -356,6 +364,7 @@ extern "system" {
 
 #[link(name = "advapi32")]
 extern "system" {
+    pub fn GetAclInformation(acl: *const c_void, information: *mut c_void, length: u32, class: i32) -> Bool;
     pub fn GetSecurityInfo(handle: Handle, object_type: i32, security_info: u32, owner: *mut *mut c_void, group: *mut *mut c_void, dacl: *mut *mut c_void, sacl: *mut *mut c_void, descriptor: *mut *mut c_void) -> u32;
     pub fn SetSecurityInfo(handle: Handle, object_type: i32, security_info: u32, owner: *mut c_void, group: *mut c_void, dacl: *mut c_void, sacl: *mut c_void) -> u32;
     pub fn OpenProcessToken(process: Handle, access: u32, token: *mut Handle) -> Bool;

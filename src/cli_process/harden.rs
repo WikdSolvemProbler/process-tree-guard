@@ -8,7 +8,7 @@ use super::*;
 
 use crate::sys::windows::{
 
-    DACL_SECURITY_INFORMATION, GetCurrentProcess, GetCurrentThread, GetSecurityInfo, Handle,
+    AclSize, DACL_SECURITY_INFORMATION, GetAclInformation, GetCurrentProcess, GetCurrentThread, GetSecurityInfo, Handle,
 
     CreateThread, GetLastError, GetTickCount64, GetTokenInformation, LocalFree, OpenProcessToken,
     SecurityAttributes, SetSecurityInfo, TOKEN_QUERY, WRITE_DAC, checked, error_for, raw_handle,
@@ -119,20 +119,17 @@ pub(super) fn deny_acl(object: Handle, mask: u32) -> Result<AclOut, GuardError> 
 }
 
 /// The input is null, or points to a live and readable kernel ACL in its entirety.
-unsafe fn prepend_deny_acl(old_dacl: *mut c_void, mask: u32) -> Result<AclOut, GuardError> {
-    let old_size: usize;
-    let old_count: u16;
-    if old_dacl.is_null() {
-        old_size = 0;
-        old_count = 0;
+pub(super) unsafe fn prepend_deny_acl(old_dacl: *mut c_void, mask: u32) -> Result<AclOut, GuardError> {
+    let (revision, allocated, old_count) = if old_dacl.is_null() {
+        (ACL_REVISION as u8, 0, 0)
     } else {
         let header = unsafe { std::slice::from_raw_parts(old_dacl as *const u8, 8) };
-        old_size = u16::from_le_bytes([header[2], header[3]]) as usize;
-        old_count = u16::from_le_bytes([header[4], header[5]]);
-        if old_size < 8 {
+        let allocated = usize::from(u16::from_le_bytes([header[2], header[3]]));
+        if allocated < 8 {
             return Err(GuardError("existing DACL header is too short".into()));
         }
-    }
+        (header[0], allocated, u16::from_le_bytes([header[4], header[5]]))
+    };
     // Two deny ACEs — Everyone and SYSTEM (the two built-in
     // SIDs are the same 12-byte length each) — plus the
     // OWNER RIGHTS allow ACE (mask 0) that governs the owner's
@@ -142,10 +139,15 @@ unsafe fn prepend_deny_acl(old_dacl: *mut c_void, mask: u32) -> Result<AclOut, G
     // guard's own user — a user ACE beside it denied nobody
     // the Everyone ACE did not.
     let deny_size = (8 + EVERYONE_SID.len()) + (8 + SYSTEM_SID.len()) + (8 + OWNER_RIGHTS_SID.len());
-    let total = if old_dacl.is_null() { 8 + deny_size + (8 + EVERYONE_SID.len()) } else { 8 + deny_size + (old_size - 8) };
-    if total > u16::MAX as usize {
-        return Err(GuardError("hardened DACL would exceed the ACL size limit".into()));
-    }
+    // AclSize includes spare capacity. Query its occupied extent only when the
+    // allocation is too large to copy with the new prefix.
+    let max_donor = u16::MAX as usize - deny_size;
+    let old_size = if allocated > max_donor {
+        unsafe { compact_acl_size(old_dacl, allocated, old_count, max_donor)? }
+    } else {
+        allocated
+    };
+    let total = if old_dacl.is_null() { 8 + deny_size + (8 + EVERYONE_SID.len()) } else { old_size + deny_size };
     let mut out = AclOut::new(total);
     let acl = out.bytes_mut(total);
     if !old_dacl.is_null() {
@@ -167,8 +169,8 @@ unsafe fn prepend_deny_acl(old_dacl: *mut c_void, mask: u32) -> Result<AclOut, G
     // an 8-byte header (revision, total size, ACE count) and,
     // per ACE, a header (type — 0 allowed, 1 denied — flags 0,
     // record size), the mask, and the SID bytes, in the order
-    // the helper calls appended them: user deny, Everyone
-    // deny, SYSTEM deny, OWNER RIGHTS allow, then the old
+    // the helper calls appended them: Everyone deny, SYSTEM
+    // deny, OWNER RIGHTS allow, then the old
     // ACEs (already copied to the tail) or, for a null DACL,
     // the Everyone GENERIC_ALL allow that replaces them. The
     // validation the helpers performed is not lost: every SID
@@ -189,7 +191,7 @@ unsafe fn prepend_deny_acl(old_dacl: *mut c_void, mask: u32) -> Result<AclOut, G
         at + 8 + sid_bytes.len()
     }
     let ace_count = if old_dacl.is_null() { 4 } else { 3 + old_count };
-    acl[0].write(ACL_REVISION as u8);
+    acl[0].write(revision);
     // Write the reserved header fields explicitly: the storage is
     // uninitialised, so every header byte is written here, not inherited.
     acl[1].write(0);
@@ -205,6 +207,24 @@ unsafe fn prepend_deny_acl(old_dacl: *mut c_void, mask: u32) -> Result<AclOut, G
         write_ace(&mut *acl, at, 0, GENERIC_ALL, &EVERYONE_SID);
     }
     Ok(out)
+}
+
+/// Return the whole header and ACE region after Windows accounts for all bytes in the donor.
+#[cold]
+unsafe fn compact_acl_size(acl: *mut c_void, allocated: usize, count: u16, max_donor: usize) -> Result<usize, GuardError> {
+    const ACL_SIZE_INFORMATION: i32 = 2;
+    let mut size = AclSize::default();
+    checked(unsafe { GetAclInformation(acl, (&mut size as *mut AclSize).cast(),
+        std::mem::size_of::<AclSize>() as u32, ACL_SIZE_INFORMATION) })?;
+    let used = size.used as usize;
+    if size.entries != u32::from(count) || !(8..=allocated).contains(&used)
+        || !used.is_multiple_of(4) || size.free as usize != allocated - used {
+        return Err(GuardError("inconsistent existing DACL size information".into()));
+    }
+    if used > max_donor {
+        return Err(GuardError("hardened DACL would exceed the ACL size limit".into()));
+    }
+    Ok(used)
 }
 
 // The layout is the SDK's absolute SECURITY_DESCRIPTOR, with native pointer alignment.

@@ -243,10 +243,18 @@ class FunctionScopedAuditTests(unittest.TestCase):
 
     def test_case_m_audit_enumerates_handle_consumers(self):
         detail = conditions("m")["per-site comparison audit (source)"]["detail"]
-        self.assertIn("handle consumers:", detail)
-        self.assertIn("deny_acl (line 313)", detail)
-        self.assertIn("parent_process_id_on (line 516)", detail)
-        self.assertIn("TerminateProcess (line 354)", detail)
+        sites = (("src/cli_process/harden.rs", "harden_self", "deny_acl(process,"),
+                 ("src/engine/owners.rs", "watched_owner_handles", "parent_process_id_on(handle)"),
+                 ("src/diagnostics.rs", "cli_exit", "TerminateProcess(GetCurrentProcess()"))
+        for rel, function, call in sites:
+            with self.subTest(function=function):
+                with open(os.path.join(TREE, rel), encoding="utf-8") as handle:
+                    source = handle.read()
+                span = battery_mod.extract_function(source, function)
+                self.assertIsNotNone(span)
+                line = battery_mod.needle_line(source, span, call)
+                self.assertIsNotNone(line)
+                self.assertIn(f"{call.split('(')[0]} (line {line})", detail)
 
     def test_unmutated_scratch_tree_audits_evidenced(self):
         root = scratch_tree()

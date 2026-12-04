@@ -649,35 +649,60 @@ mod tests {
         impl Drop for TestJob {
             fn drop(&mut self) { unsafe { CloseHandle(self.0); } }
         }
-        // One ACE fits the stack; 51 ACEs exceed 1024 bytes and force heap
-        // storage both here and when deny_acl prepends its three ACEs.
-        for count in [1usize, 51] {
-            let total = 8 + 20 * count;
+        const REVISION_DS: u8 = 4;
+        const MAX_ALIGNED: usize = u16::MAX as usize & !3;
+        let base = ACL_REVISION as u8;
+        let mut from_null = unsafe { prepend_deny_acl(std::ptr::null_mut(), WRITE_DAC) }.unwrap();
+        assert_ne!(unsafe { IsValidAcl(from_null.as_mut_ptr()) }, 0);
+        let header = unsafe { std::slice::from_raw_parts(from_null.as_mut_ptr().cast::<u8>(), 8) };
+        assert_eq!((header[0], u16::from_le_bytes([header[4], header[5]])), (base, 4));
+        // The last two ACLs have the same allocation. Only one has room for the prefix.
+        for (count, total, revision) in [(1, 28, base), (51, 1028, base), (1, 28, REVISION_DS),
+                                          (1, MAX_ALIGNED, REVISION_DS), (3276, MAX_ALIGNED, base)] {
+            let used = 8 + 20 * count;
             let mut original = AclOut::new(total);
             let bytes = original.bytes_mut(total);
             bytes.fill(std::mem::MaybeUninit::new(0));
             // The fill wrote every byte, so the storage can be viewed as bytes.
             let bytes = unsafe { &mut *(bytes as *mut [std::mem::MaybeUninit<u8>] as *mut [u8]) };
-            bytes[0] = ACL_REVISION as u8;
+            bytes[0] = revision;
             bytes[2..4].copy_from_slice(&(total as u16).to_le_bytes());
             bytes[4..6].copy_from_slice(&(count as u16).to_le_bytes());
             for n in 0..count {
                 let at = 8 + 20 * n;
                 bytes[at + 2..at + 4].copy_from_slice(&20u16.to_le_bytes());
-                bytes[at + 4..at + 8].copy_from_slice(&GENERIC_ALL.to_le_bytes());
+                bytes[at + 4..at + 8].copy_from_slice(&WRITE_DAC.to_le_bytes());
                 bytes[at + 8..at + 20].copy_from_slice(&EVERYONE_SID);
             }
+            let original_aces = bytes[8..used].to_vec();
             assert_ne!(unsafe { IsValidAcl(original.as_mut_ptr()) }, 0);
             let job = TestJob(unsafe { CreateJobObjectW(std::ptr::null_mut(), std::ptr::null()) });
             assert!(!job.0.is_null());
             let err = unsafe { SetSecurityInfo(job.0, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION,
                 std::ptr::null_mut(), std::ptr::null_mut(), original.as_mut_ptr(), std::ptr::null_mut()) };
             assert_eq!(err, 0, "install fixture ACL with {count} ACEs");
-            let mut hardened = deny_acl(job.0, WRITE_DAC)
-                .unwrap_or_else(|e| panic!("build hardened ACL: {}", e.0));
+            if total == MAX_ALIGNED {
+                // Exercise the over-capacity input even if Windows compacts its copy.
+                let direct = unsafe { prepend_deny_acl(original.as_mut_ptr(), WRITE_DAC) };
+                assert_eq!(direct.is_ok(), used + 60 <= MAX_ALIGNED);
+            }
+            let result = deny_acl(job.0, WRITE_DAC);
+            if used + 60 > MAX_ALIGNED {
+                assert!(matches!(result, Err(e) if e.0.contains("ACL size limit")));
+                continue;
+            }
+            let mut hardened = result.unwrap_or_else(|e| panic!("build hardened ACL: {}", e.0));
             assert_eq!(matches!(&hardened, AclOut::Stack(_)), count == 1);
             assert_eq!((hardened.as_mut_ptr() as usize) % 4, 0);
             assert_ne!(unsafe { IsValidAcl(hardened.as_mut_ptr()) }, 0);
+            let ptr = hardened.as_mut_ptr().cast::<u8>();
+            let header = unsafe { std::slice::from_raw_parts(ptr, 8) };
+            assert_eq!(header[0], revision, "preserve the donor ACL revision");
+            assert_eq!(u16::from_le_bytes([header[4], header[5]]) as usize, count + 3);
+            assert_eq!(u16::from_le_bytes([header[2], header[3]]) as usize, used + 60);
+            // The three fixed-size policy entries precede the donor entries.
+            let aces = unsafe { std::slice::from_raw_parts(ptr.add(8 + 60), original_aces.len()) };
+            assert_eq!(aces, original_aces);
             let err = unsafe { SetSecurityInfo(job.0, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION,
                 std::ptr::null_mut(), std::ptr::null_mut(), hardened.as_mut_ptr(), std::ptr::null_mut()) };
             assert_eq!(err, 0, "apply hardened ACL with {count} preserved ACEs");
