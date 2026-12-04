@@ -484,13 +484,42 @@ Across each tool’s seven slowest observer-off launches, the guard averaged 27.
 
 With lifecycle observation on, end-to-end p95 was 53.35 ms for Nuewframe and 55.98 ms for the guard. All three p95 observer-overhead checks missed their limits. Complete timelines covered 127/128 guard launches and 122/128 Nuewframe launches, including each arm’s seven slowest. One of Nuewframe’s middle 64 timelines was incomplete. These results do not qualify a production optimization. The public package includes the ordered observations, executable hashes, cleanup results and block-level CPU readings. [Replay data](../evidence/windows-current-competitors-a26ddbf-20261201.zip)
 
-#### Native Windows release comparison
+#### Native Windows release comparison, 4 December 2026 UTC
+
+The shipping guard from `def5962` ranked first on median and p95 against both eligible rivals for the short relay on native Windows x64 and Arm64. All 1,608 launches returned the expected exit code and stream bytes. On x64, the two DETACHED p95 differences remain unresolved. Each other adjusted interval favored the guard. This comparison does not rank Nuewframe. Its separate x64 result appears above. [Shipping binaries](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47393309687) · [Hosted comparison](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47400983959)
+
+| Windows / context | Guard median / p95, ms | SysPrims median / p95, ms | ProcessKit median / p95, ms | Outer Jobs forcibly drained after timing, guard / SysPrims / ProcessKit |
+|---|---:|---:|---:|---:|
+| x64 DETACHED | 17.66 / 21.38 | 22.28 / 24.44 | 22.71 / 25.63 | 0 / 0 / 0 |
+| x64 NO_WINDOW | 26.86 / 29.88 | 31.43 / 33.29 | 31.45 / 35.18 | 128 / 106 / 75 |
+| Arm64 DETACHED | 18.91 / 20.98 | 23.16 / 24.92 | 25.63 / 28.19 | 0 / 0 / 0 |
+| Arm64 NO_WINDOW | 29.66 / 31.51 | 33.82 / 36.63 | 36.13 / 44.04 | 127 / 128 / 128 |
+
+Each cell has 128 measured runs. Every outer Job reached zero active members. Forced drainage took place after the timed endpoint. These counts measure the supervisor’s cleanup, and do not identify a surviving process or establish natural retirement.
+
+<details>
+<summary>Paired differences and adjusted 95% intervals, guard minus rival in milliseconds</summary>
+
+| Windows / context | Rival | Median difference [interval] | p95 difference [interval] |
+|---|---|---:|---:|
+| x64 DETACHED | SysPrims | −4.62 [−4.78, −4.36] | −3.06 [−4.96, +4.64] |
+| x64 DETACHED | ProcessKit | −5.05 [−5.33, −4.75] | −4.25 [−6.63, +4.48] |
+| x64 NO_WINDOW | SysPrims | −4.57 [−4.78, −4.26] | −3.41 [−7.34, −2.29] |
+| x64 NO_WINDOW | ProcessKit | −4.59 [−4.80, −4.33] | −5.30 [−9.62, −3.72] |
+| Arm64 DETACHED | SysPrims | −4.25 [−4.40, −4.10] | −3.94 [−5.51, −2.36] |
+| Arm64 DETACHED | ProcessKit | −6.72 [−7.06, −6.51] | −7.20 [−113.36, −5.61] |
+| Arm64 NO_WINDOW | SysPrims | −4.16 [−4.48, −3.88] | −5.12 [−14.27, −2.45] |
+| Arm64 NO_WINDOW | ProcessKit | −6.47 [−6.78, −6.16] | −12.53 [−44.59, −5.28] |
+
+</details>
+
+ProcessKit’s two slowest Arm64 DETACHED launches occupied consecutive blocks and took 215.8 and 134.3 ms. The adjusted interval for that comparison is wide. On x64 DETACHED, the guard’s seven slowest launches averaged 1.04 ms before launch entry, 21.03 ms through the original process wait and 2.52 ms after it. The same averages were 1.10, 23.45 and 0.50 ms for SysPrims and 1.24, 26.32 and 0.55 ms for ProcessKit. The final interval includes the controller’s output checks. These data identify where the measured time falls but do not isolate a slow guard function.
 
 The manual `ci.yml` dispatch takes the run number of a successful `main` push. Each hosted architecture uses that run’s shipping guard and builds its headless relay from the same source revision. The native rivals are SysPrims 0.5.1 and ProcessKit CLI 0.3.4. Their published archives and executable hashes are pinned in [windows-release-inputs.json](windows-release-inputs.json). The historical Nuewframe release supplied a Windows x64 binary only.
 
 In each of DETACHED and NO_WINDOW, six warmup blocks precede 128 measured blocks. Each block runs all three tools against the same input and checks both output streams and exit status. The two contexts are interleaved. The primary time includes the controller’s stream handling and ends before independent Job drainage. The launch-to-wait interval is descriptive. Report forced drains separately. The ordinary command must finish with the expected output and exit status, and the outer Job must settle.
 
-Rank eligible arms by their observed median and p95. For each architecture, use 20,000 joint circular resamples of four consecutive blocks and adjust the eight guard-minus-rival intervals across both contexts and quantiles. A wholly negative interval supports a guard advantage for that contrast, a wholly positive interval supports a rival advantage, and an interval spanning zero leaves the direction unresolved. This short-command comparison measures one session per architecture and supplies no timeout or equivalence result. Replay the uploaded rows using `python -I -B tests/benchmark/windows_release_speed.py --replay DIRECTORY`. [Collection and analysis](windows_release_speed.py)
+Rank eligible arms by their observed median and p95. For each architecture, use 20,000 joint circular resamples of four consecutive blocks and adjust the eight guard-minus-rival intervals across both contexts and quantiles. A wholly negative interval supports a guard advantage for that contrast, a wholly positive interval supports a rival advantage, and an interval spanning zero leaves the direction unresolved. This short-command comparison measures one session per architecture and supplies no timeout or equivalence result. The [data package](../evidence/windows-current-competitors-a26ddbf-20261201.zip) contains both sets of ordered rows, hashes, schedules and full-precision intervals in `release-def5962/{x64,arm64}`. Extract it and pass either architecture’s directory to `python -I -B tests/benchmark/windows_release_speed.py --replay DIRECTORY`. [Collection and analysis](windows_release_speed.py)
 
 ### Windows cleanup diagnostic at `5ea5bf9`
 
