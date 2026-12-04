@@ -372,6 +372,10 @@ against its filename’s entry in the top-level `SHA256SUMS`. Extract that tarba
 and run `sha256sum -c SHA256SUMS` in its top-level directory to verify the four
 executables, deployment files and license notices. Extraction leaves the service inactive.
 
+The prebuilt x86-64 executables require the GNU/Linux loader
+`/lib64/ld-linux-x86-64.so.2`, glibc 2.34 or later, `libgcc_s.so.1`,
+and `libsystemd.so.0` exporting `LIBSYSTEMD_240`.
+
 On native x86-64 or ARM64 GNU Linux with Rust 1.88 or later, `cc` and `ar`, run the following from the source root. The Cargo alias builds and installs the four Linux executables in Cargo’s bin directory. Add `--root DIR` to stage them under `DIR/bin`.
 
 ```sh

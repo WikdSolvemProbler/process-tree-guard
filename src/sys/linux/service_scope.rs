@@ -524,8 +524,21 @@ check(require_root_mode(&descriptor_stat(&self.proc)?,S_IFDIR)?==self.proc_ident
 
 pub(in super::super::super) fn client_installation()->Probe<Vec<OwnedFd>>{
  require_initial_mappings()?;let mut held=Vec::new();
- let _helper=open_protected(manager::HELPER,&mut held)?;
- for (path,expected) in [(manager::SOCKET_FILE,include_bytes!("deployment/process-tree-guard.socket").as_slice()),(manager::TEMPLATE_FILE,include_bytes!("deployment/process-tree-guard@.service").as_slice())]{let file=open_protected(path,&mut held)?;check(bounded_fd_bytes(&held[file].fd,65536)?==expected,"client installation source differs")?;}
+ for (path, unit) in [
+     (manager::HELPER, None),
+     (manager::SOCKET_FILE, Some(include_bytes!("deployment/process-tree-guard.socket").as_slice())),
+     (manager::TEMPLATE_FILE, Some(include_bytes!("deployment/process-tree-guard@.service").as_slice())),
+ ] {
+     let file = open_protected(path, &mut held)
+         .map_err(|error| format!("cannot verify separate-service installation file {path}: {error}"))?;
+     if let Some(expected) = unit {
+         let bytes = bounded_fd_bytes(&held[file].fd, 65536)
+             .map_err(|error| format!("cannot read separate-service installation file {path}: {error}"))?;
+         if bytes != expected {
+             return Err(format!("client installation source differs: {path}"));
+         }
+     }
+ }
  let root=directory(AT_FDCWD,c"/")?;require_root_mode(&descriptor_stat(&root)?,S_IFDIR)?;let run=directory(root.as_raw_fd(),c"run")?;require_root_mode(&descriptor_stat(&run)?,S_IFDIR)?;let parent=directory(run.as_raw_fd(),c"process-tree-guard")?;require_root_mode(&descriptor_stat(&parent)?,S_IFDIR)?;
  let socket=fd_from_call(unsafe{fd_openat(parent.as_raw_fd(),c"activate.sock".as_ptr(),O_PATH|O_CLOEXEC|O_NOFOLLOW)})?;let raw=descriptor_stat(&socket)?;
  check(raw.uid==0&&raw.gid==0&&raw.mode&S_IFMT==0o140000,"activation node is not protected root socket")?;
