@@ -1617,7 +1617,7 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
             Ok(HEADER_BYTES)
         });
         assert_eq!(incomplete, Err(MemberCaptureFailure::IncompleteList {
-            assigned: 1, listed: 0, returned_bytes: HEADER_BYTES, accounting: None,
+            assigned: 1, listed: 0, returned_bytes: HEADER_BYTES, accounting: None, final_accounting: None,
         }));
         let mut calls = 0;
         let grown = cleanup_job_process_ids(&mut buffer, deadline, || start, |words, bytes| {
@@ -1734,7 +1734,7 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
         assert!(owned.is_empty() && failure.is_none());
 
         let incomplete = MemberCaptureFailure::IncompleteList {
-            assigned: 1, listed: 0, returned_bytes: 16, accounting: None,
+            assigned: 1, listed: 0, returned_bytes: 16, accounting: None, final_accounting: None,
         };
         for (ids, until, expected) in [
             (Err(incomplete), deadline, incomplete),
@@ -1763,7 +1763,7 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
         // Hosted x64 G38 returned these header counts and byte length from
         // the guard's own Job. Its preceding accounting values were not logged.
         let g38 = MemberCaptureFailure::IncompleteList {
-            assigned: 1, listed: 0, returned_bytes: 16, accounting: None,
+            assigned: 1, listed: 0, returned_bytes: 16, accounting: None, final_accounting: None,
         };
         for injected in [None, Some(MemberCaptureFailure::Query { win32_error: 6 }),
             Some(MemberCaptureFailure::BudgetExpired), Some(g38)] {
@@ -1810,7 +1810,25 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
             } else {
                 assert_eq!(order, ["accounting", "list", "kill"]);
                 assert!(retained.is_empty());
-                // Model the later zero count and the already-signaled original child.
+                if injected == Some(g38) {
+                    // Replay the ARM64 pre-list lifetime and active counts, then
+                    // the termination-side sample with the original already signaled.
+                    let before = JobAccounting { total_processes: 1, active_processes: 1 };
+                    let after = JobAccounting { total_processes: 1, active_processes: 0 };
+                    if let Some(MemberCaptureFailure::IncompleteList { accounting, .. }) = &mut captures {
+                        *accounting = Some(Ok(before));
+                    }
+                    assert_eq!(observe_final_job_accounting(deadline, || deadline,
+                        || panic!("no query at the deadline"), &mut captures), None);
+                    assert_eq!(observe_final_job_accounting(deadline, || start,
+                        || Ok(after), &mut captures), Some((Ok(0), true)));
+                    assert_eq!(captures, Some(MemberCaptureFailure::IncompleteList {
+                        assigned: 1, listed: 0, returned_bytes: 16, accounting: Some(Ok(before)),
+                        final_accounting: Some((Ok(after), true)),
+                    }));
+                }
+                // A timely empty Job and an already-signaled child still leave
+                // the capture failure as a guard error (CLI exit 125).
                 for code in [0, 124] {
                     let (result, confirmed) = finalize_cleanup(Ok(code), CleanupObservation {
                         member_capture_failure: captures, ..cleanup_observation()

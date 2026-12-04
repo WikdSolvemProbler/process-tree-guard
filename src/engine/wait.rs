@@ -528,9 +528,9 @@ pub(super) fn begin_job_cleanup(
     accounting_fault.map(|_| false)
 }
 
-fn observe_job_accounting(
-    deadline: Instant, mut now: impl FnMut() -> Instant, query: impl FnOnce() -> Result<u32, u32>,
-) -> Option<(Result<u32, u32>, bool)> {
+fn observe_job_accounting<T>(
+    deadline: Instant, mut now: impl FnMut() -> Instant, query: impl FnOnce() -> Result<T, u32>,
+) -> Option<(Result<T, u32>, bool)> {
     if now() >= deadline { return None; }
     let result = query();
     Some((result, now() < deadline))
@@ -558,6 +558,7 @@ pub(super) enum MemberCaptureFailure {
     IncompleteList {
         assigned: usize, listed: usize, returned_bytes: usize,
         accounting: Option<Result<JobAccounting, u32>>,
+        final_accounting: Option<(Result<JobAccounting, u32>, bool)>,
     },
     BudgetExpired,
     InvalidPid { reported_pid: usize },
@@ -638,7 +639,7 @@ fn read_complete_job_process_ids(
         if budget_expired() { return Err(MemberCaptureFailure::BudgetExpired); }
         let (assigned, listed) = job_id_counts(buffer);
         let incomplete = MemberCaptureFailure::IncompleteList {
-            assigned, listed, returned_bytes, accounting: None,
+            assigned, listed, returned_bytes, accounting: None, final_accounting: None,
         };
         let used_words = JOB_ID_HEADER_WORDS.checked_add(listed).ok_or(incomplete)?;
         let needed = used_words.checked_mul(WORD_BYTES).ok_or(incomplete)?;
@@ -836,8 +837,8 @@ pub(super) fn observe_child_cleanup(
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct JobAccounting {
-    total_processes: u32,
-    active_processes: u32,
+    pub(super) total_processes: u32,
+    pub(super) active_processes: u32,
 }
 
 /// Query the exact held Job and retain the native error at the call boundary.
@@ -853,13 +854,22 @@ fn query_job_accounting(job: Handle) -> Result<JobAccounting, u32> {
     }
 }
 
-fn active_processes(job: Handle) -> Result<u32, u32> {
-    query_job_accounting(job).map(|snapshot| snapshot.active_processes)
+/// Preserve the last actual termination-side sample, including a late or
+/// failed query. Reaching the deadline without another query adds no sample.
+pub(super) fn observe_final_job_accounting(
+    deadline: Instant, now: impl FnMut() -> Instant, query: impl FnOnce() -> Result<JobAccounting, u32>,
+    failure: &mut Option<MemberCaptureFailure>,
+) -> Option<(Result<u32, u32>, bool)> {
+    let (result, in_budget) = observe_job_accounting(deadline, now, query)?;
+    if let Some(MemberCaptureFailure::IncompleteList { final_accounting, .. }) = failure {
+        *final_accounting = Some((result, in_budget));
+    }
+    Some((result.map(|snapshot| snapshot.active_processes), in_budget))
 }
 
 fn wait_until_empty(job: Handle, deadline: Instant, failure: &mut Option<MemberCaptureFailure>) -> bool {
     loop {
-        let reason = match observe_job_accounting(deadline, Instant::now, || active_processes(job)) {
+        let reason = match observe_final_job_accounting(deadline, Instant::now, || query_job_accounting(job), failure) {
             Some((Ok(0), true)) => return true,
             Some((Ok(_), true)) => {
                 let remaining = deadline.saturating_duration_since(Instant::now());
