@@ -444,11 +444,15 @@ def _wait4_reap(proc, deadline_s):
         time.sleep(0.0005)
 
 
-def _windows_resource_fields(proc):
+def _windows_resource_fields(proc, original_times=None, *, original_wait=False):
     """(cpu_ms, peak_bytes, note) from a Windows arm handle after
     its wait: GetProcessTimes for CPU, GetProcessMemoryInfo for
     the peak working set. Any failure yields nulls with the
-    reason named — absent-with-reason, never a fabricated zero."""
+    reason named — absent-with-reason, never a fabricated zero.
+    An opt-in original_times record exports relative times after the original wait.
+    """
+    if original_times is not None:
+        original_times["status"] = "unavailable" if original_wait else "not-signaled"
     try:
         import ctypes
         from ctypes import wintypes
@@ -478,8 +482,17 @@ def _windows_resource_fields(proc):
             ctypes.byref(kernel), ctypes.byref(user))
         if not ok:
             return None, None, "GetProcessTimes failed on this arm"
-        cpu100ns = ((kernel.hi << 32) | kernel.lo) \
-            + ((user.hi << 32) | user.lo)
+        kernel100ns = (kernel.hi << 32) | kernel.lo
+        user100ns = (user.hi << 32) | user.lo
+        cpu100ns = kernel100ns + user100ns
+        if original_times is not None and original_wait:
+            created100ns = (created.hi << 32) | created.lo
+            exited100ns = (exited.hi << 32) | exited.lo
+            original_times.update(kernel_cpu_100ns=kernel100ns, user_cpu_100ns=user100ns)
+            if 0 < created100ns <= exited100ns:
+                original_times.update(status="ok", lifetime_100ns=exited100ns - created100ns)
+            else:
+                original_times["status"] = "invalid"
         counters = PMC()
         counters.cb = ctypes.sizeof(PMC)
         ok = ctypes.windll.psapi.GetProcessMemoryInfo(
@@ -679,6 +692,9 @@ def _run_slot(slot, config, job, event_dir, *, retention=None):
         "output_stdout_len": None, "output_stderr_len": None,
         "output_stdout_match": None, "output_stderr_match": None,
     }
+    original_times = None
+    if config.get("_windows_original_process_times"):
+        original_times = record["windows_original_process_times"] = {"status": "missing"}
     proc = None
     launch_ns = wait_return_ns = None
     marker = None
@@ -844,7 +860,8 @@ def _run_slot(slot, config, job, event_dir, *, retention=None):
                     except (OSError, subprocess.TimeoutExpired):
                         record["detail"] += "; harness cleanup kill did not reap the arm"
             if sys.platform == "win32":
-                cpu_ms, peak_bytes, note = _windows_resource_fields(proc)
+                cpu_ms, peak_bytes, note = _windows_resource_fields(
+                    proc, original_times, original_wait=not timed_out)
                 record["cpu_ms"] = cpu_ms
                 record["peak_working_set_bytes"] = peak_bytes
                 record["resource_note"] = note

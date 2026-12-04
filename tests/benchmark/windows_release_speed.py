@@ -146,7 +146,12 @@ def prepare(args, arms=ARMS):
                               "Any missing/invalid row fails the full collection. Settled forced drains "
                               "retain command timing and are counted separately."}
     if arms == NUEWFRAME_ARMS:
+        config["_windows_original_process_times"] = True
         design["arms"] = list(arms)
+        design["supplementary_original_process_times"] = (
+            "Retained original wrapper handle after its wait. Lifetime is native exit minus creation; "
+            "kernel and user CPU are separate. Units are 100 ns ticks. Status is ok, missing, "
+            "not-signaled, invalid, or unavailable. This field does not affect slot eligibility.")
     return config, design
 
 
@@ -154,7 +159,7 @@ def slot_key(slot):
     return [slot.kind, slot.rep, slot.context, slot.arm]
 
 
-def observation(slot, record):
+def observation(slot, record, *, original_process_times=False):
     pair = record.get("windows_launch_wait_ns")
     job = record.get("slot_job") or {}
     row = {"slot": slot_key(slot), "outcome": record.get("outcome"),
@@ -162,6 +167,9 @@ def observation(slot, record):
            "elapsed_ns": (round(record["elapsed_ms"] * 1e6) if record.get("elapsed_ms") is not None else None),
            "launch_wait_offsets_ns": pair, "active_before": job.get("active_before"),
            "active_after": job.get("active_after"), "forced": job.get("terminated")}
+    if original_process_times:
+        row["windows_original_process_times"] = record.get(
+            "windows_original_process_times", {"status": "missing"})
     if row["outcome"] == "infra-failure":
         detail = record.get("detail") or ""
         if "error" in job:
@@ -213,14 +221,17 @@ def collect(args, arms=ARMS):
                                                "error_type": type(error).__name__})
         raise
     slots = schedule(arms)
+    original_process_times = arms == NUEWFRAME_ARMS
     save(args.output / "design.json", dict(design, order=[slot_key(slot) for slot in slots]))
     with (args.output / "rows.jsonl").open("x", encoding="utf-8", buffering=1) as output:
         with quiet_campaign_desktop():
             for slot in slots:
                 try:
-                    row = observation(slot, runner.run_slot(slot, config))
+                    row = observation(slot, runner.run_slot(slot, config),
+                                      original_process_times=original_process_times)
                 except Exception as error:
-                    row = observation(slot, {"outcome": "runner-error"})
+                    row = observation(slot, {"outcome": "runner-error"},
+                                      original_process_times=original_process_times)
                     row["error_type"] = type(error).__name__
                     row["os_error"] = getattr(error, "winerror", None) or getattr(error, "errno", None)
                 print(json.dumps(row, allow_nan=False), file=output, flush=True)
