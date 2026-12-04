@@ -17,11 +17,13 @@ This page is the platform support page of process-tree-guard and the public home
 | Backend | Tier | State |
 |---|---|---|
 | Windows | Proven backend | One declaration module stands at `src/sys/windows.rs`. The crate refuses a build with no proven backend. |
-| Linux x86-64, GNU | Opt-in execution | Separate-service resource caps and refusal on Linux 6.8, plus normal and deadline exits on the tested Linux 5.14 kernel and userspace combination. [Runtime evidence](../src/sys/linux/README.md#current-x86-64-runtime-evidence) |
+| Linux x86-64, GNU | Opt-in execution | The ordinary library runs in an enrolled caller's context with a helper for each invocation. The separate service has resource-cap and refusal evidence on Linux 6.8 and normal and deadline exits on the tested Linux 5.14 configuration. [Ordinary library](../README.md#opt-in-linux-ordinary-component) · [Runtime evidence](../src/sys/linux/README.md#current-x86-64-runtime-evidence) |
 | Linux ARM64, GNU | Opt-in execution | Separate-service normal exit, ancestor loss, deadline expiry, and overlapping invocations on the tested ARM64 configuration. [Runtime evidence](../src/sys/linux/README.md#normal-exit-on-arm64) |
 | macOS | Theory | No backend exists. A named place stands at `src/sys/macos/`. |
 
-Linux test-harness checks cover the harness. The linked native runtime results identify the separate-service cases verified on each Linux configuration.
+At [`9858e1e`](https://github.com/WikdSolvemProbler/process-tree-guard/commit/9858e1ef6671785fe9df10c46bde0a580d1ef60e), GNU/Linux ARM64 passed all 12 release-mode separate-service client tests. All three client entry points returned 125 with the expected diagnostics for missing acknowledgment and missing program. The C test of the ordinary component's result reader and writer also passed on ARM64. Enrolled ordinary execution requires x86-64. [Client checks](../.github/workflows/ci.yml) · [Result-record check](../tests/linux/ordinary/check_exec_result.c)
+
+On native ARM64 macOS, the same source passed all 143 tests discovered by the existing portable Python selectors. The default Rust library check exited 101 with the single intended backend-refusal diagnostic. [Portable test selectors](../tests/evidence/macos-selected-portable-20261126-summary.json) · [Backend selection](../src/sys/mod.rs)
 
 [↑ Back to Contents](#contents)
 
@@ -36,8 +38,6 @@ Linux test-harness checks cover the harness. The linked native runtime results i
 
 `cargo check` passes with zero warnings for `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`, `i686-pc-windows-msvc`, and `x86_64-pc-windows-gnu`. The check passes in the debug profile and in the release profile. The check ran from a Linux aarch64 host and from a macOS arm64 host. A check is type-and-borrow evidence only.
 
-The source carries no architecture conditionals. The declarations are width-clean. That discipline keeps the type tier true.
-
 [↑ Back to Contents](#contents)
 
 ## Why the guard refuses a weak backend
@@ -50,7 +50,7 @@ The guard therefore refuses a build for a target with no proven backend. The ref
 this build has no proven backend for its target; the proven backend at this version is Windows
 ```
 
-Default Linux builds and macOS builds stop with that compile error. Linux users can explicitly build the separate-service components listed above.
+Default Linux builds and macOS builds stop with that compile error. The opt-in Linux components and their target architectures are listed in the backend table above.
 
 [↑ Back to Contents](#contents)
 

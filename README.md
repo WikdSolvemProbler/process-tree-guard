@@ -329,7 +329,8 @@ Each platform claim carries its evidence tier. Proven means execution evidence. 
 | Windows Arm64, MSVC | Release and native execution | [Windows test results](#results) · [Published release](https://github.com/WikdSolvemProbler/process-tree-guard/releases/tag/v0.5.0) |
 | Windows i686, MSVC | Type-and-borrow | `cargo check` passes with zero warnings. Not a release target. |
 | Windows x86-64, GNU toolchain | Type-and-borrow | `cargo check` passes with zero warnings. The build carries no version resource. Not a release target. |
-| Linux x86-64 and ARM64, GNU | Opt-in execution | The acknowledged separate-service client and service have live test results. Default Linux builds refuse. [Linux execution evidence](src/sys/linux/README.md) |
+| Linux x86-64, GNU | Opt-in execution | The enrolled caller can run Manual or Auto with a per-invocation helper. The separate-service client requires explicit acknowledgment. [Ordinary library](#opt-in-linux-ordinary-component) · [Runtime evidence](src/sys/linux/README.md#current-x86-64-runtime-evidence) |
+| Linux ARM64, GNU | Opt-in execution | The separate-service client and service have native execution results. [Runtime evidence](src/sys/linux/README.md#normal-exit-on-arm64) |
 | macOS | Theory | No backend exists. A build for a macOS target is refused. |
 
 The four Windows checks pass in debug and release profiles, run from Linux aarch64 and macOS arm64 hosts. A default Linux or macOS build stops with the compile error `this build has no proven backend for its target`. The refusal is by design: a Unix process group gives no placement at creation and no refusal of breakaway, so it cannot keep the promise.
