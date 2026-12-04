@@ -4,6 +4,7 @@
 /LICENSE text eol=lf
 /NOTICE text eol=lf
 /README.md text eol=lf
+/.github/scripts/package-linux-separate-service.sh text eol=lf
 /src/sys/linux/ordinary/* text eol=lf
 /POLICY.md text eol=lf
 # The downloadable Windows installer is stored with CRLF line endings.
