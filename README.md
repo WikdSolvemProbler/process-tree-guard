@@ -360,7 +360,17 @@ cargo --config "build.rustflags=['-C','target-feature=+crt-static']" build --loc
 
 ### Opt-in Linux separate-service components
 
-The CI release bundle contains `process-tree-guard-<version>-separate-service-x86_64-unknown-linux-gnu.tar.gz`. Verify the tarball against the bundle’s `SHA256SUMS`, then verify the files inside with `sha256sum -c SHA256SUMS` from the extracted directory. Extraction leaves the service inactive.
+For the x86-64 GNU/Linux binaries, download the `process-tree-guard-windows-release-assets`
+artifact ZIP from the successful [CI run](https://github.com/WikdSolvemProbler/process-tree-guard/actions/workflows/ci.yml)
+for your chosen commit. Compare the ZIP’s SHA-256 with the `digest` for that artifact
+before extracting it. With GitHub CLI, substitute the artifact ID in
+`gh api repos/WikdSolvemProbler/process-tree-guard/actions/artifacts/ARTIFACT_ID --jq .digest`.
+
+In the extracted ZIP, check the SHA-256 of
+`process-tree-guard-<version>-separate-service-x86_64-unknown-linux-gnu.tar.gz`
+against its filename’s entry in the top-level `SHA256SUMS`. Extract that tarball
+and run `sha256sum -c SHA256SUMS` in its top-level directory to verify the four
+executables, deployment files and license notices. Extraction leaves the service inactive.
 
 On native x86-64 or ARM64 GNU Linux with Rust 1.88 or later, `cc` and `ar`, run the following from the source root. The Cargo alias builds and installs the four Linux executables in Cargo’s bin directory. Add `--root DIR` to stage them under `DIR/bin`.
 
