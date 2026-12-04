@@ -10,7 +10,7 @@
       "advancement_criterion_met": true,
       "evidence": {
         "path": "../evidence/linux-ordinary-request-capture-20261201.zip",
-        "sha256": "9ad3345732dafe1af16ef0bf4c832377e9a114c69adcdd75cac934aa5c05e1b9",
+        "sha256": "5d81889890f5178a327229ab620482f203f6d24825de11db741dedc3516d24d6",
         "scope": "Component-level write batching on synthetic argv and environment inputs in one x86-64 GNU/Linux VM."
       }
     },

@@ -60,7 +60,25 @@ At [`bc3c4df`](https://github.com/WikdSolvemProbler/process-tree-guard/commit/bc
 
 The design was fixed before execution. One fresh VM used the same caller context, endpoints and limits as the shorter comparison, with no phase probe. Each of 32 rounds shuffled eight balanced orders (seed 61695). Each command had four blocks per round. The 122nd ordered value defines p95, leaving six higher observations per arm. Each of 20,000 draws sampled 16 adjacent circular pairs of rounds jointly across arms (seed 61696). The last column uses Bonferroni adjustment for nominal 95% coverage across six contrasts. The guard modes cannot be distinguished at p95. The intervals describe this VM session and are sensitive to the small number of upper-tail observations.
 
-A native x64 build of `a7e3889` linked the same benchmark caller. The helper and native caller archive matched CI byte for byte. Windows denied the timing controller access to a live ancestor during admission, before the VM started. That attempt produced zero launches and no new rank. The [data package](../evidence/linux-ordinary-request-capture-20261201.zip) records both build attempts and the admission result in `short/tail/a7e3889-admission.json`.
+The follow-up at [`a7e3889`](https://github.com/WikdSolvemProbler/process-tree-guard/commit/a7e388946c794021b292978a55fe66b7fd796cfd) used the same caller source and frozen design. The helper and native caller archive matched CI byte for byte. The first attempt stopped at host admission before the VM started and contributed zero observations. The second completed all 1,024 launches in the scheduled order in one fresh x64 Linux VM. Every command returned the expected status, and the child-wait check after each timed call found no child to reap. The guest’s protected cgroup was empty and retired. Both host Jobs emptied without forced termination.
+
+| Linux x64 follow-up, 128 per arm | Direct control, p95 ms | 1st of 3, GNU timeout | 2nd of 3, Manual | 3rd of 3, Auto |
+|---|---:|---:|---:|---:|
+| `true`, exit 0 | 1.8301 | 3.7071 | 8.6404 | 9.7679 |
+| `false`, exit 1 | 1.8739 | 3.5397 | 8.5639 | 10.2329 |
+
+| Difference of p95s, ms | Estimate | Paired 95% interval | Adjusted interval |
+|---|---:|---|---|
+| Exit 0, Manual − timeout | +4.93 | [3.73, 6.63] | [3.24, 6.63] |
+| Exit 0, Auto − timeout | +6.06 | [4.19, 7.98] | [3.79, 8.03] |
+| Exit 0, Manual − Auto | −1.13 | [−3.24, 0.61] | [−3.61, 1.29] |
+| Exit 1, Manual − timeout | +5.02 | [4.35, 6.42] | [4.09, 6.48] |
+| Exit 1, Auto − timeout | +6.69 | [4.72, 8.96] | [4.42, 9.35] |
+| Exit 1, Manual − Auto | −1.67 | [−3.41, 0.32] | [−4.07, 0.72] |
+
+GNU timeout had the lowest guarded p95 on both commands. Manual ranked ahead of Auto in the sample, with both adjusted intervals spanning zero. This comparison measured normal returns and provides no timeout-cleanup ranking. Its end-to-end timings leave the cause of the gap open.
+
+To replay the follow-up from the [data package](../evidence/linux-ordinary-request-capture-20261201.zip), copy `short/tail/analyze.py`, `detail.txt` and `elf.txt` from that directory to a fresh directory. Place `short/tail/a7e3889-002/tail.txt` beside them and run the analyzer there with `timeout --kill-after=5s 120s python3 -I -B analyze.py`. The final eight lines give the follow-up ranks and contrasts. Earlier output describes historical phase and executable-format studies. The accompanying `a7e3889-002/summary.json` records executable and row hashes, exact intervals and cleanup outcomes. The first attempt remains in `a7e3889-admission.json`.
 
 ### Startup and helper validation
 
