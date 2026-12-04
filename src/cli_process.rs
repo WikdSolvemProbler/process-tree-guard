@@ -206,17 +206,12 @@ impl Console {
             // an ordinary finish allocates nothing for this list.
             let mut flushed = FlushedConsoles::new();
             if self.attached {
-                if !self.input.is_null() { FlushConsoleInputBuffer(self.input); }
-                else { flush_attached(); }
-                note_console_members(&mut flushed);
-                FreeConsole();
+                flushed.flush_and_detach(self.input);
             }
             if let Some(levels) = levels {
                 flush_verified_owners(levels, |handle| boundary(handle, windows_wide), |pid| {
                     if !flushed.can_skip(pid) && AttachConsole(pid) != 0 {
-                        flush_attached();
-                        note_console_members(&mut flushed);
-                        FreeConsole();
+                        flushed.flush_and_detach(std::ptr::null_mut());
                     }
                 });
                 return;
@@ -232,9 +227,7 @@ impl Console {
                 let pid = GetProcessId(current);
                 if pid == 0 || pid == 4 { break; }
                 if !flushed.can_skip(pid) && AttachConsole(pid) != 0 {
-                    flush_attached();
-                    note_console_members(&mut flushed);
-                    FreeConsole();
+                    flushed.flush_and_detach(std::ptr::null_mut());
                 }
                 let mut basic: ProcessBasicInformation = std::mem::zeroed();
                 let next = if NtQueryInformationProcess(current, 0, &mut basic as *mut _ as *mut c_void,
@@ -303,14 +296,28 @@ impl FlushedConsoles {
     fn new() -> Self { Self { members: SmallList::new(), reliable: true } }
     fn can_skip(&self, pid: u32) -> bool { self.reliable && self.members.contains(&pid) }
 
+    fn flush_and_detach(&mut self, input: Handle) {
+        let cleared = if input.is_null() { flush_attached() }
+            else { unsafe { FlushConsoleInputBuffer(input) != 0 } };
+        if self.reliable {
+            let mut list = [std::mem::MaybeUninit::<u32>::uninit(); 1024];
+            let count = unsafe { GetConsoleProcessList(list.as_mut_ptr().cast(), list.len() as u32) } as usize;
+            // Even a failed flush can expose an incomplete census, which
+            // invalidates earlier entries. Only a cleared console adds PIDs.
+            unsafe { self.record_query(cleared, count, &list) };
+        }
+        unsafe { FreeConsole(); }
+    }
+
     /// # Safety
     /// When count is in 1..=list.len(), that prefix must be initialized by the
     /// query. Invalid counts require no initialized entries and read none.
-    unsafe fn record_query(&mut self, count: usize, list: &[std::mem::MaybeUninit<u32>]) {
+    unsafe fn record_query(&mut self, cleared: bool, count: usize, list: &[std::mem::MaybeUninit<u32>]) {
         if count == 0 || count > list.len() {
             self.reliable = false;
             return;
         }
+        if !cleared || !self.reliable { return; }
         // The native query initialized exactly this returned prefix. No slice
         // is formed on its failure or overflow paths above.
         for &pid in unsafe { std::slice::from_raw_parts(list.as_ptr() as *const u32, count) } {
@@ -319,18 +326,13 @@ impl FlushedConsoles {
     }
 }
 
-fn note_console_members(members: &mut FlushedConsoles) {
-    let mut list = [std::mem::MaybeUninit::<u32>::uninit(); 1024];
-    let count = unsafe { GetConsoleProcessList(list.as_mut_ptr() as *mut u32, list.len() as u32) } as usize;
-    // The API initializes the returned prefix only when the count fits.
-    unsafe { members.record_query(count, &list) };
-}
-fn flush_attached() {
+fn flush_attached() -> bool {
     let handle = unsafe { CreateFileW(CONIN_NAME.as_ptr(), 0xc000_0000, 3,
         std::ptr::null_mut(), OPEN_EXISTING, 0, std::ptr::null_mut()) };
-    if !handle.is_null() && handle != INVALID_HANDLE {
-        unsafe { FlushConsoleInputBuffer(handle); CloseHandle(handle); }
-    }
+    if handle.is_null() || handle == INVALID_HANDLE { return false; }
+    let cleared = unsafe { FlushConsoleInputBuffer(handle) != 0 };
+    unsafe { CloseHandle(handle); }
+    cleared
 }
 /// The folder's wide units held once for a `Console::finish` call:
 /// stack storage carrying exactly the units, or — only for a
@@ -549,29 +551,45 @@ mod tests {
         let initial = [std::mem::MaybeUninit::new(12)];
         let later = [std::mem::MaybeUninit::new(13)];
         let mut known = FlushedConsoles::new();
-        unsafe { known.record_query(1, &initial) };
+        unsafe { known.record_query(true, 1, &initial) };
         let mut attempts = Vec::new();
         flush_verified_owners(&dedupe_levels, |_| panic!("no boundary requery"), |pid| {
             if !known.can_skip(pid) {
                 attempts.push(pid);
-                unsafe { known.record_query(1, &later) };
+                unsafe { known.record_query(true, 1, &later) };
             }
         });
         assert_eq!(attempts, vec![11], "complete censuses preserve duplicate suppression");
-        for invalid_count in [0, 1025] {
+        let mut known = FlushedConsoles::new();
+        attempts.clear();
+        flush_verified_owners(&dedupe_levels, |_| panic!("no boundary requery"), |pid| {
+            if !known.can_skip(pid) {
+                attempts.push(pid);
+                // The first flush fails, although its census names the next
+                // owner. That owner can retry, then suppress its duplicate.
+                if pid == 11 { unsafe { known.record_query(false, 1, &initial) }; }
+                else { unsafe { known.record_query(true, 1, &later) }; }
+            }
+        });
+        assert_eq!(attempts, vec![11, 12]);
+        unsafe { known.record_query(false, 1, &initial) };
+        assert!(known.can_skip(13) && !known.can_skip(12),
+            "a failed flush with a complete census preserves only earlier successful entries");
+        for (cleared, invalid_count) in [(true, 0), (true, 1025), (false, 0), (false, 1025)] {
             let unread = [std::mem::MaybeUninit::<u32>::uninit(); 1024];
             let mut known = FlushedConsoles::new();
-            unsafe { known.record_query(1, &initial) };
+            unsafe { known.record_query(true, 1, &initial) };
             attempts.clear();
             flush_verified_owners(&dedupe_levels, |_| panic!("no boundary requery"), |pid| {
                 if !known.can_skip(pid) {
                     attempts.push(pid);
-                    if pid == 11 { unsafe { known.record_query(invalid_count, &unread) }; }
-                    if pid == 12 { unsafe { known.record_query(1, &later) }; }
+                    if pid == 11 { unsafe { known.record_query(cleared, invalid_count, &unread) }; }
+                    if pid == 12 { unsafe { known.record_query(true, 1, &later) }; }
                 }
             });
             assert_eq!(attempts, vec![11, 12, 13],
                 "count {invalid_count} invalidates old membership and later success cannot heal it");
+            assert_eq!(known.members.len(), 1);
         }
         let many: Vec<_> = (0..100).map(|id| ConsoleOwner { id, handle: std::ptr::null_mut(), boundary: false, recheck_boundary: false }).collect();
         flushed.clear();
