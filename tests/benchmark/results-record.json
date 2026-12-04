@@ -49,8 +49,8 @@
       "original_freeze_gate_failures": 2,
       "evidence": {
         "path": "../evidence/windows-current-competitors-a26ddbf-20261201.zip",
-        "sha256": "e057091f2e6b20d7bee6c92b9053dd32b504ace0d2a61da3a49cc522019cd49a",
-        "scope": "Historical shared-host campaign, independently supervised follow-ups, hosted x64 and Arm64 short-command timings, and private-desktop x64 G38 diagnostics. The own-job-6d239f9 directory contains the before-termination identity sample and gated natural-exit control. g38-singleton records the x64 suspended-original control. windows-console-fix-local-triad contains 804 ordered local x64 slots comparing the console repair, its predecessor, and Nuewframe. release-0c3ef99 contains the 1,608-slot native Windows comparison with SysPrims and ProcessKit, the separate 536-slot hosted x64 comparison with Nuewframe, and 140 local x64 raw-cycle observations. windows-self-process-getter-only contains the 72-trial access-control read comparison. release-def5962 includes the hosted x64 relay phases and a separate historical NO_WINDOW ETW extract."
+        "sha256": "2117675ebe49879e38330ed09b8d68c844c7645fc19eb340ac67becf47386fa9",
+        "scope": "Historical shared-host campaign, independently supervised follow-ups, hosted x64 and Arm64 short-command timings, and private-desktop x64 G38 diagnostics. The own-job-6d239f9 directory contains the before-termination identity sample and gated natural-exit control. g38-singleton contains both x64 suspended-original controls, including the first PID-list query after a blocking wait. windows-console-fix-local-triad contains 804 ordered local x64 slots comparing the console repair, its predecessor, and Nuewframe. release-0c3ef99 contains the 1,608-slot native Windows comparison with SysPrims and ProcessKit, the separate 536-slot hosted x64 comparison with Nuewframe, and 140 local x64 raw-cycle observations. windows-self-process-getter-only contains the 72-trial access-control read comparison. release-def5962 includes the hosted x64 relay phases and a separate historical NO_WINDOW ETW extract."
       }
     },
     {
