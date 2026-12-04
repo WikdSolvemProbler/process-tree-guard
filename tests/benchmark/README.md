@@ -486,7 +486,7 @@ With lifecycle observation on, end-to-end p95 was 53.35 ms for Nuewframe and 55.
 
 #### Native Windows release comparison, 4 December 2026 UTC
 
-The shipping guard from `def5962` ranked first on median and p95 against both eligible rivals for the short relay on native Windows x64 and Arm64. All 1,608 launches returned the expected exit code and stream bytes. On x64, the two DETACHED p95 differences remain unresolved. Each other adjusted interval favored the guard. This comparison does not rank Nuewframe. Its separate x64 result appears above. [Shipping binaries](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47393309687) · [Hosted comparison](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47400983959)
+The shipping guard from `def5962` ranked ahead of SysPrims and ProcessKit on median and p95 for the short relay on native Windows x64 and Arm64. All 1,608 launches returned the expected exit code and stream bytes. On x64, the two DETACHED p95 differences remain unresolved. Each other adjusted interval favored the guard. Nuewframe’s separate x64 comparison appears above. [Shipping binaries](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47393309687) · [Hosted comparison](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47400983959)
 
 | Windows / context | Guard median / p95, ms | SysPrims median / p95, ms | ProcessKit median / p95, ms | Outer Jobs forcibly drained after timing, guard / SysPrims / ProcessKit |
 |---|---:|---:|---:|---:|
@@ -495,7 +495,7 @@ The shipping guard from `def5962` ranked first on median and p95 against both el
 | Arm64 DETACHED | 18.91 / 20.98 | 23.16 / 24.92 | 25.63 / 28.19 | 0 / 0 / 0 |
 | Arm64 NO_WINDOW | 29.66 / 31.51 | 33.82 / 36.63 | 36.13 / 44.04 | 127 / 128 / 128 |
 
-Each cell has 128 measured runs. Every outer Job reached zero active members. Forced drainage took place after the timed endpoint. These counts measure the supervisor’s cleanup, and do not identify a surviving process or establish natural retirement.
+Each cell has 128 measured runs. Every outer Job reached zero active members. On x64 NO_WINDOW the guard needed a forced outer drain in 22 more blocks than SysPrims and 53 more than ProcessKit. Drainage took place after the timed endpoint. The recorded counts measure the supervisor’s cleanup without identifying a surviving process or establishing natural retirement.
 
 <details>
 <summary>Paired differences and adjusted 95% intervals, guard minus rival in milliseconds</summary>
