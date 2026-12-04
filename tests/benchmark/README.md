@@ -636,6 +636,16 @@ All 536 launches passed and their outer Jobs emptied naturally. The observer cap
 
 The last two columns are descriptive. Each tool's measured observer-on rows were sorted by whole-slot elapsed time, and ranks 33–96 formed its central group. The largest average tail increase was during the relay's own lifetime for both tools. For example, guard block 88 took 32.972 ms, including 19.126 ms during the relay and 2.523 ms after it. The means of the per-slot whole-slot-minus-native-lifetime residual increased by 0.371 ms for the guard and 0.379 ms for Nuewframe. These residuals compare two clocks.
 
+Nuewframe had the lower observed median and p95 by the time the relay was created. Each row below starts at wrapper creation. To reproduce it, take the median and nearest-rank p95 (rank 122 of 128) of each tool’s measured observer-on rows. For relay exit, add the pre-relay and relay durations within each launch first.
+
+| Native endpoint | Guard median / p95 (ms) | Nuewframe median / p95 (ms) |
+|---|---:|---:|
+| Relay created | 6.757 / 7.698 | 6.158 / 7.028 |
+| Relay exited | 15.891 / 17.856 | 15.168 / 17.093 |
+| Wrapper exited | 18.195 / 20.507 | 16.453 / 18.517 |
+
+The guard’s p95 came from blocks 107, 41 and 89 at those successive endpoints. Nuewframe’s came from blocks 98, 122 and 88. Differences between these p95s cannot be assigned to an individual operation. The failed calibration below limits this table to the instrumented `def5962` cohort.
+
 The observer's adjusted 95% intervals for its mean change in whole-slot elapsed were −0.745 to +0.406 ms for the guard and −1.074 to +0.198 ms for Nuewframe. The differential was +0.209 ms [−0.512, +0.938]. The rival and differential intervals crossed their prespecified margins. The phase estimates therefore describe the instrumented launches only. They do not establish the unobserved delay, its cause, or a production speedup. Replay `release-def5962/nuewframe-x64-phases/` with `windows_release_speed.py --replay` from the [public package](../evidence/windows-current-competitors-a26ddbf-20261201.zip). The separate `release-def5962/no-window-etw.json` contains the 40 historical observations below.
 
 A historical Windows ETW file contains 40 NO_WINDOW observations from an older source revision and a console payload. The paired mean guard-minus-Nuewframe differences were +1.093 ms before the payload, +0.258 ms during it and +1.606 ms after it. Those observations describe that capture. Its build, payload and launch context differ from the hosted DETACHED relay below.
