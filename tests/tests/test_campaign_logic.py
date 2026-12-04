@@ -1905,15 +1905,12 @@ class VendoredCompetitorBundleTests(unittest.TestCase):
         bins = os.path.join(HERE, "..", "benchmark",
                             "competitors-001", "bins")
         present = sorted(os.listdir(bins)) if os.path.isdir(bins) else []
-        # E10 landing (Phase 5, section 5.4): every folder in the
-        # shipped tree carries a README, this folder included, so
-        # the exact contents are the pinned binaries plus that one
-        # documentation file. The pin stays exact: any other extra
-        # file fails here as before.
-        self.assertEqual(present, sorted(list(expected) + ["README.md"]),
+        # The exact bundle contains its pinned binaries, section 5.4 README,
+        # and the license shipped alongside Nuewframe.
+        self.assertEqual(present, sorted(list(expected) + ["README.md", "LICENSE-nuewframe"]),
                          "vendored bundle at benchmark/competitors-001/bins "
                          "must hold exactly the pinned competitor binaries "
-                         "and its section-5.4 README")
+                         "and its section-5.4 README and Nuewframe license")
         for binary, pin in sorted(expected.items()):
             path = os.path.join(bins, binary)
             self.assertTrue(os.path.isfile(path), path)
