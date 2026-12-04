@@ -1,5 +1,8 @@
 {
   "x64": {
+    "timeout.exe": {
+      "exe_sha256": "765a364afd529c10b58b7cfa1cd9f13cf955e7a053f1e4a2d467038f064d16e9"
+    },
     "sysprims.exe": {
       "url": "https://github.com/3leaps/sysprims/releases/download/v0.5.1/sysprims-0.5.1-windows-amd64.zip",
       "archive_sha256": "4112ce42220d2512043a22b62cddaab117f41e889a28b4e89658aeb2217a7c29",

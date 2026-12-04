@@ -29,6 +29,13 @@ on:
         description: Successful main push CI run containing both Windows shipping artifacts
         required: true
         type: string
+      comparison:
+        description: Native short-command rivals
+        type: choice
+        default: sysprims-processkit
+        options:
+          - sysprims-processkit
+          - nuewframe
 
 permissions:
   contents: read
@@ -492,14 +499,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { arch: x64, host: windows-latest, target: x86_64-pc-windows-msvc }
-          - { arch: arm64, host: windows-11-arm, target: aarch64-pc-windows-msvc }
-    runs-on: ${{ matrix.host }}
+        arch: ${{ fromJSON(inputs.comparison == 'nuewframe' && '["x64"]' || '["x64","arm64"]') }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
     timeout-minutes: 22
     env:
       ARCH: ${{ matrix.arch }}
-      TARGET: ${{ matrix.target }}
+      TARGET: ${{ matrix.arch == 'arm64' && 'aarch64-pc-windows-msvc' || 'x86_64-pc-windows-msvc' }}
+      COMPARISON: ${{ inputs.comparison }}
       BUILD_RUN: ${{ inputs.build_run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -529,7 +535,7 @@ jobs:
       - name: Download the feature-free shipping programs
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
-          name: process-tree-guard-${{ matrix.target }}
+          name: process-tree-guard-${{ env.TARGET }}
           run-id: ${{ inputs.build_run }}
           github-token: ${{ github.token }}
           path: shipping
@@ -551,6 +557,7 @@ jobs:
           python -I -S -B tests/campaign/windows_slot_job.py --run 300 cargo +stable build --manifest-path workload-source/Cargo.toml --target-dir fixture-build --release --locked --target $env:TARGET --features testkit --bin testkit-headless
           exit $LASTEXITCODE
       - name: Verify the native rival programs
+        if: inputs.comparison != 'nuewframe'
         shell: pwsh
         timeout-minutes: 3
         run: |
@@ -577,7 +584,12 @@ jobs:
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'windows-speed'
           $python = (Get-Command python -CommandType Application | Select-Object -First 1).Source
-          python -I -S -B tests/campaign/windows_slot_job.py --run 660 $python -I -B tests/benchmark/windows_release_speed.py --arch $env:ARCH --guard shipping/process-tree-guard.exe --testkit "fixture-build/$env:TARGET/release/testkit-headless.exe" --sysprims "$env:RUNNER_TEMP/sysprims.exe" --processkit "$env:RUNNER_TEMP/processkit-cli.exe" --output $out
+          $rivals = if ($env:COMPARISON -eq 'nuewframe') {
+            '--nuewframe', 'tests/benchmark/competitors-001/bins/timeout.exe'
+          } else {
+            '--sysprims', "$env:RUNNER_TEMP/sysprims.exe", '--processkit', "$env:RUNNER_TEMP/processkit-cli.exe"
+          }
+          python -I -S -B tests/campaign/windows_slot_job.py --run 660 $python -I -B tests/benchmark/windows_release_speed.py --arch $env:ARCH --guard shipping/process-tree-guard.exe --testkit "fixture-build/$env:TARGET/release/testkit-headless.exe" @rivals --output $out
           exit $LASTEXITCODE
       - name: Preserve measured slots and failures
         if: always() && steps.measure.outcome != 'skipped'
