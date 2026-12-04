@@ -6,6 +6,7 @@ Replay the same ordered observations without processes using --replay DIRECTORY.
 
 import argparse
 import ctypes
+from functools import partial
 import hashlib
 import itertools
 import json
@@ -65,6 +66,23 @@ def schedule(arms=ARMS):
 
 def get_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def relay_phase_order():
+    """Balanced four-treatment Williams squares on the same DETACHED workload."""
+    rng = random.Random(712498)
+    order = []
+    for phase, count in (("warmup", WARMUPS), ("measured", BLOCKS)):
+        for start in range(0, count, 4):
+            conditions = list(itertools.product(NUEWFRAME_ARMS, (False, True)))
+            rng.shuffle(conditions)
+            shifts = list(range(4))
+            rng.shuffle(shifts)
+            for block, shift in zip(range(start, min(start + 4, count)), shifts):
+                for position in (0, 1, 3, 2):
+                    arm, observed = conditions[(position + shift) % 4]
+                    order.append([phase, block, arm, observed])
+    return order
 
 
 def save(path, value):
@@ -220,20 +238,36 @@ def collect(args, arms=ARMS):
         save(args.output / "preflight.json", {"arch": args.arch, "launched": 0,
                                                "error_type": type(error).__name__})
         raise
-    slots = schedule(arms)
+    if args.relay_phases:
+        from windows_relay_job import ObservedJob
+        design["phase_order"] = relay_phase_order()
+        design["order_seed"] = 712498
+        design["method"] = ("DETACHED relay, six warmup and 128 measured four-treatment blocks. "
+                            "Private Job notification observer on/off. Complete original-handle joins, "
+                            "natural drainage and qualified overhead required for formal phase inference.")
+        trials = [(Slot(kind, arm, "fast", "DETACHED", block), observed)
+                  for kind, block, arm, observed in design["phase_order"]]
+    else:
+        trials = [(slot, False) for slot in schedule(arms)]
     original_process_times = arms == NUEWFRAME_ARMS
-    save(args.output / "design.json", dict(design, order=[slot_key(slot) for slot in slots]))
+    save(args.output / "design.json", dict(design, order=[slot_key(slot) for slot, _ in trials]))
     with (args.output / "rows.jsonl").open("x", encoding="utf-8", buffering=1) as output:
         with quiet_campaign_desktop():
-            for slot in slots:
+            for slot, observed in trials:
+                phases = {"status": "missing"} if observed else None
+                factory = partial(ObservedJob, args.testkit, phases) if observed else None
                 try:
-                    row = observation(slot, runner.run_slot(slot, config),
+                    row = observation(slot, runner.run_slot(slot, config, windows_job_factory=factory),
                                       original_process_times=original_process_times)
                 except Exception as error:
                     row = observation(slot, {"outcome": "runner-error"},
                                       original_process_times=original_process_times)
                     row["error_type"] = type(error).__name__
                     row["os_error"] = getattr(error, "winerror", None) or getattr(error, "errno", None)
+                if args.relay_phases:
+                    row["observer"] = observed
+                    if observed:
+                        row["relay_phases"] = phases
                 print(json.dumps(row, allow_nan=False), file=output, flush=True)
                 if not empty_job(row):
                     break  # No further slots after a failure to confirm Job settlement.
@@ -333,11 +367,20 @@ def replay(directory):
     arch = design["arch"]
     if arch not in MACHINES or arms not in (ARMS, NUEWFRAME_ARMS) or (arms == NUEWFRAME_ARMS and arch != "x64"):
         raise ValueError("unsupported saved roster or architecture")
-    if design["order"] != [slot_key(slot) for slot in schedule(arms)]:
-        raise ValueError("saved design differs from the fixed schedule")
     with (directory / "rows.jsonl").open(encoding="utf-8") as handle:
         rows = [json.loads(line) for line in handle]
-    result = dict(arch=arch, **summarize(rows, arms))
+    if "phase_order" in design:
+        from windows_relay_phases import summarize as summarize_phases
+        phase_order = relay_phase_order()
+        if (arms != NUEWFRAME_ARMS or design["phase_order"] != phase_order
+                or design["order"] != [[kind, block, "DETACHED", arm] for kind, block, arm, _ in phase_order]):
+            raise ValueError("unrecognized phase diagnostic design")
+        result = dict(arch=arch, complete=len(rows) == len(phase_order) and all(map(valid, rows)),
+                      **summarize_phases(rows, phase_order))
+    else:
+        if design["order"] != [slot_key(slot) for slot in schedule(arms)]:
+            raise ValueError("saved design differs from the fixed schedule")
+        result = dict(arch=arch, **summarize(rows, arms))
     print(json.dumps(result, indent=2, allow_nan=False))
     return result
 
@@ -350,12 +393,15 @@ def main():
         parser.add_argument(f"--{arm}", type=Path)
     parser.add_argument("--testkit", "--relay", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--relay-phases", action="store_true", help="observe the x64 DETACHED relay lifecycle")
     args = parser.parse_args()
     if args.replay:
-        if any(getattr(args, name) is not None for name in (*ARMS, "nuewframe", "arch", "testkit", "output")):
+        if args.relay_phases or any(getattr(args, name) is not None for name in (*ARMS, "nuewframe", "arch", "testkit", "output")):
             parser.error("--replay cannot be combined with collection options")
         return not replay(args.replay)["complete"]
     arms = NUEWFRAME_ARMS if args.nuewframe is not None else ARMS
+    if args.relay_phases and arms != NUEWFRAME_ARMS:
+        parser.error("--relay-phases requires --nuewframe")
     if arms == NUEWFRAME_ARMS and (args.arch != "x64" or args.sysprims is not None or args.processkit is not None):
         parser.error("--nuewframe requires --arch x64 and excludes --sysprims and --processkit")
     if sys.platform != "win32" or not all(getattr(args, name) for name in (*arms, "arch", "testkit", "output")):

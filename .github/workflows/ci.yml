@@ -36,6 +36,7 @@ on:
         options:
           - sysprims-processkit
           - nuewframe
+          - nuewframe-phases
 
 permissions:
   contents: read
@@ -500,7 +501,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: ${{ fromJSON(inputs.comparison == 'nuewframe' && '["x64"]' || '["x64","arm64"]') }}
+        arch: ${{ fromJSON(inputs.comparison == 'sysprims-processkit' && '["x64","arm64"]' || '["x64"]') }}
     runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
     timeout-minutes: 22
     env:
@@ -558,7 +559,7 @@ jobs:
           python -I -S -B tests/campaign/windows_slot_job.py --run 300 cargo +stable build --manifest-path workload-source/Cargo.toml --target-dir fixture-build --release --locked --target $env:TARGET --features testkit --bin testkit-headless
           exit $LASTEXITCODE
       - name: Verify the native rival programs
-        if: inputs.comparison != 'nuewframe'
+        if: inputs.comparison == 'sysprims-processkit'
         shell: pwsh
         timeout-minutes: 3
         run: |
@@ -585,10 +586,13 @@ jobs:
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'windows-speed'
           $python = (Get-Command python -CommandType Application | Select-Object -First 1).Source
-          $rivals = if ($env:COMPARISON -eq 'nuewframe') {
+          $rivals = if ($env:COMPARISON -in @('nuewframe', 'nuewframe-phases')) {
             '--nuewframe', 'tests/benchmark/competitors-001/bins/timeout.exe'
           } else {
             '--sysprims', "$env:RUNNER_TEMP/sysprims.exe", '--processkit', "$env:RUNNER_TEMP/processkit-cli.exe"
+          }
+          if ($env:COMPARISON -eq 'nuewframe-phases') {
+            $rivals += '--relay-phases'
           }
           python -I -S -B tests/campaign/windows_slot_job.py --run 660 $python -I -B tests/benchmark/windows_release_speed.py --arch $env:ARCH --guard shipping/process-tree-guard.exe --testkit "fixture-build/$env:TARGET/release/testkit-headless.exe" @rivals --output $out
           exit $LASTEXITCODE

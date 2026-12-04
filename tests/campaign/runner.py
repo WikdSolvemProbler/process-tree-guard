@@ -653,7 +653,7 @@ def _record_survivor_check(record, config, targets, timed_out):
         record["detail"] = message
 
 
-def run_slot(slot, config, *, retention=None):
+def run_slot(slot, config, *, retention=None, windows_job_factory=None):
     """Execute one slot and settle its isolation before returning."""
     suppress_windows_error_dialogs()
     job = None
@@ -662,7 +662,7 @@ def run_slot(slot, config, *, retention=None):
     try:
         if config.get("_windows_slot_jobs"):
             from windows_slot_job import SlotJob
-            job = SlotJob()
+            job = (windows_job_factory or SlotJob)()
         if slot.arm == "processkit":
             if event_root is not None:
                 os.makedirs(event_root, exist_ok=True)
@@ -844,7 +844,8 @@ def _run_slot(slot, config, job, event_dir, *, retention=None):
                     "arm not reaped; resource counters unavailable"
         else:
             try:
-                code = proc.wait(timeout=SLOT_DEADLINE_S)
+                wait_budget = getattr(job, "remaining_wait", None)
+                code = proc.wait(timeout=wait_budget(SLOT_DEADLINE_S) if wait_budget else SLOT_DEADLINE_S)
                 if job is not None:
                     wait_return_ns = time.perf_counter_ns()
                 record["exit_code"] = code
