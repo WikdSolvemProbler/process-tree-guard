@@ -490,14 +490,17 @@ was run under finite deadlines. Raw outputs are in `evidence/`.
     (line 508), and `cli_exit` (line 354), with their consumers,
     including `deny_acl` line 313, `parent_process_id_on` line 516,
     and `TerminateProcess` line 354.
-    `Console::finish` at `src/cli_process.rs` line 177; and
+    `Console::finish` at `src/cli_process.rs` line 177 delegates both
+    successful `AttachConsole` branches to `FlushedConsoles::flush_and_detach`,
+    which flushes the input and calls `FreeConsole` at line 309. The audit also locates
    `CreateIoCompletionPort` inside `Extension::start` at
     `src/extend/server.rs` line 169. The freshness control compares the
    report with a new blocked-driver source audit.
    The Case A mutation control first restores `Sleep(10)` inside the
    target function in a scratch copy, then moves it to an unrelated
    function to verify the refusal. Other controls delete the counted
-   owner fetch or rename `Console::finish`.
+   owner fetch, rename `Console::finish`, or comment out its detach call or
+   the helper's `FreeConsole` call.
    The good stub variant evidences the behavioural conditions, while the
    Case A source refusal still makes that case `FAIL`. The broken variants
    refute their charged conditions (case (a) with the measured

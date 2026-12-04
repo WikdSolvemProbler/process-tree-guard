@@ -717,25 +717,60 @@ def case_m():
 # ---------------------------------------------------------------- (n)
 def case_n():
     def split_present(ctx):
+        def code(span):
+            # Keep offsets for the source coordinates while excluding comments and strings.
+            return re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"',
+                          lambda match: re.sub(r"[^\n]", " ", match[0]),
+                          span["body"] if span else "", flags=re.S)
+
+        def branch_start(body, prefix, match):
+            opening = re.search(prefix, body)
+            if opening and opening.end() <= match.start() < _brace_end(body, opening.end() - 1):
+                return opening.start()
+            return None
+
         src = read_tree(ctx, "src/cli_process.rs")
-        span = extract_function(src, "Console::finish")
-        free_line = (needle_line(src, span, "FreeConsole")
-                     if span else None)
-        attach_line = (needle_line(src, span, "AttachConsole")
-                       if span else None)
-        if free_line is not None and attach_line is not None:
+        finish = extract_function(src, "Console::finish")
+        detach = extract_function(src, "FlushedConsoles::flush_and_detach")
+        flush = extract_function(src, "flush_attached")
+        body = code(finish)
+        initial = re.search(r"if\s+self\.attached\s*\{\s*"
+                            r"\w+\.flush_and_detach\(\s*self\.input\s*\);\s*\}", body)
+        attaches = list(re.finditer(
+            r"if\s+!\w+\.can_skip\(\s*(?P<pid>\w+)\s*\)\s*&&\s*"
+            r"(?P<attach>AttachConsole)\(\s*(?P=pid)\s*\)\s*!=\s*0\s*\{\s*"
+            r"\w+\.flush_and_detach\(\s*(?:\w+::)*null_mut\(\s*\)\s*\);\s*\}", body))
+        detach_body = code(detach)
+        clear = re.search(r"if\s+(?P<input>\w+)\.is_null\(\s*\)\s*\{\s*flush_attached\(\s*\)\s*\}"
+                          r"\s*else\s*\{\s*unsafe\s*\{\s*FlushConsoleInputBuffer\(\s*(?P=input)\s*\)",
+                          detach_body)
+        free = re.search(r"unsafe\s*\{\s*(?P<free>FreeConsole)\(\);\s*\}\s*\}$", detach_body)
+        fallback = re.search(r"\bFlushConsoleInputBuffer\(\s*\w+\s*\)", code(flush))
+        verified = parent = None
+        if len(attaches) == 2:
+            verified = branch_start(body, r"if\s+let\s+Some\(\w+\)\s*=\s*\w+\s*\{", attaches[0])
+            parent = branch_start(body, r"for\s+\w+\s+in\s+0\s*\.\.\s*(?:\w+::)*MAX_CONSOLE_LEVELS\s*\{", attaches[1])
+        if (initial and verified is not None and parent is not None
+                and initial.end() <= verified < parent and clear and free and clear.end() < free.start()
+                and fallback):
+            attach_lines = [_line_of(src, finish["body_start"] + match.start("attach"))
+                            for match in attaches]
+            free_line = _line_of(src, detach["body_start"] + free.start("free"))
             return ("evidenced",
                     "verdict consumers located: src/cli_process.rs, "
-                    f"function Console::finish, line {span['line']}: "
-                    f"Console::finish performs the FreeConsole "
-                    f"(line {free_line}) / AttachConsole "
-                    f"(line {attach_line}) cycle; the cli_process "
+                    f"function Console::finish, line {finish['line']}: "
+                    "the original attachment and both successful AttachConsole branches "
+                    f"(line {attach_lines[0]} and line {attach_lines[1]}) call "
+                    f"FlushedConsoles::flush_and_detach (line {detach['line']}), "
+                    f"which flushes retained or reopened input before FreeConsole (line {free_line}); the cli_process "
                     "handle slots and the Console::finish cycle are "
                     "the before/after comparison surface")
         return ("refuted",
                 "console verdict surface not found: Console::finish "
-                "in src/cli_process.rs containing its "
-                "FreeConsole/AttachConsole cycle is the premise; "
+                "in src/cli_process.rs must detach its original console and "
+                "both successful AttachConsole branches through "
+                "FlushedConsoles::flush_and_detach, which must flush input "
+                "and end in FreeConsole; "
                 "case is stale")
 
     return Case("n", "lazy console verdicts — adoption gated on "

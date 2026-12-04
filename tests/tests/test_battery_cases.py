@@ -323,6 +323,28 @@ class FunctionScopedAuditTests(unittest.TestCase):
         finally:
             shutil.rmtree(root, ignore_errors=True)
 
+        root = scratch_tree()
+        try:
+            # A commented call or a native detach in another function cannot
+            # establish the current Console::finish path.
+            rel = "src/cli_process.rs"
+            call = "flushed.flush_and_detach(std::ptr::null_mut());"
+            replace_in_function(root, rel, "Console::finish", call, f"/* {call} */")
+            self.assertEqual(run_case("n", root)["verdict surface located in source"]["status"], "refuted")
+            replace_in_function(root, rel, "Console::finish", f"/* {call} */", call)
+            replace_in_function(root, rel, "Console::finish", "AttachConsole(pid)", "1")
+            self.assertEqual(run_case("n", root)["verdict surface located in source"]["status"], "refuted")
+            replace_in_function(root, rel, "Console::finish", "&& 1 != 0", "&& AttachConsole(pid) != 0")
+            replace_in_function(root, rel, "flush_attached", "FlushConsoleInputBuffer(handle)", "1")
+            self.assertEqual(run_case("n", root)["verdict surface located in source"]["status"], "refuted")
+            replace_in_function(root, rel, "flush_attached", "unsafe { 1 != 0 }",
+                                "unsafe { FlushConsoleInputBuffer(handle) != 0 }")
+            replace_in_function(root, rel, "FlushedConsoles::flush_and_detach",
+                                "FreeConsole();", "/* FreeConsole(); */")
+            self.assertEqual(run_case("n", root)["verdict surface located in source"]["status"], "refuted")
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
 
 def stub_ctx(variant, **extra):
     ctx = {"tree": TREE, "platform": sys.platform,

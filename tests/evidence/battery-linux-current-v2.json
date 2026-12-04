@@ -79,7 +79,7 @@
         {
           "condition": "verdict surface located in source",
           "status": "evidenced",
-          "detail": "verdict consumers located: src/cli_process.rs, function Console::finish, line 177: Console::finish performs the FreeConsole (line 212) / AttachConsole (line 216) cycle; the cli_process handle slots and the Console::finish cycle are the before/after comparison surface"
+          "detail": "verdict consumers located: src/cli_process.rs, function Console::finish, line 177: the original attachment and both successful AttachConsole branches (line 213 and line 229) call FlushedConsoles::flush_and_detach (line 299), which flushes retained or reopened input before FreeConsole (line 309); the cli_process handle slots and the Console::finish cycle are the before/after comparison surface"
         },
         {
           "condition": "verdict equality across the finish cycle",
