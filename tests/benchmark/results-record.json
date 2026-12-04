@@ -49,8 +49,8 @@
       "original_freeze_gate_failures": 2,
       "evidence": {
         "path": "../evidence/windows-current-competitors-a26ddbf-20261201.zip",
-        "sha256": "75c623712ece70c50c380b864415e4ea8ef28504e7942b2bf6340e098363fcbf",
-        "scope": "Historical shared-host campaign, independently supervised follow-ups, hosted x64 and Arm64 short-command timings, and private-desktop x64 G38 diagnostics. The own-job-6d239f9 directory contains the before-termination identity sample and gated natural-exit control. g38-singleton records the x64 suspended-original control. windows-console-fix-local-triad contains 804 ordered local x64 slots comparing the console repair, its predecessor, and Nuewframe. release-def5962 includes the hosted x64 relay phases and a separate historical NO_WINDOW ETW extract."
+        "sha256": "5b8df88fa4145b2259a2219b64c011979889c6b2260ab9aac1c6000817c7c669",
+        "scope": "Historical shared-host campaign, independently supervised follow-ups, hosted x64 and Arm64 short-command timings, and private-desktop x64 G38 diagnostics. The own-job-6d239f9 directory contains the before-termination identity sample and gated natural-exit control. g38-singleton records the x64 suspended-original control. windows-console-fix-local-triad contains 804 ordered local x64 slots comparing the console repair, its predecessor, and Nuewframe. release-0c3ef99 contains the separate 536-slot staged x64 comparison with Nuewframe. release-def5962 includes the hosted x64 relay phases and a separate historical NO_WINDOW ETW extract."
       }
     },
     {

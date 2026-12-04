@@ -525,7 +525,18 @@ Rank eligible arms by their observed median and p95. For each architecture, use 
 
 #### Windows x64 release comparison with Nuewframe
 
-Nuewframe ranked first in this session. All 536 launches returned 0 with the expected stdout and stderr. Each tool contributed 128 measured launches per context. Positive differences mean the guard took longer. [Hosted run](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47411806590) · [Original artifact](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47411806590/artifacts/15880359948)
+On the staged `0c3ef99` x64 binary, Nuewframe was faster at both median and p95 in both contexts. Each row below has 128 measured launches per arm. All 536 measured and warmup launches returned the expected output and exit code. The four guard-minus-rival intervals use the existing joint block bootstrap and simultaneous 95% coverage target. [Shipping build](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47425005198) · [Hosted comparison](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47429002520)
+
+| Context | Nuewframe median / p95 (ms) | Guard median / p95 (ms) | Median difference [interval] (ms) | p95 difference [interval] (ms) |
+|---|---:|---:|---:|---:|
+| DETACHED | 16.078 / 18.255 | 17.339 / 19.498 | +1.261 [+1.148, +1.480] | +1.243 [+0.481, +2.393] |
+| NO_WINDOW | 25.175 / 27.184 | 26.508 / 30.032 | +1.332 [+0.922, +1.493] | +2.848 [+0.910, +3.981] |
+
+All 128 matched pairs per context had native creation and exit times from the original wrapper handle. In DETACHED, the guard took 1.393 ms longer end to end on average and its wrapper lived 1.345 ms longer. In NO_WINDOW those differences were 1.486 ms and 1.458 ms. These are paired means. Wrapper lifetime includes the payload, waiting and operating-system scheduling. This measurement cannot charge the delay to a particular guard function or explain the historical 129 ms p95 difference. Both tools emptied every DETACHED outer Job naturally. In NO_WINDOW, the harness forced 127 guard and 124 Nuewframe outer Jobs after timing. Every Job reached zero.
+
+The shipping guard SHA-256 was `faa4aa7148d7de31f9643457af80759d5ff2d1203a8bb9a5aa79a1a731954406`. To reproduce this session, extract `release-0c3ef99/nuewframe-x64` from the [Windows evidence package](../evidence/windows-current-competitors-a26ddbf-20261201.zip) and pass that directory to `windows_release_speed.py --replay`. The comparison used the pinned x64 Nuewframe 1.0.0 executable and the same two-arm procedure as the preceding release. Separate hosted sessions cannot measure the performance effect of the console repair.
+
+On the earlier `def5962` release, Nuewframe also ranked first. All 536 launches returned 0 with the expected stdout and stderr. Each tool contributed 128 measured launches per context. Positive differences mean the guard took longer. [Hosted run](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47411806590) · [Original artifact](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47411806590/artifacts/15880359948)
 
 | Context | Endpoint | Nuewframe, ms | Guard, ms | Guard minus Nuewframe, ms [adjusted 95% interval] |
 |---|---|---:|---:|---:|
