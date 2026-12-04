@@ -49,7 +49,7 @@
       "original_freeze_gate_failures": 2,
       "evidence": {
         "path": "../evidence/windows-current-competitors-a26ddbf-20261201.zip",
-        "sha256": "c58a0a069722a158a76408a7db65fa57b98bee490c62d5b387b4784bfd122965",
+        "sha256": "7035a07437b3ab226e3479c1a3e4eae3fb7afed5ba1934cdda7828eb8efea21d",
         "scope": "Ordered public measurements from one shared Windows host. The independent directory contains the two product-free supervised comparisons, controller sources and offline replay."
       }
     },

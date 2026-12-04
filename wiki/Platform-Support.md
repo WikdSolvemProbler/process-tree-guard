@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-This page is the platform support page of process-tree-guard and the public home of its tier discipline. A tier is the evidence level of a claim. The guard is a universal guard. Proof is per backend, and this page states proof honestly.
+The v1 release targets are Windows x64 and Arm64 with MSVC. Linux is available as an opt-in preview on the targets below. macOS remains a theory tier. The tables describe the execution evidence for each platform.
 
 ## Contents
 
