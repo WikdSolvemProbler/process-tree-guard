@@ -513,6 +513,8 @@ Fourteen of the sixteen per-architecture adjusted intervals favored the guard. T
 
 </details>
 
+On ARM64 the slowest DETACHED guard slot, block 29, took 55.335 ms, including 29.590 ms after the controller observed wrapper exit. At the actual end-to-end p95 slots, the guard and SysPrims spent only 0.478 and 0.546 ms after that wait in DETACHED, and 0.602 and 0.623 ms in NO_WINDOW. As a secondary check, subtract the launch offset from the wait-return offset within each stored row and apply the same eight-contrast resampling procedure. The resulting guard-minus-SysPrims p95 differences were −0.422 ms [−8.745, +0.401] in DETACHED and −0.203 ms [−2.010, +1.732] in NO_WINDOW. Both directions remain unresolved after excluding the controller time outside that bracket. These rows contain no native process-lifetime timestamps.
+
 Replay `release-0c3ef99/x64` or `release-0c3ef99/arm64` from the [Windows evidence package](../evidence/windows-current-competitors-a26ddbf-20261201.zip) with `windows_release_speed.py --replay DIRECTORY`. Each design identifies all four executables, the controller and the shipping build. CI rebuilt the guard at `fb50d33` from the same product source. On each architecture the two staged executables differ by 24 bytes across four timestamps and the CodeView identifier. Their complete `.text` sections match. The timing rows describe the measured `0c3ef99` executables. Whole-image hashes and differing byte ranges are in `release-0c3ef99/rebuild-fb50d33.json`. [Rebuilt release assets](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47437747161)
 
 <details>
