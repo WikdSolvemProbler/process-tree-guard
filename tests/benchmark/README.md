@@ -484,6 +484,45 @@ Across each tool’s seven slowest observer-off launches, the guard averaged 27.
 
 With lifecycle observation on, end-to-end p95 was 53.35 ms for Nuewframe and 55.98 ms for the guard. All three p95 observer-overhead checks missed their limits. Complete timelines covered 127/128 guard launches and 122/128 Nuewframe launches, including each arm’s seven slowest. One of Nuewframe’s middle 64 timelines was incomplete. These results do not qualify a production optimization. The public package includes the ordered observations, executable hashes, cleanup results and block-level CPU readings. [Replay data](../evidence/windows-current-competitors-a26ddbf-20261201.zip)
 
+#### Windows shipping build d078fd3, 5 December 2026 UTC
+
+For the short relay, the guard ranked first at both median and p95 against SysPrims 0.5.1 and ProcessKit 0.3.4 in four native Windows cells. A separate x64 session ranked Nuewframe 1.0.0 first in both contexts. Each tool contributed 128 measured launches and six warmups per context. All 2,144 launches returned the expected exit and exact stream bytes. The two x64 sessions used the same shipping guard and different relay builds. Rankings apply within each session. [Shipping build](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47463258294) · [SysPrims and ProcessKit](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47468163449) · [Nuewframe](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47467898935)
+
+| Windows | Launch context | Fastest to slowest by observed p95, median / p95 (ms) | Measured forced outer drains in listed order |
+|---|---|---|---:|
+| x64 | DETACHED | Guard 18.640 / 21.597 · SysPrims 22.794 / 24.296 · ProcessKit 23.516 / 25.946 | 0 / 0 / 0 |
+| x64 | NO_WINDOW | Guard 28.235 / 30.577 · SysPrims 32.349 / 34.754 · ProcessKit 33.073 / 37.908 | 128 / 95 / 56 |
+| ARM64 | DETACHED | Guard 25.053 / 26.684 · SysPrims 27.182 / 28.464 · ProcessKit 33.767 / 36.513 | 0 / 0 / 0 |
+| ARM64 | NO_WINDOW | Guard 38.952 / 41.205 · SysPrims 41.011 / 43.066 · ProcessKit 47.380 / 50.163 | 128 / 127 / 128 |
+| x64 | DETACHED | Nuewframe 15.734 / 17.449 · Guard 16.871 / 18.313 | 0 / 0 |
+| x64 | NO_WINDOW | Nuewframe 24.486 / 26.412 · Guard 26.008 / 27.839 | 127 / 128 |
+
+Fourteen of the 20 adjusted intervals favored the guard, four favored Nuewframe, and two left the direction unresolved. The unresolved p95 comparisons were x64 DETACHED and ARM64 NO_WINDOW against SysPrims. Every outer Job reached zero. Forced drainage occurred after the elapsed endpoint.
+
+<details>
+<summary>Paired differences and simultaneous 95% intervals</summary>
+
+| Windows | Launch context | Rival | Guard minus rival median [interval] (ms) | Guard minus rival p95 [interval] (ms) |
+|---|---|---|---:|---:|
+| x64 | DETACHED | SysPrims | −4.154 [−4.341, −3.863] | −2.699 [−7.264, +0.008] |
+| x64 | DETACHED | ProcessKit | −4.876 [−5.116, −4.564] | −4.349 [−6.352, −2.172] |
+| x64 | NO_WINDOW | SysPrims | −4.114 [−4.438, −3.819] | −4.177 [−6.909, −2.541] |
+| x64 | NO_WINDOW | ProcessKit | −4.839 [−5.227, −4.445] | −7.331 [−17.803, −3.718] |
+| ARM64 | DETACHED | SysPrims | −2.129 [−2.336, −1.855] | −1.780 [−2.657, −0.728] |
+| ARM64 | DETACHED | ProcessKit | −8.714 [−8.999, −8.420] | −9.829 [−28.215, −7.920] |
+| ARM64 | NO_WINDOW | SysPrims | −2.060 [−2.393, −1.686] | −1.861 [−10.011, +1.008] |
+| ARM64 | NO_WINDOW | ProcessKit | −8.429 [−8.763, −8.033] | −8.958 [−11.202, −6.524] |
+| x64 | DETACHED | Nuewframe | +1.138 [+0.947, +1.351] | +0.864 [+0.231, +2.761] |
+| x64 | NO_WINDOW | Nuewframe | +1.522 [+1.138, +1.801] | +1.427 [+0.271, +3.090] |
+
+The elapsed bracket includes stream setup, launch, wait and output checks. Ordered blocks were resampled jointly in runs of four, with 20,000 circular bootstrap draws. Intervals are adjusted over eight comparisons per architecture for the three-arm sessions and four for the two-arm session. The p95 is observation 122 of 128 in sorted order.
+
+</details>
+
+In the x64 Nuewframe session, the detached guard averaged 1.199 ms longer end to end across paired launches. Its original wrapper lifetime averaged 1.117 ms longer. In NO_WINDOW the corresponding differences were 1.389 and 1.266 ms. Subtracting native lifetime from whole-slot elapsed within each launch leaves paired mean differences of 0.083 and 0.123 ms, respectively. These means cover different clock brackets. The lifetime includes payload execution, scheduling and guard work. Individual function costs and the cause of the original 129 ms p95 gap remain unknown.
+
+To reproduce the tables, extract `release-d078fd3/{x64,arm64,nuewframe-x64}` from the [Windows evidence package](../evidence/windows-current-competitors-a26ddbf-20261201.zip). Run `python tests/benchmark/windows_release_speed.py --replay DIRECTORY` once per directory. The designs record each executable digest, shipping commit, controller commit and sealed order. The x64 guard SHA-256 is `b529b01490065756e6776e372df82b936fff6c1e0f067b0c886fad84853109cb`, and the ARM64 digest is `f56983352d6a26c38b58dfd1a05b7949bf4ae47abfcc2bc235a90ed790ee6701`. Separate sessions on the earlier shipping build cannot establish a performance change between builds.
+
 #### Native Windows release comparison, 4 December 2026 UTC
 
 On native Windows x64 and ARM64, the staged `0c3ef99` guard ranked first at median and p95 for the short relay against SysPrims 0.5.1 and ProcessKit 0.3.4. Each tool contributed 128 measured launches per context. All 1,608 measured and warmup launches returned the expected exit code and stream bytes. [Shipping build](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47425005198) · [Hosted comparison](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47435604435)
