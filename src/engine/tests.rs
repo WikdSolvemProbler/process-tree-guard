@@ -1617,7 +1617,8 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
             Ok(HEADER_BYTES)
         });
         assert_eq!(incomplete, Err(MemberCaptureFailure::IncompleteList {
-            assigned: 1, listed: 0, returned_bytes: HEADER_BYTES, accounting: None, final_accounting: None,
+            assigned: 1, listed: 0, returned_bytes: HEADER_BYTES, list_reply_budget_left: Some(Duration::from_secs(1)),
+            guard_console_probe_attached: None, accounting: None, final_accounting: None,
         }));
         let mut calls = 0;
         let grown = cleanup_job_process_ids(&mut buffer, deadline, || start, |words, bytes| {
@@ -1734,7 +1735,8 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
         assert!(owned.is_empty() && failure.is_none());
 
         let incomplete = MemberCaptureFailure::IncompleteList {
-            assigned: 1, listed: 0, returned_bytes: 16, accounting: None, final_accounting: None,
+            assigned: 1, listed: 0, returned_bytes: 16, list_reply_budget_left: None,
+            guard_console_probe_attached: None, accounting: None, final_accounting: None,
         };
         for (ids, until, expected) in [
             (Err(incomplete), deadline, incomplete),
@@ -1763,7 +1765,8 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
         // Hosted x64 G38 returned these header counts and byte length from
         // the guard's own Job. Its preceding accounting values were not logged.
         let g38 = MemberCaptureFailure::IncompleteList {
-            assigned: 1, listed: 0, returned_bytes: 16, accounting: None, final_accounting: None,
+            assigned: 1, listed: 0, returned_bytes: 16, list_reply_budget_left: Some(Duration::from_millis(4975)),
+            guard_console_probe_attached: None, accounting: None, final_accounting: None,
         };
         for injected in [None, Some(MemberCaptureFailure::Query { win32_error: 6 }),
             Some(MemberCaptureFailure::BudgetExpired), Some(g38)] {
@@ -1787,6 +1790,7 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
                     }
                     let header_bytes = 2 * std::mem::size_of::<u32>();
                     let header = words.as_mut_ptr().cast::<u32>();
+                    if injected == Some(g38) { clock.set(start + Duration::from_millis(25)); }
                     let listed = u32::from(injected != Some(g38));
                     unsafe { header.write(1); header.add(1).write(listed); }
                     // Scratch contents beyond the listed count carry no PID identity.
@@ -1820,10 +1824,11 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
                     }
                     assert_eq!(observe_final_job_accounting(deadline, || deadline,
                         || panic!("no query at the deadline"), &mut captures), None);
-                    assert_eq!(observe_final_job_accounting(deadline, || start,
+                    assert_eq!(observe_final_job_accounting(deadline, || clock.get(),
                         || Ok(after), &mut captures), Some((Ok(0), true)));
                     assert_eq!(captures, Some(MemberCaptureFailure::IncompleteList {
-                        assigned: 1, listed: 0, returned_bytes: 16, accounting: Some(Ok(before)),
+                        assigned: 1, listed: 0, returned_bytes: 16, list_reply_budget_left: Some(Duration::from_millis(4975)),
+                        guard_console_probe_attached: None, accounting: Some(Ok(before)),
                         final_accounting: Some((Ok(after), true)),
                     }));
                 }

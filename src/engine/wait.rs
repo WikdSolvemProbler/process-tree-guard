@@ -557,6 +557,8 @@ pub(super) enum MemberCaptureFailure {
     JobAccountingOverdue { result: Result<u32, u32> },
     IncompleteList {
         assigned: usize, listed: usize, returned_bytes: usize,
+        list_reply_budget_left: Option<std::time::Duration>,
+        guard_console_probe_attached: Option<bool>,
         accounting: Option<Result<JobAccounting, u32>>,
         final_accounting: Option<(Result<JobAccounting, u32>, bool)>,
     },
@@ -607,7 +609,18 @@ pub(super) fn cleanup_job_process_ids(
     // Reuse its initialized capacity, and still require a fresh complete list.
     let capacity = buffer.len().saturating_sub(JOB_ID_HEADER_WORDS)
         .clamp(INITIAL_JOB_ID_CAPACITY, MAX_CLEANUP_JOB_IDS);
-    read_complete_job_process_ids(buffer, capacity, || now() >= deadline, query).map(|ids| &*ids)
+    let mut checked_at = deadline;
+    let ids = read_complete_job_process_ids(buffer, capacity, || {
+        checked_at = now();
+        checked_at >= deadline
+    }, query);
+    ids.map(|ids| &*ids).map_err(|mut failure| {
+        if let MemberCaptureFailure::IncompleteList { list_reply_budget_left, .. } = &mut failure {
+            // The last check followed the successful native list query, before decoding its header.
+            *list_reply_budget_left = Some(deadline.saturating_duration_since(checked_at));
+        }
+        failure
+    })
 }
 
 fn read_complete_job_process_ids(
@@ -639,7 +652,8 @@ fn read_complete_job_process_ids(
         if budget_expired() { return Err(MemberCaptureFailure::BudgetExpired); }
         let (assigned, listed) = job_id_counts(buffer);
         let incomplete = MemberCaptureFailure::IncompleteList {
-            assigned, listed, returned_bytes, accounting: None, final_accounting: None,
+            assigned, listed, returned_bytes, list_reply_budget_left: None,
+            guard_console_probe_attached: None, accounting: None, final_accounting: None,
         };
         let used_words = JOB_ID_HEADER_WORDS.checked_add(listed).ok_or(incomplete)?;
         let needed = used_words.checked_mul(WORD_BYTES).ok_or(incomplete)?;

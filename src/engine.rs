@@ -716,6 +716,10 @@ fn run_job_core<D: Decisions>(
             for &handle in handles.iter().rev() { CloseHandle(handle); }
         }
     }
+    if let Some(MemberCaptureFailure::IncompleteList { guard_console_probe_attached, .. }) = &mut member_capture_failure {
+        // The retained probe selected the payload's console flag before CreateProcessW.
+        *guard_console_probe_attached = console.as_ref().map(|probe| probe.attached);
+    }
     let (outcome, cleanup_confirmed) = finalize_cleanup(outcome, CleanupObservation {
         assigned, job_proven_empty, member_wait_uncertainty, member_capture_failure, job_termination_error, child_created: !info.process.is_null(),
         child_exited, original_child_wait: original_child_cleanup.status,
