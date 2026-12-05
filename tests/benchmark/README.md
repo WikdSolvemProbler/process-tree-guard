@@ -521,6 +521,19 @@ The elapsed bracket includes stream setup, launch, wait and output checks. Order
 
 In the x64 Nuewframe session, the detached guard averaged 1.199 ms longer end to end across paired launches. Its original wrapper lifetime averaged 1.117 ms longer. In NO_WINDOW the corresponding differences were 1.389 and 1.266 ms. Subtracting native lifetime from whole-slot elapsed within each launch leaves paired mean differences of 0.083 and 0.123 ms, respectively. These means cover different clock brackets. The lifetime includes payload execution, scheduling and guard work. Individual function costs and the cause of the original 129 ms p95 gap remain unknown.
 
+The native lifetime endpoint also favored Nuewframe at p95. Across the same 128 blocks, the guard and rival p95 lifetimes were 15.611 and 14.799 ms in DETACHED, and 24.682 and 23.618 ms in NO_WINDOW. Applying the same four-contrast interval procedure to each original process lifetime gave guard-minus-rival differences of +0.812 ms [+0.390, +2.300] and +1.064 ms [+0.171, +2.584], respectively. These secondary estimates show that the tail difference persists when timing starts at native creation and ends at native exit. They quantify neither a function cost nor a share of the end-to-end p95 gap.
+
+Original-wrapper CPU used the same six-contrast procedure as the [earlier hosted x64 analysis](#windows-x64-release-comparison-with-nuewframe). Each entry below is the mean charged CPU difference in ms, guard minus Nuewframe, with its adjusted 95% interval.
+
+| Context | Kernel | User | Kernel + user | Zero total readings, guard / rival |
+|---|---:|---:|---:|---:|
+| DETACHED | +0.610 [−1.587, +2.808] | +1.709 [−0.488, +3.906] | +2.319 [+0.122, +4.639] | 65 / 76 |
+| NO_WINDOW | +0.488 [−2.075, +2.808] | +0.122 [−2.197, +2.686] | +0.610 [−2.319, +3.784] | 68 / 68 |
+
+Every observed CPU reading was a multiple of 15.625 ms. In DETACHED, 79 of 128 pairs had equal total readings. The mean excess was +0.488 ms with the guard first and +4.150 ms with Nuewframe first. Only the total DETACHED interval resolved a direction in this hosted session. These counters cover the wrapper’s own threads over its lifetime.
+
+A separate local DETACHED comparison used the same two shipping wrappers, a different headless relay, six warmup pairs and 64 measured pairs in balanced randomized order. The collector read [process cycles](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryprocesscycletime) on each retained, signaled wrapper handle after timing and independent Job drainage. All 140 launches passed and emptied their outer Jobs naturally. The guard averaged 39.229 million cycles and Nuewframe 38.022 million. The paired difference was +1.207 million cycles (95% four-block interval −0.256 to +2.646 million). The local cycle difference remains unresolved. The two hosts and counter units preclude a conversion into milliseconds of command latency. The archive stores the design and rows in `release-d078fd3/local-wrapper-cycles`. To replay, copy the existing `release-0c3ef99/local-wrapper-cycles/replay.py` beside those rows and run it with Python.
+
 To reproduce the tables, extract `release-d078fd3/{x64,arm64,nuewframe-x64}` from the [Windows evidence package](../evidence/windows-current-competitors-a26ddbf-20261201.zip). Run `python tests/benchmark/windows_release_speed.py --replay DIRECTORY` once per directory. The designs record each executable digest, shipping commit, controller commit and sealed order. The x64 guard SHA-256 is `b529b01490065756e6776e372df82b936fff6c1e0f067b0c886fad84853109cb`, and the ARM64 digest is `f56983352d6a26c38b58dfd1a05b7949bf4ae47abfcc2bc235a90ed790ee6701`. Separate sessions on the earlier shipping build cannot establish a performance change between builds.
 
 #### Native Windows release comparison, 4 December 2026 UTC
