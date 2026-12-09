@@ -26,6 +26,9 @@ from plan import Slot
 
 ARMS = ("guard", "sysprims", "processkit")
 NUEWFRAME_ARMS = ("guard", "nuewframe")
+# The candidate, the shipping guard from main, and the leading rival in one session.
+BASELINE_ARMS = ("guard", "baseline", "nuewframe")
+ROSTERS = (ARMS, NUEWFRAME_ARMS, BASELINE_ARMS)
 CONTEXTS = ("DETACHED", "NO_WINDOW")
 MACHINES = {"x64": 0x8664, "arm64": 0xAA64}
 VERSIONS = {"sysprims": "0.5.1", "processkit": "0.3.4", "nuewframe": "1.0.0"}
@@ -35,6 +38,10 @@ RELAY = {"args": ["relay", "0"], "stdin": "ptg-output-stdout",
 BLOCKS, WARMUPS, DRAWS, LENGTH = 128, 6, 20000, 4
 ORDER_SEED, RESAMPLE_SEED = 947321, 916283
 QUANTILES = ("median", "p95")
+# Release finish line, fixed before collection. Ratios are guard over rival.
+FINISH_LINE = {"nuewframe": {"median_ratio_upper_at_most": 1.05, "p95_ratio_lower_at_most": 1.10},
+               "sysprims": {"median_difference_upper_below_ms": 0.0},
+               "processkit": {"median_difference_upper_below_ms": 0.0}}
 
 
 def schedule(arms=ARMS):
@@ -104,6 +111,42 @@ def identify(path, machine, relay=False):
             "bytes": len(image), "pe_subsystem": subsystem}
 
 
+def machine_record(kernel):
+    """Processor, placement and power state every arm inherits from this driver."""
+    from ctypes import wintypes
+    import winreg
+    record = {"logical_processors": os.cpu_count()}
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                            r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+            record["processor"] = winreg.QueryValueEx(key, "ProcessorNameString")[0].strip()
+    except OSError:
+        record["processor"] = None
+    process_mask, system_mask = ctypes.c_size_t(), ctypes.c_size_t()
+    kernel.GetProcessAffinityMask.argtypes = [wintypes.HANDLE, ctypes.POINTER(ctypes.c_size_t),
+                                              ctypes.POINTER(ctypes.c_size_t)]
+    if kernel.GetProcessAffinityMask(wintypes.HANDLE(-1), ctypes.byref(process_mask), ctypes.byref(system_mask)):
+        record["affinity_mask"] = hex(process_mask.value)
+        record["system_affinity_mask"] = hex(system_mask.value)
+    kernel.GetPriorityClass.argtypes = [wintypes.HANDLE]
+    kernel.GetPriorityClass.restype = wintypes.DWORD
+    record["priority_class"] = hex(kernel.GetPriorityClass(wintypes.HANDLE(-1)))
+
+    class PowerStatus(ctypes.Structure):
+        _fields_ = [("ac", ctypes.c_ubyte), ("battery", ctypes.c_ubyte), ("percent", ctypes.c_ubyte),
+                    ("saver", ctypes.c_ubyte), ("life", wintypes.DWORD), ("full", wintypes.DWORD)]
+    power = PowerStatus()
+    if kernel.GetSystemPowerStatus(ctypes.byref(power)):
+        record["ac_line_status"] = power.ac
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                            r"SOFTWARE\Microsoft\Windows Defender\Real-Time Protection") as key:
+            record["defender_realtime_disabled"] = winreg.QueryValueEx(key, "DisableRealtimeMonitoring")[0]
+    except OSError:
+        record["defender_realtime_disabled"] = None
+    return record
+
+
 def prepare(args, arms=ARMS):
     from ctypes import wintypes
     import runner
@@ -119,6 +162,10 @@ def prepare(args, arms=ARMS):
         raise ValueError("native host and native Python must match the requested PE architecture")
     subject, controller = (os.environ.get(key, "") for key in ("PTG_SUBJECT_SHA", "GITHUB_SHA"))
     shipping_run = os.environ.get("BUILD_RUN", "")
+    baseline_run, baseline_subject = (os.environ.get(key, "") for key in ("BASELINE_RUN", "PTG_BASELINE_SHA"))
+    if "baseline" in arms and (not re.fullmatch(r"[a-fA-F0-9]{40}", baseline_subject)
+                               or not re.fullmatch(r"[1-9][0-9]*", baseline_run)):
+        raise ValueError("a baseline arm requires BASELINE_RUN and PTG_BASELINE_SHA")
     if (any(not re.fullmatch(r"[a-fA-F0-9]{40}", sha) for sha in (subject, controller))
             or not re.fullmatch(r"[1-9][0-9]*", shipping_run)):
         raise ValueError("collection requires PTG_SUBJECT_SHA, GITHUB_SHA and BUILD_RUN")
@@ -131,6 +178,12 @@ def prepare(args, arms=ARMS):
     fixture["program"] = str(args.testkit.resolve(strict=True))
     identities = {"testkit": identify(args.testkit, native.value, relay=True)}
     pins = get_json(Path(__file__).with_name("windows-release-inputs.json"))[args.arch]
+    if "baseline" in arms:
+        # The shipping guard from main runs exactly as the candidate does.
+        config["arms"]["baseline"] = json.loads(json.dumps(config["arms"]["guard"]))
+        for name, template in config["arms"]["baseline"]["templates"].items():
+            config["arms"]["baseline"]["templates"][name] = [
+                "--timeout" if token == "{timeout_flag}" else token for token in template]
     for arm in arms:
         path = getattr(args, arm).resolve(strict=True)
         identities[arm] = identify(path, native.value)
@@ -144,12 +197,15 @@ def prepare(args, arms=ARMS):
     # Publish argv without runner-specific absolute paths or transient event filenames.
     argv = {arm: [arm, *["{relay}" if arg == fixture["program"] else arg
                          for arg in runner.fast_workload_argv(arm, config)[1:]]] for arm in arms}
-    versions = {arm: VERSIONS[arm] for arm in arms[1:]}
-    if arms == NUEWFRAME_ARMS and argv["nuewframe"] != ["nuewframe", "10s", "--", "{relay}", "relay", "0"]:
+    versions = {arm: VERSIONS[arm] for arm in arms[1:] if arm in VERSIONS}
+    if "baseline" in arms and argv["baseline"][1:] != argv["guard"][1:]:
+        raise ValueError("baseline arguments differ from the candidate")
+    if "nuewframe" in arms and argv["nuewframe"] != ["nuewframe", "10s", "--", "{relay}", "relay", "0"]:
         raise ValueError("Nuewframe arguments differ from the frozen relay protocol")
     design = {"arch": args.arch, "versions": versions, "images": identities,
                     "subject_commit": subject, "controller_commit": controller, "shipping_build_run": shipping_run,
                     "python": sys.version.split()[0], "python_machine": native.value,
+                    "machine": machine_record(kernel), "finish_line": FINISH_LINE,
                     "windows_build": sys.getwindowsversion().build, "job_cleanup_reserve_s": CLEANUP_TIMEOUT_S,
                     "argv": argv, "relay": RELAY, "order_seed": ORDER_SEED,
                     "blocks_per_context": BLOCKS, "warmup_blocks_per_context": WARMUPS,
@@ -163,7 +219,9 @@ def prepare(args, arms=ARMS):
                               "trials. Rank qualified arms; compare guard with each qualified rival. "
                               "Any missing/invalid row fails the full collection. Settled forced drains "
                               "retain command timing and are counted separately."}
-    if arms == NUEWFRAME_ARMS:
+    if "baseline" in arms:
+        design["baseline_commit"], design["baseline_build_run"] = baseline_subject, baseline_run
+    if "nuewframe" in arms:
         config["_windows_original_process_times"] = True
         design["arms"] = list(arms)
         design["supplementary_original_process_times"] = (
@@ -250,7 +308,7 @@ def collect(args, arms=ARMS):
                   for kind, block, arm, observed in design["phase_order"]]
     else:
         trials = [(slot, False) for slot in schedule(arms)]
-    original_process_times = arms == NUEWFRAME_ARMS
+    original_process_times = "nuewframe" in arms
     save(args.output / "design.json", dict(design, order=[slot_key(slot) for slot, _ in trials]))
     with (args.output / "rows.jsonl").open("x", encoding="utf-8", buffering=1) as output:
         with quiet_campaign_desktop():
@@ -291,6 +349,7 @@ def differences(cells, picks, arms=ARMS):
                 continue
             for index, label in enumerate(QUANTILES):
                 points[context, arm, label] = samples["guard"][index] - samples[arm][index]
+                points[context, arm, label + "_ratio"] = samples["guard"][index] / samples[arm][index]
     return points
 
 
@@ -312,14 +371,43 @@ def intervals(cells, arms=ARMS):
     result = []
     denominator = 40 * planned_contrasts(arms)  # .025 per tail, divided by the fixed family size.
     for (context, rival, label), values in draws.items():
+        if label.endswith("_ratio"):
+            continue
         values.sort()
         low, high = ranked(values, 1, denominator), ranked(values, denominator - 1, denominator)
+        # The ratio family has the same size and the same adjustment as the differences.
+        ratios = sorted(draws[context, rival, label + "_ratio"])
+        ratio_low = ranked(ratios, 1, denominator)
+        ratio_high = ranked(ratios, denominator - 1, denominator)
         result.append({"context": context, "rival": rival, "quantile": label,
                        "guard_minus_rival_ms": points[context, rival, label] / 1e6,
                        "simultaneous_95_ms": [low / 1e6, high / 1e6],
+                       "guard_over_rival": points[context, rival, label + "_ratio"],
+                       "simultaneous_95_ratio": [ratio_low, ratio_high],
                        "direction": "guard lower" if high < 0 else "rival lower" if low > 0
                                     else "unresolved"})
     return result
+
+
+def finish_line(contrasts, arms):
+    """Apply the fixed release rule to every rival with a qualified pair in both contexts."""
+    verdicts = {}
+    for rival in arms[1:]:
+        rule = FINISH_LINE.get(rival)
+        found = {(c["context"], c["quantile"]): c for c in contrasts if c["rival"] == rival}
+        if rule is None or any((context, label) not in found
+                               for context in CONTEXTS for label in QUANTILES):
+            continue
+        checks = []
+        for context in CONTEXTS:
+            median_cell, p95_cell = found[context, "median"], found[context, "p95"]
+            if "median_ratio_upper_at_most" in rule:
+                checks.append(median_cell["simultaneous_95_ratio"][1] <= rule["median_ratio_upper_at_most"])
+                checks.append(p95_cell["simultaneous_95_ratio"][0] <= rule["p95_ratio_lower_at_most"])
+            else:
+                checks.append(median_cell["simultaneous_95_ms"][1] < rule["median_difference_upper_below_ms"])
+        verdicts[rival] = "pass" if all(checks) else "fail"
+    return verdicts
 
 
 def summarize(rows, arms=ARMS):
@@ -359,6 +447,7 @@ def summarize(rows, arms=ARMS):
                 if other["context"] == cell["context"] and other["eligible"])
     result["cells"].sort(key=lambda c: (c["context"], c.get("sample_p95_place", len(arms) + 1), c["arm"]))
     result["paired_intervals"] = intervals(measured, arms)
+    result["finish_line"] = finish_line(result["paired_intervals"], arms)
     return result
 
 
@@ -366,7 +455,7 @@ def replay(directory):
     design = get_json(directory / "design.json")
     arms = tuple(design.get("arms", ARMS))
     arch = design["arch"]
-    if arch not in MACHINES or arms not in (ARMS, NUEWFRAME_ARMS) or (arms == NUEWFRAME_ARMS and arch != "x64"):
+    if arch not in MACHINES or arms not in ROSTERS or ("nuewframe" in arms and arch != "x64"):
         raise ValueError("unsupported saved roster or architecture")
     with (directory / "rows.jsonl").open(encoding="utf-8") as handle:
         rows = [json.loads(line) for line in handle]
@@ -390,20 +479,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--replay", type=Path, metavar="DIRECTORY")
     parser.add_argument("--arch", type=str.lower, choices=MACHINES)
-    for arm in (*ARMS, "nuewframe"):
+    for arm in (*ARMS, "baseline", "nuewframe"):
         parser.add_argument(f"--{arm}", type=Path)
     parser.add_argument("--testkit", "--relay", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--relay-phases", action="store_true", help="observe the x64 DETACHED relay lifecycle")
     args = parser.parse_args()
     if args.replay:
-        if args.relay_phases or any(getattr(args, name) is not None for name in (*ARMS, "nuewframe", "arch", "testkit", "output")):
+        if args.relay_phases or any(getattr(args, name) is not None
+                                    for name in (*ARMS, "baseline", "nuewframe", "arch", "testkit", "output")):
             parser.error("--replay cannot be combined with collection options")
         return not replay(args.replay)["complete"]
-    arms = NUEWFRAME_ARMS if args.nuewframe is not None else ARMS
+    arms = (ARMS if args.nuewframe is None else BASELINE_ARMS if args.baseline is not None else NUEWFRAME_ARMS)
+    if args.baseline is not None and args.nuewframe is None:
+        parser.error("--baseline requires --nuewframe")
     if args.relay_phases and arms != NUEWFRAME_ARMS:
-        parser.error("--relay-phases requires --nuewframe")
-    if arms == NUEWFRAME_ARMS and (args.arch != "x64" or args.sysprims is not None or args.processkit is not None):
+        parser.error("--relay-phases requires --nuewframe without --baseline")
+    if "nuewframe" in arms and (args.arch != "x64" or args.sysprims is not None or args.processkit is not None):
         parser.error("--nuewframe requires --arch x64 and excludes --sysprims and --processkit")
     if sys.platform != "win32" or not all(getattr(args, name) for name in (*arms, "arch", "testkit", "output")):
         parser.error("collection requires native Windows, --arch, --guard, --testkit, --output and "
