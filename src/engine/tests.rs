@@ -1141,7 +1141,7 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
             assert_eq!(wait_extendable(&extension, &[original]), WAIT_TIMEOUT);
             assert!(began.elapsed() < Duration::from_secs(5));
             let deadline = Instant::now() + Duration::from_millis(u64::from(TEARDOWN_BUDGET_MS));
-            assert!(terminate_and_wait(job, None, EXIT_TIMEOUT as u32, deadline, &mut None, &mut None, &mut None));
+            assert!(terminate_and_wait(job, None, EXIT_TIMEOUT as u32, deadline, true, &mut None, &mut None, &mut None));
             assert_eq!(WaitForSingleObject(original, 0), WAIT_OBJECT_0);
             drop(held_ledger);
             running.wait().expect("reap the command");
@@ -1322,7 +1322,7 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
         let mut native_members = HandleList::new();
         let mut native_capture_failure = None;
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
-        with_cleanup_job_process_ids(event.0[0], deadline, |ids| {
+        with_cleanup_job_process_ids(event.0[0], deadline, true, |ids| {
             capture_job_members(ids, &mut native_members, &mut native_capture_failure,
                 |_| panic!("a failed native Job query has no IDs to open"));
         });
@@ -1982,7 +1982,7 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
                 checked(unsafe { IsProcessInJob(child, job, &mut outer_member) })
                     .map_err(|error| GuardError(format!("query outer Job membership: {error}")))?;
                 let deadline = Instant::now() + Duration::from_secs(5);
-                let listed = with_cleanup_job_process_ids(job, deadline, |result| {
+                let listed = with_cleanup_job_process_ids(job, deadline, true, |result| {
                     result.map(|ids| ids.to_vec())
                 }).map_err(|error| GuardError(format!("read complete outer Job process list: {error:?}")))?;
                 let ordinary_listed = with_job_process_ids(job, |ids| ids.map(<[usize]>::to_vec));
@@ -2036,7 +2036,8 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
         assert!(!job.is_null());
         let _job_owner = unsafe { OwnedHandle::from_raw_handle(job) };
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
-        with_cleanup_job_process_ids(job, deadline, |ids| assert_eq!(ids, Ok(&[][..])));
+        with_cleanup_job_process_ids(job, deadline, true, |ids| assert_eq!(ids, Ok(&[][..])));
+        with_cleanup_job_process_ids(job, deadline, false, |ids| assert_eq!(ids, Ok(&[][..])));
         // Deterministic stale-slot seam: the number opens an actual live
         // process outside this exact, newly created Job.
         let reported_pid = unsafe { GetCurrentProcessId() } as usize;

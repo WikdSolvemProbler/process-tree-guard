@@ -433,7 +433,7 @@ impl Drop for CleanupMemberHandles {
 /// membership information released by termination cannot elide their waits.
 /// Supply `original` only from successful atomic creation in this exact Job.
 pub(super) fn terminate_and_wait(
-    job: Handle, original: Option<&ProcessInformation>, code: u32, deadline: Instant,
+    job: Handle, original: Option<&ProcessInformation>, code: u32, deadline: Instant, settle: bool,
     member_wait_uncertainty: &mut Option<MemberWaitUncertainty>,
     member_capture_failure: &mut Option<MemberCaptureFailure>,
     job_termination_error: &mut Option<u32>,
@@ -447,7 +447,7 @@ pub(super) fn terminate_and_wait(
             pre_list_accounting.set(Some(accounting));
             accounting.map(|snapshot| snapshot.active_processes)
         },
-        |failure| with_cleanup_job_process_ids(job, deadline, |ids| {
+        |failure| with_cleanup_job_process_ids(job, deadline, settle, |ids| {
             let ids = ids.map_err(|mut error| {
                 if let MemberCaptureFailure::IncompleteList { accounting, .. } = &mut error {
                     *accounting = pre_list_accounting.get();
@@ -572,10 +572,17 @@ pub(super) enum MemberCaptureFailure {
 pub(super) fn with_cleanup_job_process_ids<R>(
     job: Handle,
     deadline: std::time::Instant,
+    settle: bool,
     use_ids: impl FnOnce(Result<&[usize], MemberCaptureFailure>) -> R,
 ) -> R {
     JOB_ID_BUFFER.with(|buffer| {
         let mut buffer = buffer.borrow_mut();
+        // Settling delays termination, so it is limited to a command that has
+        // already ended on its own; a timed-out tree is terminated at once.
+        if !settle {
+            return use_ids(cleanup_job_process_ids(&mut buffer, deadline, Instant::now,
+                |words, bytes| query_job_process_ids(job, words, bytes)));
+        }
         let ids = settled_cleanup_job_process_ids(&mut buffer, deadline, Instant::now,
             |words, bytes| query_job_process_ids(job, words, bytes),
             || query_job_accounting(job),
