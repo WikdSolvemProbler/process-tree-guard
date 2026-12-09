@@ -2083,3 +2083,198 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
             assert_eq!(uncertainty.unwrap().status, Some(status));
         }
     }
+
+    // Write the two list counts, and one scratch PID after them.
+    fn write_job_list(words: &mut [usize], assigned: u32, listed: u32, pid: usize) -> usize {
+        let header_bytes = 2 * std::mem::size_of::<u32>();
+        let header = words.as_mut_ptr().cast::<u32>();
+        unsafe { header.write(assigned); header.add(1).write(listed); }
+        words[header_bytes / std::mem::size_of::<usize>()] = pid;
+        header_bytes + listed as usize * std::mem::size_of::<usize>()
+    }
+
+    #[test]
+    fn cleanup_incomplete_list_settles_on_natural_job_zero_before_termination() {
+        use std::cell::{Cell, RefCell};
+        let start = Instant::now();
+        let deadline = start + Duration::from_secs(5);
+        // The recorded reply: one assigned, zero listed, 16 bytes. The
+        // re-observation then finds the Job empty with no termination requested
+        // (after == 0), or still holding one process that a complete list names.
+        for (lifetime, after) in [(1u32, 0u32), (2, 0), (2, 1)] {
+            let clock = Cell::new(start);
+            let order = RefCell::new(Vec::new());
+            let lists = Cell::new(0);
+            let mut buffer = Vec::new();
+            let mut retained = HandleList::new();
+            let mut captures = None;
+            let mut termination = None;
+            let initial = begin_job_cleanup(deadline, || clock.get(), || {
+                order.borrow_mut().push("accounting");
+                Ok(1)
+            }, |fault| {
+                let ids = settled_cleanup_job_process_ids(&mut buffer, deadline, || clock.get(), |words, _| {
+                    order.borrow_mut().push("list");
+                    lists.set(lists.get() + 1);
+                    if lists.get() == 1 {
+                        write_job_list(words, 1, 0, 42);
+                        Ok(16)
+                    } else {
+                        Ok(write_job_list(words, 1, 1, 77))
+                    }
+                }, || {
+                    order.borrow_mut().push("settle accounting");
+                    Ok(JobAccounting { total_processes: lifetime, active_processes: after })
+                }, |attempt| {
+                    assert_eq!(attempt, 0, "the first re-observation settles");
+                    order.borrow_mut().push("pause");
+                    clock.set(clock.get() + Duration::from_millis(4));
+                });
+                capture_job_members(ids, &mut retained, fault, |id| {
+                    order.borrow_mut().push("retain");
+                    assert_eq!(id, 77, "only the complete reply supplies a PID");
+                    Ok(1usize as Handle)
+                });
+            }, || {
+                order.borrow_mut().push("kill");
+                1
+            }, &mut captures, &mut termination);
+            assert_eq!((initial, captures, termination), (None, None, None));
+            let order = order.into_inner();
+            if after == 0 {
+                assert_eq!(order, ["accounting", "list", "pause", "settle accounting", "kill"]);
+                assert!(retained.is_empty());
+            } else {
+                assert_eq!(order, ["accounting", "list", "pause", "settle accounting", "list", "retain", "kill"]);
+                assert_eq!(&*retained, &[1usize as Handle]);
+            }
+            for code in [0, 37, 124] {
+                let (result, confirmed) = finalize_cleanup(Ok(code), CleanupObservation {
+                    member_capture_failure: captures, ..cleanup_observation()
+                });
+                assert!(confirmed);
+                assert_eq!(result.unwrap(), code);
+            }
+        }
+    }
+
+    #[test]
+    fn cleanup_incomplete_list_with_a_live_unlisted_member_stays_unconfirmed() {
+        use std::cell::{Cell, RefCell};
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        enum Later {
+            // One active process that no list ever names.
+            Unlisted,
+            // A complete list that names fewer members than are active.
+            ShortComplete,
+            // Accounting fails on every re-observation.
+            AccountingFails,
+            // Zero active processes, first seen at the settle deadline.
+            LateZero,
+            // The settle deadline passes inside the accounting query that reads zero.
+            OverdueZero,
+            // The teardown deadline ends before the settle budget.
+            TeardownEnds,
+        }
+        let settle = Duration::from_millis(INCOMPLETE_LIST_SETTLE_MS);
+        for later in [Later::Unlisted, Later::ShortComplete, Later::AccountingFails, Later::LateZero,
+            Later::OverdueZero, Later::TeardownEnds] {
+            let start = Instant::now();
+            let teardown = if later == Later::TeardownEnds { Duration::from_millis(60) } else { Duration::from_secs(5) };
+            let deadline = start + teardown;
+            let replied = start + Duration::from_millis(25);
+            let budget_end = deadline.min(replied + settle);
+            let clock = Cell::new(start);
+            let order = RefCell::new(Vec::new());
+            let lists = Cell::new(0);
+            let pauses = Cell::new(0u32);
+            let mut buffer = Vec::new();
+            let mut retained = HandleList::new();
+            let mut captures = None;
+            let mut termination = None;
+            let initial = begin_job_cleanup(deadline, || clock.get(), || Ok(1), |fault| {
+                let ids = settled_cleanup_job_process_ids(&mut buffer, deadline, || clock.get(), |words, _| {
+                    assert!(clock.get() < budget_end, "{later:?}: no list query once the budget ends");
+                    lists.set(lists.get() + 1);
+                    if lists.get() == 1 { clock.set(replied); }
+                    if later == Later::ShortComplete && lists.get() > 1 {
+                        return Ok(write_job_list(words, 1, 1, 77));
+                    }
+                    write_job_list(words, 1, 0, 42);
+                    Ok(16)
+                }, || match later {
+                    _ if clock.get() >= budget_end => panic!("{later:?}: no accounting query once the budget ends"),
+                    Later::AccountingFails => Err(5),
+                    Later::ShortComplete => Ok(JobAccounting { total_processes: 3, active_processes: 2 }),
+                    Later::LateZero => Ok(JobAccounting { total_processes: 1, active_processes: u32::from(clock.get() < budget_end) }),
+                    Later::OverdueZero => {
+                        clock.set(budget_end);
+                        Ok(JobAccounting { total_processes: 1, active_processes: 0 })
+                    }
+                    _ => Ok(JobAccounting { total_processes: 1, active_processes: 1 }),
+                }, |attempt| {
+                    assert_eq!(attempt, pauses.get());
+                    pauses.set(attempt + 1);
+                    if later == Later::LateZero {
+                        clock.set(budget_end);
+                    } else {
+                        clock.set(clock.get() + Duration::from_millis(10));
+                    }
+                });
+                assert!(ids.is_err(), "{later:?}");
+                capture_job_members(ids, &mut retained, fault,
+                    |_| panic!("an unsettled reply names no member"));
+                order.borrow_mut().push("capture");
+            }, || {
+                order.borrow_mut().push("kill");
+                1
+            }, &mut captures, &mut termination);
+            // The original reply is returned unchanged, and termination is still requested.
+            assert_eq!((initial, captures, termination), (None, Some(MemberCaptureFailure::IncompleteList {
+                assigned: 1, listed: 0, returned_bytes: 16, list_reply_budget_left: Some(deadline - replied),
+                guard_console_probe_attached: None, accounting: None, final_accounting: None,
+            }), None), "{later:?}");
+            assert_eq!(order.into_inner(), ["capture", "kill"]);
+            assert!(retained.is_empty());
+            // Only the last pause can cross the end of the budget.
+            assert!(clock.get() < budget_end + Duration::from_millis(10), "{later:?}");
+            let expected_pauses = match later {
+                Later::LateZero | Later::OverdueZero => 1,
+                Later::TeardownEnds => 4,
+                _ => 25,
+            };
+            assert_eq!(pauses.get(), expected_pauses, "{later:?}");
+            // A later empty Job and a signaled child cannot heal the reply.
+            let final_accounting = JobAccounting { total_processes: 1, active_processes: 0 };
+            assert_eq!(observe_final_job_accounting(deadline, || clock.get(),
+                || Ok(final_accounting), &mut captures), (clock.get() < deadline).then_some((Ok(0), true)));
+            for code in [0, 124] {
+                let (result, confirmed) = finalize_cleanup(Ok(code), CleanupObservation {
+                    member_capture_failure: captures, ..cleanup_observation()
+                });
+                assert!(!confirmed);
+                assert!(result.unwrap_err().message().contains(&format!("original run result: exit code {code}")));
+            }
+        }
+    }
+
+    #[test]
+    fn cleanup_settling_applies_only_to_an_incomplete_list() {
+        let start = Instant::now();
+        let deadline = start + Duration::from_secs(5);
+        let mut buffer = Vec::new();
+        let no_accounting = || -> Result<JobAccounting, u32> { panic!("no accounting without an incomplete reply") };
+        let no_pause = |_| panic!("no pause without an incomplete reply");
+        let complete = settled_cleanup_job_process_ids(&mut buffer, deadline, || start,
+            |words, _| Ok(write_job_list(words, 1, 1, 42)), no_accounting, no_pause);
+        assert_eq!(complete, Ok(&[42usize][..]));
+        let empty = settled_cleanup_job_process_ids(&mut buffer, deadline, || start,
+            |words, _| Ok(write_job_list(words, 0, 0, 42)), no_accounting, no_pause);
+        assert_eq!(empty, Ok(&[][..]));
+        let refused = settled_cleanup_job_process_ids(&mut buffer, deadline, || start,
+            |_, _| Err(6), no_accounting, no_pause);
+        assert_eq!(refused, Err(MemberCaptureFailure::Query { win32_error: 6 }));
+        let expired = settled_cleanup_job_process_ids(&mut buffer, deadline, || deadline,
+            |_, _| panic!("no query at the deadline"), no_accounting, no_pause);
+        assert_eq!(expired, Err(MemberCaptureFailure::BudgetExpired));
+    }

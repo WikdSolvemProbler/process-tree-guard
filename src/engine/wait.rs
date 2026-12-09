@@ -576,10 +576,77 @@ pub(super) fn with_cleanup_job_process_ids<R>(
 ) -> R {
     JOB_ID_BUFFER.with(|buffer| {
         let mut buffer = buffer.borrow_mut();
-        let ids = cleanup_job_process_ids(&mut buffer, deadline, Instant::now,
-            |words, bytes| query_job_process_ids(job, words, bytes));
+        let ids = settled_cleanup_job_process_ids(&mut buffer, deadline, Instant::now,
+            |words, bytes| query_job_process_ids(job, words, bytes),
+            || query_job_accounting(job),
+            // Yield first: the measured gap is far shorter than one timer tick.
+            |attempt| unsafe { Sleep(u32::from(attempt >= INCOMPLETE_LIST_YIELDS)) });
         use_ids(ids)
     })
+}
+
+/// Longest time an incomplete Job list may be re-observed before termination.
+/// A console host left behind by a finished command was measured retiring on
+/// its own about 4 ms after the command, and at most 14.4 ms elapsed between
+/// two list queries around one such retirement. 250 ms is roughly 17 times
+/// that interval and one twentieth of the teardown budget, so at least 4.75 s
+/// remain for termination and the member waits when settling fails.
+pub(super) const INCOMPLETE_LIST_SETTLE_MS: u64 = 250;
+const INCOMPLETE_LIST_YIELDS: u32 = 16;
+
+/// Read the cleanup list, re-observing an incomplete reply before termination.
+///
+/// A reply that counts more assigned processes than it lists names no member
+/// and carries no authority in either direction. The recorded instances fit a
+/// member that was leaving the Job when the list was taken; that cause is
+/// unconfirmed, so nothing here depends on it. Nothing has asked the Job to terminate
+/// yet, so its active count falls only when a member has ended on its own.
+/// Within the settle budget this accepts exactly two later observations:
+///
+/// - a timely accounting sample with zero active processes, the same proof
+///   the first cleanup query uses to skip termination, reported as an empty
+///   list; or
+/// - a timely active count followed by a timely complete list of exactly that
+///   many members, each of which the caller must still open, verify and wait
+///   on.
+///
+/// Every other observation, including a failed or late query and a complete
+/// list whose length disagrees with the active count, is re-observed. When
+/// the budget ends first, the original incomplete reply is returned unchanged
+/// and cleanup stays unconfirmed. The caller requests termination and checks
+/// final accounting in every case.
+pub(super) fn settled_cleanup_job_process_ids(
+    buffer: &mut Vec<usize>, deadline: Instant, mut now: impl FnMut() -> Instant,
+    mut query: impl FnMut(&mut [usize], u32) -> Result<usize, u32>,
+    mut accounting: impl FnMut() -> Result<JobAccounting, u32>,
+    mut pause: impl FnMut(u32),
+) -> Result<&[usize], MemberCaptureFailure> {
+    let first = cleanup_job_process_ids(buffer, deadline, &mut now, &mut query).map(<[usize]>::len);
+    let listed = match first {
+        Err(incomplete @ MemberCaptureFailure::IncompleteList { .. }) => {
+            let settle_deadline = deadline.min(now() + std::time::Duration::from_millis(INCOMPLETE_LIST_SETTLE_MS));
+            let mut attempt = 0u32;
+            loop {
+                if now() >= settle_deadline { return Err(incomplete); }
+                pause(attempt);
+                attempt = attempt.saturating_add(1);
+                if now() >= settle_deadline { return Err(incomplete); }
+                let Ok(JobAccounting { active_processes, .. }) = accounting() else { continue };
+                if now() >= settle_deadline { return Err(incomplete); }
+                if active_processes == 0 {
+                    trace("job list settled empty");
+                    break 0;
+                }
+                let relisted = cleanup_job_process_ids(buffer, settle_deadline, &mut now, &mut query).map(<[usize]>::len);
+                if relisted == Ok(active_processes as usize) && now() < settle_deadline {
+                    trace("job list settled complete");
+                    break active_processes as usize;
+                }
+            }
+        }
+        other => other?,
+    };
+    Ok(&buffer[JOB_ID_HEADER_WORDS..JOB_ID_HEADER_WORDS + listed])
 }
 
 fn query_job_process_ids(job: Handle, words: &mut [usize], buffer_bytes: u32) -> Result<usize, u32> {
