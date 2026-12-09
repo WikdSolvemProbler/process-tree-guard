@@ -26,7 +26,7 @@ on:
   workflow_dispatch:
     inputs:
       build_run:
-        description: Successful main push CI run containing both Windows shipping artifacts
+        description: Successful CI run containing both Windows shipping artifacts (a main push, or a pull request from a branch of this repository)
         required: true
         type: string
       comparison:
@@ -513,7 +513,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Identify the tested main revision
+      - name: Identify the tested revision
         id: subject
         shell: pwsh
         timeout-minutes: 1
@@ -522,11 +522,18 @@ jobs:
         run: |
           if ($env:BUILD_RUN -cnotmatch '^[0-9]+$') { throw 'Expected a CI run number' }
           $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
-          if ($LASTEXITCODE -or $run.path -cne '.github/workflows/ci.yml' -or $run.head_branch -cne 'main' -or
-              $run.event -cne 'push' -or $run.conclusion -cne 'success' -or
+          if ($LASTEXITCODE) { throw 'Cannot read the CI run' }
+          # A candidate is measured before it lands: accept the run of a pull request whose
+          # head branch is in this repository. Its programs are built from the merge of that
+          # head with the base branch, so bring the branch up to date with main first.
+          $mainPush = $run.event -ceq 'push' -and $run.head_branch -ceq 'main'
+          $candidate = $run.event -ceq 'pull_request'
+          if ($run.path -cne '.github/workflows/ci.yml' -or -not ($mainPush -or $candidate) -or
+              $run.conclusion -cne 'success' -or
               $run.head_repository.full_name -cne $env:GITHUB_REPOSITORY -or $run.head_sha -cnotmatch '^[0-9a-f]{40}$') {
-            throw 'Expected a successful main push on this repository'
+            throw 'Expected a successful main push or same-repository pull request run'
           }
+          "Measured run: event $($run.event), branch $($run.head_branch), head $($run.head_sha)"
           "sha=$($run.head_sha)" >> $env:GITHUB_OUTPUT
       - name: Check out the matching headless workload
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

@@ -709,4 +709,72 @@ mod tests {
         }
     }
 
+    /// The direct kernel read and write must leave an object with exactly the
+    /// descriptor the provider calls left: same control flags, same list.
+    #[test]
+    fn kernel_acl_calls_store_the_descriptor_the_provider_calls_stored() {
+        use crate::sys::windows::{GetKernelObjectSecurity, GetSecurityInfo, LocalFree, raw_handle};
+        // The stored DACL-only descriptor in self-relative form, header included.
+        fn stored(object: Handle) -> Vec<u8> {
+            let mut buffer = vec![0u64; 0x2_0000 / 8];
+            let mut needed = 0u32;
+            assert_ne!(unsafe { GetKernelObjectSecurity(object, DACL_SECURITY_INFORMATION,
+                buffer.as_mut_ptr().cast(), 0x2_0000, &mut needed) }, 0);
+            assert!((20..=0x2_0000).contains(&(needed as usize)));
+            unsafe { std::slice::from_raw_parts(buffer.as_ptr().cast::<u8>(), needed as usize) }.to_vec()
+        }
+        // The provider calls, as the reference.
+        fn provider(object: Handle, mask: u32) {
+            let (mut dacl, mut descriptor) = (std::ptr::null_mut(), std::ptr::null_mut());
+            assert_eq!(unsafe { GetSecurityInfo(object, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION,
+                std::ptr::null_mut(), std::ptr::null_mut(), &mut dacl, std::ptr::null_mut(), &mut descriptor) }, 0);
+            let mut acl = unsafe { prepend_deny_acl(dacl, mask) }.unwrap();
+            unsafe { LocalFree(descriptor) };
+            assert_eq!(unsafe { SetSecurityInfo(object, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION,
+                std::ptr::null_mut(), std::ptr::null_mut(), acl.as_mut_ptr(), std::ptr::null_mut()) }, 0);
+        }
+        fn kernel(object: Handle, mask: u32) {
+            let mut acl = deny_acl(object, mask).unwrap_or_else(|e| panic!("kernel read: {}", e.0));
+            set_dacl(object, &mut acl).unwrap_or_else(|e| panic!("kernel write: {}", e.0));
+        }
+        fn compare(what: &str, first: Handle, second: Handle, mask: u32) {
+            let donor = stored(first);
+            assert_eq!(donor, stored(second), "{what}: the two fresh objects start alike");
+            provider(first, mask);
+            kernel(second, mask);
+            let (reference, candidate) = (stored(first), stored(second));
+            assert_ne!(reference, donor, "{what}: the reference write changed the descriptor");
+            assert_eq!(candidate, reference, "{what}: stored descriptors differ");
+            // A second application reads back what the first one stored.
+            provider(first, mask);
+            kernel(second, mask);
+            assert_eq!(stored(second), stored(first), "{what}: stored descriptors differ on reapplication");
+        }
+
+        // Two processes created alike. The object and its descriptor remain while the handle is held.
+        let child = || std::process::Command::new("cmd.exe").args(["/d", "/c", "exit", "0"])
+            .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+            .spawn().expect("start a short child");
+        let (mut first, mut second) = (child(), child());
+        compare("process", raw_handle(&first), raw_handle(&second), PROCESS_DENY_MASK | PROCESS_TERMINATE);
+        first.wait().unwrap();
+        second.wait().unwrap();
+
+        // Two threads created alike, held until both descriptors are compared.
+        let (release, hold) = std::sync::mpsc::channel::<()>();
+        let hold = std::sync::Arc::new(std::sync::Mutex::new(hold));
+        let worker = || { let hold = hold.clone(); std::thread::spawn(move || { let _ = hold.lock().unwrap().recv(); }) };
+        let (first, second) = (worker(), worker());
+        compare("thread", raw_handle(&first), raw_handle(&second), THREAD_DENY_MASK);
+        drop(release);
+        first.join().unwrap();
+        second.join().unwrap();
+
+        // Two Job objects, whose fresh descriptor carries a null DACL.
+        let job = || { let job = unsafe { CreateJobObjectW(std::ptr::null_mut(), std::ptr::null()) }; assert!(!job.is_null()); job };
+        let (first, second) = (job(), job());
+        compare("job", first, second, WRITE_DAC);
+        unsafe { CloseHandle(first); CloseHandle(second); }
+    }
+
 }

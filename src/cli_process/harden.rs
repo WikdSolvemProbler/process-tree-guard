@@ -8,10 +8,10 @@ use super::*;
 
 use crate::sys::windows::{
 
-    AclSize, DACL_SECURITY_INFORMATION, GetAclInformation, GetCurrentProcess, GetCurrentThread, GetSecurityInfo, Handle,
+    AclSize, DACL_SECURITY_INFORMATION, GetAclInformation, GetCurrentProcess, GetCurrentThread, GetKernelObjectSecurity, Handle,
 
-    CreateThread, GetLastError, GetTickCount64, GetTokenInformation, LocalFree, OpenProcessToken,
-    SecurityAttributes, SetSecurityInfo, TOKEN_QUERY, WRITE_DAC, checked, error_for, raw_handle,
+    CreateThread, GetLastError, GetSecurityDescriptorDacl, GetTickCount64, GetTokenInformation, OpenProcessToken,
+    SecurityAttributes, SetKernelObjectSecurity, TOKEN_QUERY, WRITE_DAC, checked, error_for, raw_handle,
 
 };
 use std::os::windows::io::{FromRawHandle, OwnedHandle};
@@ -26,6 +26,7 @@ pub(crate) fn harden_worker<T>(thread: &std::thread::JoinHandle<T>) -> Result<()
 }
 
 pub(super) const ACL_REVISION: u32 = 2;
+#[cfg(test)]
 pub(super) const SE_KERNEL_OBJECT: i32 = 6;
 const PROCESS_DUP_HANDLE: u32 = 0x0040;
 const PROCESS_SUSPEND_RESUME: u32 = 0x0800;
@@ -49,7 +50,7 @@ const THREAD_SET_LIMITED_INFORMATION: u32 = 0x0400;
 const THREAD_SET_CONTEXT: u32 = 0x0010;
 const THREAD_GET_CONTEXT: u32 = 0x0008;
 const THREAD_SET_THREAD_TOKEN: u32 = 0x0080;
-const THREAD_DENY_MASK: u32 = THREAD_SUSPEND_RESUME | THREAD_TERMINATE
+pub(super) const THREAD_DENY_MASK: u32 = THREAD_SUSPEND_RESUME | THREAD_TERMINATE
     | THREAD_SET_INFORMATION | THREAD_SET_LIMITED_INFORMATION | THREAD_SET_CONTEXT | THREAD_GET_CONTEXT
     | THREAD_SET_THREAD_TOKEN | WRITE_DAC | WRITE_OWNER;
 pub(super) const GENERIC_ALL: u32 = 0x1000_0000;
@@ -105,17 +106,86 @@ impl AclOut {
     }
 }
 
+/// Stack bytes for the first read of an object's DACL. An ordinary process
+/// or thread descriptor is a few hundred bytes.
+const DESCRIPTOR_STACK_BYTES: usize = 1024;
+/// A DACL-only descriptor is its 20-byte header and one ACL of at most 65535
+/// bytes. A larger reported size is refused.
+const DESCRIPTOR_MAX_BYTES: usize = 0x2_0000;
+
+/// The object's current DACL with the guard's deny entries in front.
+///
+/// The DACL is read with the direct kernel query. `GetSecurityInfo` and
+/// `SetSecurityInfo` return and store the same list for a kernel object, but
+/// the first call to either one in a process loads the access-control
+/// provider library, a cost every ordinary invocation would pay before its
+/// command starts. The kernel fills the caller's buffer with a self-relative
+/// descriptor; the DACL inside it is checked to lie wholly within that buffer
+/// before the builder reads it.
 pub(super) fn deny_acl(object: Handle, mask: u32) -> Result<AclOut, GuardError> {
-    let mut old_dacl: *mut c_void = std::ptr::null_mut();
-    let mut descriptor: *mut c_void = std::ptr::null_mut();
-    let err = unsafe { GetSecurityInfo(object, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION,
-        std::ptr::null_mut(), std::ptr::null_mut(), &mut old_dacl, std::ptr::null_mut(), &mut descriptor) };
-    if err != 0 {
-        return Err(error_for(err));
+    const INSUFFICIENT_BUFFER: u32 = 122;
+    // Zeroed u64 storage: pointer alignment for the descriptor, and every
+    // byte the extent check below can admit is initialised.
+    let mut stack = [0u64; DESCRIPTOR_STACK_BYTES / 8];
+    let mut heap: Vec<u64> = Vec::new();
+    let mut descriptor = stack.as_mut_ptr().cast::<c_void>();
+    let mut capacity = DESCRIPTOR_STACK_BYTES;
+    let mut needed = 0u32;
+    if unsafe { GetKernelObjectSecurity(object, DACL_SECURITY_INFORMATION, descriptor, capacity as u32, &mut needed) } == 0 {
+        let error = unsafe { GetLastError() };
+        let needed = needed as usize;
+        if error != INSUFFICIENT_BUFFER || needed <= capacity || needed > DESCRIPTOR_MAX_BYTES {
+            return Err(error_for(error));
+        }
+        heap.resize(needed.div_ceil(8), 0);
+        descriptor = heap.as_mut_ptr().cast();
+        capacity = heap.len() * 8;
+        let mut needed = 0u32;
+        // A descriptor that grew between the two reads fails here, and the
+        // invocation is refused instead of running unhardened.
+        checked(unsafe { GetKernelObjectSecurity(object, DACL_SECURITY_INFORMATION, descriptor, capacity as u32, &mut needed) })?;
     }
-    let result = unsafe { prepend_deny_acl(old_dacl, mask) };
-    if !descriptor.is_null() { unsafe { LocalFree(descriptor) }; }
-    result
+    let (mut present, mut defaulted) = (0, 0);
+    let mut old_dacl: *mut c_void = std::ptr::null_mut();
+    checked(unsafe { GetSecurityDescriptorDacl(descriptor, &mut present, &mut old_dacl, &mut defaulted) })?;
+    if present == 0 || old_dacl.is_null() {
+        // No DACL, or a null one: the builder's null input.
+        return unsafe { prepend_deny_acl(std::ptr::null_mut(), mask) };
+    }
+    // The ACL header and the size it declares must lie inside the buffer the
+    // kernel filled, at the ACL's own alignment.
+    let offset = (old_dacl as usize).checked_sub(descriptor as usize)
+        .filter(|&offset| offset.is_multiple_of(4) && offset <= capacity - 8);
+    let Some(offset) = offset else {
+        return Err(GuardError("existing DACL lies outside its security descriptor".into()));
+    };
+    let declared = usize::from(unsafe { old_dacl.cast::<u8>().add(2).cast::<u16>().read_unaligned() });
+    if declared > capacity - offset {
+        return Err(GuardError("existing DACL extends past its security descriptor".into()));
+    }
+    // `stack` and `heap` outlive this call, which copies the donor entries out.
+    unsafe { prepend_deny_acl(old_dacl, mask) }
+}
+
+/// Replace the object's DACL with `acl` through the direct kernel call.
+///
+/// The descriptor names only the DACL: owner, group and SACL are untouched. A process or thread has no
+/// parent container, so there are no inherited entries for the provider
+/// library to merge, and the list the kernel stores is the list passed here.
+/// The kernel validates the ACL before it applies it, so a malformed list
+/// still fails closed.
+pub(super) fn set_dacl(object: Handle, acl: &mut AclOut) -> Result<(), GuardError> {
+    let mut descriptor = AbsoluteSecurityDescriptor {
+        revision: 1,
+        reserved: 0,
+        control: 0x0004, // SE_DACL_PRESENT, absolute format
+        owner: std::ptr::null_mut(),
+        group: std::ptr::null_mut(),
+        sacl: std::ptr::null_mut(),
+        dacl: acl.as_mut_ptr(),
+    };
+    checked(unsafe { SetKernelObjectSecurity(object, DACL_SECURITY_INFORMATION,
+        (&mut descriptor as *mut AbsoluteSecurityDescriptor).cast()) })
 }
 
 /// The input is null, or points to a live and readable kernel ACL in its entirety.
@@ -175,8 +245,8 @@ pub(super) unsafe fn prepend_deny_acl(old_dacl: *mut c_void, mask: u32) -> Resul
     // the Everyone GENERIC_ALL allow that replaces them. The
     // validation the helpers performed is not lost: every SID
     // here is kernel-supplied or a compile-time constant, and
-    // SetSecurityInfo validates the finished DACL before
-    // applying it, so a malformed result still fails closed.
+    // the kernel validates the finished DACL before applying
+    // it, so a malformed result still fails closed.
     fn write_bytes(acl: &mut [std::mem::MaybeUninit<u8>], at: usize, bytes: &[u8]) {
         for (slot, &byte) in acl[at..at + bytes.len()].iter_mut().zip(bytes) {
             slot.write(byte);
@@ -331,18 +401,11 @@ pub(super) fn harden_self(process_mask: u32) -> Result<(), GuardError> {
     // is this process's own constant handle.
     let process = unsafe { GetCurrentProcess() };
     let mut process_acl = deny_acl(process, process_mask)?;
-    let err = unsafe { SetSecurityInfo(process, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION,
-        std::ptr::null_mut(), std::ptr::null_mut(), process_acl.as_mut_ptr(), std::ptr::null_mut()) };
-    if err != 0 {
-        return Err(error_for(err));
-    }
+    set_dacl(process, &mut process_acl)?;
     harden_thread(unsafe { GetCurrentThread() })
 }
 
 fn harden_thread(thread: Handle) -> Result<(), GuardError> {
     let mut thread_acl = deny_acl(thread, THREAD_DENY_MASK)?;
-    let err = unsafe { SetSecurityInfo(thread, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION,
-        std::ptr::null_mut(), std::ptr::null_mut(), thread_acl.as_mut_ptr(), std::ptr::null_mut()) };
-    if err != 0 { return Err(error_for(err)); }
-    Ok(())
+    set_dacl(thread, &mut thread_acl)
 }
