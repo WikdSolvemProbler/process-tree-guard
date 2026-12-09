@@ -153,9 +153,11 @@ pub(super) fn deny_acl(object: Handle, mask: u32) -> Result<AclOut, GuardError> 
         return unsafe { prepend_deny_acl(std::ptr::null_mut(), mask) };
     }
     // The ACL header and the size it declares must lie inside the buffer the
-    // kernel filled, at the ACL's own alignment.
+    // kernel filled, after the 20-byte self-relative descriptor header, at
+    // the ACL's own alignment.
+    const RELATIVE_HEADER_BYTES: usize = 20;
     let offset = (old_dacl as usize).checked_sub(descriptor as usize)
-        .filter(|&offset| offset.is_multiple_of(4) && offset <= capacity - 8);
+        .filter(|&offset| offset.is_multiple_of(4) && offset >= RELATIVE_HEADER_BYTES && offset <= capacity - 8);
     let Some(offset) = offset else {
         return Err(GuardError("existing DACL lies outside its security descriptor".into()));
     };
