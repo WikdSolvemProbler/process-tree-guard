@@ -775,6 +775,35 @@ mod tests {
         let (first, second) = (job(), job());
         compare("job", first, second, WRITE_DAC);
         unsafe { CloseHandle(first); CloseHandle(second); }
+
+        // Donor lists where the provider could treat entries specially: an
+        // entry flagged as inherited, installed plain and as a protected DACL.
+        const INHERITED_ACE: u8 = 0x10;
+        const PROTECTED_DACL: u32 = 0x8000_0000;
+        let mut donor = [0u64; 7];
+        {
+            let bytes = unsafe { std::slice::from_raw_parts_mut(donor.as_mut_ptr().cast::<u8>(), 48) };
+            bytes[0] = ACL_REVISION as u8;
+            bytes[2..4].copy_from_slice(&48u16.to_le_bytes());
+            bytes[4..6].copy_from_slice(&2u16.to_le_bytes());
+            for (n, flags, mask) in [(0, INHERITED_ACE, WRITE_DAC), (1, 0, 0x0012_0000)] {
+                let at = 8 + 20 * n;
+                bytes[at + 1] = flags;
+                bytes[at + 2..at + 4].copy_from_slice(&20u16.to_le_bytes());
+                bytes[at + 4..at + 8].copy_from_slice(&u32::to_le_bytes(mask));
+                bytes[at + 8..at + 20].copy_from_slice(&EVERYONE_SID);
+            }
+        }
+        for (what, extra) in [("job with an inherited entry", 0), ("job with a protected DACL", PROTECTED_DACL)] {
+            let (first, second) = (job(), job());
+            for object in [first, second] {
+                assert_eq!(unsafe { SetSecurityInfo(object, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION | extra,
+                    std::ptr::null_mut(), std::ptr::null_mut(), donor.as_mut_ptr().cast(), std::ptr::null_mut()) }, 0,
+                    "{what}: install the donor list");
+            }
+            compare(what, first, second, WRITE_DAC);
+            unsafe { CloseHandle(first); CloseHandle(second); }
+        }
     }
 
 }

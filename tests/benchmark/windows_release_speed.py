@@ -38,10 +38,17 @@ RELAY = {"args": ["relay", "0"], "stdin": "ptg-output-stdout",
 BLOCKS, WARMUPS, DRAWS, LENGTH = 128, 6, 20000, 4
 ORDER_SEED, RESAMPLE_SEED = 947321, 916283
 QUANTILES = ("median", "p95")
-# Release finish line, fixed before collection. Ratios are guard over rival.
-FINISH_LINE = {"nuewframe": {"median_ratio_upper_at_most": 1.05, "p95_ratio_lower_at_most": 1.10},
-               "sysprims": {"median_difference_upper_below_ms": 0.0},
-               "processkit": {"median_difference_upper_below_ms": 0.0}}
+# Release finish line, fixed before collection. Differences are guard minus the other arm,
+# in ms, read from the simultaneous 95% intervals. Nuewframe, the fastest rival, carries a
+# stated overhead budget: it accepted no cleanup in the timeout record, so the guard's
+# post-exit work has no counterpart there. Against the previous shipping guard the session
+# fails only on a demonstrated regression (lower bound above zero) and is void, to be rerun,
+# when it could not have resolved a 1.5 ms regression. Rivals that accept cleanup must be
+# beaten outright.
+FINISH_LINE = {"nuewframe": {"median_upper_at_most_ms": 3.0, "p95_lower_at_most_ms": 5.0},
+               "baseline": {"median_lower_at_most_ms": 0.0, "void_when_median_upper_above_ms": 1.5},
+               "sysprims": {"median_upper_below_ms": 0.0},
+               "processkit": {"median_upper_below_ms": 0.0}}
 
 
 def schedule(arms=ARMS):
@@ -398,15 +405,21 @@ def finish_line(contrasts, arms):
         if rule is None or any((context, label) not in found
                                for context in CONTEXTS for label in QUANTILES):
             continue
-        checks = []
+        checks, void = [], False
         for context in CONTEXTS:
             median_cell, p95_cell = found[context, "median"], found[context, "p95"]
-            if "median_ratio_upper_at_most" in rule:
-                checks.append(median_cell["simultaneous_95_ratio"][1] <= rule["median_ratio_upper_at_most"])
-                checks.append(p95_cell["simultaneous_95_ratio"][0] <= rule["p95_ratio_lower_at_most"])
-            else:
-                checks.append(median_cell["simultaneous_95_ms"][1] < rule["median_difference_upper_below_ms"])
-        verdicts[rival] = "pass" if all(checks) else "fail"
+            low, high = median_cell["simultaneous_95_ms"]
+            if "median_upper_at_most_ms" in rule:
+                checks.append(high <= rule["median_upper_at_most_ms"])
+            if "median_upper_below_ms" in rule:
+                checks.append(high < rule["median_upper_below_ms"])
+            if "p95_lower_at_most_ms" in rule:
+                checks.append(p95_cell["simultaneous_95_ms"][0] <= rule["p95_lower_at_most_ms"])
+            if "median_lower_at_most_ms" in rule:
+                checks.append(low <= rule["median_lower_at_most_ms"])
+            if high > rule.get("void_when_median_upper_above_ms", float("inf")):
+                void = True
+        verdicts[rival] = "fail" if not all(checks) else "void" if void else "pass"
     return verdicts
 
 
