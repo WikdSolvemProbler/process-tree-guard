@@ -1618,7 +1618,7 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
         });
         assert_eq!(incomplete, Err(MemberCaptureFailure::IncompleteList {
             assigned: 1, listed: 0, returned_bytes: HEADER_BYTES, list_reply_budget_left: Some(Duration::from_secs(1)),
-            guard_console_probe_attached: None, accounting: None, final_accounting: None,
+            guard_console_probe_attached: None, accounting: None, final_accounting: None, settle: None,
         }));
         let mut calls = 0;
         let grown = cleanup_job_process_ids(&mut buffer, deadline, || start, |words, bytes| {
@@ -1736,7 +1736,7 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
 
         let incomplete = MemberCaptureFailure::IncompleteList {
             assigned: 1, listed: 0, returned_bytes: 16, list_reply_budget_left: None,
-            guard_console_probe_attached: None, accounting: None, final_accounting: None,
+            guard_console_probe_attached: None, accounting: None, final_accounting: None, settle: None,
         };
         for (ids, until, expected) in [
             (Err(incomplete), deadline, incomplete),
@@ -1766,7 +1766,7 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
         // the guard's own Job. Its preceding accounting values were not logged.
         let g38 = MemberCaptureFailure::IncompleteList {
             assigned: 1, listed: 0, returned_bytes: 16, list_reply_budget_left: Some(Duration::from_millis(4975)),
-            guard_console_probe_attached: None, accounting: None, final_accounting: None,
+            guard_console_probe_attached: None, accounting: None, final_accounting: None, settle: None,
         };
         for injected in [None, Some(MemberCaptureFailure::Query { win32_error: 6 }),
             Some(MemberCaptureFailure::BudgetExpired), Some(g38)] {
@@ -1829,7 +1829,7 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
                     assert_eq!(captures, Some(MemberCaptureFailure::IncompleteList {
                         assigned: 1, listed: 0, returned_bytes: 16, list_reply_budget_left: Some(Duration::from_millis(4975)),
                         guard_console_probe_attached: None, accounting: Some(Ok(before)),
-                        final_accounting: Some((Ok(after), true)),
+                        final_accounting: Some((Ok(after), true)), settle: None,
                     }));
                 }
                 // A timely empty Job and an already-signaled child still leave
@@ -2230,10 +2230,17 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
                 order.borrow_mut().push("kill");
                 1
             }, &mut captures, &mut termination);
-            // The original reply is returned unchanged, and termination is still requested.
+            // The original reply is returned with what settling saw, and termination is still requested.
+            // Only timely samples are kept: a late or overdue zero is not recorded as seen.
+            let (last_active, last_relisted) = match later {
+                Later::Unlisted | Later::TeardownEnds => (Some(1), None),
+                Later::ShortComplete => (Some(2), Some(1)),
+                Later::AccountingFails | Later::LateZero | Later::OverdueZero => (None, None),
+            };
+            let seen = SettleObservation { attempts: pauses.get(), last_active, last_relisted };
             assert_eq!((initial, captures, termination), (None, Some(MemberCaptureFailure::IncompleteList {
                 assigned: 1, listed: 0, returned_bytes: 16, list_reply_budget_left: Some(deadline - replied),
-                guard_console_probe_attached: None, accounting: None, final_accounting: None,
+                guard_console_probe_attached: None, accounting: None, final_accounting: None, settle: Some(seen),
             }), None), "{later:?}");
             assert_eq!(order.into_inner(), ["capture", "kill"]);
             assert!(retained.is_empty());

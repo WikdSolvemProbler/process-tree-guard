@@ -546,6 +546,18 @@ pub(super) fn observe_job_termination(error: &mut Option<u32>, terminate: impl F
     }
 }
 
+/// What re-observing an incomplete list saw before its budget ended. The
+/// cause of the incomplete reply is unconfirmed, so a failed settle keeps
+/// its observations in the cleanup error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct SettleObservation {
+    pub(super) attempts: u32,
+    /// The last timely active count, if any accounting query succeeded.
+    pub(super) last_active: Option<u32>,
+    /// The length of the last complete relist, if any relist was complete.
+    pub(super) last_relisted: Option<usize>,
+}
+
 /// The first missing or unverified member observation remains a cleanup fault.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum MemberCaptureFailure {
@@ -561,6 +573,7 @@ pub(super) enum MemberCaptureFailure {
         guard_console_probe_attached: Option<bool>,
         accounting: Option<Result<JobAccounting, u32>>,
         final_accounting: Option<(Result<JobAccounting, u32>, bool)>,
+        settle: Option<SettleObservation>,
     },
     BudgetExpired,
     InvalidPid { reported_pid: usize },
@@ -630,21 +643,29 @@ pub(super) fn settled_cleanup_job_process_ids(
 ) -> Result<&[usize], MemberCaptureFailure> {
     let first = cleanup_job_process_ids(buffer, deadline, &mut now, &mut query).map(<[usize]>::len);
     let listed = match first {
-        Err(incomplete @ MemberCaptureFailure::IncompleteList { .. }) => {
+        Err(mut incomplete @ MemberCaptureFailure::IncompleteList { .. }) => {
             let settle_deadline = deadline.min(now() + std::time::Duration::from_millis(INCOMPLETE_LIST_SETTLE_MS));
-            let mut attempt = 0u32;
+            let mut seen = SettleObservation { attempts: 0, last_active: None, last_relisted: None };
+            let mut unsettled = |seen: SettleObservation| {
+                if let MemberCaptureFailure::IncompleteList { settle, .. } = &mut incomplete {
+                    *settle = Some(seen);
+                }
+                Err(incomplete)
+            };
             loop {
-                if now() >= settle_deadline { return Err(incomplete); }
-                pause(attempt);
-                attempt = attempt.saturating_add(1);
-                if now() >= settle_deadline { return Err(incomplete); }
+                if now() >= settle_deadline { return unsettled(seen); }
+                pause(seen.attempts);
+                seen.attempts = seen.attempts.saturating_add(1);
+                if now() >= settle_deadline { return unsettled(seen); }
                 let Ok(JobAccounting { active_processes, .. }) = accounting() else { continue };
-                if now() >= settle_deadline { return Err(incomplete); }
+                if now() >= settle_deadline { return unsettled(seen); }
+                seen.last_active = Some(active_processes);
                 if active_processes == 0 {
                     trace("job list settled empty");
                     break 0;
                 }
                 let relisted = cleanup_job_process_ids(buffer, settle_deadline, &mut now, &mut query).map(<[usize]>::len);
+                if let Ok(length) = relisted { seen.last_relisted = Some(length); }
                 if relisted == Ok(active_processes as usize) && now() < settle_deadline {
                     trace("job list settled complete");
                     break active_processes as usize;
@@ -727,7 +748,7 @@ fn read_complete_job_process_ids(
         let (assigned, listed) = job_id_counts(buffer);
         let incomplete = MemberCaptureFailure::IncompleteList {
             assigned, listed, returned_bytes, list_reply_budget_left: None,
-            guard_console_probe_attached: None, accounting: None, final_accounting: None,
+            guard_console_probe_attached: None, accounting: None, final_accounting: None, settle: None,
         };
         let used_words = JOB_ID_HEADER_WORDS.checked_add(listed).ok_or(incomplete)?;
         let needed = used_words.checked_mul(WORD_BYTES).ok_or(incomplete)?;
