@@ -28,6 +28,7 @@ typedef struct ptg_lease {
     int claimed;
     ptg_reserves backup;
     struct ptg_verifier *verifiers;
+    struct ptg_settlement *settlement;
 } ptg_lease;
 
 /* Single-threaded root supervisor, valid stdio, normal SIGCHLD disposition.
@@ -42,6 +43,8 @@ int ptg_lease_drop(const ptg_lease *lease);
 int ptg_lease_confirm_stub(const ptg_lease *lease, pid_t child, uint64_t until_ns);
 /* Watch readability or EOF. After successful open, either signals a stop. */
 int ptg_lease_watch_fd(const ptg_lease *lease);
+/* Parked helpers must remain available until a drain starts. */
+int ptg_lease_healthy(const ptg_lease *lease);
 int ptg_lease_close_except(const int *keep, size_t n);
 
 /* On entry *primary is the supervisor's unreaped child, or zero if already

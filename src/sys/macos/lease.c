@@ -17,6 +17,7 @@
 #include <grp.h>
 #include <libproc.h>
 #include <mach/mach.h>
+#include <mach/mig_errors.h>
 #include <poll.h>
 #include <pwd.h>
 #include <signal.h>
@@ -26,6 +27,7 @@
 #include <string.h>
 #include <sys/acl.h>
 #include <sys/file.h>
+#include <sys/proc.h>
 #include <sys/proc_info.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
@@ -55,6 +57,26 @@ struct ptg_verifier {
 #define VERIFIER_BYTES (2 * sizeof(struct ptg_verifier))
 _Static_assert(ATOMIC_INT_LOCK_FREE == 2, "verifier publication must be lock-free");
 
+/* A delayed command cannot grant a fresh cleanup interval. Both holders
+ * may shorten the cutoff, children only read it. Keep this on its own
+ * mapping so the identity records stay sealed after publication. */
+struct ptg_settlement {
+    atomic_ullong cutoff;
+};
+_Static_assert(ATOMIC_LLONG_LOCK_FREE == 2, "cutoff must be lock-free");
+
+static uint64_t shorten(const ptg_lease *l, uint64_t end) {
+    atomic_ullong *p = &l->settlement->cutoff;
+    unsigned long long old = atomic_load_explicit(p, memory_order_acquire);
+    while (end < old && !atomic_compare_exchange_strong_explicit(
+        p, &old, end, memory_order_acq_rel, memory_order_acquire)) {}
+    return end < old ? end : old;
+}
+
+static uint64_t cutoff(const ptg_lease *l) {
+    return atomic_load_explicit(&l->settlement->cutoff, memory_order_acquire);
+}
+
 static int fail(int err) {
     errno = err;
     return -1;
@@ -77,14 +99,43 @@ static void pause_briefly(void) {
     (void)nanosleep(&tick, NULL);
 }
 
+/* Under exclusive wait ownership an unreaped child cannot be replaced.
+ * Allow ordinary job control of the supervisor. The detached helpers
+ * instead need to remain runnable while parked. */
+static int root_live(pid_t pid, pid_t parent) {
+    struct proc_bsdinfo info;
+    if (pid <= 1 || proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof info) != sizeof info ||
+        info.pbi_pid != (uint32_t)pid || (parent && info.pbi_ppid != (uint32_t)parent) ||
+        info.pbi_uid != 0 || info.pbi_ruid != 0 || info.pbi_status == SZOMB ||
+        (parent && info.pbi_status == SSTOP) ||
+        (info.pbi_flags & (PROC_FLAG_INEXIT | PROC_FLAG_TRACED))) return fail(ECHILD);
+    return 0;
+}
+
+static int bank_ready(const ptg_reserves *r) {
+    struct pollfd gates[PTG_MAC_LIMIT + 1];
+    for (int i = 0; i <= PTG_MAC_LIMIT; ++i) {
+        if (r->gate[i] < 0 || root_live(r->child[i], getpid())) return fail(ECHILD);
+        gates[i] = (struct pollfd){r->gate[i], POLLIN, 0};
+    }
+    return poll(gates, PTG_MAC_LIMIT + 1, 0) == 0 ? 0 : fail(EPIPE);
+}
+
 /* Return a byte, or -1 with a specific error. Only a zero-length receive
  * is EOF (ENODATA). Neither EOF nor a failed read authorizes a receipt. */
-static int receive_command(int fd, uint64_t end) {
+static int receive_watched(int fd, uint64_t end, const ptg_lease *l,
+                           const ptg_reserves *bank, pid_t parent, pid_t child) {
     struct pollfd p = {fd, POLLIN, 0};
     for (;;) {
         uint64_t now = now_ns();
         if (now == UINT64_MAX) return fail(EIO);
         if (now >= end) return fail(ETIMEDOUT);
+        if (l && now >= cutoff(l)) return fail(ECANCELED);
+        /* A forked child stopped before isolate() can keep a copy of the
+         * socket open. Check the original parent independently of EOF. */
+        if (parent && (getppid() != parent || root_live(parent, 0))) return fail(ECHILD);
+        if (child && root_live(child, getpid())) return -1;
+        if (bank && bank_ready(bank)) return -1;
         uint64_t ms = (end - now) / NS_PER_MS;
         int n = poll(&p, 1, ms >= 100 ? 100 : (int)ms + 1);
         if (n == 0 || (n < 0 && errno == EINTR)) continue;
@@ -101,6 +152,10 @@ static int receive_command(int fd, uint64_t end) {
         }
         return before(end) == 0 ? b : -1;
     }
+}
+
+static int receive_command(int fd, uint64_t end) {
+    return receive_watched(fd, end, NULL, NULL, 0, 0);
 }
 
 static int channel(int pair[2]) {
@@ -285,6 +340,13 @@ static int one_process(pid_t pid, struct kinfo_proc *p) {
     return 1;
 }
 
+/* XNU exposes P_LEXIT through P_WEXIT before SZOMB and can already
+ * refuse task_name_for_pid in that interval. Skip a redundant signal,
+ * never the accounting witness or the final census. */
+static int leaving(const struct kinfo_proc *p) {
+    return p->kp_proc.p_stat == SZOMB || (p->kp_proc.p_flag & P_WEXIT);
+}
+
 static int register_verifier(const ptg_lease *l, int slot) {
     struct kinfo_proc p;
     struct ptg_verifier *v = &l->verifiers[slot];
@@ -312,21 +374,25 @@ static int confirm_verifiers(const ptg_lease *l) {
             one_process(v->pid, &p) != 1 || !verifier_matches(v, &p) ||
             p.kp_eproc.e_ppid != (i ? getpid() : l->custodian) ||
             p.kp_eproc.e_pcred.p_ruid != 0 || p.kp_eproc.e_ucred.cr_uid != 0 ||
-            p.kp_proc.p_stat == SZOMB || p.kp_proc.p_stat == SSTOP) return fail(EPERM);
+            leaving(&p) || p.kp_proc.p_stat == SSTOP) return fail(EPERM);
     }
-    struct pollfd gates[PTG_MAC_LIMIT + 2];
-    gates[0] = (struct pollfd){l->trigger, POLLIN, 0};
-    for (int i = 0; i <= PTG_MAC_LIMIT; ++i) {
-        if (l->backup.gate[i] < 3) return fail(EBADF);
-        gates[i + 1] = (struct pollfd){l->backup.gate[i], POLLIN, 0};
-    }
-    if (poll(gates, PTG_MAC_LIMIT + 2, 0) != 0) return fail(EPIPE);
-    return 0;
+    return ptg_lease_healthy(l);
+}
+
+int ptg_lease_healthy(const ptg_lease *l) {
+    if (ptg_lease_watch_fd(l) < 0 || root_live(l->custodian, getpid()) ||
+        bank_ready(&l->backup)) return -1;
+    struct pollfd trigger = {l->trigger, POLLIN, 0};
+    return poll(&trigger, 1, 0) == 0 ? 0 : fail(EPIPE);
 }
 
 static int enter_uid(const ptg_lease *l, rlim_t limit) {
     if (getuid() || geteuid() || !private_id(l->uid) || !private_id(l->gid))
         return fail(EPERM);
+    /* The payload already unmapped both. No enrolled helper needs write
+     * access to shared privileged state, including short-lived probes. */
+    if (l->settlement && (mprotect(l->settlement, sizeof *l->settlement, PROT_READ) ||
+        mprotect(l->verifiers, VERIFIER_BYTES, PROT_READ))) return -1;
     gid_t group = l->gid;
     if (limits(limit, limit) != 0 || setgid(group) != 0 ||
         setgroups(1, &group) != 0 || setuid(l->uid) != 0) return -1;
@@ -343,11 +409,15 @@ static int enter_uid(const ptg_lease *l, rlim_t limit) {
 int ptg_lease_drop(const ptg_lease *l) {
     if (!l || !l->claimed || l->custodian <= 1 || l->trigger < 3 ||
         l->dirfd < 3 || l->lockfd < 3 || l->claimfd < 3) return fail(EINVAL);
-    if (!l->verifiers || munmap(l->verifiers, VERIFIER_BYTES) != 0) return -1;
+    if (!l->verifiers || !l->settlement || munmap(l->verifiers, VERIFIER_BYTES) ||
+        munmap(l->settlement, sizeof *l->settlement)) return -1;
     if (close(l->trigger) || close(l->dirfd) || close(l->claimfd) || close(l->lockfd)) return -1;
     for (int i = 0; i <= PTG_MAC_LIMIT; ++i)
         if (l->backup.gate[i] < 3 || close(l->backup.gate[i]) != 0) return -1;
-    return enter_uid(l, PTG_MAC_LIMIT);
+    ptg_lease stripped = *l;
+    stripped.verifiers = NULL;
+    stripped.settlement = NULL;
+    return enter_uid(&stripped, PTG_MAC_LIMIT);
 }
 
 static int exact_wait(pid_t *pid, int *status, uint64_t end) {
@@ -369,47 +439,75 @@ static int successful_wait(pid_t *pid, uint64_t end) {
     return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : fail(EIO);
 }
 
-static int still_live(const struct kinfo_proc *old) {
+static int still_live(const ptg_lease *l, const struct kinfo_proc *old) {
     struct kinfo_proc cur;
     int found = one_process(old->kp_proc.p_pid, &cur);
     if (found <= 0) return found;
-    if (cur.kp_proc.p_stat == SZOMB) return 0;
-    return cur.kp_proc.p_starttime.tv_sec == old->kp_proc.p_starttime.tv_sec &&
-           cur.kp_proc.p_starttime.tv_usec == old->kp_proc.p_starttime.tv_usec;
+    if (leaving(&cur)) return 0;
+    if (!ids_match(l, &cur) ||
+        cur.kp_proc.p_starttime.tv_sec != old->kp_proc.p_starttime.tv_sec ||
+        cur.kp_proc.p_starttime.tv_usec != old->kp_proc.p_starttime.tv_usec)
+        return fail(ESTALE);
+    return 1;
 }
 
-static int audit_for(pid_t pid, audit_token_t *token) {
+enum { RESAMPLE = 1, HAVE_TOKEN = 2 };
+
+/* Return zero only for a retired candidate. A dead Mach right during
+ * exec warrants a fresh observation, never reuse of a partial token. */
+static int audit_for(const ptg_lease *l, const struct kinfo_proc *p, audit_token_t *token) {
+    pid_t pid = p->kp_proc.p_pid;
     mach_port_t name = MACH_PORT_NULL;
     if (pid <= 1 || task_name_for_pid(mach_task_self(), pid, &name) != KERN_SUCCESS ||
-        !MACH_PORT_VALID(name)) return fail(EPERM);
+        !MACH_PORT_VALID(name)) return still_live(l, p) == 0 ? 0 : fail(EPERM);
     mach_msg_type_number_t count = TASK_AUDIT_TOKEN_COUNT;
     kern_return_t kr = task_info(name, TASK_AUDIT_TOKEN, (task_info_t)token, &count);
     if (mach_port_deallocate(mach_task_self(), name) != KERN_SUCCESS) return fail(EIO);
-    return kr == KERN_SUCCESS && count == TASK_AUDIT_TOKEN_COUNT ? 0 : fail(EIO);
+    if (kr == MACH_SEND_INVALID_DEST || kr == MIG_SERVER_DIED) {
+        int live = still_live(l, p);
+        return live == 1 ? RESAMPLE : live;
+    }
+    return kr == KERN_SUCCESS && count == TASK_AUDIT_TOKEN_COUNT ? HAVE_TOKEN : fail(EIO);
 }
 
 /* A PID is only a discovery hint. Use a kernel-issued audit token from a
  * name right. The signaling syscall rechecks the PID version, so an exec or
  * reuse calls for a new observation, never a signal to a bare PID. */
-static int stop_one(const ptg_lease *l, const struct kinfo_proc *p) {
+static int signal_bracket(const ptg_lease *l, const struct kinfo_proc *p, uint64_t end) {
     pid_t pid = p->kp_proc.p_pid;
     if (pid <= 1 || pid == getpid() || !ids_match(l, p) ||
         !private_id(l->uid) || getuid() != l->uid || geteuid() != l->uid)
         return fail(EPERM);
     audit_token_t first, second;
-    if (audit_for(pid, &first) != 0) return still_live(p) == 0 ? 0 : fail(EPERM);
+    int rc = audit_for(l, p, &first);
+    if (rc != HAVE_TOKEN) return rc;
     struct kinfo_proc cur;
     int found = one_process(pid, &cur);
     if (found <= 0) return found;
-    if (cur.kp_proc.p_stat == SZOMB) return 0;
+    if (leaving(&cur)) return 0;
     if (!ids_match(l, &cur) ||
         cur.kp_proc.p_starttime.tv_sec != p->kp_proc.p_starttime.tv_sec ||
         cur.kp_proc.p_starttime.tv_usec != p->kp_proc.p_starttime.tv_usec)
         return fail(ESTALE);
-    if (audit_for(pid, &second) != 0) return still_live(&cur) == 0 ? 0 : fail(EPERM);
-    if (memcmp(&first, &second, sizeof first) != 0) return fail(ESTALE);
+    rc = audit_for(l, &cur, &second);
+    if (rc != HAVE_TOKEN) return rc;
+    if (memcmp(&first, &second, sizeof first) != 0) return RESAMPLE;
+    if (before(end) || before(cutoff(l))) return -1;
     int err = proc_signal_with_audittoken(&second, SIGKILL);
-    return !err || err == ESRCH ? 0 : fail(err);
+    if (err == ESRCH) return RESAMPLE;
+    return err ? fail(err) : 0;
+}
+
+/* An exec may advance the PID version while leaving the process and its
+ * charge alive. Discard both tokens and repeat the entire observation.
+ * Limit retries per target so one changing image cannot starve its peers. */
+static int stop_one(const ptg_lease *l, const struct kinfo_proc *p, uint64_t end) {
+    for (int i = 0; i < 3; ++i) {
+        if (before(end)) return -1;
+        int rc = signal_bracket(l, p, end);
+        if (rc != RESAMPLE) return rc;
+    }
+    return RESAMPLE;
 }
 
 static int sweep(const ptg_lease *l, uint64_t end) {
@@ -418,7 +516,7 @@ static int sweep(const ptg_lease *l, uint64_t end) {
     size_t size = sizeof ps;
     if (sysctl(mib, 4, ps, &size, NULL, 0) != 0) return -1;
     if (!size || size >= sizeof ps || size % sizeof ps[0]) return fail(EOVERFLOW);
-    int bad = 0, self = 0;
+    int bad = 0, self = 0, pending = 0;
     for (size_t i = 0; i < size / sizeof ps[0]; ++i) {
         if (before(end) != 0) return -1;
         if (ps[i].kp_proc.p_pid == getpid()) {
@@ -427,10 +525,12 @@ static int sweep(const ptg_lease *l, uint64_t end) {
         }
         if (verifier_matches(&l->verifiers[0], &ps[i]) ||
             verifier_matches(&l->verifiers[1], &ps[i])) continue;
-        if (ps[i].kp_proc.p_stat != SZOMB && stop_one(l, &ps[i]) != 0)
-            bad = 1; /* Never skip the other members because one lookup failed. */
+        if (leaving(&ps[i])) continue;
+        int rc = stop_one(l, &ps[i], end);
+        if (rc == RESAMPLE) pending = RESAMPLE;
+        if (rc < 0) bad = 1; /* Still visit the other members. */
     }
-    return self && !bad ? 0 : fail(EIO);
+    return self && !bad ? pending : fail(EIO);
 }
 
 /* With M unreaped reservations held, a successful fork capped at M+2
@@ -438,7 +538,7 @@ static int sweep(const ptg_lease *l, uint64_t end) {
  * failures are inconclusive. Any unexpected success below that threshold
  * invalidates the accounting assumption. Each witness child is waited. */
 static int witness(rlim_t m, uint64_t end) {
-    if (limits(m + 1, m + 2) != 0) return -1;
+    if (limits(m + 1, m + 2) != 0 || before(end)) return -1;
     pid_t check = fork();
     if (!check) _exit(0);
     if (check > 0) {
@@ -456,10 +556,15 @@ static int verify_drained(const ptg_lease *l, uint64_t end, int rescue) {
     int bad = 0;
     if (enter_uid(l, PTG_MAC_LIMIT + 2) != 0) return -1;
     while (before(end) == 0) {
-        if (sweep(l, end) != 0) bad = 1;
-        if (rescue) {
+        uint64_t stop = cutoff(l);
+        if (stop < end) end = stop;
+        int pass = sweep(l, end);
+        if (pass < 0) bad = 1; /* Permanent failures are sticky. */
+        if (rescue || pass == RESAMPLE) {
+            /* Require a fresh complete sweep before the fork witness.
+             * A rescue never has custody to certify a receipt. */
             pause_briefly();
-            continue; /* Incomplete custody cannot certify a receipt. */
+            continue;
         }
         int result = witness(PTG_MAC_LIMIT, end);
         if (result == 0) return bad ? fail(EIO) : 0;
@@ -467,6 +572,19 @@ static int verify_drained(const ptg_lease *l, uint64_t end, int rescue) {
         pause_briefly();
     }
     return -1;
+}
+
+/* Backstop blocking operations with a timer rounded to microseconds.
+ * Recalculate from the absolute cutoff, never from a delayed wakeup. */
+static int arm_until(uint64_t end) {
+    uint64_t now = now_ns();
+    if (now == UINT64_MAX) return fail(EIO);
+    if (now >= end || end - now > UINT64_C(86410) * 1000000000) return fail(ETIMEDOUT);
+    uint64_t us = (end - now + 999) / 1000;
+    struct itimerval timer = {0};
+    timer.it_value.tv_sec = (time_t)(us / 1000000);
+    timer.it_value.tv_usec = (suseconds_t)(us % 1000000);
+    return setitimer(ITIMER_REAL, &timer, NULL);
 }
 
 /* The helper has no payload streams, enrollment handles or owner observers.
@@ -483,11 +601,7 @@ static int isolate(int fd, uint64_t end) {
             return -1;
     }
     if (sigprocmask(SIG_SETMASK, &action.sa_mask, NULL) != 0) return -1;
-    uint64_t now = now_ns();
-    if (now == UINT64_MAX) return fail(EIO);
-    if (now >= end || end - now > UINT64_C(86410) * 1000000000) return fail(ETIMEDOUT);
-    alarm((unsigned)((end - now + 999999999) / 1000000000));
-    return 0;
+    return arm_until(end);
 }
 
 /* Never initialize directory-services workers in the forking supervisor.
@@ -509,7 +623,7 @@ static int count_check(const ptg_lease *l, uint64_t end, rlim_t expected) {
 }
 
 static int gated_child(const ptg_lease *l, pid_t child, struct kinfo_proc *p) {
-    if (child <= 1 || one_process(child, p) != 1 || p->kp_proc.p_stat == SZOMB ||
+    if (child <= 1 || one_process(child, p) != 1 || leaving(p) || p->kp_proc.p_stat == SSTOP ||
         p->kp_eproc.e_ppid != getpid() || !ids_match(l, p)) return fail(EPERM);
     siginfo_t info;
     memset(&info, 0, sizeof info);
@@ -539,7 +653,7 @@ static int check_signal_path(const ptg_lease *l, uint64_t end) {
         pid_t sender = fork();
         if (!sender) _exit(isolate(-1, end) == 0 &&
                            enter_uid(l, PTG_MAC_LIMIT + 2) == 0 &&
-                           stop_one(l, &identity) == 0 ? 0 : 1);
+                           stop_one(l, &identity, end) == 0 ? 0 : 1);
         ok = sender > 1 && successful_wait(&sender, end) == 0;
     }
     if (!ok) (void)shutdown(pair[0], SHUT_WR);
@@ -555,8 +669,12 @@ static int check_signal_path(const ptg_lease *l, uint64_t end) {
 int ptg_lease_confirm_stub(const ptg_lease *l, pid_t child, uint64_t end) {
     struct kinfo_proc a, b;
     if (ptg_lease_watch_fd(l) < 0 || getuid() || geteuid()) return fail(EINVAL);
+    /* A periodic health check can miss a reserve lost during the count
+     * probe. Require a fresh check from the other holder before GO. */
     if (gated_child(l, child, &a) || count_check(l, end, 1) ||
-        gated_child(l, child, &b) || confirm_verifiers(l)) return -1;
+        ptg_lease_healthy(l) || before(end) || send_byte(l->trigger, 'Q') ||
+        receive_watched(l->trigger, end, l, &l->backup, 0, l->custodian) != 'A' ||
+        gated_child(l, child, &b) || confirm_verifiers(l)) return fail(EIO);
     if (a.kp_proc.p_starttime.tv_sec != b.kp_proc.p_starttime.tv_sec ||
         a.kp_proc.p_starttime.tv_usec != b.kp_proc.p_starttime.tv_usec)
         return fail(ESTALE);
@@ -573,19 +691,22 @@ static void empty_bank(ptg_reserves *r) {
 static int parked(const ptg_lease *l, int fd, int verifier, int slot, uint64_t hard_end) {
     if (isolate(fd, hard_end) != 0 || (verifier && register_verifier(l, slot)) ||
         send_byte(fd, 'R') != 0) return -1;
-    int cmd = receive_command(fd, hard_end);
+    int cmd = receive_watched(fd, hard_end, l, NULL, 0, 0);
     if (close(fd) != 0) return -1;
     if (cmd != 'D' && !(verifier && cmd == 'E')) return cmd == 'C' ? 0 : -1;
-    alarm(5);
-    if (!verifier) return enter_uid(l, PTG_MAC_LIMIT);
+    uint64_t stop = cutoff(l);
+    if (stop < hard_end) hard_end = stop;
     uint64_t start = now_ns();
     if (start >= hard_end) return fail(ETIMEDOUT);
     uint64_t budget = cmd == 'E' ? 1500 * NS_PER_MS : CLEANUP_NS;
     uint64_t end = hard_end - start < budget ? hard_end : start + budget;
+    if (arm_until(end)) return -1;
+    if (!verifier) return enter_uid(l, PTG_MAC_LIMIT);
     return verify_drained(l, end, cmd == 'E');
 }
 
-static int stage(ptg_reserves *r, const ptg_lease *l, int slot, uint64_t deadline) {
+static int stage(ptg_reserves *r, const ptg_lease *l, int slot, uint64_t deadline,
+                 pid_t supervisor) {
     for (int i = 0; i <= PTG_MAC_LIMIT; ++i) {
         int pair[2];
         if (before(deadline) || channel(pair) != 0) return -1;
@@ -595,7 +716,8 @@ static int stage(ptg_reserves *r, const ptg_lease *l, int slot, uint64_t deadlin
         r->gate[i] = pair[0];
         if (p < 0) return -1;
         r->child[i] = p;
-        if (receive_command(pair[0], deadline) != 'R') return fail(EIO);
+        if (receive_watched(pair[0], deadline, l, NULL, supervisor, p) != 'R')
+            return fail(EIO);
     }
     return 0;
 }
@@ -679,21 +801,31 @@ static uint64_t drain_end(uint64_t deadline, uint64_t start) {
 /* The independent custodian remains root, performs no signaling, and
  * never owns a payload descriptor. EOF from the supervisor or loss of the
  * wall-clock budget triggers the same action as an explicit request. */
-static int custody(const ptg_lease *l, int fd, uint64_t deadline) {
+static int custody(const ptg_lease *l, int fd, uint64_t deadline, pid_t supervisor) {
     ptg_reserves r;
     empty_bank(&r);
-    if (isolate(fd, deadline + CLEANUP_NS) || stage(&r, l, 0, deadline) ||
-        send_byte(fd, 'R')) {
+    if (isolate(fd, deadline + CLEANUP_NS) || getppid() != supervisor ||
+        stage(&r, l, 0, deadline, supervisor) || getppid() != supervisor ||
+        root_live(supervisor, 0) || bank_ready(&r) || send_byte(fd, 'R')) {
         (void)retire(&r, drain_end(deadline, now_ns()));
         return -1;
     }
-    int cmd = receive_command(fd, deadline);
+    int cmd = receive_watched(fd, deadline, l, &r, supervisor, 0);
+    if (cmd == 'Q') {
+        if (getppid() != supervisor || root_live(supervisor, 0) || bank_ready(&r) ||
+            before(deadline) || send_byte(fd, 'A')) {
+            cmd = fail(EIO);
+        } else {
+            cmd = receive_watched(fd, deadline, l, &r, supervisor, 0);
+        }
+    }
     int error = cmd < 0 ? errno : 0;
     uint64_t now = now_ns();
     int expired = error == ETIMEDOUT && now != UINT64_MAX && now >= deadline;
     int authorized = now != UINT64_MAX && (cmd == 'D' || expired);
     uint64_t end = drain_end(deadline, now);
-    alarm(5);
+    if (end) end = shorten(l, end);
+    if (arm_until(end)) authorized = 0;
     if (cmd == 'C') {
         (void)retire(&r, end);
         return -1; /* Cancel is never a completed drain. */
@@ -709,13 +841,14 @@ static int custody(const ptg_lease *l, int fd, uint64_t deadline) {
 static int spawn_custodian(ptg_lease *l, uint64_t deadline) {
     int pair[2];
     if (channel(pair)) return -1;
+    pid_t supervisor = getpid();
     pid_t p = fork();
-    if (!p) _exit(custody(l, pair[1], deadline) == 0 ? 0 : 1);
+    if (!p) _exit(custody(l, pair[1], deadline, supervisor) == 0 ? 0 : 1);
     close(pair[1]);
     l->trigger = pair[0];
     if (p < 0) return -1;
     l->custodian = p;
-    if (receive_command(l->trigger, deadline) != 'R') return fail(EIO);
+    if (receive_watched(l->trigger, deadline, l, NULL, 0, p) != 'R') return fail(EIO);
     return 0;
 }
 
@@ -730,6 +863,8 @@ void ptg_lease_close(ptg_lease *l) {
     for (int i = 0; i <= PTG_MAC_LIMIT; ++i) {
         if (l->backup.gate[i] >= 0) close(l->backup.gate[i]);
     }
+    if (l->settlement) munmap(l->settlement, sizeof *l->settlement);
+    l->settlement = NULL;
     if (l->verifiers) munmap(l->verifiers, VERIFIER_BYTES);
     l->verifiers = NULL;
     if (l->claimfd >= 0) close(l->claimfd);
@@ -756,6 +891,14 @@ int ptg_lease_open(ptg_lease *l, uint64_t end) {
     void *map = mmap(NULL, VERIFIER_BYTES, PROT_READ | PROT_WRITE, MAP_ANON | MAP_SHARED, -1, 0);
     if (map == MAP_FAILED) return -1;
     l->verifiers = map;
+    map = mmap(NULL, sizeof *l->settlement, PROT_READ | PROT_WRITE, MAP_ANON | MAP_SHARED, -1, 0);
+    if (map == MAP_FAILED) {
+        int err = errno;
+        ptg_lease_close(l);
+        return fail(err);
+    }
+    l->settlement = map;
+    atomic_init(&l->settlement->cutoff, end + CLEANUP_NS);
     for (int i = 0; i < 2; ++i) atomic_init(&l->verifiers[i].ready, 0);
 
     /* Verify exclusive identity before any helper can sweep. Only a gated
@@ -763,11 +906,12 @@ int ptg_lease_open(ptg_lease *l, uint64_t end) {
     if (read_enrollment(l) == 0 && check_unused_ids(l, end) == 0 &&
         initial_census(l, end) == 0 && take_claim(l) == 0 &&
         count_check(l, end, 0) == 0 && check_signal_path(l, end) == 0 &&
-        spawn_custodian(l, end) == 0 && stage(&l->backup, l, 1, end) == 0 &&
+        spawn_custodian(l, end) == 0 && stage(&l->backup, l, 1, end, 0) == 0 &&
         confirm_verifiers(l) == 0 && before(end) == 0) return 0;
 
     int err = errno;
     uint64_t until = drain_end(end, now_ns());
+    if (until) until = shorten(l, until);
     if (l->trigger >= 0) (void)send_byte(l->trigger, 'C');
     (void)retire(&l->backup, until);
     if (l->custodian > 1) (void)successful_wait(&l->custodian, until);
@@ -807,6 +951,7 @@ int ptg_lease_drain(ptg_lease *l, uint64_t end, pid_t *primary, int *status) {
     if (!primary || !status || *primary < 0 || *primary == 1 ||
         ptg_lease_watch_fd(l) < 0 || getuid() || geteuid()) return fail(EINVAL);
     int bad = 0;
+    if (end) end = shorten(l, end);
     /* The independent deadline can beat this request. A closed channel
      * still requires its exact custodian wait and a successful witness. */
     if (send_byte(l->trigger, 'D') != 0) {
@@ -835,6 +980,8 @@ int ptg_lease_drain(ptg_lease *l, uint64_t end, pid_t *primary, int *status) {
         fstatat(l->dirfd, CLAIM, &named, AT_SYMLINK_NOFOLLOW) != 0 ||
         named.st_dev != l->claim_device || named.st_ino != l->claim_inode)
         return fail(ESTALE);
+    /* Successful unlink commits the verified release. A subsequent late
+     * or failed clock read still prevents reporting a timely result. */
     if (before(end) || unlinkat(l->dirfd, CLAIM, 0) != 0) return -1;
     l->claimed = 0;
     return before(end);

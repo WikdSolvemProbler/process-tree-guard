@@ -48,7 +48,7 @@ static uint64_t now_ns(void) {
 
 static int identity(pid_t pid, struct owner *owner) {
     struct proc_bsdinfo info;
-    if (pid < 1 || proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof info) != sizeof info ||
+    if (pid < 1 || proc_pidinfo(pid, PROC_PIDTBSDINFO, 1, &info, sizeof info) != sizeof info ||
         info.pbi_pid != (uint32_t)pid || (info.pbi_flags & PROC_FLAG_TRACED)) return -1;
     *owner = (struct owner){pid, (pid_t)info.pbi_ppid, info.pbi_start_tvsec, info.pbi_start_tvusec};
     return info.pbi_status == SZOMB || (info.pbi_flags & PROC_FLAG_INEXIT);
@@ -141,7 +141,11 @@ static int authorize(struct run *r, int fd) {
     if (recv(fd, &byte, 1, MSG_DONTWAIT) != 1 || byte != 'R' ||
         kevent(r->queue, &remove, 1, NULL, 0, NULL) ||
         ptg_lease_confirm_stub(&r->lease, r->primary, r->deadline)) return -1;
-    if (!owners_intact(r) || !idle(r->queue) || now_ns() >= r->deadline) return -1;
+    /* Register only after the deliberate custody query/acknowledgment.
+     * From now on every control-channel event means trouble. */
+    int trigger = ptg_lease_watch_fd(&r->lease);
+    if (trigger < 0 || watch(r->queue, trigger, EVFILT_READ, 0) ||
+        !owners_intact(r) || !idle(r->queue) || now_ns() >= r->deadline) return -1;
     return send(fd, "G", 1, MSG_DONTWAIT) == 1 ? 0 : -1;
 }
 
@@ -176,20 +180,24 @@ static int after_drain(struct run *r, int cause) {
  * The exact wait and positive exec observation are separate obligations. */
 static int monitor(struct run *r, int gate) {
     int released = 0, executed = 0;
+    uint64_t owner_grace = 0;
     for (;;) {
         uint64_t now = now_ns();
         if (now == UINT64_MAX) return UNCONFIRMED;
-        if (now >= r->deadline) return released ? TIMED_OUT : UNCONFIRMED;
-        uint64_t left = r->deadline - now;
+        /* Even at expiry, harvest any pending owner, exec and error evidence. */
+        uint64_t until = owner_grace ? owner_grace : r->deadline;
+        uint64_t left = now < until ? until - now : 0;
         /* Recheck identities even when NOTE_EXIT delivery is delayed. */
         if (left > NS / 10) left = NS / 10;
         struct timespec timeout = {(time_t)(left / NS), (long)(left % NS)};
         struct kevent events[MAX_OWNERS + 3];
         int n = kevent(r->queue, NULL, 0, events, MAX_OWNERS + 3, &timeout);
         if (n < 0) {
-            if (errno == EINTR && owners_intact(r)) continue;
+            if (errno == EINTR && now_ns() < until) continue;
             return UNCONFIRMED;
         }
+        /* Timestamp observation of this batch before owner and helper
+         * readbacks. GO still requires its own final deadline check. */
         now = now_ns();
         if (now == UINT64_MAX) return UNCONFIRMED;
         int ready = 0, exited = 0, owner_gone = 0;
@@ -213,8 +221,19 @@ static int monitor(struct run *r, int gate) {
         if (owner_gone) return OWNER_ENDED;
         enum owner_state state = check_owners(r);
         if (state == OWNER_EXITING) return OWNER_ENDED;
-        if (state != OWNER_LIVE) return UNCONFIRMED;
-        if (now >= r->deadline) return released ? TIMED_OUT : UNCONFIRMED;
+        /* XNU can reparent a child before publishing NOTE_EXIT. Allow
+         * one short, bounded interval for the event on the original
+         * registration. Uncertainty never permits GO or a normal exit. */
+        if (state != OWNER_LIVE || owner_grace) {
+            if (!owner_grace) {
+                owner_grace = now < r->deadline && r->deadline - now > NS / 50
+                    ? now + NS / 50 : r->deadline;
+            }
+            if (now >= owner_grace) return UNCONFIRMED;
+            continue;
+        }
+        if (now >= r->deadline) return released && executed ? TIMED_OUT : UNCONFIRMED;
+        if (ptg_lease_healthy(&r->lease)) return UNCONFIRMED;
         if (exited) return terminal(r, gate, executed);
         if (ready) {
             if (released || authorize(r, gate)) return UNCONFIRMED;
@@ -224,8 +243,7 @@ static int monitor(struct run *r, int gate) {
 }
 
 static int launch(struct run *r, char *const argv[]) {
-    int fd = ptg_lease_watch_fd(&r->lease);
-    if (fd < 0 || watch(r->queue, fd, EVFILT_READ, 0) ||
+    if (ptg_lease_healthy(&r->lease) ||
         !owners_intact(r) || !idle(r->queue) || now_ns() >= r->deadline)
         return UNCONFIRMED;
     int pair[2];
