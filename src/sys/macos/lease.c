@@ -67,6 +67,7 @@ struct ptg_settlement {
     /* Published once by the direct parent while the child is gated. */
     atomic_int primary_pid;
     struct timeval primary_born;
+    int stale_binding; /* Supervisor only. Never a reason to skip a sweep. */
 };
 _Static_assert(ATOMIC_LLONG_LOCK_FREE == 2, "cutoff must be lock-free");
 
@@ -280,9 +281,10 @@ int ptg_lease_close_except(const int *keep, size_t n) {
     return 0;
 }
 
-static int own_fd(int fd, int directory) {
+static int own_fd(int fd, int directory, struct stat *held) {
     struct stat s;
     if (fstat(fd, &s) != 0) return -1;
+    if (held) *held = s;
     if (s.st_uid != 0 || s.st_gid != 0 ||
         (directory ? !S_ISDIR(s.st_mode) : (!S_ISREG(s.st_mode) || s.st_nlink != 1)) ||
         (s.st_mode & 07777) != (directory ? 0700 : 0600))
@@ -309,23 +311,64 @@ static unsigned parse_id(const char *p) {
     return value;
 }
 
-static int read_enrollment(ptg_lease *l) {
-    l->dirfd = open(STATE_DIR, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-    if (l->dirfd < 0 || own_fd(l->dirfd, 1) != 0) return -1;
-    l->lockfd = openat(l->dirfd, ENROLLMENT, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
-    if (l->lockfd < 0 || own_fd(l->lockfd, 0) != 0 ||
-        flock(l->lockfd, LOCK_EX | LOCK_NB) != 0) return -1;
-
+static int read_ids(int fd, const struct stat *held, uid_t *uid, gid_t *gid) {
     char bytes[sizeof(PREFIX "00000 00000\n")];
     const size_t prefix = sizeof(PREFIX) - 1;
-    if (pread(l->lockfd, bytes, sizeof bytes, 0) != (ssize_t)(sizeof bytes - 1) ||
+    /* A short read of a larger file can look exactly like one record. */
+    if (held->st_size != (off_t)(sizeof bytes - 1) ||
+        pread(fd, bytes, sizeof bytes, 0) != (ssize_t)(sizeof bytes - 1) ||
         memcmp(bytes, PREFIX, prefix) != 0 ||
         bytes[prefix + 5] != ' ' || bytes[prefix + 11] != '\n') return fail(EINVAL);
-    l->uid = parse_id(bytes + prefix);
-    l->gid = parse_id(bytes + prefix + 6);
-    if (!private_id(l->uid) || !private_id(l->gid)) return fail(EINVAL);
-
+    *uid = parse_id(bytes + prefix);
+    *gid = parse_id(bytes + prefix + 6);
+    if (!private_id(*uid) || !private_id(*gid)) return fail(EINVAL);
     return 0;
+}
+
+/* Never reopen or replace the locked file. Check the currently named
+ * entries against the held objects. These samples cannot exclude an
+ * administrator changing the namespace between checks. */
+static int same_entry(int parent, const char *name, int fd, int directory, struct stat *held) {
+    struct stat named;
+    if (own_fd(fd, directory, held) ||
+        fstatat(parent, name, &named, AT_SYMLINK_NOFOLLOW)) return -1;
+    if (named.st_dev != held->st_dev || named.st_ino != held->st_ino ||
+        (directory ? !S_ISDIR(named.st_mode) : !S_ISREG(named.st_mode))) return fail(ESTALE);
+    return 0;
+}
+
+static int enrollment_current(const ptg_lease *l) {
+    struct stat held;
+    uid_t uid;
+    gid_t gid;
+    if (same_entry(AT_FDCWD, STATE_DIR, l->dirfd, 1, &held) ||
+        same_entry(l->dirfd, ENROLLMENT, l->lockfd, 0, &held) ||
+        read_ids(l->lockfd, &held, &uid, &gid)) return -1;
+    return uid == l->uid && gid == l->gid ? 0 : fail(ESTALE);
+}
+
+/* Only the supervisor samples these bindings. An observed mismatch
+ * vetoes GO and release even if later restored. Keep the physical
+ * cleanup path independent of the namespace and its availability. */
+static int claim_current(const ptg_lease *l) {
+    struct stat held;
+    if (l->settlement->stale_binding || enrollment_current(l) ||
+        same_entry(l->dirfd, CLAIM, l->claimfd, 0, &held) ||
+        held.st_dev != l->claim_device || held.st_ino != l->claim_inode) {
+        l->settlement->stale_binding = 1;
+        return fail(ESTALE);
+    }
+    return 0;
+}
+
+static int read_enrollment(ptg_lease *l) {
+    l->dirfd = open(STATE_DIR, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    struct stat held;
+    if (l->dirfd < 0 || own_fd(l->dirfd, 1, NULL) != 0) return -1;
+    l->lockfd = openat(l->dirfd, ENROLLMENT, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
+    if (l->lockfd < 0 || own_fd(l->lockfd, 0, &held) != 0 ||
+        flock(l->lockfd, LOCK_EX | LOCK_NB) != 0) return -1;
+    return read_ids(l->lockfd, &held, &l->uid, &l->gid);
 }
 
 static int directory_check(const ptg_lease *l) {
@@ -387,11 +430,37 @@ static int initial_census(const ptg_lease *l, uint64_t end) {
     return fail(err);
 }
 
+/* After enrollment the supervisor still needs the claim, one custodian
+ * trigger, a gate for each backup child and both ends of the launch pair.
+ * Refuse a known shortfall before creating persistent quarantine. This is
+ * a preflight only: allocation, isolation and exact wait checks still apply. */
+static int descriptor_capacity(void) {
+    enum { needed = 1 + 1 + (PTG_MAC_LIMIT + 1) + 2 };
+    struct proc_fdinfo list[FD_CAP];
+    struct rlimit limit;
+    if (getrlimit(RLIMIT_NOFILE, &limit)) return -1;
+    errno = 0;
+    int bytes = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, list, sizeof list);
+    if (bytes <= 0 || (size_t)bytes >= sizeof list ||
+        (size_t)bytes % sizeof list[0]) return fail(errno ? errno : EOVERFLOW);
+    size_t count = (size_t)bytes / sizeof list[0];
+    if (count > FD_CAP - needed) return fail(EOVERFLOW);
+    /* A limit can have been lowered below a sparse, inherited descriptor.
+     * Such an entry takes up list space but no allocatable slot. */
+    rlim_t used = 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (list[i].proc_fd < 0) return fail(EPROTO);
+        if ((rlim_t)list[i].proc_fd < limit.rlim_cur) ++used;
+    }
+    if (used > limit.rlim_cur || limit.rlim_cur - used < needed) return fail(EMFILE);
+    return 0;
+}
+
 static int take_claim(ptg_lease *l) {
     int fd = openat(l->dirfd, CLAIM, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0) return -1;
     const char msg[] = "Unconfirmed lease. Do not reuse until independently reconciled.\n";
-    int bad = own_fd(fd, 0) != 0 ||
+    int bad = own_fd(fd, 0, NULL) != 0 ||
               write(fd, msg, sizeof msg - 1) != (ssize_t)(sizeof msg - 1) ||
               fsync(fd) != 0 || fsync(l->dirfd) != 0;
     struct stat st;
@@ -650,14 +719,22 @@ static int witness(rlim_t m, uint64_t end) {
     return successful_wait(&probe, end);
 }
 
+/* A holder may shorten the shared deadline while a census, signal
+ * bracket or witness is in progress. Revalidate before the next operation
+ * and after the exact probe wait before accepting a positive result. */
+static int within_settlement(const ptg_lease *l, uint64_t *end) {
+    const uint64_t stop = cutoff(l);
+    if (stop < *end) *end = stop;
+    return before(*end);
+}
+
 static int verify_drained(const ptg_lease *l, uint64_t end, int rescue) {
     int bad = 0;
     if (enter_uid(l, PTG_MAC_LIMIT + 2) != 0) return -1;
-    while (before(end) == 0) {
-        uint64_t stop = cutoff(l);
-        if (stop < end) end = stop;
+    while (within_settlement(l, &end) == 0) {
         int pass = sweep(l, end);
         if (pass < 0) bad = 1; /* Permanent failures are sticky. */
+        if (within_settlement(l, &end)) return -1;
         if (rescue || pass == RESAMPLE) {
             /* Require a fresh complete sweep before the fork witness.
              * A rescue never has custody to certify a receipt. */
@@ -665,7 +742,10 @@ static int verify_drained(const ptg_lease *l, uint64_t end, int rescue) {
             continue;
         }
         int result = witness(PTG_MAC_LIMIT, end);
-        if (result == 0) return bad ? fail(EIO) : 0;
+        if (result == 0) {
+            if (within_settlement(l, &end)) return -1;
+            return bad ? fail(EIO) : 0;
+        }
         if (result < 0) bad = 1;
         pause_briefly();
     }
@@ -782,12 +862,27 @@ int ptg_lease_confirm_stub(const ptg_lease *l, pid_t child, uint64_t end) {
     if (a.kp_proc.p_starttime.tv_sec != b.kp_proc.p_starttime.tv_sec ||
         a.kp_proc.p_starttime.tv_usec != b.kp_proc.p_starttime.tv_usec)
         return fail(ESTALE);
+    if (before(end) || claim_current(l)) return -1;
     return before(end);
 }
 
 static void empty_bank(ptg_reserves *r) {
     memset(r, 0, sizeof *r);
     for (int i = 0; i <= PTG_MAC_LIMIT; ++i) r->gate[i] = -1;
+}
+
+/* A rescue can be the only sweep left. Use spare time for fresh passes
+ * after transient pressure, leaving up to 250 ms for the holder to reap.
+ * Never shorten the previous 1.5 s allowance or extend either cutoff. */
+static uint64_t sweep_end(uint64_t start, uint64_t hard_end, int rescue) {
+    if (start >= hard_end) return 0;
+    uint64_t budget = hard_end - start;
+    if (budget > CLEANUP_NS) budget = CLEANUP_NS;
+    if (rescue && budget > 1500 * NS_PER_MS) {
+        uint64_t spare = budget - 1500 * NS_PER_MS;
+        budget -= spare < 250 * NS_PER_MS ? spare : 250 * NS_PER_MS;
+    }
+    return start + budget;
 }
 
 /* The verifier occupies the final slot and never changes identity until
@@ -800,10 +895,8 @@ static int parked(const ptg_lease *l, int fd, int verifier, int slot, uint64_t h
     if (cmd != 'D' && !(verifier && cmd == 'E')) return cmd == 'C' ? 0 : -1;
     uint64_t stop = cutoff(l);
     if (stop < hard_end) hard_end = stop;
-    uint64_t start = now_ns();
-    if (start >= hard_end) return fail(ETIMEDOUT);
-    uint64_t budget = cmd == 'E' ? 1500 * NS_PER_MS : CLEANUP_NS;
-    uint64_t end = hard_end - start < budget ? hard_end : start + budget;
+    uint64_t end = sweep_end(now_ns(), hard_end, cmd == 'E');
+    if (!end) return fail(ETIMEDOUT);
     if (arm_until(end)) return -1;
     if (!verifier) return enter_uid(l, PTG_MAC_LIMIT);
     return verify_drained(l, end, cmd == 'E');
@@ -920,6 +1013,14 @@ static int watch_scope(const ptg_lease *l, int queue, pid_t supervisor, uint64_t
     return ptg_arm_custody_owners(l, queue, supervisor, pid, deadline);
 }
 
+/* Neither a seal nor NOTE_EXIT stands in for D. Require the real
+ * command from the original live supervisor after a successful sweep.
+ * No bank argument here: a seal cannot wake this second read. */
+static int confirm_wake(const ptg_lease *l, int fd, pid_t supervisor, uint64_t end, int rc) {
+    return rc == 0 && receive_watched(fd, end, l, NULL, supervisor, 0, -1) == 'D' &&
+        getppid() == supervisor && !root_live(supervisor, 0) && !within_settlement(l, &end);
+}
+
 /* The independent custodian remains root, performs no signaling, and
  * never owns a payload descriptor. EOF from the supervisor or loss of the
  * wall-clock budget triggers the same action as an explicit request. */
@@ -971,13 +1072,7 @@ static int custody(const ptg_lease *l, int fd, uint64_t deadline, pid_t supervis
      * EOF still drives the full sweep but cannot certify the result. */
     if (!authorized && !pending) (void)send_byte(fd, '!');
     int rc = activate(&r, end, NULL, NULL, fd);
-    /* Neither a seal nor NOTE_EXIT stands in for D. Require the real
-     * command from the original live supervisor after a successful sweep.
-     * No bank argument here: a seal cannot wake this second read. */
-    if (pending && rc == 0) {
-        authorized = receive_watched(fd, end, l, NULL, supervisor, 0, -1) == 'D' &&
-            getppid() == supervisor && !root_live(supervisor, 0) && !before(cutoff(l));
-    }
+    if (pending) authorized = confirm_wake(l, fd, supervisor, end, rc);
     return authorized ? rc : -1;
 }
 
@@ -1046,12 +1141,14 @@ int ptg_lease_open(ptg_lease *l, uint64_t end, const struct ptg_mac_owner *owner
     atomic_init(&l->settlement->cutoff, end + CLEANUP_NS);
     atomic_init(&l->settlement->sealed, 0);
     atomic_init(&l->settlement->primary_pid, 0);
+    l->settlement->stale_binding = 0;
     for (int i = 0; i < 2; ++i) atomic_init(&l->verifiers[i].ready, 0);
 
     /* Verify exclusive identity before any helper can sweep. Only a gated
      * payload may be created after this function successfully returns. */
     if (read_enrollment(l) == 0 && check_unused_ids(l, end) == 0 &&
-        initial_census(l, end) == 0 && take_claim(l) == 0 &&
+        initial_census(l, end) == 0 && descriptor_capacity() == 0 &&
+        enrollment_current(l) == 0 && before(end) == 0 && take_claim(l) == 0 &&
         count_check(l, end, 0) == 0 && check_signal_path(l, end) == 0 &&
         spawn_custodian(l, end) == 0 && stage(&l->backup, l, 1, end, 0) == 0 &&
         confirm_verifiers(l) == 0 && before(end) == 0) return 0;
@@ -1123,11 +1220,7 @@ int ptg_lease_drain(ptg_lease *l, uint64_t end, pid_t *primary, int *status) {
     /* Only the supervisor can release. Lost supervisor, stale identity,
      * failed hold, missing wait, or an inconclusive witness leaves CLAIM. */
     if (count_check(l, end, 0) || initial_census(l, end) || before(end)) return -1;
-    struct stat named;
-    if (own_fd(l->claimfd, 0) ||
-        fstatat(l->dirfd, CLAIM, &named, AT_SYMLINK_NOFOLLOW) != 0 ||
-        named.st_dev != l->claim_device || named.st_ino != l->claim_inode)
-        return fail(ESTALE);
+    if (claim_current(l)) return -1;
     /* Successful unlink commits the verified release. A subsequent late
      * or failed clock read still prevents reporting a timely result. */
     if (before(end) || unlinkat(l->dirfd, CLAIM, 0) != 0) return -1;

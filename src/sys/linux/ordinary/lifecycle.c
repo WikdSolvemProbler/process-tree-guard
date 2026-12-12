@@ -1215,11 +1215,43 @@ static void limit_rescue(struct ptg220_intake *h, uint64_t *cutoff) {
         (void)ptg220_tighten_terminal_timer(h->terminal, *cutoff);
 }
 
-static int rescue_stop(const struct ptg220_leaf *leaf, uint64_t cutoff) {
-    const int stop = ptg220_leaf_kill(leaf);
-    if (stop == -EINTR || stop == -EAGAIN || stop == -ENOMEM) {
+static int transient_stop_error(int status) {
+    return status == -EINTR || status == -EAGAIN || status == -ENOMEM;
+}
+
+/* H has already vetoed success. Keep the immediate retry, then let a
+ * transient resource shortage clear. Spend at most the first half of
+ * the remaining window scheduling retries. Use the idle inspection fd
+ * so the join timer still bounds the later populated check without P. */
+static int rescue_stop(struct ptg220_intake *h, uint64_t *cutoff) {
+    int stop = ptg220_leaf_kill(&h->rescue);
+    if (!transient_stop_error(stop)) return stop;
+    /* The first write itself can stall across publication of C. */
+    limit_rescue(h, cutoff);
+    uint64_t first;
+    if (ptg220_boottime(&first) < 0 || first >= *cutoff) return stop;
+    stop = ptg220_leaf_kill(&h->rescue);
+    while (transient_stop_error(stop)) {
+        limit_rescue(h, cutoff);
+        if (*cutoff <= first) break;
+        const uint64_t end = first + (*cutoff - first) / 2;
         uint64_t now;
-        if (ptg220_boottime(&now) == 0 && now < cutoff) return ptg220_leaf_kill(leaf);
+        if (ptg220_boottime(&now) < 0 || now < first || now >= end ||
+            end - now <= PTG220_INSPECTION_NS) break;
+        const uint64_t wake = now + PTG220_INSPECTION_NS;
+        if (ptg220_rearm_deadline_fd(h->inspection, wake) < 0) break;
+        struct pollfd delay = {.fd = h->inspection, .events = POLLIN};
+        int ready;
+        do {
+            ready = ptg220_poll(&delay, 1, 1);
+            if (ready == -EINTR && (ptg220_boottime(&now) < 0 || now >= end)) return stop;
+        } while (ready == -EINTR);
+        if (ready != 1 || delay.revents != POLLIN) break;
+        /* A controller may have published an earlier stop while H slept. */
+        limit_rescue(h, cutoff);
+        if (*cutoff <= first || ptg220_boottime(&now) < 0 || now < wake ||
+            now >= first + (*cutoff - first) / 2) break;
+        stop = ptg220_leaf_kill(&h->rescue);
     }
     return stop;
 }
@@ -1247,7 +1279,7 @@ void ptg220_intake_abort(struct ptg220_intake *h, uint64_t *cutoff) {
         return;
     }
     const int retired = atomic_load_explicit(&h->scope->finished, memory_order_acquire);
-    if (retired || rescue_stop(&h->rescue, *cutoff) == 0) {
+    if (retired || rescue_stop(h, cutoff) == 0) {
         /* A failed write alone never releases the other kill authorities. */
         (void)ptg220_signal_original(h->reaper.pidfd);
         (void)ptg220_signal_original(h->watchdog.pidfd);
@@ -1259,15 +1291,23 @@ void ptg220_intake_abort(struct ptg220_intake *h, uint64_t *cutoff) {
  * Only terminal original W and R transfer exclusive removal authority to H.
  * A is still the final subreaper, and recovery can never certify success. */
 void ptg220_intake_recover(struct ptg220_intake *h, uint64_t cutoff) {
-    if (h->rescue.kill < 0 || ptg220_pidfd_terminal(h->watchdog.pidfd) != 1 ||
-        wait_creator_terminal(h->reaper.pidfd, cutoff, h->join_timer) < 0 ||
+    if (h->rescue.kill < 0 || ptg220_pidfd_terminal(h->watchdog.pidfd) != 1) return;
+    limit_rescue(h, &cutoff);
+    const uint64_t join_end = cutoff;
+    if (wait_creator_terminal(h->reaper.pidfd, cutoff, h->join_timer) < 0 ||
         atomic_load_explicit(&h->scope->finished, memory_order_acquire)) return;
+    /* Either controller could have published C before its final exit. */
+    limit_rescue(h, &cutoff);
+    uint64_t now;
+    if (ptg220_boottime(&now) < 0 || now >= cutoff) return;
     /* Fence a clone already in progress when H first sealed the gate. */
-    (void)rescue_stop(&h->rescue, cutoff);
-    if (h->payload.pidfd >= 0 &&
-        wait_creator_terminal(h->payload.pidfd, cutoff, h->join_timer) < 0) return;
+    (void)rescue_stop(h, &cutoff);
+    if (h->payload.pidfd >= 0) {
+        if (wait_creator_terminal(h->payload.pidfd, cutoff, h->join_timer) < 0) return;
+    } else if (cutoff < join_end && ptg220_rearm_deadline_fd(h->join_timer, cutoff) < 0) {
+        return;
+    }
     for (;;) {
-        uint64_t now;
         if (ptg220_boottime(&now) < 0 || now >= cutoff) return;
         const int populated = ptg220_leaf_populated(&h->rescue);
         if (populated < 0) return;

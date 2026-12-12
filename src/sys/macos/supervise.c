@@ -240,7 +240,12 @@ static int monitor(struct run *r, int gate) {
                     /* A later seal cannot change this observation. */
                     exit_observed_open = ptg_lease_exit_before_drain(&r->lease);
                 }
-            } else if (event->filter == EVFILT_PROC && (event->fflags & NOTE_EXIT)) {
+            } else if (event->filter == EVFILT_PROC) {
+                if (event->fflags != NOTE_EXIT) return UNCONFIRMED;
+                size_t owner = 0;
+                while (owner < r->count && (uintptr_t)r->owners[owner].pid != event->ident)
+                    ++owner;
+                if (owner == r->count) return UNCONFIRMED;
                 owner_gone = 1;
             } else if (event->filter == EVFILT_READ && event->ident == (uintptr_t)gate) {
                 ready = 1;
