@@ -47,7 +47,8 @@ static int notify(int channel, const struct ptg220_helper_startup *start,
 
 static int next_event(const struct ptg220_helper_startup *start, int channel,
                       int actor_fd, int block) {
-    if (start->owner_count > PTG_OWNER_WATCH_MAX || start->deadline < 0) return -EPROTO;
+    if (start->owner_count < PTG_OWNER_WATCH_MIN ||
+        start->owner_count > PTG_OWNER_WATCH_MAX || start->deadline < 0) return -EPROTO;
     struct pollfd fds[PTG_OWNER_WATCH_MAX + 3];
     for (unsigned int i = 0; i < start->owner_count; ++i) {
         fds[i] = (struct pollfd){.fd = start->owners[i], .events = POLLIN};

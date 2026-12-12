@@ -28,6 +28,22 @@ On `Unconfirmed`, retain independent supervision until the original helpers
 and descendants have exited and the caller has recovered child-wait custody.
 An empty cgroup alone cannot establish those facts.
 
+The first parent sample precedes the procfs reads. A changed parent invalidates
+capture. No observation can reconstruct an owner lost before its first sample.
+Once the watchdog holds the original payload pidfd, a deadline wake triggers a
+zero-time check of owners, reaper and payload. Invalid evidence or a lost reaper
+prevents success. Otherwise an observed owner exit takes precedence over a
+pending payload exit, which takes precedence over the timer. The first committed
+stop still wins. Simultaneous readiness does not prove the order of events
+while both controllers were off CPU.
+
+[Settlement](ordinary/caller.c) checks the projected wait results against the
+original records, including the payload identity, terminal status, final child
+exhaustion and ordering of cleanup. A contradictory record or failed required
+kill remains unconfirmed, even after later removal. The [focused checks](../../../tests/linux/ordinary/check_scope.c)
+cover conflicting records and readiness. Native qualification still needs a
+delayed reaper across expiry and a concurrent watchdog kill during removal.
+
 ## Separate service
 
 The [client](client.rs) submits a request to the [service](root_main.rs).

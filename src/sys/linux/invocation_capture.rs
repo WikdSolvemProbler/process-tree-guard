@@ -113,11 +113,18 @@ impl OriginalInvocation {
         let duration=requested_ns(seconds)?;
         let captured_ns=clock()?;
         let deadline_ns=captured_ns.checked_add(duration).ok_or(InvocationError::InvalidTime)?;
+        // Bracket the /proc reads. Reparenting during capture must not
+        // silently enroll the adopter as the original manual/auto owner.
+        unsafe extern "C" { fn getppid()->c_int; }
+        // SAFETY: getppid takes no arguments and only reads caller identity.
+        let parent=unsafe { getppid() };
+        if parent<=0 {return Err(InvocationError::OwnerLost);}
         let umask=calling_umask().map_err(InvocationError::Kernel)?;
         let requester=std::process::id();
         let captured_namespaces=namespaces(requester)?;
         let first=kernel(native::pidfd_for(requester as c_int))?;
         let first_identity=process_identity(&first,requester)?;
+        if first_identity.ppid!=parent as u32 {return Err(InvocationError::OwnerLost);}
         let mut pidfds=vec![first];let mut identities=vec![first_identity];
         let mut next=first_identity.ppid;
         loop {
