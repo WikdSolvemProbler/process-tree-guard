@@ -13,6 +13,9 @@
 #         targets natively, then rebuild the programs without test features for upload.
 # minimum-rust: the same check with the toolchain named by rust-version in Cargo.toml.
 #               Also builds the opt-in Linux programs and runs the client tests natively.
+# package-windows: stages the two Windows ZIPs and SHA256SUMS from both builds.
+# test-installer: installs the staged assets with install.ps1 on Windows, runs a guarded
+#         command from the installation, and removes it with uninstall.ps1.
 #
 # Interactive desktop-prompt checks remain opt-in. CONTRIBUTING.md describes the
 # Windows and Git Bash setup for running the tests locally.
@@ -514,7 +517,7 @@ jobs:
       BUILD_RUN: ${{ inputs.build_run }}
       BASELINE_RUN: ${{ inputs.baseline_run }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Identify the tested revision
@@ -558,13 +561,13 @@ jobs:
             "baseline_sha=$($base.head_sha)" >> $env:GITHUB_OUTPUT
           }
       - name: Check out the matching headless workload
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.subject.outputs.sha }}
           path: workload-source
           persist-credentials: false
       - name: Download the feature-free shipping programs
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: process-tree-guard-${{ env.TARGET }}
           run-id: ${{ inputs.build_run }}
@@ -572,7 +575,7 @@ jobs:
           path: shipping
       - name: Download the shipping programs from main
         if: inputs.baseline_run != ''
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: process-tree-guard-${{ env.TARGET }}
           run-id: ${{ inputs.baseline_run }}
@@ -639,7 +642,7 @@ jobs:
           exit $LASTEXITCODE
       - name: Preserve measured slots and failures
         if: always() && steps.measure.outcome != 'skipped'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-release-speed-${{ matrix.arch }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/windows-speed
@@ -679,3 +682,32 @@ jobs:
           path: ${{ runner.temp }}/ptg-windows-release/
           if-no-files-found: error
           retention-days: 30
+
+  test-installer:
+    name: Install, run and uninstall the staged release
+    needs: package-windows
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out the tested revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Download the staged release assets
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: process-tree-guard-windows-release-assets
+          path: ${{ runner.temp }}/ptg-windows-release
+
+      # The runner's user account is discarded with the runner, so the test also
+      # checks the user PATH and the registry key of the guard.
+      - name: Install, run a guarded command and uninstall
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $shell = (Get-Command pwsh.exe -CommandType Application).Source
+          $assets = Join-Path $env:RUNNER_TEMP 'ptg-windows-release'
+          python -I -S -B tests/campaign/windows_slot_job.py --run 240 $shell -NoLogo -NoProfile -NonInteractive -File .github/scripts/test-installer.ps1 -Assets $assets -EditUserState
+          exit $LASTEXITCODE

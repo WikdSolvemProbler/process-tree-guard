@@ -7,8 +7,9 @@
 /.github/scripts/package-linux-separate-service.sh text eol=lf
 /src/sys/linux/ordinary/* text eol=lf
 /POLICY.md text eol=lf
-# The downloadable Windows installer is stored with CRLF line endings.
+# The downloadable Windows installer and uninstaller are stored with CRLF line endings.
 /install.ps1 -text whitespace=cr-at-eol
+/uninstall.ps1 -text whitespace=cr-at-eol
 tests/support/linux_fixture_io.py -text
 tests/support/test_linux_fixture_io.py -text
 # Preserve the exact existing owner-loss consumer source.
