@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Peter Shiller
+
+#ifndef PTG_MACOS_LEASE_H
+#define PTG_MACOS_LEASE_H
+
+#include <stddef.h>
+#include <stdint.h>
+#include <sys/types.h>
+
+/* Research only. Requires an exclusive, externally credential-confined
+ * account namespace. This cap changes workload behavior. */
+#define PTG_MAC_LIMIT 8
+
+typedef struct ptg_reserves {
+    pid_t child[PTG_MAC_LIMIT + 1];
+    int gate[PTG_MAC_LIMIT + 1];
+} ptg_reserves;
+
+typedef struct ptg_lease {
+    uid_t uid;
+    gid_t gid;
+    int dirfd, lockfd, claimfd;
+    dev_t claim_device;
+    ino_t claim_inode;
+    pid_t custodian;
+    int trigger;
+    int claimed;
+    ptg_reserves backup;
+    struct ptg_verifier *verifiers;
+} ptg_lease;
+
+/* Single-threaded root supervisor, valid stdio, normal SIGCHLD disposition.
+ * Deadlines are absolute CLOCK_MONOTONIC nanoseconds. Failed open self-closes.
+ * All int functions return zero or -1 with errno. */
+int ptg_lease_open(ptg_lease *lease, uint64_t until_ns);
+
+/* Trusted, forked payload stub only. Drop before processing any caller input.
+ * Closes internal lease descriptors, sets both NPROC limits and changes IDs. */
+int ptg_lease_drop(const ptg_lease *lease);
+/* While the direct child is blocked waiting for GO, bracket its UID charge. */
+int ptg_lease_confirm_stub(const ptg_lease *lease, pid_t child, uint64_t until_ns);
+/* Watch readability or EOF. After successful open, either signals a stop. */
+int ptg_lease_watch_fd(const ptg_lease *lease);
+int ptg_lease_close_except(const int *keep, size_t n);
+
+/* On entry *primary is the supervisor's unreaped child, or zero if already
+ * waited or never created. On reap, save status and set *primary to zero.
+ * Call exactly once after successful open, even if payload setup failed. */
+int ptg_lease_drain(ptg_lease *lease, uint64_t until_ns,
+                    pid_t *primary, int *status);
+
+/* Close descriptors. Never clears a quarantine. */
+void ptg_lease_close(ptg_lease *lease);
+
+#endif

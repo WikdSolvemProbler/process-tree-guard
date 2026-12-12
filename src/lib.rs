@@ -11,7 +11,8 @@
 //! A platform mechanism is a capability that only one operating
 //! system provides, stated in that system's own terms.
 //!
-//! The shape has one backend module: `sys/windows.rs`.
+//! The Windows backend is in `sys/windows.rs`. Enrolled Linux and experimental
+//! macOS commands are available only through explicit build features.
 //! Reach is judged file by file: a file reaches a platform
 //! mechanism when its code uses a declaration, or uses a thing
 //! that itself uses a declaration in one step.
@@ -39,7 +40,8 @@ mod sys;
 
 #[cfg(windows)]
 mod auth;
-#[cfg(windows)]
+#[cfg(any(windows, ptg_linux_ordinary_build, ptg_macos_build))]
+#[cfg_attr(not(windows), allow(dead_code))]
 mod base64;
 #[cfg(windows)]
 mod cli;
@@ -142,7 +144,7 @@ pub(crate) fn file_name_of(image: &str) -> &str {
 #[path = "../tests/support/quiet_command.rs"]
 mod quiet_command;
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 pub(crate) mod test_temp {
     use std::path::PathBuf;
 
@@ -202,12 +204,17 @@ pub use extend::{Grant, CHANNEL_VARIABLE, DEFAULT_MAX_EXTENSION};
 pub(crate) use dispatch::{entry_contain, entry_deadline, entry_full, entry_gate};
 use std::fmt;
 
-#[cfg(any(windows, all(target_os = "linux", target_arch = "x86_64", target_env = "gnu", ptg_linux_ordinary_build)))]
+#[cfg(any(windows, ptg_linux_ordinary_build, ptg_macos_build))]
 mod deadline;
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu", ptg_linux_ordinary_build))]
+#[cfg(ptg_linux_ordinary_build)]
 pub use sys::ordinary_linux;
-#[cfg(any(windows, all(target_os = "linux", target_arch = "x86_64", target_env = "gnu", ptg_linux_ordinary_build)))]
+
+#[cfg(any(ptg_linux_ordinary_build, ptg_macos_build))]
+mod unix_cli;
+#[cfg(any(ptg_linux_ordinary_build, ptg_macos_build))]
+pub use unix_cli::cli_exit;
+#[cfg(any(windows, ptg_linux_ordinary_build, ptg_macos_build))]
 pub use deadline::MAX_SECONDS;
 
 /// The exit code of a run whose deadline passed: the run's own result

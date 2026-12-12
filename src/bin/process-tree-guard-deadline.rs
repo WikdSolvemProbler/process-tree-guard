@@ -7,7 +7,10 @@
 
 fn main() {
     #[cfg(ptg_linux_separate_service_build)]
-    compile_error!("process-tree-guard-deadline is a Windows-only executable. Run `cargo install-linux-service` from the Linux source tree to install its four supported executables.");
-    #[cfg(not(ptg_linux_separate_service_build))]
+    compile_error!("process-tree-guard-deadline is unavailable with linux-separate-service. Run `cargo install-linux-service` from the Linux source tree to install its four supported executables.");
+    #[cfg(windows)]
     process_tree_guard::cli_exit(process_tree_guard::Role::Deadline);
+    #[cfg(any(ptg_linux_ordinary_build, ptg_macos_build))]
+    // SAFETY: this executable enters the guard immediately on its sole thread.
+    unsafe { process_tree_guard::cli_exit(process_tree_guard::Role::Deadline) }
 }

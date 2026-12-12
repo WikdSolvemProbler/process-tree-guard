@@ -322,12 +322,51 @@ fn build_linux_ordinary() {
     println!("cargo:rustc-link-search=native={}", directive_path(&out));
 }
 
+fn build_macos() {
+    let target = env::var("TARGET").expect("TARGET");
+    assert!(matches!(target.as_str(), "x86_64-apple-darwin" | "aarch64-apple-darwin")
+        && env::var("HOST").expect("HOST") == target,
+        "macos-experimental requires a native Intel or Apple Silicon macOS host");
+    let out = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR"));
+    let archive = out.join("libptg_macos.a");
+    let mut objects = Vec::new();
+    println!("cargo:rerun-if-changed=src/sys/macos/lease.h");
+    for name in ["lease", "supervise"] {
+        let source = format!("src/sys/macos/{name}.c");
+        let object = out.join(format!("{name}.o"));
+        println!("cargo:rerun-if-changed={source}");
+        let status = std::process::Command::new("/usr/bin/xcrun")
+            .args(["--sdk", "macosx", "clang", "-std=c11", "-O2", "-Wall", "-Wextra",
+                   "-Werror", "-fstack-protector-strong", "-c", &source, "-o"])
+            .arg(&object).status().expect("start Apple Clang");
+        assert!(status.success(), "macOS compilation failed for {source}");
+        objects.push(object);
+    }
+    let status = std::process::Command::new("/usr/bin/xcrun")
+        .args(["--sdk", "macosx", "libtool", "-static", "-o"])
+        .arg(&archive).args(&objects).status().expect("start Apple libtool");
+    assert!(status.success(), "macOS archive failed");
+    println!("cargo:rustc-link-search=native={}", directive_path(&out));
+    println!("cargo:rustc-link-lib=static=ptg_macos");
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rustc-check-cfg=cfg(ptg_linux_separate_service_build)");
     let is_windows = env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows");
     println!("cargo:rustc-check-cfg=cfg(ptg_linux_ordinary_build)");
+    println!("cargo:rustc-check-cfg=cfg(ptg_macos_build)");
+    if !is_windows && env::var_os("CARGO_FEATURE_MACOS_EXPERIMENTAL").is_some() {
+        assert!(env::var_os("CARGO_FEATURE_LINUX_ORDINARY_LIBRARY").is_none()
+            && env::var_os("CARGO_FEATURE_LINUX_SEPARATE_SERVICE").is_none(),
+            "select exactly one Unix backend");
+        build_macos();
+        println!("cargo:rustc-cfg=ptg_macos_build");
+        return;
+    }
     if !is_windows && env::var_os("CARGO_FEATURE_LINUX_ORDINARY_LIBRARY").is_some() {
+        assert!(env::var_os("CARGO_FEATURE_LINUX_SEPARATE_SERVICE").is_none(),
+            "select one Linux execution context per build");
         build_linux_ordinary();
         println!("cargo:rustc-cfg=ptg_linux_ordinary_build");
     }

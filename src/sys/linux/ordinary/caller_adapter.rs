@@ -54,7 +54,7 @@ const _: () = assert!(crate::deadline::MAX_SECONDS == 86_400.0);
 
 impl NativeResult {
     fn decode(&self, code: c_int) -> OrdinaryOutcome {
-        const EPROTO: c_int = 71; // x86-64 GNU/Linux
+        const EPROTO: c_int = 71; // x86-64 and AArch64 GNU/Linux
         const NOT_STARTED: c_int = 6; // Local ptg220_run outcome, never a helper message.
         if code != 0 {
             if self.guard_errno <= 0 || self.guard_errno.checked_neg() != Some(code) {
@@ -102,14 +102,55 @@ unsafe extern "C" {
     ) -> c_int;
 }
 
+/// Resolve only the CLI's program operand. All lookups happen after the
+/// original clock and owner capture, before its final revalidation.
+fn cli_program(name: &OsStr, invocation: &OriginalInvocation) -> Result<std::path::PathBuf, String> {
+    use std::path::Path;
+    let path = Path::new(name);
+    let absolute = |p: &Path| -> Result<std::path::PathBuf, String> {
+        if p.is_absolute() { return Ok(p.to_owned()); }
+        std::env::current_dir().map(|cwd| cwd.join(p)).map_err(|e| e.to_string())
+    };
+    if name.as_bytes().contains(&b'/') {
+        return absolute(path);
+    }
+    let search = std::env::var_os("PATH").ok_or("caller PATH is missing")?;
+    for dir in std::env::split_paths(&search) {
+        // Charge lookup to this invocation, including failed PATH entries.
+        invocation.revalidate().map_err(|e| format!("{e:?}"))?;
+        let candidate = absolute(&dir)?.join(name);
+        if !candidate.is_file() {
+            continue;
+        }
+        unsafe extern "C" {
+            fn access(path: *const c_char, mode: c_int) -> c_int;
+        }
+        let bytes = CString::new(candidate.as_os_str().as_bytes()).map_err(|e| e.to_string())?;
+        // Real caller privileges. The native exec still decides executability.
+        if unsafe { access(bytes.as_ptr(), 1) } == 0 {
+            return Ok(candidate);
+        }
+    }
+    Err("program was not found in caller PATH".into())
+}
+
 pub(super) fn run_ordinary(
-    resolved_program: &OsStr,
+    program: &OsStr,
     argv: &[OsString],
     seconds: f64,
     mode: OwnerMode,
 ) -> Result<OrdinaryRun, String> {
     let invocation = OriginalInvocation::capture(mode, seconds).map_err(|e| format!("{e:?}"))?;
-    let path = CString::new(resolved_program.as_bytes()).map_err(|e| e.to_string())?;
+    let resolved;
+    let program = if std::path::Path::new(program).is_absolute() {
+        program
+    } else {
+        let lookup = cli_program(program, &invocation);
+        invocation.revalidate().map_err(|e| format!("{e:?}"))?;
+        resolved = lookup?;
+        resolved.as_os_str()
+    };
+    let path = CString::new(program.as_bytes()).map_err(|e| e.to_string())?;
     if argv.is_empty() {
         return Err("ordinary Linux requires argv[0]".into());
     }

@@ -66,8 +66,17 @@ export PTG_ORDINARY_CC="$cc" PTG_ORDINARY_AR="$ar"
 unset CARGO_ENCODED_RUSTFLAGS
 export RUSTFLAGS="${rust_flags[*]}"
 
-"$cargo" build --release --locked --offline --target "$target" --features linux-ordinary-library --lib \
+"$cargo" build --release --locked --offline --target "$target" --features linux-ordinary-library --lib --bin process-tree-guard --bin ptg --bin process-tree-guard-deadline \
     --message-format=json-render-diagnostics > "$out/CARGO-BUILD.jsonl"
+for cli in process-tree-guard ptg process-tree-guard-deadline; do
+    binary="$release_target/$target/release/$cli"
+    "$binary" --help > "$out/$cli.help"
+    grep -Fq -- '--timeout SECONDS -- PROGRAM' "$out/$cli.help"
+    code=0
+    "$binary" --timeout 0 -- /bin/true 2> "$out/$cli.err" || code=$?
+    [[ $code -eq 125 ]]
+    grep -Fxq 'PROCESS_GUARD_ERROR: expected a finite timeout in (0, 86400] seconds' "$out/$cli.err"
+done
 selection=$(jq -ers --arg manifest "$(realpath -e Cargo.toml)" '
     def single($label):
         if length == 1 then .[0] else error("expected exactly one " + $label) end;

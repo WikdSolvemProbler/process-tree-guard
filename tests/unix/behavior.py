@@ -1,0 +1,466 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Peter Shiller
+"""Opt-in acceptance tests for an independently supervised, disposable lab only.
+
+Run this entire driver under a separate, finite whole-tree deadline that survives
+owner exit and setsid (for example, an externally enforced guest shutdown).
+The acknowledgement is an operator assertion. This driver cannot verify the
+external boundary. A shell timeout or a process group alone is insufficient.
+
+Use Python 3.10+ with -I -B. Supply --guard /absolute/path/to/ptg and
+--independently-supervised. Select either --lab linux-enrolled as the enrolled
+nonroot caller, or --lab macos-leased --leased-uid NUMBER as root inside the
+externally credential-confined lab. The number must match the provisioned UID.
+On macOS use trusted executables and a Python installation readable and
+executable by the leased account. No workload reads this driver from disk.
+The direct-parent-loss case also requires Linux pidfd waits and child
+subreaping, or macOS permission to observe the CLI's kqueue exit status.
+No test installs a helper, changes policy, or clears quarantine.
+"""
+
+import argparse
+import base64
+import errno
+from contextlib import ExitStack
+import json
+import os
+from pathlib import Path
+import re
+import select
+import signal
+import subprocess
+import sys
+from time import monotonic
+
+PYTHON = [sys.executable, "-I", "-B", "-S", "-X", "utf8", "-c"]
+ENV = {"PATH": "/usr/bin:/bin", "PROCESS_TREE_GUARD_AUTO_TIMEOUT": "15"}
+MAC_STATE = Path("/private/etc/process-tree-guard-macos")
+PIPES = dict(stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+             cwd="/", env=ENV, bufsize=0, close_fds=True)
+TIMEOUT = b"PROCESS_TIMEOUT"
+ERROR = b"PROCESS_GUARD_ERROR:"
+
+# Only standard streams cross the CLI. Bound the controlled workload itself
+# even on a broken guard. The external lab boundary still owns all processes.
+FIXTURE = r"""
+import json, os, signal, sys
+signal.pthread_sigmask(signal.SIG_UNBLOCK, (signal.SIGALRM, signal.SIGTERM))
+signal.signal(signal.SIGALRM, signal.SIG_DFL)
+signal.alarm(30)
+uid, mode = int(sys.argv[1]), sys.argv[2]
+if os.getuid() != uid or os.geteuid() != uid or not uid:
+    os._exit(88)
+if mode == "streams":
+    os.write(1, json.dumps(sys.argv[3:]).encode() + b"\n" + sys.stdin.buffer.read(1024))
+    os.write(2, b"fixture stderr\n")
+    os._exit(0)
+if mode == "signal":
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    os.kill(os.getpid(), signal.SIGTERM)
+    os._exit(89)
+if mode.isdecimal():
+    os.write(1, b"natural " + mode.encode() + b"\n")
+    os._exit(int(mode))
+# A waiting parent and a child in its own session. The driver alone holds
+# stdin's writer. Keep both processes alive until the driver has pinned them.
+read_end, write_end = os.pipe()
+parent = os.getpid()
+sync_r, sync_w = os.pipe()
+first = os.fork()
+if first == 0:
+    signal.alarm(30)  # fork does not inherit alarm timers
+    os.close(read_end)
+    os.close(sync_w)
+    os.setsid()
+    if mode == "parent":
+        # The session leader exits. Its own parent reaps it before allowing
+        # the surviving grandchild to report a changed parent and its SID.
+        if os.fork() != 0:
+            os._exit(0)
+        signal.alarm(30)
+        if os.read(sync_r, 1) != b"R":
+            os._exit(94)
+    os.close(sync_r)
+    os.write(1, f"READY {parent} {os.getpid()} {os.getsid(0)} {os.getppid()}\n".encode())
+    if os.read(0, 1) != b"G":
+        os._exit(90)
+    os.write(write_end, b"G")
+    os.close(write_end)
+else:
+    os.close(write_end)
+    os.close(sync_r)
+    if mode == "parent":
+        if os.waitpid(first, 0) != (first, 0):
+            os._exit(95)
+        os.write(sync_w, b"R")
+    os.close(sync_w)
+    if os.read(read_end, 1) != b"G":
+        os._exit(91)
+    os.close(read_end)
+    if mode in ("exit", "overlap"):
+        os._exit(23)
+    os.write(1, b"HOLDING\n")
+# EOF provides a fallback on test failure. On the success path the driver
+# checks native retirement before permitting EOF.
+os.read(0, 1)
+os._exit(92)
+"""
+
+# For Auto the direct parent stays alive to collect the CLI's actual status.
+# For Manual this actor is the direct parent and reports the CLI's PID.
+# Only this actor inherits the gate reader. EOF cancels on driver failure.
+ANCESTOR = r"""
+import os, signal, subprocess, sys
+signal.alarm(20)
+child = subprocess.Popen(sys.argv[3:], close_fds=True)
+if sys.argv[2] == "parent":
+    os.write(2, f"GUARD {child.pid}\n".encode())
+os._exit(0 if os.read(int(sys.argv[1]), 1) == b"X" else 93)
+"""
+WAITER = r"""
+import os, subprocess, sys
+guard = subprocess.Popen(sys.argv[1:], close_fds=True)
+code = guard.wait(timeout=23)
+os.write(1, f"RESULT {code}\n".encode())
+"""
+
+
+def require(condition, detail):
+    if not condition:
+        raise RuntimeError(detail)
+
+
+def enrollment(options):
+    guard = options.guard
+    require(guard.is_absolute() and guard.is_file() and os.access(guard, os.X_OK),
+            "supply a trusted absolute executable guard path")
+    require(os.path.isabs(sys.executable), "Python must have an absolute executable path")
+    require(os.getuid() == os.geteuid() and signal.getsignal(signal.SIGCHLD) == signal.SIG_DFL,
+            "use matching effective and real UIDs with default SIGCHLD")
+    if options.lab == "linux-enrolled":
+        require(sys.platform == "linux" and os.getuid() and options.leased_uid is None,
+                "Linux requires the enrolled nonroot caller and no leased UID")
+        require(hasattr(os, "pidfd_open") and hasattr(os, "P_PIDFD"),
+                "Python with pidfd_open and P_PIDFD is required")
+        record = Path("/proc/self/cgroup").read_bytes()
+        require(re.fullmatch(rb"0::(/[A-Za-z0-9_.-]+)+\n", record), "expected a non-root cgroup v2 domain")
+        policy = Path("/etc/process-tree-guard/ordinary-linux.v1").read_bytes()
+        expected = f"PTG-ORDINARY-LINUX-V1\nuid={os.getuid()}\ncgroup=".encode() + record[3:]
+        require(policy == expected, "driver UID and cgroup must match ordinary enrollment")
+        return [str(guard)], os.getuid()
+    require(sys.platform == "darwin" and os.getuid() == 0 and options.leased_uid is not None,
+            "macOS requires a root supervisor and an expected nonroot leased UID")
+    policy = (MAC_STATE / "enrollment").read_bytes()
+    match = re.fullmatch(rb"PTG_MACOS_EXPERIMENTAL_M8_V1 (6[0-4][0-9]{3}) 6[0-4][0-9]{3}\n", policy)
+    require(match and int(match[1]) == options.leased_uid, "unexpected macOS lease enrollment")
+    lease_released()
+    return [str(guard), "--leased-uid"], options.leased_uid
+
+
+def line(stream, until):
+    data = bytearray()
+    while len(data) < 128:
+        left = until - monotonic()
+        require(left > 0 and select.select([stream], [], [], left)[0], "fixture marker deadline")
+        byte = stream.read(1)
+        require(byte, f"unexpected EOF reading {data!r}")
+        if byte == b"\n":
+            return bytes(data)
+        data.extend(byte)
+    raise RuntimeError("oversized fixture marker")
+
+
+def enable_adoption():
+    # Dedicated Linux driver only, for the final direct-parent-loss case.
+    # The guard remains the nearer subreaper for its own descendants.
+    import ctypes
+    prctl = ctypes.CDLL(None).prctl
+    zeros = (ctypes.c_ulong(0),) * 3
+    flag = ctypes.c_int()
+    require(prctl(36, ctypes.c_ulong(1), *zeros) == 0 and
+            prctl(37, ctypes.byref(flag), *zeros) == 0 and flag.value == 1,
+            "could not enable and verify child subreaping")
+
+
+def direct_status(stack, pid):
+    """Pin the live CLI before releasing its parent and independently collect its status."""
+    require(pid > 1 and pid != os.getpid(), "invalid CLI PID")
+    if sys.platform == "linux":
+        fd = os.pidfd_open(pid)
+        stack.callback(os.close, fd)
+        require(not select.select([fd], [], [], 0)[0], "CLI already exiting")
+
+        def confirm(until):
+            left = until - monotonic()
+            require(left > 0 and select.select([fd], [], [], left)[0], "no adopted CLI exit")
+            result = os.waitid(os.P_PIDFD, fd, os.WEXITED | os.WNOHANG)
+            require(result and result.si_pid == pid and result.si_code == os.CLD_EXITED
+                    and result.si_status == 125, f"unexpected adopted CLI status {result!r}")
+    else:
+        # XNU bsd/sys/event.h. Python omits NOTE_EXITSTATUS on some versions.
+        flags = select.KQ_NOTE_EXIT | 0x04000000
+        queue = select.kqueue()
+        stack.callback(queue.close)
+        event = select.kevent(pid, filter=select.KQ_FILTER_PROC, fflags=flags,
+                              flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT)
+        require(not queue.control([event], 1, 0), "cannot watch live CLI status")
+
+        def confirm(until):
+            events = queue.control(None, 1, max(0, until - monotonic()))
+            require(len(events) == 1 and events[0].ident == pid and not events[0].flags & select.KQ_EV_ERROR
+                    and events[0].fflags & flags == flags and os.waitstatus_to_exitcode(events[0].data) == 125,
+                    f"unexpected CLI exit event {events!r}")
+    return confirm
+
+
+def observe(stack, pids, session, adopted_by, double_fork):
+    """Pin both live identities. No signals are delivered to observed PIDs."""
+    parent, child = pids
+    require(min(pids) > 1 and parent != child and os.getpid() not in pids, "invalid fixture PIDs")
+    require(os.getsid(child) == session and os.getsid(parent) != session, "setsid did not isolate child")
+    if double_fork:
+        require(session > 1 and session not in pids and adopted_by > 0 and adopted_by not in (*pids, session),
+                "descendant did not outlive its original parent")
+        verify_absent((session,))
+    else:
+        require(session == child and adopted_by == parent, "unexpected single-fork lineage")
+    if sys.platform == "linux":
+        watch = select.poll()
+        for pid in pids:
+            fd = os.pidfd_open(pid)
+            stack.callback(os.close, fd)
+            watch.register(fd, select.POLLIN)
+        require(not watch.poll(0), "fixture was already exiting")
+        owner = Path("/proc/self/cgroup").read_bytes().rstrip(b"\n")
+        paths = [Path(f"/proc/{pid}/cgroup").read_bytes() for pid in pids]
+        require(paths[0] == paths[1] and re.fullmatch(
+            re.escape(owner) + rb"/ptg-ordinary-[0-9a-f]+(?:-[0-9a-f]+){3}\n", paths[0]),
+            f"unexpected or split fixture cgroup {paths!r}")
+        leaf = Path("/sys/fs/cgroup") / os.fsdecode(paths[0][4:-1])
+        require(leaf.is_dir(), "fixture cgroup absent at admission")
+
+        def retired():
+            events = watch.poll(0)
+            require(len(events) == 2 and all(mask & select.POLLIN for _, mask in events),
+                    f"pidfds still live at guard return {events!r}")
+            absent(leaf)
+    else:
+        watch = select.kqueue()
+        stack.callback(watch.close)
+        changes = [select.kevent(pid, filter=select.KQ_FILTER_PROC,
+                                flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
+                                fflags=select.KQ_NOTE_EXIT) for pid in pids]
+        require(not watch.control(changes, 2, 0), "fixture was already exiting or could not be observed")
+
+        def retired():
+            events = watch.control(None, 2, 0)
+            gone = {event.ident for event in events if event.fflags & select.KQ_NOTE_EXIT
+                    and not event.flags & select.KQ_EV_ERROR}
+            require(gone == set(pids), f"missing native exit events for {set(pids) - gone}")
+
+    return retired
+
+
+def verify_absent(pids):
+    for pid in pids:
+        try:
+            os.kill(pid, 0)  # existence probe only, including retained zombies
+        except ProcessLookupError:
+            continue
+        raise RuntimeError(f"PID {pid} still exists or was reused, cleanup unconfirmed")
+
+
+def absent(path):
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return
+    raise RuntimeError(f"unexpected retained state {path}")
+
+
+def lease_released():
+    if sys.platform == "darwin":
+        absent(MAC_STATE / "quarantine")
+
+
+def recover(proc):
+    if proc.stdin and not proc.stdin.closed:
+        proc.stdin.close()
+    proc.stdin = None
+    try:
+        _, err = proc.communicate(timeout=25)
+        if err:
+            print(f"guard stderr {err[:1024]!r}", file=sys.stderr)
+    except subprocess.TimeoutExpired:
+        print("Settlement unconfirmed. Retain external supervision.", file=sys.stderr)
+
+
+def basic(cli, arguments, code, stdout=b"", stderr=b"", data=b""):
+    # communicate's local timeout never certifies settlement. Avoid run(timeout=...)
+    # which would forcibly remove the very supervisor whose result we need.
+    proc = subprocess.Popen(cli + arguments, **PIPES)
+    try:
+        out, err = proc.communicate(data, timeout=23)
+    except BaseException:
+        recover(proc)
+        raise
+    require(proc.returncode == code and out == stdout and err == stderr,
+            f"expected {code}, observed {proc.returncode}, stdout={out!r}, stderr={err!r}")
+    lease_released()
+
+
+def refused_overlap(cli):
+    """The first command is pinned live and awaiting its release byte."""
+    claim = MAC_STATE / "quarantine"
+    held = claim.lstat()
+    proc = subprocess.Popen(cli + ["--timeout", "2", "--", "/usr/bin/true"], **PIPES)
+    try:
+        out, err = proc.communicate(timeout=8)
+    except BaseException:
+        recover(proc)
+        raise
+    expected = f" macOS preflight failed (errno {errno.EWOULDBLOCK})\n".encode()
+    require(proc.returncode == 125 and not out and err == ERROR + expected,
+            f"second lease did not refuse on the enrollment lock: {proc.returncode}, {err!r}")
+    require(os.path.samestat(held, claim.lstat()), "competing launch changed the active quarantine")
+
+
+def tree(cli, fixture, mode):
+    """Observe return before EOF. No cleanup wait or grace period hides a surviving child."""
+    direct = mode == "parent"
+    owner = mode in ("owner", "parent")
+    seconds = {"timeout": "3", "exit": "9", "overlap": "15", "parent": "15"}
+    command = cli + (["auto", "--"] if mode == "owner" else ["--timeout", seconds[mode], "--"])
+    command.extend(fixture + [mode])
+    with ExitStack() as stack:
+        inherited = ()
+        if owner:
+            read_gate, write_fd = os.pipe()
+            stack.callback(os.close, read_gate)
+            write_gate = stack.enter_context(os.fdopen(write_fd, "wb", buffering=0))
+            inherited = (read_gate,)
+            if direct and sys.platform == "linux":
+                enable_adoption()
+            if not direct:
+                command = PYTHON + [WAITER] + command
+            command = PYTHON + [ANCESTOR, str(read_gate), mode] + command
+        start = monotonic()
+        proc = subprocess.Popen(command, pass_fds=inherited, **PIPES)
+        try:
+            if direct:
+                guard = re.fullmatch(rb"GUARD ([0-9]+)", line(proc.stderr, start + 6))
+                require(guard, "missing original CLI PID")
+                confirm = direct_status(stack, int(guard[1]))
+            marker = line(proc.stdout, start + 6)
+            match = re.fullmatch(rb"READY ([0-9]+) ([0-9]+) ([0-9]+) ([0-9]+)", marker)
+            require(match, f"unexpected admission marker {marker!r}")
+            pids = (int(match[1]), int(match[2]))
+            session, adopted_by = int(match[3]), int(match[4])
+            retired = observe(stack, pids, session, adopted_by, direct)
+            if mode == "overlap":
+                refused_overlap(cli)
+                require(proc.poll() is None, "lease holder died during the refusal")
+            require(proc.stdin.write(b"G") == 1, "failed to release fixture")
+            if mode not in ("exit", "overlap"):
+                require(line(proc.stdout, start + 6) == b"HOLDING", "fixture did not confirm hold")
+            if owner:
+                require(proc.poll() is None and not select.select([proc.stdout, proc.stderr], [], [], 0)[0],
+                        "owner or CLI returned before the requested owner exit")
+                require(write_gate.write(b"X") == 1, "failed to release ancestor")
+                require(proc.wait(timeout=2) == 0, "ancestor did not exit as instructed")
+                if direct:
+                    confirm(start + 12)
+                else:
+                    result = line(proc.stdout, start + 12)
+                    require(result == b"RESULT 125", f"owner loss yielded {result!r}")
+            else:
+                status = proc.wait(timeout=12)
+                expected = 23 if mode in ("exit", "overlap") else 124
+                require(status == expected, f"expected exit {expected}, observed {status}")
+            elapsed = monotonic() - start
+            retired()
+            verify_absent(pids)
+            lease_released()
+            out, err = proc.communicate(timeout=3)
+            require(not out, f"unexpected trailing output {out!r}")
+            if owner:
+                require(err == ERROR + b" owner exited\n",
+                        f"wrong cause for owner loss {err!r}")
+            elif mode == "timeout":
+                require(elapsed >= 3 and err == TIMEOUT + b"\n",
+                        f"early expiry or wrong timeout cause at {elapsed:.3f}s {err!r}")
+            else:
+                require(not err, f"unexpected diagnostic {err!r}")
+        except BaseException:
+            # Release only the private fixture and the owner gate. No group or
+            # unpinned PID kills. Abort the suite and retain external containment.
+            if owner:
+                write_gate.close()
+            recover(proc)
+            raise
+    return {"pids": list(pids), "session": session, "observed_ppid": adopted_by,
+            "elapsed_seconds": round(elapsed, 6)}
+
+
+def run(options):
+    cli, uid = enrollment(options)
+    fixture = PYTHON + [FIXTURE, str(uid)]
+    manual = ["--timeout", "9", "--"]
+    count = 0
+
+    def case(name, action, *args):
+        nonlocal count
+        evidence = action(cli, *args)
+        print(json.dumps({"pass": name, **(evidence or {})}), flush=True)
+        count += 1
+
+    for status in (0, 7, 124, 125):
+        case(f"natural-{status}", basic, manual + fixture + [str(status)], status, f"natural {status}\n".encode())
+    case("auto", basic, ["auto", "--"] + fixture + ["0"], 0, b"natural 0\n")
+    words = ["", "a b", "--", "'quoted'", "雪", "$HOME", "a\nb"]
+    binary = b"stdin\x00\xff\n"
+    case("argv-streams", basic, manual + fixture + ["streams", *words], 0,
+         json.dumps(words).encode() + b"\n" + binary, b"fixture stderr\n", binary)
+    encoded = base64.b64encode(b"printf 'shell-ok\\n'; exit 19").decode("ascii")
+    case("shell", basic, ["--timeout", "9", "--shell", "sh", "--command-b64", encoded], 19, b"shell-ok\n")
+    case("signal", basic, manual + fixture + ["signal"], 128 + signal.SIGTERM)
+    case("pipe", basic, manual + ["/bin/sh", "-c", "kill -PIPE $; exit 77"], 128 + signal.SIGPIPE)
+    if sys.platform == "linux":
+        for name, executable in [("path", "sh"), ("relative", "bin/sh")]:
+            case(name, basic, manual + [executable, "-c", 'printf %s "$0"'], 0,
+                 executable.encode())
+    else:
+        case("exclusive-lease", tree, fixture, "overlap")
+        case("reject-relative", basic, manual + ["bin/sh", "-c", "exit 0"], 125,
+             b"", ERROR + b" macOS requires an absolute path and a finite deadline\n")
+    case("missing-timeout", basic, ["--"] + fixture + ["0"], 125,
+         b"", ERROR + b" expected --timeout SECONDS or auto\n")
+    case("missing-separator", basic, ["--timeout", "9"] + fixture + ["0"], 125,
+         b"", ERROR + b" expected -- before the command\n")
+    case("invalid-timeout", basic, ["--timeout", "0", "--"] + fixture + ["0"], 125,
+         b"", ERROR + b" expected a finite timeout in (0, 86400] seconds\n")
+    case("exec-refusal", basic, manual + ["/dev/null/ptg-not-a-program"], 125,
+         b"", ERROR + b" exec failed (errno 20)\n")
+    case("deadline", tree, fixture, "timeout")
+    case("owner-lost", tree, fixture, "owner")
+    for number in range(1, 21):
+        case(f"setsid-{number:02d}", tree, fixture, "exit")
+    case("manual-parent-loss-double-fork", tree, fixture, "parent")
+    print(json.dumps({"lab": options.lab, "passed": count, "setsid_exit_trials": 20}))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--guard", type=Path, required=True)
+    parser.add_argument("--lab", choices=["linux-enrolled", "macos-leased"], required=True)
+    parser.add_argument("--leased-uid", type=int, help="expected UID from macOS enrollment")
+    parser.add_argument("--independently-supervised", action="store_true", required=True,
+                        help="confirm the disposable lab has a separate finite whole-tree deadline")
+    args = parser.parse_args()
+    if sys.platform not in ("linux", "darwin") or sys.version_info < (3, 10):
+        parser.error("use Python 3.10+ on the matching native Linux or macOS lab")
+    try:
+        run(args)
+    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as failure:
+        sys.exit(f"FAIL {failure}. Retain independent supervision until settlement is verified.")

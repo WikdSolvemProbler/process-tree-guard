@@ -14,6 +14,16 @@
 #include <time.h>
 #include <unistd.h>
 
+/* The Rust executable ignores SIGPIPE at startup. Our native child uses
+ * execve directly and would otherwise inherit that choice. Library callers
+ * keep their own policy. Only the one-shot CLI changes this disposition. */
+int ptg220_cli_sigpipe(int ignore) {
+    struct sigaction action = {0};
+    action.sa_handler = ignore ? SIG_IGN : SIG_DFL;
+    if (sigemptyset(&action.sa_mask) < 0) return -errno;
+    return sigaction(SIGPIPE, &action, NULL) == 0 ? 0 : -errno;
+}
+
 static void close_fd(int fd) {
     if (fd >= 0) (void)close(fd);
 }

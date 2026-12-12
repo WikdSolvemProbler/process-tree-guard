@@ -149,8 +149,32 @@ fn run(program: &Path, argv: &[OsString], seconds: f64, mode: OwnerMode) -> Resu
     if !program.is_absolute() {
         return Err(GuardError("ordinary Linux requires an absolute executable path".into()));
     }
-    let run = caller_adapter::run_ordinary(program.as_os_str(), argv, seconds, mode)
-        .map_err(GuardError)?;
+    finish(caller_adapter::run_ordinary(program.as_os_str(), argv, seconds, mode))
+}
+
+/// Dedicated executable only. The caller must satisfy run_manual's safety contract.
+pub(crate) unsafe fn run_cli(
+    argv: &[OsString], seconds: f64, automatic: bool,
+) -> Result<Outcome, GuardError> {
+    let mode = if automatic { OwnerMode::Auto } else { OwnerMode::Manual };
+    let name = argv.first().ok_or_else(|| GuardError("missing executable".into()))?;
+    unsafe extern "C" {
+        fn ptg220_cli_sigpipe(ignore: c_int) -> c_int;
+    }
+    // SAFETY: the CLI owns the only thread and all signal policy. Restore
+    // the Rust disposition before writing diagnostics to a possibly closed pipe.
+    if unsafe { ptg220_cli_sigpipe(0) } != 0 {
+        return Err(GuardError("cannot restore SIGPIPE for launch".into()));
+    }
+    let result = caller_adapter::run_ordinary(name, argv, seconds, mode);
+    if unsafe { ptg220_cli_sigpipe(1) } != 0 {
+        return Err(GuardError("cannot restore SIGPIPE after cleanup".into()));
+    }
+    finish(result)
+}
+
+fn finish(result: Result<caller_adapter::OrdinaryRun, String>) -> Result<Outcome, GuardError> {
+    let run = result.map_err(GuardError)?;
     drop(run.evidence);
     use caller_adapter::OrdinaryOutcome as Native;
     Ok(match run.outcome {

@@ -6,6 +6,11 @@
 /README.md text eol=lf
 /.github/scripts/package-linux-separate-service.sh text eol=lf
 /src/sys/linux/ordinary/* text eol=lf
+/src/sys/macos/* text eol=lf
+/src/bin/ptg.rs text eol=lf
+/tests/linux/ordinary/check_native_bootstrap.c text eol=lf
+/tests/linux/ordinary/*.sh text eol=lf
+/tests/unix/* text eol=lf
 /POLICY.md text eol=lf
 # The downloadable Windows installer is stored with CRLF line endings.
 /install.ps1 -text whitespace=cr-at-eol

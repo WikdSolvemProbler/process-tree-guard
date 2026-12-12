@@ -33,7 +33,13 @@ include = ["/src/**/*.rs", "/build.rs", "/Cargo.toml", "/Cargo.lock", "/README.m
     "/src/sys/linux/waitid_bridge.c",
     "/src/sys/linux/waitid_bridge.h",
     "/src/sys/linux/ordinary/*.c",
-    "/src/sys/linux/ordinary/*.h"
+    "/src/sys/linux/ordinary/*.h",
+    "/src/sys/macos/*.c",
+    "/src/sys/macos/*.h",
+    "/src/sys/macos/README.md",
+    "/src/sys/linux/README.md",
+    "/tests/unix/behavior.py",
+    "/tests/linux/ordinary/check_native_bootstrap.c"
 ]
 build = "build.rs"
 autobins = false
@@ -98,8 +104,9 @@ test = true
 testkit = []
 linux-separate-service = []
 linux-ordinary-library = []
+macos-experimental = []
 
-[dev-dependencies]
+[target.'cfg(windows)'.dev-dependencies]
 process-tree-guard = { path = ".", features = ["testkit"] }
 
 [profile.release]

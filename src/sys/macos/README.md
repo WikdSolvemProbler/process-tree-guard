@@ -1,19 +1,46 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-# src/sys/macos
+# Experimental macOS command
 
-## Contents
+**Source candidate only.** Native build, privileged enrollment, cleanup and timing remain unqualified. Keep the default backend refusal. Use a disposable, independently supervised Mac lab with an outer finite deadline that contains all helpers and detached descendants. Do not install a setuid executable or grant ordinary users access to the root controller.
 
-- [src/sys/macos](#srcsysmacos)
+## Build and invocation
 
-This folder is a named place for a macOS backend. It holds this README and nothing else.
+Select `--features macos-experimental` and `--bin process-tree-guard` on a matching native Intel or Apple Silicon Mac with Rust 1.88 or newer and Apple's SDK, Clang and libtool available through `xcrun`. The full and deadline roles support these command forms.
 
-**Belongs here:** This README only.
+```text
+process-tree-guard --leased-uid --timeout SECONDS -- /absolute/program [ARG ...]
+process-tree-guard --leased-uid --timeout SECONDS --shell sh|bash --command-b64 BASE64
+process-tree-guard --leased-uid auto -- /absolute/program [ARG ...]
+```
 
-**Does not belong here:** Code of any kind. A file here that is not this README is a defect at this version.
+The acknowledgment takes **no number**. Manual runs watch the immediate parent. Automatic runs watch the original ancestor chain and use `PROCESS_TREE_GUARD_AUTO_TIMEOUT`, then `PROCESS_GUARD_AUTO_TIMEOUT`, then `HARNESS_AUTO_TIMEOUT`, defaulting to 7200 seconds. Timeouts must be finite, positive and at most 86400 seconds. Setup consumes that budget. The payload inherits descriptors 0–2, starts in `/`, and receives only `PATH=/usr/bin:/bin`, `HOME=/var/empty` and `TMPDIR=/private/tmp`.
 
-macOS is a named place, not a backend. The revival condition stands on the wiki Platform Support page.
+The [Unix entry](../../unix_cli.rs) preserves ordinary exits including 124 and 125. A signal yields 128 plus its number. A confirmed timeout yields 124 and `PROCESS_TIMEOUT`. Owner loss, failed setup, failed exec or uncertain cleanup yields 125 and `PROCESS_GUARD_ERROR`. Hooks, interactive elevation, extendable runs, Windows shell modes and general same-user execution are outside this candidate.
+
+## Lab enrollment
+
+- Require a trusted single-threaded root process with real and effective UID and GID zero, valid standard streams, default child handling and exclusive child-wait ownership.
+- Reserve one unused, non-login UID and GID in 60000–64999. No account or group may resolve to either ID. Externally prevent other admissions, credential changes, set-ID execution, persona transitions and privileged helpers throughout the run. This code cannot enforce those environmental assumptions by itself.
+- The fixed directory `/private/etc/process-tree-guard-macos` must be owned by `root:wheel`, mode 0700. Its `enrollment` file must be a singly linked regular file owned by `root:wheel`, mode 0600. Both must have no extended ACL. The file contains exactly `PTG_MACOS_EXPERIMENTAL_M8_V1 <uid> <gid>` with single spaces, five decimal digits per ID and a final LF. No environment variable selects the lease.
+- Only one invocation may hold the enrollment lock. An existing `quarantine` file blocks reuse. An administrator must independently reconcile any failed or abandoned claim before permitting reuse. A timeout or a list with no visible processes cannot clear a claim.
+
+## What the code checks
+
+1. [lease.c](lease.c) checks the process census, creates an exclusive on-disk claim, checks UID accounting and requires a dropped sibling to terminate a controlled probe with an exact SIGKILL wait. Two holders pre-stage eight reservation children and one verifier each. The supervisor holds the backup. Both verifiers publish their identities before launch.
+2. [supervise.c](supervise.c) watches owner and original-process events with kqueue. A trusted stub drops credentials, closes control descriptors and reads back both `RLIMIT_NPROC` limits at eight. A second verifier checks for exactly one charge while the stub waits for permission to exec. This cap can change valid workload behavior.
+3. Original exit, deadline, owner loss and supervisor disconnection trigger cleanup. The independent custodian transfers the eight parked children to the leased UID and retains their exact exits with `waitid(WNOWAIT)`. Under the [XNU accounting assumptions](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/kern_prot.c#L697-L727), those eight charges block new workload forks even after a double fork or session change.
+4. The nonroot verifier enumerates the leased real UID. It checks each candidate's identity and credentials between matching kernel audit tokens and requests [version-checked signaling](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/proc_info.c#L3330-L3416). The supervisor reaps the original child if still owed. With all eight retained charges, the verifier must see rejection at nine and a successful, reaped fork at ten. The latter accounts for the eight charges, verifier and new fork. This test depends on every in-flight creation remaining charged.
+5. Cleanup has a five-second ceiling. The backup can attempt rescue after a failure or half-budget cutoff. Rescue cannot certify success. Release requires confirmed custody, exact waits, a fresh two-slot emptiness check, final census and the original quarantine inode. Loss of the supervisor leaves the claim in place.
+
+## Qualification still required
+
+The [native behavior driver](../../../tests/unix/behavior.py) selects `--lab macos-leased`. Its numeric `--leased-uid` argument checks the expected identity independently. The `--independently-supervised` acknowledgment assumes a separate working outer guard. Run only after enrollment and containment review. Include the 20 detached-exit trials, rapid creation across the fence, owner and custodian failure, overlapping leases, clock errors and suspended helpers. A stopped supervisor can delay early owner or primary-exit handling until the independent deadline. Concurrent loss of both holders, suspension beyond settlement, or a stalled kernel can leave survivors. Quarantine prevents ordinary reuse and cannot terminate a survivor.
+
+## Historical feasibility evidence
+
+The following probes and pinned source reviews predate the command candidate. They do not establish that the privileged protocol works.
 
 ## Native target refusal
 
@@ -35,7 +62,7 @@ Apple's published XNU source implements broadcast signaling by collecting a PID 
 
 This permits a schedule in which a listed process creates a same-UID child after the collection and dies in the sweep. The new child can take the same role at the next collection. With at least one free process slot on each pass, any fixed sweep count admits this schedule. This is a source-based counterexample to a termination bound for repeated sweeps.
 
-A successful fork by a trusted non-root verifier with both `RLIMIT_NPROC` limits set to two proves that the verifier and its new reservation were the only charges to the leased real UID at the accounting increment. A drained receipt also requires sealed admission, verified witness output, and evidence that all surviving workload processes and in-flight creations remain charged to that UID. A missing or failed witness leaves the lease quarantined and unavailable for reuse. The backend still needs a mechanism that prevents continued process creation during teardown and drains the existing members. [XNU fork accounting](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/kern_fork.c#L236-L273)
+A successful fork by a trusted non-root verifier with both `RLIMIT_NPROC` limits set to two proves that the verifier and its new reservation were the only charges to the leased real UID at the accounting increment. A drained receipt also requires sealed admission, verified witness output, and evidence that all surviving workload processes and in-flight creations remain charged to that UID. A missing or failed witness leaves the lease quarantined and unavailable for reuse. The fixed eight-charge design above still needs native proof that it prevents continued process creation during teardown and drains existing members. [XNU fork accounting](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/kern_fork.c#L236-L273)
 
 Two related interfaces have narrower documented roles. Apple's descendant-scoped Endpoint Security client requires an entitlement and delivers authorization and notification events. The published coalition termination request marks the request and reports completion when the active count reaches zero. Both would require separate proof of bounded whole-tree teardown. [Endpoint Security descendants client](https://developer.apple.com/documentation/endpointsecurity/es_new_descendants_client%28_%3A_%3A%29?changes=_2_1_1&language=objc) · [XNU coalition termination request](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/osfmk/kern/coalition.c#L2030-L2085) · [XNU coalition count and notification](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/osfmk/kern/coalition.c#L1775-L1818)
 
@@ -64,7 +91,3 @@ This review pins public XNU revision `f6217f891ac0bb64f3d375211650a4c1ff8ca1ea`.
 The corrected fixed-M8 credential/quota control compiled on the physical macOS ARM64 host with an explicit SDK. The earlier header failure and incorrect zero-group-readback source are preserved; that source never ran as root. The reviewed corrected invocation stopped at sudo authentication before either the privileged controller or native control started. Administrator-only tests are deferred at the user’s request and tracked in [issue10](https://github.com/WikdSolvemProbler/process-tree-guard/issues/10). The archive preserves sources, binaries, exact plans and refusal logs. Ordinary-user checks and identity-verified cleanup completed after preservation. There is no privileged native result, fork-fence proof or custody qualification from this preparation. [Prepared inputs and refusal evidence — raw archive withdrawn](../../../tests/evidence/README.md#withdrawn-private-evidence)
 
 Archive SHA-256 487ec5a2899c4312ea2a15c0cc35ade3bcc6ece106ddd5cee310bf80690459bd.
-
-**Next:** The wiki Platform Support page states the tier of each named place.
-
-[↑ Back to Contents](#contents)
