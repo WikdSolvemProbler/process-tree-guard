@@ -26,7 +26,9 @@ static int authority(int fd) {
 }
 
 void ptg220_descriptor_drop(struct ptg220_descriptors *set) {
-    for (size_t i = 0; i < set->count; ++i) (void)close(set->entries[i].held);
+    if (!set->borrowed) {
+        for (size_t i = 0; i < set->count; ++i) (void)close(set->entries[i].held);
+    }
     free(set->entries);
     *set = (struct ptg220_descriptors){0};
 }
@@ -45,7 +47,8 @@ static int append(struct ptg220_descriptors *set, int target, int held) {
 }
 
 int ptg220_descriptor_take(struct ptg220_descriptors *set, int target, int held) {
-    if (target < 0 || held < 0 || (set->count && target <= set->entries[set->count - 1].target)) {
+    if (set->borrowed || target < 0 || held < 0 ||
+        (set->count && target <= set->entries[set->count - 1].target)) {
         return -EPROTO;
     }
     const int flags = fcntl(held, F_GETFD);
@@ -72,8 +75,6 @@ static int descriptor_name(const char *p) {
 }
 
 static int check_highest_target(const struct ptg220_descriptor *last) {
-    /* The fresh duplicate proves that its number fits the current limit. */
-    if (last->target <= last->held) return 0;
     struct rlimit limit;
     if (getrlimit(RLIMIT_NOFILE, &limit) < 0) return -errno;
     /* An older fd can survive a lowered limit, but the helper cannot dup3 it back. */
@@ -93,6 +94,7 @@ int ptg220_descriptor_capture(struct ptg220_descriptors *set, uint64_t deadline_
     if (result < 0) return result;
     DIR *const table = opendir("/proc/thread-self/fd");
     if (table == NULL) return -errno;
+    set->borrowed = 1;
     const int scanner = dirfd(table);
     struct statfs filesystem;
     result = fstatfs(scanner, &filesystem) < 0 ? -errno : 0;
@@ -121,13 +123,9 @@ int ptg220_descriptor_capture(struct ptg220_descriptors *set, uint64_t deadline_
         if (flags & FD_CLOEXEC) continue;
         result = authority(original);
         if (result < 0) break;
-        const int held = fcntl(original, F_DUPFD_CLOEXEC, 3);
-        if (held < 0) {
-            result = -errno;
-            break;
-        }
-        result = append(set, original, held);
-        if (result < 0) (void)close(held);
+        /* Closing even a temporary duplicate releases the caller's POSIX
+           record locks on this inode. SCM_RIGHTS creates the receiver's copy. */
+        result = append(set, original, original);
     }
     (void)closedir(table);
     if (result == 0 && set->count >= check_interval) result = check_capture_deadline(deadline_ns);
@@ -193,6 +191,7 @@ static int restore_chain(struct ptg220_descriptors *set, size_t *incoming, size_
 }
 
 int ptg220_descriptor_restore(struct ptg220_descriptors *set) {
+    if (set->borrowed) return -EPROTO;
     if (set->count == 0) return close_gaps(NULL, 0);
     if (set->count > SIZE_MAX / sizeof(size_t)) return -EOVERFLOW;
     size_t *const incoming = malloc(set->count * sizeof(*incoming));

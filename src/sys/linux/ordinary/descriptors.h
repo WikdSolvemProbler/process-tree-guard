@@ -14,10 +14,12 @@ struct ptg220_descriptors {
     struct ptg220_descriptor *entries;
     size_t count;
     size_t capacity;
+    int borrowed; /* Only the stable caller table is borrowed. */
 };
 
-/* Caller-side capture observes the absolute CLOCK_BOOTTIME deadline between batches.
-   An in-progress syscall, sort, or descriptor cleanup may finish after it. */
+/* The single-threaded caller retains its descriptor table through transmission.
+   Capture borrows the original numbers and checks CLOCK_BOOTTIME between batches.
+   Only helper-side take transfers descriptor ownership on success. */
 int ptg220_descriptor_capture(struct ptg220_descriptors *set, uint64_t deadline_ns);
 int ptg220_descriptor_take(struct ptg220_descriptors *set, int target, int held);
 int ptg220_descriptor_restore(struct ptg220_descriptors *set);

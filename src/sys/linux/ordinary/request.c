@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #define _GNU_SOURCE
 #include "request.h"
+#include "evidence.h"
 #include "native_syscall.h"
 
 #include <errno.h>
@@ -96,8 +97,8 @@ int ptg220_request_capture(const char *path, char *const argv[], char *const env
     if (envp == NULL) envp = empty_env;
     const long arg_max = sysconf(_SC_ARG_MAX);
     if (arg_max <= 0) return -EINVAL;
-    const size_t maximum = (size_t)arg_max;
-    if (maximum > max_request_bytes) return -E2BIG;
+    const size_t maximum = (size_t)arg_max < max_request_bytes
+        ? (size_t)arg_max : max_request_bytes;
     const size_t path_length = strnlen(path, maximum);
     if (path_length == maximum) return -E2BIG;
     size_t bytes = path_length + 1;
@@ -111,6 +112,13 @@ int ptg220_request_capture(const char *path, char *const argv[], char *const env
     int result = count_input(argv, maximum, &bytes, &record.argc);
     if (result == 0) result = count_input(envp, maximum, &bytes, &record.envc);
     if (result < 0) return result;
+    /* A short memfd write followed by a retry at RLIMIT_FSIZE can deliver
+       SIGXFSZ to the caller. Also reserve room under the inherited limit
+       for each fixed-size receipt before authorizing any child. */
+    struct rlimit file_limit;
+    if (getrlimit(RLIMIT_FSIZE, &file_limit) < 0) return -errno;
+    if (file_limit.rlim_cur < sizeof(record) + (size_t)security_bytes + bytes ||
+        file_limit.rlim_cur < sizeof(struct ptg220_evidence)) return -EFBIG;
     record.bytes = bytes;
     for (int fd = 0; fd < 3; ++fd) {
         const int flags = fcntl(fd, F_GETFD);

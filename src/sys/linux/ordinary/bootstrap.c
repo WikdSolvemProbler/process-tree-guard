@@ -17,6 +17,14 @@ static void close_fd(int fd) {
     if (fd >= 0) (void)native(SYS_close, fd, 0, 0, 0, 0);
 }
 
+/* An always-writable channel never enters the timer poll in send_h. */
+static int transfer_time(uint64_t deadline_ns) {
+    uint64_t now;
+    const int result = ptg220_boottime(&now);
+    if (result < 0) return result;
+    return now < deadline_ns ? 0 : -ETIMEDOUT;
+}
+
 static int send_h(struct ptg220_bootstrap *state, const struct ptg220_bootstrap_packet *packet,
                   int attachment) {
     for (;;) {
@@ -30,7 +38,11 @@ static int send_h(struct ptg220_bootstrap *state, const struct ptg220_bootstrap_
             fds[i + 3] = (struct pollfd){.fd = state->owners[i], .events = POLLIN};
         }
         const int ready = ptg220_poll(fds, state->owner_count + 3, 1);
-        if (ready == -EINTR) continue;
+        if (ready == -EINTR) {
+            const int budget = transfer_time(state->deadline_ns);
+            if (budget < 0) return budget;
+            continue;
+        }
         if (ready < 0) return ready;
         if (fds[1].revents) return -ECHILD;
         if (fds[2].revents) return -ETIMEDOUT;
@@ -119,6 +131,7 @@ int ptg220_bootstrap_begin(uint64_t deadline_ns, const int *owner_pidfds, unsign
         if (changed < 0) status = (int)changed;
         else masked = 1;
     }
+    if (status == 0) status = transfer_time(deadline_ns);
     if (status == 0) {
         /* From this point, a failure alone cannot establish that no child was born. */
         state->spawn_attempted = 1;
@@ -145,9 +158,12 @@ int ptg220_bootstrap_begin(uint64_t deadline_ns, const int *owner_pidfds, unsign
         .deadline_ns = deadline_ns, .payload = ((uint64_t)owner_mode << 16) | owner_count,
         .owner = owners[0], .descriptor_count = descriptors->count,
     };
-    status = send_h(state, &start, -1);
+    enum { check_interval = 64 };
+    status = transfer_time(deadline_ns);
+    if (status == 0) status = send_h(state, &start, -1);
     start.descriptor_count = 0;
     for (unsigned int i = 1; status == 0 && i < owner_count; ++i) {
+        if (i % check_interval == 0 && (status = transfer_time(deadline_ns)) < 0) break;
         start.step = PTG220_W_OWNER;
         start.payload = i;
         start.owner = owners[i];
@@ -160,6 +176,7 @@ int ptg220_bootstrap_begin(uint64_t deadline_ns, const int *owner_pidfds, unsign
         status = send_h(state, &start, immutable_request);
     }
     for (size_t i = 0; status == 0 && i < descriptors->count; ++i) {
+        if (i % check_interval == 0 && (status = transfer_time(deadline_ns)) < 0) break;
         start.step = PTG220_W_DESCRIPTOR;
         start.payload = (unsigned int)descriptors->entries[i].target;
         status = send_h(state, &start, descriptors->entries[i].held);
@@ -176,6 +193,8 @@ int ptg220_bootstrap_commit(struct ptg220_bootstrap *state) {
     if (status == 0) status = ptg220_settlement_packet(&ready, PTG220_H_READY,
         state->intake.pid, state->deadline_ns, state->deadline_ns + PTG220_SETTLEMENT_NS);
     ptg220_bootstrap_close(&ready);
+    if (status < 0) return status;
+    status = transfer_time(state->deadline_ns);
     if (status < 0) return status;
     status = send_step(state->channel, state->deadline_ns, PTG220_COMMIT_H, state->intake.pid, -1);
     if (status == 0) state->granted = 1;

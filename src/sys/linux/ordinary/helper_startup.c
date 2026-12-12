@@ -23,6 +23,14 @@ void ptg220_helper_drop_startup(struct ptg220_helper_startup *state) {
     state->enrollment = (struct ptg220_enrollment){.parent = -1, .pid_namespace = -1};
 }
 
+/* A queued stream can bypass the timer wait for every receive. */
+static int intake_time(const struct ptg220_helper_startup *state) {
+    uint64_t now;
+    const int result = ptg220_boottime(&now);
+    if (result < 0) return result;
+    return now < state->deadline_ns ? 0 : -ETIMEDOUT;
+}
+
 static int caller_step(struct ptg220_helper_startup *state, uid_t uid,
                        enum ptg220_bootstrap_step step, struct ptg220_bootstrap_message *message) {
     int received;
@@ -34,7 +42,11 @@ static int caller_step(struct ptg220_helper_startup *state, uid_t uid,
             {.fd = state->owners[0], .events = POLLIN},
         };
         const int ready = ptg220_poll(fds, 3, 1);
-        if (ready == -EINTR) continue;
+        if (ready == -EINTR) {
+            const int budget = intake_time(state);
+            if (budget < 0) return budget;
+            continue;
+        }
         if (ready < 0) return ready;
         if (fds[1].revents) return -ETIMEDOUT;
         if (fds[2].revents) return -ECANCELED;
@@ -96,7 +108,9 @@ int ptg220_helper_take_intake(int channel, struct ptg220_helper_startup *state,
         goto done;
     }
 
+    enum { check_interval = 64 };
     for (unsigned int i = 1; i < offered_count; ++i) {
+        if (i % check_interval == 0 && (result = intake_time(state)) < 0) goto done;
         struct ptg220_bootstrap_message authority;
         result = caller_step(state, uid, PTG220_W_OWNER, &authority);
         if (result < 0) goto done;
@@ -110,9 +124,13 @@ int ptg220_helper_take_intake(int channel, struct ptg220_helper_startup *state,
         ptg220_bootstrap_close(&authority);
         if (result < 0) goto done;
     }
+    result = intake_time(state);
+    if (result < 0) goto done;
     result = ptg220_verify_owners(state->owners, originals, state->owner_count, owner_mode);
     if (result < 0) goto done;
 
+    result = intake_time(state);
+    if (result < 0) goto done;
     struct ptg220_bootstrap_message immutable;
     result = caller_step(state, uid, PTG220_W_REQUEST, &immutable);
     if (result < 0) goto done;
@@ -122,6 +140,7 @@ int ptg220_helper_take_intake(int channel, struct ptg220_helper_startup *state,
     if (result < 0) goto done;
     unsigned int open_stdio = 0;
     for (uint64_t i = 0; i < descriptor_count; ++i) {
+        if (i % check_interval == 0 && (result = intake_time(state)) < 0) goto done;
         struct ptg220_bootstrap_message descriptor;
         result = caller_step(state, uid, PTG220_W_DESCRIPTOR, &descriptor);
         if (result < 0) goto done;
@@ -140,13 +159,8 @@ int ptg220_helper_take_intake(int channel, struct ptg220_helper_startup *state,
         goto done;
     }
 
-    uint64_t now;
-    result = ptg220_boottime(&now);
+    result = intake_time(state);
     if (result < 0) goto done;
-    if (now >= state->deadline_ns) {
-        result = -ETIMEDOUT;
-        goto done;
-    }
     int parent_signal = -1;
     if (prctl(PR_GET_PDEATHSIG, &parent_signal, 0L, 0L, 0L) < 0) {
         result = -errno;
@@ -180,9 +194,9 @@ int ptg220_helper_take_intake(int channel, struct ptg220_helper_startup *state,
             ptg220_bootstrap_close(&commit);
         }
     }
+    if (result == 0) result = intake_time(state);
     if (result == 0) result = ptg220_verify_owners(state->owners, originals, state->owner_count, owner_mode);
-    if (result == 0) result = ptg220_boottime(&now);
-    if (result == 0 && now >= state->deadline_ns) result = -ETIMEDOUT;
+    if (result == 0) result = intake_time(state);
 
 done:
     if (result < 0) ptg220_helper_drop_startup(state);

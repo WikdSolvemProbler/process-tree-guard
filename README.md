@@ -582,8 +582,14 @@ obligations.
 child-creation attempt, for example when the required helper is missing.
 During descriptor capture, the caller checks its original deadline at entry,
 every 64 directory entries, and before accepting the result. If it observes
-expiry, it releases its duplicates and returns `NotStarted(ETIMEDOUT)`. A
-system call, scheduling delay, or cleanup can extend the time to return.
+expiry, it drops the borrowed descriptor list and returns `NotStarted(ETIMEDOUT)`.
+Keep those descriptors stable through transfer. The helper owns the received
+copies. Closing temporary duplicates in the caller could release its POSIX
+record locks. Both ends recheck time during transfer even on a busy socket.
+A system call, scheduling delay, or cleanup can extend the time to return.
+If either the serialized request or the settlement record exceeds the soft
+file-size limit, setup returns `NotStarted(EFBIG)` before writing the request.
+Keep the limits stable throughout the invocation.
 If descriptor capture otherwise succeeds and an inherited descriptor without
 the close-on-exec flag is at or above the caller's soft limit, the library returns
 `NotStarted(ENOTSUP)`. Linux keeps that descriptor open after the limit is
