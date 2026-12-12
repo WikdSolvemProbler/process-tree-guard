@@ -60,9 +60,7 @@ At the deadline, the guard closes the job and Windows ends every process in it.
 
 ## Quick start
 
-The Windows 0.5.0 ZIPs require `VCRUNTIME140.dll`. If Windows reports it missing,
-install Microsoft's [Visual C++ v14 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)
-for the guard's architecture. On x64 you can also [build with the runtime included](#build-from-source).
+The Windows programs in the release ZIPs carry the C runtime and need no Visual C++ redistributable. They require Windows 10 or later.
 
 **1. Install.** The installer selects the native Windows build for x86-64 or Arm64. On Arm64 it uses an x64 ZIP only when the release lacks an Arm64 ZIP and Windows supports x64 emulation. It verifies the archive and its files, sets up automatic mode, and places its `bin` directory first on your User PATH. For supported install paths, it writes hook templates for detected coding agents under the installation’s `hooks` folder. Merge the desired template into your agent’s settings to enable it.
 
@@ -81,7 +79,7 @@ Or in one line. Warning: some antivirus tools flag a downloaded script piped str
 irm https://raw.githubusercontent.com/WikdSolvemProbler/process-tree-guard/main/install.ps1 | iex
 ```
 
-On Windows, with Rust installed, `cargo install process-tree-guard` installs the executables from [crates.io](https://crates.io/crates/process-tree-guard) for direct deadline commands such as `ptg --timeout 30 -- ping 127.0.0.1`. Use the release installer above to set up automatic aliases, install `POLICY.md`, and generate hook templates.
+On Windows, with Rust installed, `cargo install process-tree-guard` installs the executables from [crates.io](https://crates.io/crates/process-tree-guard) for direct deadline commands such as `ptg --timeout 30 -- ping 127.0.0.1`. That build does not read this repository's Cargo configuration, so it links the C runtime dynamically and needs `VCRUNTIME140.dll` unless `RUSTFLAGS` carries `-C target-feature=+crt-static`. Use the release installer above to set up automatic aliases, install `POLICY.md`, and generate hook templates.
 
 For a manual install, download the Windows ZIP for your machine and the release’s separate `SHA256SUMS` file. Run `Get-FileHash -Algorithm SHA256` on the ZIP and compare the result with its filename’s entry before extracting. The extracted folder contains a second `SHA256SUMS` for the individual files. For example, obtain the full command’s hash with
 
@@ -128,6 +126,8 @@ The shells are `powershell`, `bash` and `cmd`. `SECONDS` is a finite number grea
 | `124` | The deadline triggered a stop and the guard confirmed cleanup. |
 | `125` | Cleanup was unconfirmed, the owner exited first, approval failed, or another guard or parse error occurred. |
 | `2` | Hook forms only: a hook denial. A host reads code 2 as a block. |
+
+From 1.0.0 these codes are fixed, together with the command forms, the `PROCESS_TIMEOUT` and `PROCESS_OWNER_EXITED` notices, the environment variables, the program names and their earlier aliases, and the install layout. A later 1.x release only adds to them.
 
 A command can return `124` or `125` itself, so the exit code alone cannot identify the cause. On Windows the guard reports a deadline with `PROCESS_TIMEOUT` and an owner exit with `PROCESS_OWNER_EXITED` on standard error when it can write the notice. The command also inherits standard error. Outside hook mode a parse error returns `125`.
 
@@ -349,28 +349,26 @@ cargo build --release
 
 The four role executables and the short command `ptg.exe` are in `target\release\`. The build needs no crates and no resource compiler. [Building From Source](wiki/Building-From-Source.md) covers the version resource and the extra target checks.
 
-To include the C runtime in the Windows x64 programs, use the following
-command with no overriding Rust flags. The output goes to
-`target\static\x86_64-pc-windows-msvc\release\`. Rebuild with updated MSVC
-tools to pick up fixes to the included runtime.
-
-```powershell
-cargo --config "build.rustflags=['-C','target-feature=+crt-static']" build --locked --release --bins --target x86_64-pc-windows-msvc --target-dir target/static
-```
+The Windows programs include the C runtime: `.cargo/config.toml` sets
+`target-feature=+crt-static` for every MSVC target. An explicit `RUSTFLAGS`
+replaces that setting, so add `-C target-feature=+crt-static` to it when you
+set it. Rebuild with updated MSVC tools to pick up fixes to the included
+runtime.
 
 [↑ Back to Contents](#contents)
 
 ### Opt-in Linux separate-service components
 
-For the x86-64 GNU/Linux binaries, download the `process-tree-guard-windows-release-assets`
+For the x86-64 GNU/Linux binaries, download the `process-tree-guard-x86_64-unknown-linux-gnu`
 artifact ZIP from the successful [CI run](https://github.com/WikdSolvemProbler/process-tree-guard/actions/workflows/ci.yml)
 for your chosen commit. Compare the ZIP’s SHA-256 with the `digest` for that artifact
 before extracting it. With GitHub CLI, substitute the artifact ID in
 `gh api repos/WikdSolvemProbler/process-tree-guard/actions/artifacts/ARTIFACT_ID --jq .digest`.
 
-In the extracted ZIP, check the SHA-256 of
-`process-tree-guard-<version>-separate-service-x86_64-unknown-linux-gnu.tar.gz`
-against its filename’s entry in the top-level `SHA256SUMS`. Extract that tarball
+The verified ZIP holds
+`process-tree-guard-<version>-separate-service-x86_64-unknown-linux-gnu.tar.gz`.
+The artifact digest covers that tarball; the Windows release and its `SHA256SUMS`
+do not carry it. Extract the tarball
 and run `sha256sum -c SHA256SUMS` in its top-level directory to verify the four
 executables, deployment files and license notices. Extraction leaves the service inactive.
 
@@ -399,21 +397,20 @@ during capture. Both return a typed outcome and require a positive finite
 timeout up to `process_tree_guard::MAX_SECONDS` (86,400 seconds).
 
 For an x86-64 GNU/Linux build, download the ordinary tarball from the
-`process-tree-guard-windows-release-assets` artifact of the desired successful
+`process-tree-guard-x86_64-unknown-linux-gnu` artifact of the desired successful
 [CI run](https://github.com/WikdSolvemProbler/process-tree-guard/actions/workflows/ci.yml).
 It contains the static helper, the matching Rust source crate and the source
-commit in `provenance.json`. Verify the archive against the outer `SHA256SUMS`
-and its contents before giving the helper to the administrator.
+commit in `provenance.json`. Verify the artifact ZIP against its `digest`, as for
+the separate-service components above, and then the tarball's contents before
+giving the helper to the administrator.
 
 ```sh
 set -eu
-stem=process-tree-guard-0.5.0-ordinary-x86_64-unknown-linux-gnu
-row=$(awk -v file="$stem.tar.gz" '$2 == file { print; n++ } END { exit (n != 1) }' SHA256SUMS)
-printf '%s\n' "$row" | sha256sum --strict --check -
+stem=process-tree-guard-1.0.0-ordinary-x86_64-unknown-linux-gnu
 tar -xzpf "$stem.tar.gz"
 (cd "$stem" && sha256sum --check SHA256SUMS)
-tar -xzf "$stem/process-tree-guard-0.5.0.crate" -C "$stem"
-cd "$stem/process-tree-guard-0.5.0"
+tar -xzf "$stem/process-tree-guard-1.0.0.crate" -C "$stem"
+cd "$stem/process-tree-guard-1.0.0"
 ```
 
 Use the extracted crate directory as a Cargo path dependency with the

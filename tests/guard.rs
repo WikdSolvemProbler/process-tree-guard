@@ -827,16 +827,16 @@ fn check_end(checks: &mut Checks, id: &str, name: &str, result: &Out, unit: f64,
     check_end_from(checks, id, name, result, unit, units, 0.0, by);
 }
 
-/// `check_end`, with the structural bound counted in units from `from` seconds into the run
-/// (the time a grant was logged), not from its start: a correct run ends a fixed time after
-/// the grant that holds it, however late the grant is, so the bound does not depend on how
-/// long the helper took to start.
+/// `check_end`, with the planned end and the structural bound counted in units from `from`
+/// seconds into the run (the time a grant was logged), not from its start: a correct run ends
+/// a fixed time after the grant that holds it, however late the grant is, so neither bound
+/// depends on how long the helper took to start.
 fn check_end_from(checks: &mut Checks, id: &str, name: &str, result: &Out, unit: f64, units: f64, from: f64, by: f64) {
     let elapsed = result.elapsed.as_secs_f64();
     checks.check(id, &format!("{}: ends with 124, not before {} units", name, units),
         result.code == 124 && elapsed >= units * unit - 0.1, shown(result));
-    checks.timing(id, &format!("{}: ends by {} units plus the grace", name, units), elapsed <= units * unit + GRACE, shown(result));
     let after = if from > 0.0 { format!(" after the grant at {:.2} s", from) } else { String::new() };
+    checks.timing(id, &format!("{}: ends by {} units plus the grace{}", name, units, after), elapsed <= from + units * unit + GRACE, shown(result));
     checks.bound(id, &format!("{}: ends before {} units{}, the first wrong answer", name, by, after), elapsed < from + by * unit, shown(result));
 }
 
@@ -1379,12 +1379,14 @@ fn g63_extend_under_git_bash_holds_the_shell_that_stays_not_the_copy_that_ends()
     let result = extendable(&[], BOSS, &[BASH, "--noprofile", "--norc", "-c", &command]);
     let granted = result.out().lines().find(|l| l.starts_with("PROCESS_TREE_GUARD_GRANTED: seconds=12 ")).unwrap_or("").to_string();
     checks.check("G63", "extend names the shell it held, a bash.exe", log_field(&granted, "image").as_deref() == Some("bash.exe"), format!("{} / {}", granted, shown(&result)));
-    check_end(&mut checks, "G63", "extend 12 from Git Bash inside a run of 8 units", &result, UNIT, 12.0, 26.0);
+    // Git Bash starts before it asks, and a slow machine can take longer over that than the grace. The hold
+    // runs from the grant, so the planned end is counted from the grant too.
+    check_end_from(&mut checks, "G63", "extend 12 from Git Bash inside a run of 8 units", &result, UNIT, 12.0, grant_at(&result, 12.0).unwrap_or(0.0), 26.0);
     check_hold(&mut checks, "G63", "extend 12 from Git Bash inside a run of 8 units", &result, UNIT, 12.0);
     // The same through the shell form of the guard, which is how a host runs it.
     let payload = base64(command.as_bytes());
     let via_shell = run_guard(&["--extendable", "--timeout", BOSS, "--shell", "bash", "--command-b64", &payload]);
-    check_end(&mut checks, "G63", "the same through --shell bash", &via_shell, UNIT, 12.0, 26.0);
+    check_end_from(&mut checks, "G63", "the same through --shell bash", &via_shell, UNIT, 12.0, grant_at(&via_shell, 12.0).unwrap_or(0.0), 26.0);
     check_hold(&mut checks, "G63", "the same through --shell bash", &via_shell, UNIT, 12.0);
     checks.finish();
 }
@@ -3523,13 +3525,19 @@ fn g104_an_ordinary_run_does_not_load_advapi32_and_imports_only_contracts_or_sys
         checks.check("G104", &format!("{file}: the import table is readable"), imports.is_some(), program.to_string());
         let Some((normal, delayed)) = imports else { continue };
         let allowed = |module: &str| module.starts_with("api-ms-win-") || matches!(module,
-            "kernel32.dll" | "ntdll.dll" | "bcryptprimitives.dll" | "vcruntime140.dll" | "user32.dll");
+            "kernel32.dll" | "ntdll.dll" | "bcryptprimitives.dll" | "user32.dll");
+        // The C runtime is linked in: no Visual C++ runtime and no Universal C runtime contract. The setting
+        // is `target-feature=+crt-static` in `.cargo/config.toml`; an explicit RUSTFLAGS replaces it and must
+        // carry the flag itself, or this check fails.
+        let shared_runtime = |module: &str| module == "vcruntime140.dll" || module.starts_with("api-ms-win-crt-");
         checks.check("G104", &format!("{file}: advapi32.dll is not a normal import"),
             !normal.iter().any(|module| module == "advapi32.dll"), format!("{normal:?}"));
         checks.check("G104", &format!("{file}: kernelbase.dll is imported nowhere"),
             !normal.iter().chain(&delayed).any(|module| module == "kernelbase.dll"), format!("{normal:?} {delayed:?}"));
         checks.check("G104", &format!("{file}: every normal import is a contract or an allowed system module"),
             normal.iter().all(|module| allowed(module)), format!("{normal:?}"));
+        checks.check("G104", &format!("{file}: the C runtime is linked in, not imported"),
+            !normal.iter().any(|module| shared_runtime(module)), format!("{normal:?}; a build with RUSTFLAGS set needs -C target-feature=+crt-static in it"));
         checks.check("G104", &format!("{file}: delay-loaded modules are advapi32.dll at most"),
             delayed.iter().all(|module| module == "advapi32.dll"), format!("{delayed:?}"));
     }

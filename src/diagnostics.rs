@@ -19,6 +19,7 @@ const TRUNCATED: &str = "\nPROCESS_GUARD_DIAGNOSTICS_TRUNCATED\n";
 
 /// The standard stream for an optional diagnostic record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DiagnosticStream {
     /// The record belongs on standard output.
     Stdout,

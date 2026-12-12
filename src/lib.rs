@@ -383,6 +383,7 @@ pub enum Role {
 /// --extendable requires calling this entry point through [`cli_exit`]; otherwise
 /// it is refused before audit sinks or a child are started.
 #[cfg(windows)]
+#[doc(hidden)]
 pub fn main_full() -> i32 {
     let _diagnostics = diagnostics::Invocation::begin();
     let code = entry_full();
@@ -396,6 +397,7 @@ pub fn main_full() -> i32 {
 /// no hook mode. Returns the exit code; optional output is retrieved with [`take_diagnostics`].
 /// --extendable requires the process-owning [`cli_exit`] adapter.
 #[cfg(windows)]
+#[doc(hidden)]
 pub fn main_deadline() -> i32 {
     let _diagnostics = diagnostics::Invocation::begin();
     let code = entry_deadline();
@@ -415,6 +417,7 @@ pub fn main_deadline() -> i32 {
 /// path, in whatever letter case it was started. Returns the exit code; optional
 /// output is retrieved with [`take_diagnostics`].
 #[cfg(windows)]
+#[doc(hidden)]
 pub fn main_gate() -> i32 {
     let _diagnostics = diagnostics::Invocation::begin();
     let code = entry_gate();
@@ -432,6 +435,7 @@ pub fn main_gate() -> i32 {
 /// extension options and has no automatic or hook mode, whatever its file name.
 /// Returns the exit code; optional output is retrieved with [`take_diagnostics`].
 #[cfg(windows)]
+#[doc(hidden)]
 pub fn main_contain() -> i32 {
     let _diagnostics = diagnostics::Invocation::begin();
     let code = entry_contain();

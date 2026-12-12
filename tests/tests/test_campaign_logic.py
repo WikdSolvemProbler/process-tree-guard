@@ -1770,16 +1770,38 @@ class BuildScriptTests(unittest.TestCase):
 
     def test_competitor_staging_defaults_to_the_preserved_bundle(self):
         text = self.build_script()
-        # The staging source defaults to the preserved bundle
-        # beside the package; an operator-named -Competitors
-        # folder is the override only. Resolution runs before
-        # the staging block that consumes $Competitors, and the
-        # pin verification inside that block is unchanged.
-        self.assertIn("competitors-001", text)
+        # The staging source defaults to the preserved bundle's
+        # pinned release sources: with no -Competitors folder,
+        # each program is fetched from the address that
+        # benchmark/competitors-001/sources.json pins for it. An
+        # operator-named -Competitors folder is the override
+        # only. Resolution runs before the staging block that
+        # consumes $Competitors, and the pin verification inside
+        # that block is unchanged.
+        self.assertIn("competitors-001\\sources.json", text)
         self.assertIn('if ($Competitors -eq "")', text)
         default_at = text.index('if ($Competitors -eq "")')
-        staging_at = text.index('if ($Competitors -ne "")')
+        staging_at = text.index('$dest = Join-Path $stage "competitors"')
         self.assertLess(default_at, staging_at)
+        # The fetch has a finite timeout. The archive is hashed
+        # and held to its pin before anything is taken from it,
+        # and the program taken from it is held to its own pin
+        # before it can become the staging source.
+        self.assertIn("-TimeoutSec $FetchTimeoutSeconds", text)
+        fetch_at = text.index("Invoke-WebRequest -Uri $source.url")
+        archive_at = text.index(
+            "if ($archiveHash -ne $source.archive_sha256)")
+        extract_at = text.index("ExtractToFile(")
+        program_at = text.index(
+            "if ($fetchedHash -ne $source.exe_sha256)")
+        source_at = text.index("$Competitors = $cache")
+        self.assertLess(default_at, fetch_at)
+        self.assertLess(fetch_at, archive_at)
+        self.assertLess(archive_at, extract_at)
+        self.assertLess(extract_at, program_at)
+        self.assertLess(program_at, source_at)
+        self.assertLess(source_at, staging_at)
+        self.assertIn("refusing to extract", text)
 
     def test_staging_verifies_the_sha256_pin_before_the_record_is_written(self):
         text = self.build_script()
@@ -1885,40 +1907,65 @@ class BuildScriptTests(unittest.TestCase):
 
 
 class VendoredCompetitorBundleTests(unittest.TestCase):
-    """The vendored competitor bundle: the preserved bundle is
-    vendored in-package at benchmark/competitors-001/bins (the
-    in-package default build.ps1 checks), so the documented
-    two-command flow completes from the delivered artifacts
-    alone. The vendored binaries are the as-found ones: each
-    file there exists and its SHA-256 equals the pin for its
-    arm in campaign.json's competitor_identities."""
+    """The preserved competitor bundle: the package tracks no
+    competitor program. benchmark/competitors-001/sources.json
+    pins, for each arm, the release archive the program is
+    fetched from (address and SHA-256) and the program itself
+    (SHA-256 and size), so the documented two-command flow
+    obtains exactly the as-found programs. Each source is held
+    here to the pin for its arm in campaign.json's
+    competitor_identities and to the bundle's own run-manifest."""
+
+    BUNDLE = os.path.join(HERE, "..", "benchmark", "competitors-001")
+
+    def sources(self):
+        with open(os.path.join(self.BUNDLE, "sources.json"),
+                  encoding="utf-8") as handle:
+            return json.load(handle)
 
     def test_vendored_competitor_binaries_match_the_campaign_pins(self):
-        import hashlib
+        import re
         with open(os.path.join(HERE, "..", "campaign.json"),
                   encoding="utf-8") as handle:
             config = json.load(handle)
         identities = config["competitor_identities"]
-        expected = {spec["binary"]: spec["sha256"]
-                    for spec in identities.values()}
-        self.assertEqual(len(expected), 3)
-        bins = os.path.join(HERE, "..", "benchmark",
-                            "competitors-001", "bins")
-        present = sorted(os.listdir(bins)) if os.path.isdir(bins) else []
-        # The exact bundle contains its pinned binaries, section 5.4 README,
-        # and the license shipped alongside Nuewframe.
-        self.assertEqual(present, sorted(list(expected) + ["README.md", "LICENSE-nuewframe"]),
-                         "vendored bundle at benchmark/competitors-001/bins "
-                         "must hold exactly the pinned competitor binaries "
-                         "and its section-5.4 README and Nuewframe license")
-        for binary, pin in sorted(expected.items()):
-            path = os.path.join(bins, binary)
-            self.assertTrue(os.path.isfile(path), path)
-            with open(path, "rb") as handle:
-                digest = hashlib.sha256(handle.read()).hexdigest()
-            self.assertEqual(digest, pin,
-                             f"{binary}: vendored SHA-256 {digest} != "
-                             f"campaign.json pin {pin}")
+        self.assertEqual(len(identities), 3)
+        sources = self.sources()
+        self.assertEqual(sorted(sources), sorted(identities),
+                         "sources.json must pin a source for exactly "
+                         "the campaign's competitor arms")
+        digest = re.compile(r"[0-9a-f]{64}\Z")
+        for arm, spec in sorted(identities.items()):
+            source = sources[arm]
+            self.assertEqual(
+                sorted(source),
+                ["archive_sha256", "binary", "exe_bytes", "exe_sha256",
+                 "url", "version"], arm)
+            self.assertEqual(source["binary"], spec["binary"], arm)
+            self.assertEqual(source["version"], spec["version"], arm)
+            self.assertEqual(source["exe_sha256"], spec["sha256"],
+                             f"{arm}: pinned source program SHA-256 "
+                             f"{source['exe_sha256']} != campaign.json "
+                             f"pin {spec['sha256']}")
+            self.assertRegex(source["archive_sha256"], digest, arm)
+            self.assertNotEqual(source["archive_sha256"],
+                                source["exe_sha256"], arm)
+            # A release archive of the tagged version, over TLS.
+            self.assertRegex(
+                source["url"],
+                r"\Ahttps://github\.com/[^/]+/[^/]+/releases/download/"
+                r"v" + re.escape(spec["version"]) + r"/[^/]+\.zip\Z", arm)
+            self.assertIs(type(source["exe_bytes"]), int, arm)
+            self.assertGreater(source["exe_bytes"], 0, arm)
+        # The bundle tracks its records and no program.
+        tracked = []
+        for _root, _dirs, files in os.walk(self.BUNDLE):
+            tracked.extend(files)
+        self.assertEqual(sorted(tracked),
+                         ["README.md", "run-manifest.json", "sources.json"],
+                         "benchmark/competitors-001 must hold its README, "
+                         "its run-manifest and its pinned sources, and no "
+                         "competitor program")
 
     def test_run_manifest_hashes_and_sizes_match_the_campaign_pins(self):
         """Round-23 adjudication P9: the provenance chain's
@@ -1927,21 +1974,19 @@ class VendoredCompetitorBundleTests(unittest.TestCase):
         bundle's own run-manifest for the binary that actually
         ran") — was compared to nothing. Each competitor arm
         the manifest records is held to the campaign pin for
-        its binary and to the vendored binary's own size, so a
-        re-pin or bundle refresh that severs the pins from the
-        bundle campaign is named."""
+        its binary and to the size the bundle's pinned source
+        states for that binary, so a re-pin or bundle refresh
+        that severs the pins from the bundle campaign is named."""
         with open(os.path.join(HERE, "..", "campaign.json"),
                   encoding="utf-8") as handle:
             config = json.load(handle)
         pins = {spec["binary"]: spec["sha256"]
                 for spec in config["competitor_identities"].values()}
-        manifest_path = os.path.join(
-            HERE, "..", "benchmark", "competitors-001",
-            "run-manifest.json")
-        with open(manifest_path, encoding="utf-8") as handle:
+        with open(os.path.join(self.BUNDLE, "run-manifest.json"),
+                  encoding="utf-8") as handle:
             manifest = json.load(handle)
-        bins = os.path.join(HERE, "..", "benchmark",
-                            "competitors-001", "bins")
+        sizes = {source["binary"]: source["exe_bytes"]
+                 for source in self.sources().values()}
         recorded = {}
         for arm in manifest["arms"]:
             binary = os.path.basename(arm["exe"].replace("\\", "/"))
@@ -1956,10 +2001,9 @@ class VendoredCompetitorBundleTests(unittest.TestCase):
                              f"{arm['sha256']} != campaign.json "
                              f"pin {pins[binary]}")
             self.assertEqual(
-                arm["size"],
-                os.path.getsize(os.path.join(bins, binary)),
+                arm["size"], sizes[binary],
                 f"{binary}: run-manifest size {arm['size']} != "
-                f"the vendored binary's size")
+                f"the size its pinned source states")
 
 
 class FreezeGateKillTests(unittest.TestCase):

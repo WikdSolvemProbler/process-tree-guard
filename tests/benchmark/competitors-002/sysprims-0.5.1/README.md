@@ -3,7 +3,7 @@
 
 # SysPrims 0.5.1 comparison input
 
-This is the exact executable from the [official Windows x64 release](https://github.com/3leaps/sysprims/releases/tag/v0.5.1). The archive checksum matched the vendor release record. `manifest.json` binds the executable and the two vendor license files. The executable is covered by those upstream licenses.
+This packet records the exact executable from the [official Windows x64 release](https://github.com/3leaps/sysprims/releases/tag/v0.5.1). The executable is not tracked here: fetch the archive that `manifest.json` names and hold the archive and the executable to the two checksums stated there. `../../windows-release-inputs.json` pins the same archive and executable for the release speed set. The archive checksum matched the vendor release record. `manifest.json` binds the executable and the two vendor license files. The executable is covered by those upstream licenses.
 
 `readiness.json` records four completed existing relay/timeout input checks: both NO_WINDOW and DETACHED. Relay bytes matched, timeout cases returned 124 with no observed marked survivor, and every final outer Job count was zero. This is input readiness, not a completed performance comparison or full protection qualification.
 

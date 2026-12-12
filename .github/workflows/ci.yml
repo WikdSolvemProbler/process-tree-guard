@@ -245,7 +245,7 @@ jobs:
             ${{ runner.temp }}/ptg-linux-install/bin/process-tree-guard-*-separate-service-x86_64-unknown-linux-gnu.tar.gz
             ${{ runner.temp }}/ptg-linux-install/bin/process-tree-guard-*-ordinary-x86_64-unknown-linux-gnu.tar.gz
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
       - name: Upload the opt-in ordinary Linux public API artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -597,13 +597,13 @@ jobs:
         run: |
           python -I -S -B tests/campaign/windows_slot_job.py --run 300 cargo +stable build --manifest-path workload-source/Cargo.toml --target-dir fixture-build --release --locked --target $env:TARGET --features testkit --bin testkit-headless
           exit $LASTEXITCODE
-      - name: Verify the native rival programs
-        if: inputs.comparison == 'sysprims-processkit'
+      - name: Fetch and verify the rival programs
         shell: pwsh
         timeout-minutes: 3
         run: |
           $pins = (Get-Content -Raw tests/benchmark/windows-release-inputs.json | ConvertFrom-Json -AsHashtable)[$env:ARCH]
-          foreach ($name in @('sysprims.exe', 'processkit-cli.exe')) {
+          $names = if ($env:COMPARISON -in @('nuewframe', 'nuewframe-phases')) { @('timeout.exe') } else { @('sysprims.exe', 'processkit-cli.exe') }
+          foreach ($name in $names) {
             $pin = $pins[$name]
             $archive = Join-Path $env:RUNNER_TEMP "$name.zip"
             $exe = Join-Path $env:RUNNER_TEMP $name
@@ -627,7 +627,7 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'windows-speed'
           $python = (Get-Command python -CommandType Application | Select-Object -First 1).Source
           $rivals = if ($env:COMPARISON -in @('nuewframe', 'nuewframe-phases')) {
-            '--nuewframe', 'tests/benchmark/competitors-001/bins/timeout.exe'
+            '--nuewframe', "$env:RUNNER_TEMP/timeout.exe"
           } else {
             '--sysprims', "$env:RUNNER_TEMP/sysprims.exe", '--processkit', "$env:RUNNER_TEMP/processkit-cli.exe"
           }
@@ -649,8 +649,9 @@ jobs:
           retention-days: 30
 
   package-windows:
-    name: Stage Windows and opt-in Linux release assets
-    needs: [build, build-arm64, minimum-rust]
+    name: Stage Windows release assets
+    # The Windows release does not wait on, or carry, the opt-in Linux archives.
+    needs: [build, build-arm64]
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:
@@ -667,18 +668,10 @@ jobs:
           pattern: process-tree-guard-*-pc-windows-msvc
           path: ${{ runner.temp }}/ptg-windows-inputs
 
-      - name: Download the tested opt-in Linux archives
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: process-tree-guard-x86_64-unknown-linux-gnu
-          path: ${{ runner.temp }}/ptg-linux-inputs
-
       - name: Assemble installer-compatible assets
         run: |
           timeout --signal=KILL 45s python3 -I -B .github/scripts/package-windows-release.py \
-            . "$RUNNER_TEMP/ptg-windows-inputs" "$RUNNER_TEMP/ptg-windows-release" \
-            --linux-artifact "$RUNNER_TEMP/ptg-linux-inputs" \
-            --linux-ordinary-artifact "$RUNNER_TEMP/ptg-linux-inputs"
+            . "$RUNNER_TEMP/ptg-windows-inputs" "$RUNNER_TEMP/ptg-windows-release"
 
       # Keep the existing bundle name for Windows consumers.
       - name: Upload staged release assets

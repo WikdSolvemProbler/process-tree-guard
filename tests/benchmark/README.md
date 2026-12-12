@@ -7,7 +7,7 @@
 
 - [benchmark](#benchmark)
 
-This folder holds the preserved competitor set of the suite. The campaign runs against these competitor programs as found.
+This folder holds the records of the preserved competitor set of the suite. The campaign runs against these competitor programs as found; the programs are fetched from their pinned release archives and are not tracked here.
 
 **Belongs here:** The preserved set, and the results record of the benchmark.
 
@@ -945,7 +945,7 @@ The [full exploratory capture and runnable inputs](windows-20261129-c49a8d2/READ
 
 A separate [descriptor-cleanup source control](../evidence/windows-successful-descriptor-free-factor-20261129-summary.json) completed 64 exposures on this PC. The added cleanup did not show a consistent slowdown across run orders. This narrow historical control leaves current production cleanup intact and establishes neither equivalence nor performance acceptance. A separate [version-resource link control](../evidence/windows-version-link-total-factor-20261129-summary.json) also completed 64 exposures with opposing launch-order results; it established no consistent link penalty, and production retains its metadata.
 
-The [SysPrims 0.5.1 input packet](competitors-002/sysprims-0.5.1/README.md) contains the current upstream executable, vendor licenses and four passed input checks. It is prepared for a fresh comparison; the captures above retain their original 0.2.4 arm.
+The [SysPrims 0.5.1 input packet](competitors-002/sysprims-0.5.1/README.md) contains the identity of the current upstream executable, vendor licenses and four passed input checks. It is prepared for a fresh comparison; the captures above retain their original 0.2.4 arm.
 
 ## Windows capture, 6 November 2026
 
