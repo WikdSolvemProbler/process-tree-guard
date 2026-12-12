@@ -22,7 +22,6 @@ from statistics import median
 
 TESTS = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(TESTS / "campaign"), str(TESTS / "benchmark")]
-from laptop_analysis import ranked
 from plan import Slot
 
 ARMS = ("guard", "sysprims", "processkit")
@@ -62,6 +61,12 @@ FINISH_LINE = {"nuewframe": {"median_upper_at_most_ms": 3.0, "p95_lower_at_most_
                "control": {"median_interval_contains_ms": 0.0},
                "sysprims": {"median_upper_below_ms": 0.0},
                "processkit": {"median_upper_below_ms": 0.0}}
+
+
+
+def ranked(ordered, numerator, denominator):
+    """Nearest rank in a pre-sorted sample."""
+    return ordered[(len(ordered) * numerator + denominator - 1) // denominator - 1]
 
 
 def set_blocks(count):
@@ -220,7 +225,7 @@ def prepare(args, arms=ARMS):
         if fresh[name].read_bytes() != source.read_bytes():
             raise OSError(f"fresh copy of {name} differs from its source")
 
-    config = get_json(TESTS / "campaign.json")
+    config = get_json(Path(__file__).with_name("windows-release-config.json"))
     config["_windows_slot_jobs"] = True
     fixture = config["children"]["fast"]
     if {key: fixture[key] for key in RELAY} != RELAY:
@@ -243,8 +248,7 @@ def prepare(args, arms=ARMS):
         config["arms"][arm]["executable"] = str(path)
     if "sysprims" in arms:
         templates = config["arms"]["sysprims"]["templates"]
-        readiness = get_json(TESTS / "benchmark/competitors-002/sysprims-0.5.1/readiness.json")
-        templates["fast_workload"] = readiness["method"]["fast_template"]
+        templates["fast_workload"] = ["--log-level=warn", "timeout", "{timeout_ms}ms", "{child}", "{child_args}"]
     # Publish argv without runner-specific absolute paths or transient event filenames.
     argv = {arm: [arm, *["{relay}" if arg == fixture["program"] else arg
                          for arg in runner.fast_workload_argv(arm, config)[1:]]] for arm in arms}
