@@ -54,6 +54,7 @@ Continuous Integration (CI) runs the suites on every push to `main` and on every
 | The four Rust integration targets, with the `testkit` feature and one test thread | Windows x64 and Windows 11 Arm64, natively |
 | Python suite, with one certificate for each test | Windows x64 |
 | Arm64 native checks (the test program is an Arm64 executable, six core guard cases, and the choice of the native Arm64 ZIP by the installer) | Windows 11 Arm64, natively |
+| Installer check: `install.ps1` and `uninstall.ps1` on the staged release assets, with a command run through the installed programs | Windows x64 |
 | Type and borrow check, debug and release, with warnings denied | A Linux host, for the x64, Arm64 and i686 Microsoft Visual C++ (MSVC) Windows targets and the x64 GNU Windows target |
 | Check with the declared minimum Rust version, 1.88 | A Linux host |
 | Opt-in Linux checks: the client tests, the refusals of its entry points before activation, and the build of the ordinary library and its consumers | A Linux x64 host |

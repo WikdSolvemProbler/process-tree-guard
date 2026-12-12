@@ -86,6 +86,7 @@ The workflow is [.github/workflows/ci.yml](../.github/workflows/ci.yml). Its job
 | `minimum-rust` | Linux | The Linux fixture input and output tests as an ordinary user, the check with the declared minimum Rust version, the check that a default Linux build is refused, and the opt-in Linux checks below. |
 | `build` | Windows x86-64 | `cargo build --release --locked --target x86_64-pc-windows-msvc --all-targets`, then `cargo test --release --locked --lib`, then the four integration targets with the command above and `--target x86_64-pc-windows-msvc`, then a feature-free build of the five programs for upload, then the complete Python suite with certificates. |
 | `build-arm64` | Windows 11 Arm64 | The same build, the library tests and the four integration targets natively, and `.github/scripts/test-windows-arm64.ps1`, which checks that the guard test program is an Arm64 executable and runs six core guard cases. |
+| `package-windows`, `test-installer` | Linux, then Windows x86-64 | The first stages the two release ZIPs and `SHA256SUMS` from both Windows builds. The second runs `.github/scripts/test-installer.ps1` on them: `install.ps1` refuses a ZIP that does not match its checksum and installs the documented layout, an installed program runs a command, and `uninstall.ps1` removes the installation and restores the user PATH. |
 
 To run the Windows x64 sequence by hand, from the repository root:
 

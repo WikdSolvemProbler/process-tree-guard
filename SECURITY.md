@@ -14,7 +14,7 @@
 
 ## Supported versions
 
-Security fixes are made for the latest release only. Update to the latest release before reporting. The project has one maintainer, who handles every report. The programs are tested on Windows 11 and built for Windows 10 and later, for x64 and Arm64; a report names the Windows version it was found on.
+Security fixes are made for the latest release only. Update to the latest release before reporting. The project has one maintainer, who handles every report. The programs are tested on Windows 11 and built for Windows 10 and later, for x64 and Arm64; a report names the Windows version it was found on. The programs open no network connection and send no data; the [README](README.md#network-use-and-stored-data) states what they store and where.
 
 [↑ Back to Contents](#contents)
 

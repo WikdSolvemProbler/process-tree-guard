@@ -48,6 +48,7 @@ The CI workflow in `.github/workflows/ci.yml` runs on every push to `main` and e
 - `minimum-rust` repeats the check with the toolchain that `rust-version` names, and builds and tests the opt-in Linux programs.
 - `build` builds the programs for x64 on Windows, runs the library tests and the four integration targets, and runs the Python suite. `build-arm64` runs the library tests and the four integration targets natively on an Arm64 runner.
 - `package-windows` stages the release assets once both Windows builds pass (see [Release workflow](#release-workflow)).
+- `test-installer` installs the staged assets on Windows with `install.ps1`, runs a command through the installed programs and removes the installation with `uninstall.ps1`. Run the same check on your machine with `.github/scripts/test-installer.ps1 -Assets FOLDER`; without `-EditUserState` it leaves your PATH and the registry alone.
 - On manual dispatch, `windows-release-speed` runs the hosted short-command comparison that [SPEC_Benchmark.md](SPEC_Benchmark.md) specifies.
 
 [↑ Back to Contents](#contents)

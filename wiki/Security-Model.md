@@ -12,6 +12,7 @@ This page summarizes the security model of process-tree-guard for a security rea
 - [Service mediated creation](#service-mediated-creation)
 - [Prompt and approval surface](#prompt-and-approval-surface)
 - [Release integrity](#release-integrity)
+- [Network use and stored data](#network-use-and-stored-data)
 
 ## Read the full text
 
@@ -46,5 +47,11 @@ A cap over the default needs a user approval. The guard asks only from a top-lev
 ## Release integrity
 
 Each release file carries a build provenance attestation that records the commit and the workflow run that produced it. The release workflow runs at the tagged commit, and only for a commit on `main` whose Continuous Integration (CI) run passed. A release may be signed with Authenticode. A signed release carries `signing-record.json`, which lists the Secure Hash Algorithm 256 (SHA-256) hash of each program before and after signing. [Getting Started](Getting-Started.md) and [README.md](../README.md#verifying-a-release) state how to check a download.
+
+[↑ Back to Contents](#contents)
+
+## Network use and stored data
+
+The programs open no network connection, send no usage data and make no update check. A test reads the import table of each program and fails on a module outside a fixed list of Windows system modules. A run stores nothing except the audit file that `--extension-log` names. One registry value under `HKEY_CURRENT_USER\Software\ProcessTreeGuard` holds the times of recent password attempts for the approval of a cap over the default. [README.md](../README.md#network-use-and-stored-data) states each item in full.
 
 [↑ Back to Contents](#contents)

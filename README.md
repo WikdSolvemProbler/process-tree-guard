@@ -17,7 +17,7 @@ https://github.com/user-attachments/assets/97ea5b4e-de99-4103-be05-85c0119a12b1
 <a href="https://cerebralvalley.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/cerebralvalley-dark.png"><img src="assets/sponsors/cerebralvalley-light.png" alt="Cerebral Valley logo" height="38"></picture></a>&nbsp;&nbsp;&nbsp;&nbsp;<a href="https://www.meta.com"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/meta-dark.svg"><img src="assets/sponsors/meta-light.svg" alt="Meta logo" height="18"></picture></a>&nbsp;&nbsp;&nbsp;&nbsp;<a href="https://www.baseten.co"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/baseten-dark.png"><img src="assets/sponsors/baseten-light.png" alt="Baseten logo" height="24"></picture></a>&nbsp;&nbsp;&nbsp;&nbsp;<a href="https://fireworks.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/fireworks-dark.svg"><img src="assets/sponsors/fireworks-light.svg" alt="Fireworks AI logo" height="16"></picture></a>&nbsp;&nbsp;&nbsp;&nbsp;<a href="https://modal.com"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/modal-dark.svg"><img src="assets/sponsors/modal-light.svg" alt="Modal logo" height="18"></picture></a>
 </p>
 
-<p align="center"><sub>The launch film, 3:33. <a href="https://github.com/WikdSolvemProbler/process-tree-guard/releases/download/v0.5.0/process-tree-guard-launch-1080p60.mp4">Download it in 1080p</a>.</sub></p>
+<p align="center"><sub>The launch film, 3:33, recorded with version 0.5.0. <a href="https://github.com/WikdSolvemProbler/process-tree-guard/releases/download/v0.5.0/process-tree-guard-launch-1080p60.mp4">Download it in 1080p</a>.</sub></p>
 
 **Every command ends on time, and nothing it started is left behind.**
 
@@ -32,12 +32,16 @@ process-tree-guard --timeout 60 -- npm test
 - [The problem](#the-problem)
 - [Quick start](#quick-start)
   - [Verifying a release](#verifying-a-release)
+  - [What the installer changes](#what-the-installer-changes)
+  - [Uninstall](#uninstall)
 - [The exit code contract](#the-exit-code-contract)
 - [Why a job object and not a plain timeout](#why-a-job-object-and-not-a-plain-timeout)
 - [The four programs](#the-four-programs)
 - [Hook integrations for coding agents](#hook-integrations-for-coding-agents)
 - [Guarantees and limits](#guarantees-and-limits)
 - [Guarantees and limits in detail](#guarantees-and-limits-in-detail)
+- [Network use and stored data](#network-use-and-stored-data)
+- [Support and versioning](#support-and-versioning)
 - [Platform support](#platform-support)
 - [Build from source](#build-from-source)
 - [Results](#results)
@@ -138,6 +142,48 @@ A release of version 1.0.0 carries two ZIPs, `process-tree-guard-1.0.0-x86_64-pc
    The same command verifies `SHA256SUMS`, `signing-record.json` and each extracted program.
 
 3. **Signature and signing record.** A release may be signed with Authenticode. A signed release also carries `signing-record.json`, which lists each program's SHA-256 hash before and after signing, its signer and the tag and the continuous integration run it was built from. The checksums and the attestations cover the signed files. Read a signature with `Get-AuthenticodeSignature .\process-tree-guard.exe`; an unsigned release has no signature and no signing record, and the first two checks still apply.
+
+The programs take no `--version` option. Read the version of an installed program from its version resource:
+
+```powershell
+(Get-Item (Get-Command process-tree-guard).Source).VersionInfo.ProductVersion
+```
+
+### What the installer changes
+
+`install.ps1` needs no administrator rights and changes only the account of the user who runs it. It makes the changes in this table and no others.
+
+| What | Where |
+|---|---|
+| Programs and documents | `%LOCALAPPDATA%\Programs\process-tree-guard`, or the folder that `PTG_ROOT` names: `bin\` holds the full program, its automatic copy and the short names; `libexec\` holds the three roles and the automatic copy of the deadline role; `POLICY.md`, `LICENSE`, `NOTICE` and `README.md` stand at the root. |
+| Hook templates | `hooks\` in the same folder, one JavaScript Object Notation (JSON) file for each coding agent whose settings folder exists in the user profile. The installer does not edit the settings of any agent. |
+| User PATH | The `bin` folder is placed first in the `Path` value of `HKEY_CURRENT_USER\Environment`, with every other entry and the type of the value kept, and Windows is told that the environment changed. `PTG_NO_PATH` skips this step. |
+| Temporary files | A folder whose name starts with `ptg-install-` in the user's temporary folder, removed before the script ends. |
+
+The installer makes three web requests: one to `api.github.com` to read the release, and two to `github.com`, which redirects them to its download host, for the ZIP and `SHA256SUMS`. It sends nothing else, and it installs nothing when a checksum does not match. It installs the latest release unless `$env:PTG_VERSION` names one. To hold both the script and the programs to one release, take the installer from the release tag in place of `main`:
+
+```powershell
+$env:PTG_VERSION = "1.0.0"
+irm https://raw.githubusercontent.com/WikdSolvemProbler/process-tree-guard/v1.0.0/install.ps1 -OutFile install.ps1
+.\install.ps1
+```
+
+Run the installer again to upgrade; it replaces the files in place. Close every program that runs through the guard first, because Windows does not replace a program file that is running. The script compiles two small helper types with `Add-Type`, so it needs the full language mode of PowerShell. Where an application control policy holds PowerShell to the constrained language mode, use the manual install above.
+
+On every push to `main` and every pull request, continuous integration installs the staged release assets with this script, starts a command through the installed programs, and removes the installation with `uninstall.ps1`.
+
+### Uninstall
+
+First remove the process-tree-guard hook entries from the settings of each coding agent that you wired. A host whose hook names a program that is gone can block its shell tool or run a command with no guard. Then close every program that runs through the guard and run the uninstaller:
+
+```powershell
+irm https://raw.githubusercontent.com/WikdSolvemProbler/process-tree-guard/main/uninstall.ps1 -OutFile uninstall.ps1
+.\uninstall.ps1
+```
+
+`uninstall.ps1` undoes the table above. It removes the files that the installer wrote, each by its name, and removes a folder only when the folder is then empty, so a file of your own in the install folder stays. It takes the `bin` folder off the user PATH and removes the registry key `HKEY_CURRENT_USER\Software\ProcessTreeGuard` (see [Network use and stored data](#network-use-and-stored-data)). It makes no web request and needs no administrator rights. Set `$env:PTG_ROOT` when the installation is not in the default folder, `$env:PTG_NO_PATH = "1"` to leave PATH alone, and `$env:PTG_KEEP_STATE = "1"` to keep the registry key. It refuses a folder that does not hold `bin\process-tree-guard.exe` with the product name Process Tree Guard, and removes nothing there.
+
+A manual install is removed by deleting the folder that holds the programs and `POLICY.md`, the PATH entry if you added one, and the registry key above.
 
 [↑ Back to Contents](#contents)
 
@@ -341,11 +387,37 @@ This section states, in full, what the guard does not promise and what it record
 
 [↑ Back to Contents](#contents)
 
+## Network use and stored data
+
+**No network use and no telemetry.** The four programs and the short command open no network connection, send no usage data and make no update check. A test in every continuous integration run reads the import table of each of the five programs and fails if one imports any module other than `kernel32.dll`, `ntdll.dll`, `bcryptprimitives.dll`, `user32.dll` and the Windows API set contracts, with `advapi32.dll` loaded on first use only (check G104 in `tests/guard.rs`). The libraries that a program loads later are named in the source, and each is loaded by its file name from the Windows system folder: `advapi32.dll` for an extendable run, and `secur32.dll`, `credui.dll`, `ole32.dll`, `combase.dll`, `wtsapi32.dll` and `user32.dll` for an approval prompt. None of them is a network library. The channel of an extendable run is a named pipe on the local machine that refuses remote clients. One case reaches the network through Windows and not through the guard: when a run asks for approval by password, Windows checks the password, and for a domain account that check can contact a domain controller ([SECURITY.md](SECURITY.md) states the events it writes). The installer is the only part that downloads anything; [What the installer changes](#what-the-installer-changes) lists its requests.
+
+**What the programs store.** A run writes no file except the audit file that its command line names, and the guard keeps one registry value.
+
+| Stored item | When | Content |
+|---|---|---|
+| The audit file named by `--extension-log PATH`, and `PATH.1` | Extendable runs only | One line for each request, grant, refusal, release and approval decision: the time, the process identifier and program path of the asking process, the seconds asked for and granted, and the reason. An approval line also holds the account name and the first 140 characters of the command line. The file is turned over at one mebibyte, and one earlier file is kept. |
+| The registry value `Attempts` under `HKEY_CURRENT_USER\Software\ProcessTreeGuard\PasswordBudget` | Only when a password is checked to approve a cap over the default | The times of at most three recent password attempts. It holds no password and no account name. |
+
+The guard writes its notices, its errors and, for an extendable run, the same log lines to standard error, where the launching host decides what is kept. A command line can hold a secret, and an approval line records its first 140 characters, so pass secrets by environment variable or by file. In hook mode a program reads the tool call of the agent from standard input, answers on standard output and keeps nothing. The programs read the environment variables that the [Command Reference](wiki/Command-Reference.md#environment-variables) lists and set `PROCESS_TREE_GUARD_CHANNEL` for the command of an extendable run.
+
+[↑ Back to Contents](#contents)
+
+## Support and versioning
+
+- **Supported release.** The latest release is the supported one. Fixes, security fixes included, are made there and not in earlier releases.
+- **Maintenance.** The project has one maintainer. A vulnerability report is acknowledged within seven days; [SECURITY.md](SECURITY.md) gives the private route. Questions go to [Discussions](https://github.com/WikdSolvemProbler/process-tree-guard/discussions) and defects to [Issues](https://github.com/WikdSolvemProbler/process-tree-guard/issues). The seven-day acknowledgement is the only response time that the project states.
+- **Version numbers.** Releases are numbered MAJOR.MINOR.PATCH. Within 1.x the command forms, the exit codes, the notices, the environment variables, the program names and their aliases, and the install layout keep their meaning; a later 1.x release only adds to them. A change that breaks one of them needs a new major version. The library crate follows Cargo's semantic versioning; its four program entry points are hidden from its documentation and stand outside that promise, and its types that are marked non-exhaustive can gain members in a 1.x release.
+- **Tested platform.** The programs are tested on Windows 11 and built for Windows 10 and later, for x86-64 and Arm64. No test has run on Windows 10.
+- **Dependencies.** The crate has no third-party crates, so `Cargo.lock` lists one package. The release programs contain the Rust standard library and the Microsoft C runtime, which the build links in; [NOTICE](NOTICE) names both. A fix in either reaches the programs through a new release built with updated tools.
+- **Build and release.** Every workflow action is pinned to a full commit hash. A release is drafted only from a tag on `main` whose continuous integration run passed, and every released file carries a build provenance attestation ([Verifying a release](#verifying-a-release)).
+
+[↑ Back to Contents](#contents)
+
 ## Platform support
 
 The Windows programs are tested on Windows 11 and built for Windows 10 and later, on x86-64 or Arm64. No test has run on Windows 10. They import their security and registry calls through Application Programming Interface (API) set contracts, and Windows resolves those contracts at load time. An ordinary run therefore does not load `advapi32.dll`; the few calls that remain there load it on first use. The programs link the C runtime statically (see [Build from source](#build-from-source)).
 
-Each platform claim carries its evidence tier. Proven means execution evidence. Type-and-borrow means the code checks as types and borrows, with no execution. Theory means an argument and no check. [Platform Support](wiki/Platform-Support.md) defines each tier.
+Each platform claim carries its evidence tier. Proven means execution evidence. Opt-in execution means that the checks named in the row run for a component that a build must select. Type-and-borrow means the code checks as types and borrows, with no execution. Theory means an argument and no check. [Platform Support](wiki/Platform-Support.md) defines each tier.
 
 | Target | Tier | State |
 |---|---|---|
@@ -353,8 +425,8 @@ Each platform claim carries its evidence tier. Proven means execution evidence. 
 | Windows Arm64, MSVC | Release and native execution | [Windows tests](#results) · [Release 1.0.0](https://github.com/WikdSolvemProbler/process-tree-guard/releases/tag/v1.0.0) |
 | Windows i686, MSVC | Type-and-borrow | `cargo check` passes with zero warnings. Not a release target. |
 | Windows x86-64, GNU toolchain | Type-and-borrow | `cargo check` passes with zero warnings. The build carries no version resource. Not a release target. |
-| Linux x86-64, GNU | Opt-in execution | The enrolled caller can run Manual or Auto with a per-invocation helper. The separate-service client requires explicit acknowledgment. [Ordinary library](#opt-in-linux-ordinary-component) · [Linux components](src/sys/linux/README.md) |
-| Linux ARM64, GNU | Opt-in execution | The separate-service client and service run natively. The ordinary library requires x86-64. [Linux components](src/sys/linux/README.md) |
+| Linux x86-64, GNU | Opt-in execution | The enrolled caller can run Manual or Auto with a per-invocation helper. The separate-service client requires explicit acknowledgment. Continuous integration builds both components and runs the client tests and the refusals before activation; a configured service and an enrolled caller are checked by the administrator who deploys them. [Ordinary library](#opt-in-linux-ordinary-component) · [Linux components](src/sys/linux/README.md) |
+| Linux ARM64, GNU | Theory | The separate-service components are written to build natively on ARM64 with the same Cargo alias. No workflow of this repository builds or runs them on ARM64, so this row has no check behind it. The ordinary library requires x86-64. [Linux components](src/sys/linux/README.md#arm64) |
 | macOS | Theory | No backend exists. A build for a macOS target is refused. |
 
 Continuous integration checks the four Windows targets above in the debug and release profiles, from a Linux host, with warnings denied. It also checks the declared minimum Rust version, 1.88. A default Linux or macOS build stops with the compile error `this build has no proven backend for its target`. The refusal is by design: a Unix process group gives no placement at creation and no refusal of breakaway, so it cannot keep the promise.
@@ -575,6 +647,7 @@ The test suites below run in [continuous integration](https://github.com/WikdSol
 | Rust integration targets `tests/guard.rs`, `tests/auto.rs`, `tests/battery.rs` and `tests/plugins_antigravity.rs`, with the `testkit` feature, one test thread | Windows x86-64 and Windows 11 Arm64, natively | The guard programs against real process trees, automatic mode, the source and document audit battery, and the hook programs. |
 | Python suite, `tests/run_tests.py` | Windows x86-64, with one certificate written for each test | Every test family in `tests/`; a test that cannot run on its host is reported as skipped, never as passed. |
 | Arm64 native checks, `.github/scripts/test-windows-arm64.ps1` | Windows 11 Arm64, natively | That the guard test program is an Arm64 executable, six core guard cases (timeout, streams, exit code, quoting and descendant cleanup), and the installer's choice of the native Arm64 ZIP. |
+| Installer check, `.github/scripts/test-installer.ps1` | Windows x86-64, on the staged release assets | That `install.ps1` refuses a ZIP that does not match its checksum, installs the documented layout from the staged ZIPs, and that an installed program runs a command; that `uninstall.ps1` removes what the installer wrote, restores the user PATH and refuses a folder that is not an installation. |
 | Type and borrow check, debug and release, warnings denied | Linux host, for Windows x86-64 MSVC, Windows Arm64 MSVC, Windows i686 MSVC and Windows x86-64 GNU | Every target compiles as types and borrows; no program runs. |
 | Check with the declared minimum Rust, 1.88 | Linux host | The minimum toolchain still builds the Windows x86-64 target, and a Linux build still stops with the unsupported-backend error. |
 | Opt-in Linux checks | Linux x86-64 host | The Linux client's tests, the refusals of its entry points before activation, and the build of the ordinary library, its consumers and its helper. |

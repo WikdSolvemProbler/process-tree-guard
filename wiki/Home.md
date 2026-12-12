@@ -52,7 +52,7 @@ One word, tier, names the evidence level of a claim. This table states every bac
 | Backend | Tier |
 |---|---|
 | Windows | Proven backend. The programs are tested on Windows 11 and built for Windows 10 and later, for x64 and Arm64. The release ZIPs link the C runtime statically. |
-| Linux | Opt-in execution. A default build for a Linux target is refused. Two opt-in components exist, an ordinary library for x64 and a separate service for x64 and Arm64. Neither is a default backend. |
+| Linux | Opt-in execution on x64. A default build for a Linux target is refused. Two opt-in components exist, an ordinary library for x64 and a separate service for x64 and Arm64. Neither is a default backend, and no check in this repository runs on Arm64 Linux. |
 | macOS | Theory. No macOS backend exists. A build for a macOS target is refused. |
 
 [Platform Support](Platform-Support.md) owns the full tier discipline.
@@ -63,7 +63,7 @@ One word, tier, names the evidence level of a claim. This table states every bac
 
 | Group | Page | What the page answers |
 |---|---|---|
-| Use | [Getting Started](Getting-Started.md) | How do I get, verify and run the guard? |
+| Use | [Getting Started](Getting-Started.md) | How do I get, verify, run and remove the guard? |
 | Use | [Programs and Roles](Programs-and-Roles.md) | Which of the four programs do I install? |
 | Use | [Command Reference](Command-Reference.md) | What does every form, option and exit code mean? |
 | Use | [Extendable Runs](Extendable-Runs.md) | How does work outlive one deadline under a cap? |
