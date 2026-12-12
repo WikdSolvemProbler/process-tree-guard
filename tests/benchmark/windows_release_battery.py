@@ -202,6 +202,9 @@ def sessions(args):
     if args.diagnostic_guard:
         planned.append(("diagnostic", ["--guard", args.diagnostic_guard, "--noconsole", args.noconsole,
                                        "--noadvapi", args.noadvapi], candidate))
+    if args.only:
+        # A void or unstarted session is run once in place under the same design.
+        planned = [session for session in planned if session[0] in args.only]
     return planned
 
 
@@ -218,6 +221,8 @@ def main():
     parser.add_argument("--fence-mask", type=lambda text: int(text, 16), default=0xCCCC,
                         help="hex mask for all other processes; 0 runs unfenced")
     parser.add_argument("--gap-seconds", type=int, default=300)
+    parser.add_argument("--only", nargs="+", metavar="SESSION",
+                        help="run only these sessions, into an OUTPUT that does not hold them yet")
     parser.add_argument("--include", type=Path, nargs="*", default=[],
                         help="earlier sessions to place in the record as exploratory")
     args = parser.parse_args()
@@ -225,7 +230,7 @@ def main():
         parser.error("--diagnostic-guard, --noconsole and --noadvapi go together")
     if args.bench_mask & args.fence_mask:
         parser.error("bench and fence masks overlap")
-    args.output.mkdir(parents=True, exist_ok=False)
+    args.output.mkdir(parents=True, exist_ok=bool(args.only))
     log_path = args.output / "run.log"
 
     def log(text):
