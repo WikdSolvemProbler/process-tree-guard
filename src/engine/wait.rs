@@ -433,7 +433,7 @@ impl Drop for CleanupMemberHandles {
 /// membership information released by termination cannot elide their waits.
 /// Supply `original` only from successful atomic creation in this exact Job.
 pub(super) fn terminate_and_wait(
-    job: Handle, original: Option<&ProcessInformation>, code: u32, deadline: Instant,
+    job: Handle, original: Option<&ProcessInformation>, code: u32, deadline: Instant, settle: bool,
     member_wait_uncertainty: &mut Option<MemberWaitUncertainty>,
     member_capture_failure: &mut Option<MemberCaptureFailure>,
     job_termination_error: &mut Option<u32>,
@@ -447,7 +447,7 @@ pub(super) fn terminate_and_wait(
             pre_list_accounting.set(Some(accounting));
             accounting.map(|snapshot| snapshot.active_processes)
         },
-        |failure| with_cleanup_job_process_ids(job, deadline, |ids| {
+        |failure| with_cleanup_job_process_ids(job, deadline, settle, |ids| {
             let ids = ids.map_err(|mut error| {
                 if let MemberCaptureFailure::IncompleteList { accounting, .. } = &mut error {
                     *accounting = pre_list_accounting.get();
@@ -546,6 +546,18 @@ pub(super) fn observe_job_termination(error: &mut Option<u32>, terminate: impl F
     }
 }
 
+/// What re-observing an incomplete list saw before its budget ended. The
+/// cause of the incomplete reply is unconfirmed, so a failed settle keeps
+/// its observations in the cleanup error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct SettleObservation {
+    pub(super) attempts: u32,
+    /// The last timely active count, if any accounting query succeeded.
+    pub(super) last_active: Option<u32>,
+    /// The length of the last complete relist, if any relist was complete.
+    pub(super) last_relisted: Option<usize>,
+}
+
 /// The first missing or unverified member observation remains a cleanup fault.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum MemberCaptureFailure {
@@ -561,6 +573,7 @@ pub(super) enum MemberCaptureFailure {
         guard_console_probe_attached: Option<bool>,
         accounting: Option<Result<JobAccounting, u32>>,
         final_accounting: Option<(Result<JobAccounting, u32>, bool)>,
+        settle: Option<SettleObservation>,
     },
     BudgetExpired,
     InvalidPid { reported_pid: usize },
@@ -572,14 +585,96 @@ pub(super) enum MemberCaptureFailure {
 pub(super) fn with_cleanup_job_process_ids<R>(
     job: Handle,
     deadline: std::time::Instant,
+    settle: bool,
     use_ids: impl FnOnce(Result<&[usize], MemberCaptureFailure>) -> R,
 ) -> R {
     JOB_ID_BUFFER.with(|buffer| {
         let mut buffer = buffer.borrow_mut();
-        let ids = cleanup_job_process_ids(&mut buffer, deadline, Instant::now,
-            |words, bytes| query_job_process_ids(job, words, bytes));
+        // Settling delays termination, so it is limited to a command that has
+        // already ended on its own; a timed-out tree is terminated at once.
+        if !settle {
+            return use_ids(cleanup_job_process_ids(&mut buffer, deadline, Instant::now,
+                |words, bytes| query_job_process_ids(job, words, bytes)));
+        }
+        let ids = settled_cleanup_job_process_ids(&mut buffer, deadline, Instant::now,
+            |words, bytes| query_job_process_ids(job, words, bytes),
+            || query_job_accounting(job),
+            // Yield first: the measured gap is far shorter than one timer tick.
+            |attempt| unsafe { Sleep(u32::from(attempt >= INCOMPLETE_LIST_YIELDS)) });
         use_ids(ids)
     })
+}
+
+/// Longest time an incomplete Job list may be re-observed before termination.
+/// A console host left behind by a finished command was measured retiring on
+/// its own about 4 ms after the command, and at most 14.4 ms elapsed between
+/// two list queries around one such retirement. 250 ms is roughly 17 times
+/// that interval and one twentieth of the teardown budget, so at least 4.75 s
+/// remain for termination and the member waits when settling fails.
+pub(super) const INCOMPLETE_LIST_SETTLE_MS: u64 = 250;
+const INCOMPLETE_LIST_YIELDS: u32 = 16;
+
+/// Read the cleanup list, re-observing an incomplete reply before termination.
+///
+/// A reply that counts more assigned processes than it lists names no member
+/// and carries no authority in either direction. The recorded instances fit a
+/// member that was leaving the Job when the list was taken; that cause is
+/// unconfirmed, so nothing here depends on it. Nothing has asked the Job to terminate
+/// yet, so its active count falls only when a member has ended on its own.
+/// Within the settle budget this accepts exactly two later observations:
+///
+/// - a timely accounting sample with zero active processes, the same proof
+///   the first cleanup query uses to skip termination, reported as an empty
+///   list; or
+/// - a timely active count followed by a timely complete list of exactly that
+///   many members, each of which the caller must still open, verify and wait
+///   on.
+///
+/// Every other observation, including a failed or late query and a complete
+/// list whose length disagrees with the active count, is re-observed. When
+/// the budget ends first, the original incomplete reply is returned unchanged
+/// and cleanup stays unconfirmed. The caller requests termination and checks
+/// final accounting in every case.
+pub(super) fn settled_cleanup_job_process_ids(
+    buffer: &mut Vec<usize>, deadline: Instant, mut now: impl FnMut() -> Instant,
+    mut query: impl FnMut(&mut [usize], u32) -> Result<usize, u32>,
+    mut accounting: impl FnMut() -> Result<JobAccounting, u32>,
+    mut pause: impl FnMut(u32),
+) -> Result<&[usize], MemberCaptureFailure> {
+    let first = cleanup_job_process_ids(buffer, deadline, &mut now, &mut query).map(<[usize]>::len);
+    let listed = match first {
+        Err(mut incomplete @ MemberCaptureFailure::IncompleteList { .. }) => {
+            let settle_deadline = deadline.min(now() + std::time::Duration::from_millis(INCOMPLETE_LIST_SETTLE_MS));
+            let mut seen = SettleObservation { attempts: 0, last_active: None, last_relisted: None };
+            let mut unsettled = |seen: SettleObservation| {
+                if let MemberCaptureFailure::IncompleteList { settle, .. } = &mut incomplete {
+                    *settle = Some(seen);
+                }
+                Err(incomplete)
+            };
+            loop {
+                if now() >= settle_deadline { return unsettled(seen); }
+                pause(seen.attempts);
+                seen.attempts = seen.attempts.saturating_add(1);
+                if now() >= settle_deadline { return unsettled(seen); }
+                let Ok(JobAccounting { active_processes, .. }) = accounting() else { continue };
+                if now() >= settle_deadline { return unsettled(seen); }
+                seen.last_active = Some(active_processes);
+                if active_processes == 0 {
+                    trace("job list settled empty");
+                    break 0;
+                }
+                let relisted = cleanup_job_process_ids(buffer, settle_deadline, &mut now, &mut query).map(<[usize]>::len);
+                if let Ok(length) = relisted { seen.last_relisted = Some(length); }
+                if relisted == Ok(active_processes as usize) && now() < settle_deadline {
+                    trace("job list settled complete");
+                    break active_processes as usize;
+                }
+            }
+        }
+        other => other?,
+    };
+    Ok(&buffer[JOB_ID_HEADER_WORDS..JOB_ID_HEADER_WORDS + listed])
 }
 
 fn query_job_process_ids(job: Handle, words: &mut [usize], buffer_bytes: u32) -> Result<usize, u32> {
@@ -653,7 +748,7 @@ fn read_complete_job_process_ids(
         let (assigned, listed) = job_id_counts(buffer);
         let incomplete = MemberCaptureFailure::IncompleteList {
             assigned, listed, returned_bytes, list_reply_budget_left: None,
-            guard_console_probe_attached: None, accounting: None, final_accounting: None,
+            guard_console_probe_attached: None, accounting: None, final_accounting: None, settle: None,
         };
         let used_words = JOB_ID_HEADER_WORDS.checked_add(listed).ok_or(incomplete)?;
         let needed = used_words.checked_mul(WORD_BYTES).ok_or(incomplete)?;
