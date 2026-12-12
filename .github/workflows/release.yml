@@ -1,8 +1,17 @@
-# Publishes a draft release from the staged Windows assets of one CI run on a
-# tagged commit, with build provenance attestations for every asset.
+# Publishes a draft release from one CI push run on a tagged commit of main,
+# with build provenance attestations for every released file.
 #
 # Run it from the Actions tab with the tag and the run ID of the CI push run
-# for the tagged commit. The `release` environment can require approval.
+# for the tagged commit. Every job runs in the `release` environment, which can
+# require approval.
+#
+# Signing is optional. When the repository variables AZURE_CLIENT_ID,
+# AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, ARTIFACT_SIGNING_ENDPOINT,
+# ARTIFACT_SIGNING_ACCOUNT and ARTIFACT_SIGNING_PROFILE are all set, the
+# programs are signed with Azure Artifact Signing and then packaged again, so
+# SHA256SUMS and the attestations cover the signed files, and a signing record
+# lists each program's hash before and after signing. Without them, the release
+# carries the CI run's staged files unchanged.
 name: release
 
 on:
@@ -18,16 +27,16 @@ on:
 permissions: {}
 
 jobs:
-  publish:
-    name: Draft the release with attestations
+  check:
+    name: Check the tag and the CI run
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     environment: release
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
       actions: read
+      contents: read
+    outputs:
+      sign: ${{ steps.signing.outputs.sign }}
     env:
       TAG: ${{ inputs.tag }}
       RUN_ID: ${{ inputs.run_id }}
@@ -47,13 +56,154 @@ jobs:
           [ "$event" = push ] && [ "$branch" = main ] || { echo "the run is not a push run on main"; exit 1; }
           [ "$conclusion" = success ] || { echo "the run did not pass"; exit 1; }
 
-      - name: Download the staged release assets
+      - name: Decide whether to sign
+        id: signing
+        env:
+          SET: ${{ vars.AZURE_CLIENT_ID != '' && vars.AZURE_TENANT_ID != '' && vars.AZURE_SUBSCRIPTION_ID != '' && vars.ARTIFACT_SIGNING_ENDPOINT != '' && vars.ARTIFACT_SIGNING_ACCOUNT != '' && vars.ARTIFACT_SIGNING_PROFILE != '' }}
+        run: |
+          if [ "$SET" = true ]; then echo "sign=true" >> "$GITHUB_OUTPUT"; echo "The programs will be signed.";
+          else echo "sign=false" >> "$GITHUB_OUTPUT"; echo "Signing is not configured; the release carries unsigned programs."; fi
+
+  sign:
+    name: Sign the programs and package them again
+    needs: check
+    if: needs.check.outputs.sign == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Download the two Windows program artifacts of the run
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: process-tree-guard-*-pc-windows-msvc
+          path: ${{ runner.temp }}/ptg-windows-inputs
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Record the hashes before signing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inputs = Join-Path $env:RUNNER_TEMP 'ptg-windows-inputs'
+          $before = Get-ChildItem -LiteralPath $inputs -Recurse -File -Filter '*.exe' | Sort-Object FullName | ForEach-Object {
+            [ordered]@{ file = ($_.Directory.Name + '/' + $_.Name); unsigned_sha256 = (Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant() }
+          }
+          if (@($before).Count -ne 10) { throw "expected 10 programs, found $(@($before).Count)" }
+          $before | ConvertTo-Json -AsArray | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'unsigned.json')
+
+      - name: Sign in to Azure with the workflow identity
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign the programs
+        uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+          files-folder: ${{ runner.temp }}/ptg-windows-inputs
+          files-folder-filter: exe
+          files-folder-recurse: true
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: process-tree-guard
+          description-url: https://github.com/${{ github.repository }}
+
+      - name: Check every signature and write the signing record
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inputs = Join-Path $env:RUNNER_TEMP 'ptg-windows-inputs'
+          $before = Get-Content -Raw -LiteralPath (Join-Path $env:RUNNER_TEMP 'unsigned.json') | ConvertFrom-Json
+          $record = foreach ($entry in $before) {
+            $path = Join-Path $inputs $entry.file
+            $signature = Get-AuthenticodeSignature -LiteralPath $path
+            if ($signature.Status -ne 'Valid') { throw "$($entry.file): signature status $($signature.Status)" }
+            if (-not $signature.TimeStamperCertificate) { throw "$($entry.file): no timestamp" }
+            [ordered]@{
+              file = $entry.file
+              unsigned_sha256 = $entry.unsigned_sha256
+              signed_sha256 = (Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant()
+              signer = $signature.SignerCertificate.Subject
+            }
+          }
+          [ordered]@{ tag = '${{ inputs.tag }}'; ci_run = '${{ inputs.run_id }}'; programs = @($record) } |
+            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'signing-record.json')
+
+      - name: Package the signed programs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'signed-assets'
+          python -I -B .github/scripts/package-windows-release.py . (Join-Path $env:RUNNER_TEMP 'ptg-windows-inputs') $out
+          if ($LASTEXITCODE -ne 0) { throw "packaging failed" }
+
+      - name: Upload the signed release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-release-assets
+          path: |
+            ${{ runner.temp }}/signed-assets/
+            ${{ runner.temp }}/signing-record.json
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Draft the release with attestations
+    needs: [check, sign]
+    if: always() && needs.check.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      actions: read
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download the unsigned assets staged by the CI run
+        if: needs.sign.result == 'skipped'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: process-tree-guard-windows-release-assets
           path: ${{ runner.temp }}/assets
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
+
+      - name: Download the signed assets
+        if: needs.sign.result == 'success'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: signed-release-assets
+          path: ${{ runner.temp }}/signed
+
+      - name: Gather the signed assets and their record
+        if: needs.sign.result == 'success'
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/assets"
+          cp "$RUNNER_TEMP"/signed/signed-assets/* "$RUNNER_TEMP/assets/"
+          cp "$RUNNER_TEMP/signed/signing-record.json" "$RUNNER_TEMP/assets/"
+          # The record is released beside SHA256SUMS but is not listed in it.
+          printf '%s\n' signing-record.json > "$RUNNER_TEMP/unlisted"
 
       # SHA256SUMS lists each ZIP and, as FOLDER/NAME, each file inside it.
       # Extracting the ZIPs beside a copy of the list checks every entry, so
@@ -64,10 +214,12 @@ jobs:
           set -euo pipefail
           ls -l
           test -s SHA256SUMS
+          touch "$RUNNER_TEMP/unlisted"
           check="$RUNNER_TEMP/check"
           mkdir "$check"
           cp ./* "$check/"
           cd "$check"
+          while read -r name; do [ -n "$name" ] && rm -f -- "$name"; done < "$RUNNER_TEMP/unlisted"
           for zip in ./*.zip; do unzip -q "$zip"; done
           sha256sum --strict --check SHA256SUMS
           listed=$(awk '{print $2}' SHA256SUMS | sort)
