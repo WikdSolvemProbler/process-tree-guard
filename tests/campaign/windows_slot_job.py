@@ -19,6 +19,7 @@ JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION = 1
 JOB_OBJECT_BASIC_PROCESS_ID_LIST = 3
 JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
+JOB_OBJECT_LIMIT_PRIORITY_CLASS = 0x0020
 PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x00020002
 PROC_THREAD_ATTRIBUTE_JOB_LIST = 0x0002000D
 EXTENDED_STARTUPINFO_PRESENT = 0x00080000
@@ -341,13 +342,17 @@ class OriginalProcessCustodyError(OSError):
 
 
 class SlotJob:
-    def __init__(self, *, retain_build_members=False):
+    def __init__(self, *, retain_build_members=False, priority_class=None):
         self._retain_build_members = retain_build_members
         self._original_build_member = None
         self._handle = _checked(CreateJobObjectW(None, None), "CreateJobObjectW")
         try:
             limits = ExtendedLimitInformation()
             limits.basic.flags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            if priority_class is not None:
+                # Every process in the slot, original and descendants, runs at this class.
+                limits.basic.flags |= JOB_OBJECT_LIMIT_PRIORITY_CLASS
+                limits.basic.priority_class = priority_class
             _checked(SetInformationJobObject(
                 self._handle, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
                 ctypes.byref(limits), ctypes.sizeof(limits)),
