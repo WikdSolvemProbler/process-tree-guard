@@ -67,15 +67,34 @@ impl NativeResult {
                 _ => OrdinaryOutcome::Unconfirmed(EPROTO),
             };
         }
-        if self.guard_errno != 0 {
+        // A positive result requires the evidence descriptor and the original
+        // worker's terminal wait. The C caller validates the sealed record.
+        // Check the projection again here without borrowing or closing the fd.
+        const SIGCHLD: i32 = 17; // GNU/Linux x86-64 and AArch64
+        const CLD_EXITED: i32 = 1;
+        const CLD_KILLED: i32 = 2;
+        const CLD_DUMPED: i32 = 3;
+        let wait = &self.worker_wait;
+        if self.guard_errno != 0 || self.evidence_fd < 0 || wait.called != 1
+            || wait.native_size != 128 || wait.result != 0 || wait.call_errno != 0
+            || wait.signo != SIGCHLD || wait.signal_errno != 0 || wait.pid <= 0
+        {
+            return OrdinaryOutcome::Unconfirmed(EPROTO);
+        }
+        let exited = wait.code == CLD_EXITED && (0..=255).contains(&wait.status);
+        let signaled = matches!(wait.code, CLD_KILLED | CLD_DUMPED)
+            && (1..=64).contains(&wait.status);
+        if !exited && !signaled {
             return OrdinaryOutcome::Unconfirmed(EPROTO);
         }
         match self.outcome {
-            1 => OrdinaryOutcome::Exited(self.value),
-            2 => OrdinaryOutcome::Signaled(self.value),
-            3 => OrdinaryOutcome::TimedOut,
-            4 => OrdinaryOutcome::OwnerEnded,
-            5 => OrdinaryOutcome::ExecRefused(self.value),
+            1 if exited && self.value == wait.status => OrdinaryOutcome::Exited(self.value),
+            2 if signaled && self.value == wait.status => OrdinaryOutcome::Signaled(self.value),
+            // The first stop decision may race either kind of terminal wait.
+            3 if self.value == 0 => OrdinaryOutcome::TimedOut,
+            4 if self.value == 0 => OrdinaryOutcome::OwnerEnded,
+            5 if self.value > 0 && exited && wait.status == 125 =>
+                OrdinaryOutcome::ExecRefused(self.value),
             _ => OrdinaryOutcome::Unconfirmed(EPROTO),
         }
     }
@@ -202,4 +221,84 @@ pub(super) fn run_ordinary(
     };
     let outcome = native.decode(code);
     Ok(OrdinaryRun { outcome, evidence })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Only exercise the decoder. No descriptor is created or transferred.
+    fn receipt(outcome: i32, value: i32, code: i32, status: i32) -> NativeResult {
+        NativeResult {
+            outcome,
+            value,
+            guard_errno: 0,
+            evidence_fd: 0, // valid when a standard descriptor was closed
+            worker_wait: WaitFrame {
+                called: 1, native_size: 128, signo: 17, pid: 42, code, status,
+                ..WaitFrame::default()
+            },
+        }
+    }
+
+    #[test]
+    fn positive_outcomes_must_match_a_terminal_wait() {
+        for status in [0, 124, 125, 255] {
+            assert!(matches!(receipt(1, status, 1, status).decode(0),
+                OrdinaryOutcome::Exited(n) if n == status));
+        }
+        for (code, signal) in [(2, 1), (2, 64), (3, 11)] {
+            assert!(matches!(receipt(2, signal, code, signal).decode(0),
+                OrdinaryOutcome::Signaled(n) if n == signal));
+        }
+        for (code, status) in [(1, 23), (2, 9)] {
+            assert!(matches!(receipt(3, 0, code, status).decode(0), OrdinaryOutcome::TimedOut));
+            assert!(matches!(receipt(4, 0, code, status).decode(0), OrdinaryOutcome::OwnerEnded));
+        }
+        assert!(matches!(receipt(5, 20, 1, 125).decode(0), OrdinaryOutcome::ExecRefused(20)));
+        for malformed in [
+            receipt(1, -1, 1, -1), receipt(1, 256, 1, 256), receipt(1, 0, 1, 1),
+            receipt(1, 9, 2, 9), receipt(2, 9, 1, 9), receipt(2, 9, 2, 11),
+            receipt(2, 0, 2, 0), receipt(2, 65, 3, 65), receipt(3, 1, 2, 9),
+            receipt(4, -1, 1, 0), receipt(5, 0, 1, 125), receipt(5, 2, 1, 0),
+            receipt(5, 2, 2, 9), receipt(6, 0, 1, 0),
+        ] {
+            assert!(matches!(malformed.decode(0), OrdinaryOutcome::Unconfirmed(71)));
+        }
+    }
+
+    #[test]
+    fn timeout_rejects_missing_or_contradictory_evidence() {
+        let mutations: &[fn(&mut NativeResult)] = &[
+            |r| r.guard_errno = 5,
+            |r| r.evidence_fd = -1,
+            |r| r.worker_wait.called = 0,
+            |r| r.worker_wait.native_size = 127,
+            |r| r.worker_wait.result = -1,
+            |r| r.worker_wait.call_errno = 10,
+            |r| r.worker_wait.signo = 0,
+            |r| r.worker_wait.signal_errno = 5,
+            |r| r.worker_wait.pid = 0,
+            |r| r.worker_wait.code = 5,
+            |r| r.worker_wait.status = 65,
+        ];
+        for mutate in mutations {
+            let mut result = receipt(3, 0, 2, 9);
+            mutate(&mut result);
+            assert!(matches!(result.decode(0), OrdinaryOutcome::Unconfirmed(71)));
+        }
+    }
+
+    #[test]
+    fn errors_do_not_require_a_positive_receipt() {
+        let before = NativeResult {
+            outcome: 6, guard_errno: 13, evidence_fd: -1, ..NativeResult::default()
+        };
+        assert!(matches!(before.decode(-13), OrdinaryOutcome::NotStarted(13)));
+        assert!(matches!(before.decode(-5), OrdinaryOutcome::Unconfirmed(71)));
+        let mut failed = receipt(0, 23, 1, 23);
+        failed.guard_errno = 5;
+        failed.evidence_fd = -1;
+        assert!(matches!(failed.decode(-5), OrdinaryOutcome::Unconfirmed(5)));
+    }
 }

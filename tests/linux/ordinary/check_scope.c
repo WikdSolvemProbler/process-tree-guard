@@ -5,6 +5,7 @@
    of the native handoff, altering one observation at a time. */
 #define _GNU_SOURCE
 #include "lifecycle.h"
+#include "bootstrap_wire_primitives.h"
 #include <errno.h>
 #include <signal.h>
 #include <stdio.h>
@@ -30,6 +31,54 @@ static struct ptg220_wait_record receipt(int pid, int code, int status, uint64_t
     raw.si_status = status;
     memcpy(r.siginfo, &raw, sizeof raw);
     return r;
+}
+
+/* Synthetic descriptors exercise the receiver's field checks only. No
+   ownership transfer, close or kernel authority is inferred from an integer. */
+static int check_startup_fields(void) {
+    const uint32_t steps[] = {PTG220_START_H, PTG220_W_OWNER, PTG220_W_REQUEST,
+                              PTG220_W_DESCRIPTOR, PTG220_P_BIRTH};
+    for (size_t i = 0; i < sizeof steps / sizeof steps[0]; ++i) {
+        const uint32_t step = steps[i];
+        struct ptg220_bootstrap_message m = {
+            .packet = {.version = 1, .step = step, .pid = 42, .deadline_ns = 1000},
+            .sender_pidfd = 5, .birth_pidfd = step == PTG220_START_H ? -1 : 6,
+        };
+        if (step == PTG220_START_H || step == PTG220_W_OWNER) {
+            m.packet.owner = (struct ptg220_owner_identity){.pid = 41, .ppid = 40, .start_ticks = 3};
+            m.packet.payload = step == PTG220_START_H ? (1U << 16) | 3U : 1U;
+        }
+        if (step == PTG220_START_H) m.packet.descriptor_count = 4;
+        if (step == PTG220_W_DESCRIPTOR) m.packet.payload = 77;
+        CHECK(wire_startup_fields_valid(&m));
+        const struct ptg220_bootstrap_message valid = m;
+#define INVALID_FIELD(change) do { change; CHECK(!wire_startup_fields_valid(&m)); m = valid; } while (0)
+        INVALID_FIELD(m.birth_pidfd = step == PTG220_START_H ? 6 : -1);
+        INVALID_FIELD(m.packet.cutoff_ns = 1001);
+        unsigned char *wait = (unsigned char *)&m.packet.native_wait;
+        for (size_t j = 0; j < sizeof m.packet.native_wait; ++j) {
+            INVALID_FIELD(wait[j] = 1);
+        }
+        if (step == PTG220_START_H) {
+            INVALID_FIELD(m.packet.payload |= UINT64_C(1) << 32);
+        } else {
+            INVALID_FIELD(m.packet.descriptor_count = 1);
+        }
+        if (step != PTG220_START_H && step != PTG220_W_OWNER) {
+            INVALID_FIELD(m.packet.owner.pid = 1);
+            INVALID_FIELD(m.packet.owner.ppid = 1);
+            INVALID_FIELD(m.packet.owner.start_ticks = 1);
+            if (step == PTG220_W_DESCRIPTOR) {
+                INVALID_FIELD(m.packet.payload = UINT64_C(1) << 31);
+                m.packet.payload = 0;
+                CHECK(wire_startup_fields_valid(&m));
+            } else {
+                INVALID_FIELD(m.packet.payload = 1);
+            }
+        }
+#undef INVALID_FIELD
+    }
+    return 0;
 }
 
 static int check(void) {
@@ -108,6 +157,12 @@ static int check(void) {
     CHECK(!VALID(PTG220_TIMED_OUT, 0));
     e.deadline = 100;
     CHECK(VALID(PTG220_TIMED_OUT, 0));
+    e.natural_exec_errno = ENOENT;
+    CHECK(!VALID(PTG220_TIMED_OUT, 0));
+    CHECK(!ptg220_timeout_attempted(0));
+    CHECK(ptg220_timeout_attempted(1));
+    CHECK(!ptg220_timeout_attempted(2));
+    CHECK(!ptg220_timeout_attempted(UINT32_MAX));
     return 0;
 }
 
@@ -140,7 +195,8 @@ static int check_pending_exit(void) {
 }
 
 int main(void) {
-    int failure = check();
+    int failure = check_startup_fields();
+    if (!failure) failure = check();
     if (!failure) failure = check_pending_exit();
     if (failure) fprintf(stderr, "Linux stop or receipt check failed at line %d\n", failure);
     return failure ? 1 : 0;

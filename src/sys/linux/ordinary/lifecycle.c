@@ -279,6 +279,22 @@ static enum ptg220_outcome event_cause(int event) {
     return PTG220_UNCONFIRMED;
 }
 
+/* A boottime read can observe expiry after the wakeup snapshot. Both
+ * controllers make the same final nonblocking observation, only after
+ * acquiring the payload pidfd. A dead peer is never a payload exit. */
+static enum ptg220_outcome deadline_check(const struct ptg220_helper_startup *start,
+                                           int peer, int payload) {
+    const unsigned int n = start->owner_count;
+    if (n < PTG_OWNER_WATCH_MIN || n > PTG_OWNER_WATCH_MAX) return PTG220_UNCONFIRMED;
+    struct pollfd fds[PTG_OWNER_WATCH_MAX + 2];
+    for (unsigned int i = 0; i < n; ++i)
+        fds[i] = (struct pollfd){.fd = start->owners[i], .events = POLLIN};
+    fds[n] = (struct pollfd){.fd = peer, .events = POLLIN};
+    fds[n + 1] = (struct pollfd){.fd = payload, .events = POLLIN};
+    if (ptg220_poll(fds, n + 2, 0) < 0) return PTG220_UNCONFIRMED;
+    return ptg220_deadline_snapshot(fds, n);
+}
+
 /* No parent acknowledgement can delay a physical scope operation. The
    remaining holder uses this only after its work or after handing it off. */
 static int finish_intake_fence(const struct ptg220_helper_startup *start,
@@ -411,7 +427,10 @@ static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct sco
     if (status == 0) status = notify(peer, start, PTG220_P_BIRTH, p.pid, 0, p.pidfd);
     if (status == 0) status = expect(start, peer, w_pidfd, w, PTG220_P_HELD, p.pid);
     if (status == 0) status = notify(gate[0], start, PTG220_P_RELEASE, p.pid, 0, -1);
-    if (status == 0) status = next_event(start, w_pidfd, p.pidfd, 1);
+    const int released = status == 0;
+    if (released) status = next_event(start, w_pidfd, p.pidfd, 1);
+    const enum ptg220_outcome local_cause = released && status == -ETIMEDOUT
+        ? deadline_check(start, w_pidfd, p.pidfd) : event_cause(status);
 
     uint64_t selected = 0;
     const int selection_clock = ptg220_boottime(&selected);
@@ -422,7 +441,6 @@ static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct sco
         stop->before_error = selection_clock;
         leave(125);
     }
-    const enum ptg220_outcome local_cause = event_cause(status);
     uint64_t cutoff = 0;
     const int first_kill = stop_scope(scope, &leaf, 1, local_cause, selected, &cutoff, start->notification);
     close_fd(gate[0]);
@@ -452,8 +470,12 @@ static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct sco
     const unsigned int winner = atomic_load_explicit(&scope->stop_owner, memory_order_acquire);
     if (winner == 0 || winner > 2) leave(125);
     result.outcome = (enum ptg220_outcome)scope->evidence.controller_stop[winner - 1].cause;
+    const unsigned int exec_stage = atomic_load_explicit(&scope->exec_stage, memory_order_acquire);
+    /* Do not advertise a payload timeout during stub setup or a known
+       exec failure. The exact wait and leaf retirement above remain due. */
+    if (result.outcome == PTG220_TIMED_OUT && !ptg220_timeout_attempted(exec_stage))
+        leave(125);
     if (result.outcome == PTG220_EXITED) {
-        const unsigned int exec_stage = atomic_load_explicit(&scope->exec_stage, memory_order_acquire);
         if (exec_stage == 2 && scope->exec_errno > 0) {
             scope->evidence.natural_exec_errno = scope->exec_errno;
             result.outcome = PTG220_EXEC_REFUSED;
@@ -598,9 +620,9 @@ static int receive_retirement_ack(const struct ptg220_helper_startup *start,
     return ptg220_note_settlement_failure(failure, PTG220_FAILURE_W_ACK_BIND, status, cutoff, 0, &seen);
 }
 
-/* W sleeps on R rather than waking on every successful command. At a
-   timer wake, give a terminal original P the same precedence over expiry
-   that R gives it. These are readiness observations, not exit timestamps.
+/* W sleeps on R rather than waking on every successful command.
+   Both controllers prefer a terminal P to expiry in the final poll.
+   These are readiness observations, not exit timestamps.
    Neither controller may overturn a stop which already won the CAS. */
 enum ptg220_outcome ptg220_deadline_snapshot(const struct pollfd *fds, unsigned int owners) {
     if (!fds || owners < PTG_OWNER_WATCH_MIN || owners > PTG_OWNER_WATCH_MAX) return PTG220_UNCONFIRMED;
@@ -611,7 +633,7 @@ enum ptg220_outcome ptg220_deadline_snapshot(const struct pollfd *fds, unsigned 
             return PTG220_UNCONFIRMED;
         if (i < owners && events) owner_ended = 1;
     }
-    if (fds[owners].revents) return PTG220_UNCONFIRMED; /* R, not P */
+    if (fds[owners].revents) return PTG220_UNCONFIRMED; /* peer controller */
     if (owner_ended) return PTG220_OWNER_ENDED;
     return fds[owners + 1].revents ? PTG220_EXITED : PTG220_TIMED_OUT;
 }
@@ -620,15 +642,7 @@ static enum ptg220_outcome watch_reaper(const struct ptg220_helper_startup *star
                                          int reaper, int payload) {
     const int event = next_event(start, -1, reaper, 1);
     if (event != -ETIMEDOUT) return event_cause(event == 2 ? -ECHILD : event);
-    const unsigned int n = start->owner_count;
-    if (n < PTG_OWNER_WATCH_MIN || n > PTG_OWNER_WATCH_MAX) return PTG220_UNCONFIRMED;
-    struct pollfd fds[PTG_OWNER_WATCH_MAX + 2];
-    for (unsigned int i = 0; i < n; ++i)
-        fds[i] = (struct pollfd){.fd = start->owners[i], .events = POLLIN};
-    fds[n] = (struct pollfd){.fd = reaper, .events = POLLIN};
-    fds[n + 1] = (struct pollfd){.fd = payload, .events = POLLIN};
-    if (ptg220_poll(fds, n + 2, 0) < 0) return PTG220_UNCONFIRMED;
-    return ptg220_deadline_snapshot(fds, n);
+    return deadline_check(start, reaper, payload);
 }
 
 static int finish_scope(struct ptg220_helper_startup *start, struct scope *scope,

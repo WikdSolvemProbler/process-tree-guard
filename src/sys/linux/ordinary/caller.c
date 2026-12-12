@@ -110,7 +110,9 @@ int ptg220_valid_scope(const struct ptg220_evidence *evidence,
     }
     /* Enforce only causal order. In particular a send can return after
        its peer received the ACK, and either controller may be preempted. */
-    if (observed > kill->after_ns || retire->after_ns > peek->before_ns ||
+    /* Only a natural stop may publish a natural exec refusal. */
+    if ((first_stop->cause != PTG220_EXITED && evidence->natural_exec_errno != 0) ||
+        observed > kill->after_ns || retire->after_ns > peek->before_ns ||
         kill->before_ns != evidence->controller_stop[1].observed_ns ||
         kill->after_ns > payload->before_ns || payload->after_ns > evidence->reaper_empty.before_ns ||
         evidence->reaper_empty.after_ns > retire->before_ns ||
@@ -279,7 +281,8 @@ again: ;
 
 static int original_exit_zero(const struct ptg220_birth *actor,
                               const struct ptg220_wait_record *record, uint64_t cutoff) {
-    return valid_bracket(record, cutoff) && ptg220_original_terminal(actor, record) &&
+    return valid_bracket(record, cutoff) && consistent_wait(record) &&
+        ptg220_original_terminal(actor, record) &&
         record->native_options == (WEXITED | WNOHANG) &&
         record->frame.uid == 0 && record->frame.code == CLD_EXITED && record->frame.status == 0;
 }

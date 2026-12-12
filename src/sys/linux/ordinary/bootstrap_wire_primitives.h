@@ -67,6 +67,37 @@ static inline void wire_close(struct ptg220_bootstrap_message *message) {
     message->birth_pidfd = -1;
 }
 
+/* These startup transfers precede any wait or settlement cutoff. Reject
+   stray fields before handing either descriptor to the receiver. Identity,
+   sequence and the meaning of a donated descriptor are checked by its owner. */
+static inline int wire_startup_fields_valid(const struct ptg220_bootstrap_message *message) {
+    const struct ptg220_bootstrap_packet *const p = &message->packet;
+    switch (p->step) {
+        case PTG220_START_H:
+            if (message->birth_pidfd >= 0 || (p->payload >> 32)) return 0;
+            break;
+        case PTG220_W_OWNER:
+            if (message->birth_pidfd < 0 || p->descriptor_count) return 0;
+            break;
+        case PTG220_W_REQUEST:
+        case PTG220_W_DESCRIPTOR:
+        case PTG220_P_BIRTH:
+            if (message->birth_pidfd < 0 || p->descriptor_count || p->owner.pid ||
+                p->owner.ppid || p->owner.start_ticks) return 0;
+            if (p->step == PTG220_W_DESCRIPTOR ? p->payload > INT32_MAX : p->payload != 0)
+                return 0;
+            break;
+        default:
+            return 1; /* Other steps have their own envelope checks. */
+    }
+    if (p->cutoff_ns) return 0;
+    const unsigned char *const bytes = (const unsigned char *)&p->native_wait;
+    for (size_t i = 0; i < sizeof(p->native_wait); ++i) {
+        if (bytes[i]) return 0;
+    }
+    return 1;
+}
+
 static inline __attribute__((always_inline))
 int wire_receive_impl(int fd, struct ptg220_bootstrap_message *message,
                       struct ptg220_receive_observation *observation, uint32_t last_step) {
@@ -143,7 +174,7 @@ int wire_receive_impl(int fd, struct ptg220_bootstrap_message *message,
     if (!bad && credential_count == 1 && message->sender > 0 && message->sender_pidfd >= 0 &&
         message->packet.version == 1 && message->packet.reserved == 0 &&
         message->packet.deadline_ns != 0 && message->packet.step >= PTG220_BIRTH_W &&
-        message->packet.step <= last_step) return 1;
+        message->packet.step <= last_step && wire_startup_fields_valid(message)) return 1;
     wire_close(message);
     return count == 0 ? -EPIPE : -EPROTO;
 }

@@ -36,6 +36,12 @@ static inline int ptg220_stop_matches_result(uint32_t cause, int32_t natural_exe
     }
 }
 
+/* Stage 1 is the last point before execve. This records an attempt,
+ * never a promise that the application reached its first instruction. */
+static inline int ptg220_timeout_attempted(unsigned int stage) {
+    return stage == 1;
+}
+
 /* Private predicates shared by the controllers and native consistency tests. */
 enum ptg220_outcome ptg220_deadline_snapshot(const struct pollfd *fds, unsigned int owners);
 int ptg220_valid_scope(const struct ptg220_evidence *evidence,
