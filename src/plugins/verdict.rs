@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Peter Shiller
 
-//! The verdict family: the check-only hook vendors — one scan, one verdict, answered in each vendor's shape.
+//! The verdict family: the check-only hook vendors, one scan, one verdict, answered in each vendor's shape.
 
 use super::*;
 
@@ -43,8 +43,8 @@ pub fn deny_reason(lazy: &LazyPaths) -> String {
     // splits in place, as two borrowed pieces of the one format:
     // building it as its own string first (`policy_path`) allocated
     // for a value the format copied out of and dropped, on every
-    // denial. The pieces spell exactly what `policy_path` builds —
-    // the root folder, a separator and the leaf name — and the bare
+    // denial. The pieces spell exactly what `policy_path` builds,
+    // the root folder, a separator and the leaf name, and the bare
     // leaf when the executable's spelling has no two folders.
     let (root, leaf) = match exe.rsplit_once('/').and_then(|(dir, _)| dir.rsplit_once('/')) {
         Some((root, _)) => (root, "/POLICY.md"),

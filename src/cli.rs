@@ -54,7 +54,7 @@ fn git_bash_host_with(is_file: impl Fn(&std::path::Path) -> bool, env: impl Fn(&
 }
 
 /// The argument list and verbatim `cmd` tail that run `command` in `shell`. The
-/// PowerShell and `cmd` programs are named as in the earlier version and found when the job starts.
+/// PowerShell and `cmd` programs are named as the system names them and found when the job starts.
 pub fn shell_command(shell: Shell, command: String) -> (Vec<String>, Option<String>) {
     shell_command_with_host(shell, command, None)
 }
@@ -132,10 +132,10 @@ fn parse(mut args: Vec<String>, extension_options: bool) -> Result<Options, Guar
                 // The inline value is the tail of an argument this
                 // parse already owns: cutting the `--key=` head off
                 // that argument in place and keeping its storage
-                // replaces the copy `to_owned` made of the value of
+                // avoids the copy `to_owned` would make of the value of
                 // every inline option, on every invocation. The key
                 // was validated above, so error precedence is the
-                // one the copying form kept.
+                // one a copying form would keep.
                 let mut owned = std::mem::take(&mut args[i]);
                 owned.replace_range(..=eq, "");
                 owned

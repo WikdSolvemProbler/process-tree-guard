@@ -118,21 +118,21 @@ impl TimeoutCheck {
     /// (`bytes` above the kept length, where a per-character step
     /// writes no kept byte and `finish` reads `bytes` only
     /// against that bound), so no stepped character settles the
-    /// check and the feeds' stop conditions — which test
-    /// `settled_false` after each per-character feed — have
+    /// check and the feeds' stop conditions, which test
+    /// `settled_false` after each per-character feed, have
     /// nothing to test across a step:
     ///
     /// - In the fraction phase with both rounding comparisons
     ///   already decided (`fraction_mid` and `fraction_sub` both
-    ///   nonzero), a digit step consults neither comparison —
-    ///   each is guarded on its undecided state — and adds one
+    ///   nonzero), a digit step consults neither comparison,
+    ///   each is guarded on its undecided state, and adds one
     ///   to `bytes` and one to `fraction_digits` and nothing
     ///   else; the maximal ASCII digit run is consumed whole.
     /// - In the whole phase with no significant digit yet
     ///   (`whole_significant` zero, so `whole_nonzero` stands
     ///   false and `whole_value` stands zero), a zero step adds
     ///   one to `bytes` and one to `whole_digits` and nothing
-    ///   else — a nonzero digit is not of that shape, so the
+    ///   else, a nonzero digit is not of that shape, so the
     ///   maximal zero run is consumed whole.
     /// - In the fraction phase at or past 324 + ZERO_MID.len(),
     ///   both consulted bounds are zero: the midpoint bound is
@@ -178,9 +178,9 @@ impl TimeoutCheck {
     /// the token is fed, and `finish` refuses whenever it stands.
     /// The counter states below are settled the same way, each by
     /// the arithmetic `finish` itself applies. A whole part past
-    /// the cap by a whole unit — six significant digits (a value
+    /// the cap by a whole unit, six significant digits (a value
     /// of at least 100,000 however the fraction falls), or a
-    /// five-digit value above 86400 — stays past it under every
+    /// five-digit value above 86400, stays past it under every
     /// continuation: later whole digits only grow it, a point and
     /// fraction leave the whole part standing, and any other
     /// character sets `bad`. The 86400 boundary with its fraction
@@ -307,7 +307,7 @@ impl PayloadCheck {
     /// as it stands (its caller validated it whole and hands it
     /// over as text, so no validation is repeated here), so its
     /// characters decode in place; the first character for which
-    /// `char::is_whitespace` holds — the full Unicode set — ends
+    /// `char::is_whitespace` holds, the full Unicode set, ends
     /// the prefix, and that character and the rest of the run are
     /// left to the per-character path, so whitespace is never
     /// delivered here and never counted in `total`, exactly as the
@@ -317,13 +317,13 @@ impl PayloadCheck {
     /// same four `push_char` steps would add four to `total` and
     /// to `body`, shift the four values into `group` in order and
     /// emit the group's three bytes, leaving `group` and `grouped`
-    /// at zero — which is what the quartet step does directly,
+    /// at zero, which is what the quartet step does directly,
     /// whatever `bad` already holds, because a `push_char` step
     /// for an alphabet byte performs that work whether or not an
     /// earlier byte set `bad`. Every other character of the
-    /// prefix — a partial group carried across a window edge, a
+    /// prefix, a partial group carried across a window edge, a
     /// padding byte, a byte after padding, or a non-alphabet
-    /// intrusion of any length — goes through `push_char` itself,
+    /// intrusion of any length, goes through `push_char` itself,
     /// so its `total`, `padding`, `body`, `group` and `grouped`
     /// effects are that form's by construction, and the group
     /// state those steps leave is the state the next run or the
@@ -331,11 +331,11 @@ impl PayloadCheck {
     /// The prefix is not found in a separate pass: a pre-pass that
     /// decoded every character of the run with `char::is_whitespace`
     /// walked the whole run once only to walk it again here. A
-    /// quartet step can never cross the prefix's end — a whitespace
+    /// quartet step can never cross the prefix's end, a whitespace
     /// character holds no alphabet byte (its ASCII forms are not in
     /// the alphabet, and a multi-byte form's bytes are all at least
     /// 0x80), so a step of four alphabet bytes lies wholly inside
-    /// the prefix — and every other character is decoded at its own
+    /// the prefix, and every other character is decoded at its own
     /// position and tested there: the loop stops before the first
     /// whitespace character, having delivered exactly the prefix,
     /// and reports its byte length, the position it stopped at.
@@ -350,7 +350,7 @@ impl PayloadCheck {
             // dead flag from the same predicate when the run
             // returns (as its per-character feed does after each
             // character), and the scanner's bulk path then takes
-            // the rest of the string — so feeding the rest of
+            // the rest of the string, so feeding the rest of
             // this window's run through the quartet and character
             // steps below, emitting decoded bytes into a check
             // whose `finish` the dead flag already refuses, was
@@ -451,8 +451,8 @@ pub(crate) fn chars_eq_ignore_ascii_case(a: char, b: char) -> bool {
     a.eq_ignore_ascii_case(&b)
 }
 
-/// One envelope path as successive segments — a borrowed directory
-/// slice, the separator, a static program name and the extension —
+/// One envelope path as successive segments, a borrowed directory
+/// slice, the separator, a static program name and the extension,
 /// so the verdict path never builds the path as a whole string.
 #[derive(Clone, Copy)]
 pub(crate) struct PathSegments<'a> {
@@ -579,9 +579,9 @@ pub(crate) fn envelope_path_specs<'a>(exe: &'a str, role: Role) -> EnvelopePaths
 /// malformed) is decided without the module-name query and its
 /// per-character decode walk ever being paid. The spelling is held
 /// in cells shared by the whole scan, so the first demand fills
-/// them through interior mutability and every later demand — a
+/// them through interior mutability and every later demand, a
 /// second watched string, or the deny reason `main` builds after
-/// the scan — reads the one spelling already resolved: exactly one
+/// the scan, reads the one spelling already resolved: exactly one
 /// query on every route that reaches a watched string, and on a
 /// route that reaches none the single query is the deny's own. A
 /// spelling supplied whole (the tests, which scan under spellings
@@ -718,7 +718,7 @@ impl<'a> EnvelopeCheck<'a> {
         // the parked cursor's segment slot, so `feed_path` steps the
         // shared segment once, through the leader alone. A spec
         // whose first segment is empty shares no character worth
-        // stepping — its cursor already stands past that segment —
+        // stepping, its cursor already stands past that segment,
         // and is left to step on its own, as every leader is.
         for i in 0..check.path_count {
             let first = check.path_cursors[i].spec.segs[0];
@@ -752,7 +752,7 @@ impl<'a> EnvelopeCheck<'a> {
         // The group leaders whose shared first segment this character
         // completes: their fan-out runs after the stepping loop, so
         // a member fanned out at this character is not stepped on it
-        // a second time — the character is the shared segment's
+        // a second time, the character is the shared segment's
         // last, and the member stands at its second segment for the
         // next character, exactly where the per-spec form stands
         // after stepping the same character.
@@ -811,10 +811,10 @@ impl<'a> EnvelopeCheck<'a> {
         }
     }
     /// Fan one group out at its shared first segment's completion:
-    /// each parked member is placed directly past that segment —
+    /// each parked member is placed directly past that segment,
     /// its segment slot reset to the second segment and refilled in
     /// place, without stepping the shared segment's characters
-    /// again — so it stands exactly where the per-spec form's
+    /// again, so it stands exactly where the per-spec form's
     /// stepping of the same characters left it: peeked on its second
     /// segment's first character, or complete when nothing but empty
     /// segments follows it, which is reported so the caller settles
@@ -894,11 +894,11 @@ impl CharSink for EnvelopeCheck<'_> {
         // of the prefix is the character it names, delivered in
         // order, and the check's counters take exactly the steps
         // they would have taken one by one. The prefix ends at
-        // the first byte that is neither a digit nor the point
-        // — a multi-byte character's lead byte is at or past
+        // the first byte that is neither a digit nor the point.
+        // A multi-byte character's lead byte is at or past
         // 0x80, so the prefix ends on that character's boundary
         // and the character itself is left to the per-character
-        // path — or just after the feed on which the check
+        // path, or just after the feed on which the check
         // settles false: those are states `finish` refuses on
         // under every continuation, the per-character feed sets
         // the check's dead flag on the same feed, and the bulk
@@ -954,7 +954,7 @@ impl CharSink for EnvelopeCheck<'_> {
         // never a space-byte test), and the loop stops before
         // the first non-whitespace character, leaving that
         // character and every byte after it to the per-character
-        // path, which settles them exactly as before (the
+        // path, which settles them (the
         // leading stage dispatches on it; the payload stage
         // kills the check on it). No state is recorded per
         // consumed character: in the leading stage a whitespace
@@ -1155,9 +1155,9 @@ pub(crate) fn scan_top_object<'a, R: Read>(
 /// guard envelope for the spelling `lazy` resolves on first demand.
 pub(crate) fn scan_verdict<'a, R: Read>(source: R, cursor: bool, lazy: &'a LazyPaths<'a>) -> bool {
     // The envelope path set is computed once for the whole verdict
-    // and threaded through the scan as borrowed path components —
+    // and threaded through the scan as borrowed path components,
     // the executable's directory slice plus the static program
-    // names — so no full path string is built on the verdict path.
+    // names, so no full path string is built on the verdict path.
     // It sits in a lazily-filled slot: the spelling behind it is
     // resolved only when the first watched string is scanned, and
     // a payload with no watched string never resolves it at all.
@@ -1196,8 +1196,8 @@ impl<R: Read> Scanner<R> {
     /// and recorded as not a string. The envelope paths are demanded
     /// only here, at the moment a watched string begins: `paths` is
     /// the scan's lazily-filled slot and `lazy` the spelling behind
-    /// it, so a value that is not a string — and a payload with no
-    /// watched string at all — never resolves the spelling.
+    /// it, so a value that is not a string, and a payload with no
+    /// watched string at all, never resolves the spelling.
     fn watched<'a>(&mut self, slot: &mut Watched<'a>, depth: usize, paths: &mut Option<EnvelopePaths<'a>>, lazy: &'a LazyPaths<'a>) -> Option<()> {
         self.ws();
         if self.peek() == Some(b'"') {
@@ -1241,23 +1241,23 @@ pub(crate) fn envelope_for(command: &str, exe: &str) -> bool {
 
 /// True when the already-trimmed `rest` is exactly the guard
 /// envelope naming the path `spec` spells: `envelope_for` with its
-/// `strip_prefix(exe)` step replaced by a segment walk over the
+/// `strip_prefix(exe)` step done as a segment walk over the
 /// same trimmed, optionally `& `-stripped command. The one caller
 /// (`valid_envelope_paths_trimmed`) trims once for the whole spec
 /// set and walks every spec over that one text, instead of paying
 /// a trim per spec. The verdict is the string form's for every
 /// input. A spec spells exactly the string `envelope_paths` builds
-/// for the same executable and role — the executable itself, or its
-/// folder, the separator, a static program name and the extension —
+/// for the same executable and role, the executable itself, or its
+/// folder, the separator, a static program name and the extension,
 /// in the same folder-major, name order, with the gate's own path
 /// left out by the same check that leaves it out of the string set
 /// (the spec's own `eq_ignore_ascii_case(exe)` test in
 /// `envelope_path_specs`, as `gate_envelope_paths` retains against
-/// it) — so the two sets hold the same paths in the same order.
+/// it), so the two sets hold the same paths in the same order.
 /// The walk matches character for character exactly, as
 /// `strip_prefix` does: a path spelled in another letter case is
 /// not the envelope path, as the string form's tests pin. And a
-/// spec character can only match a whole command character — the
+/// spec character can only match a whole command character, the
 /// walk advances past a command character only when it equals the
 /// spec character whole, so the byte index it leaves stands on a
 /// character boundary and cannot split one, as in
@@ -1301,8 +1301,8 @@ pub(crate) fn envelope_remainder(rest: &str) -> bool {
     // The token is settled by the streaming checker's own counter
     // form, fed once: the digit walks over the whole and fraction
     // parts and the `f64` parse that followed them walked the token
-    // again, and a token past the kept bytes — a long run of digits
-    // a command may carry — was parsed in full for a verdict the
+    // again, and a token past the kept bytes, a long run of digits
+    // a command may carry, was parsed in full for a verdict the
     // counters settle in the same pass that reads it. `finish`
     // states the whole-string rules themselves (a nonempty whole
     // part of digits, a fraction of digits when a point is present,
@@ -1333,8 +1333,8 @@ pub(crate) fn envelope_remainder(rest: &str) -> bool {
         // at the settling character: `settled_false` states are
         // final under every continuation (the streaming checker's
         // feeds stop on the same states, and its `finish` is
-        // dead-gated there), so feeding the rest of the token —
-        // a token may run to the input cap — could only feed a
+        // dead-gated there), so feeding the rest of the token,
+        // a token may run to the input cap, could only feed a
         // checker whose `finish` refuses however it continues.
         if timeout_check.settled_false() {
             return false;
@@ -1365,9 +1365,9 @@ pub(crate) fn envelope_remainder(rest: &str) -> bool {
         return false;
     }
     // No alphabet walk stands here: `command_text_is_valid` makes
-    // the same decision on every body byte itself — a byte outside
+    // the same decision on every body byte itself, a byte outside
     // the Base64 alphabet, an interior `=` included, fails its
-    // quartet walk — so walking the whole payload once here only
+    // quartet walk, so walking the whole payload once here only
     // to walk it again there decided nothing the second walk does
     // not. The two checks above stay: they are the cheap end of
     // the payload (the trailing `=` count and the empty body),

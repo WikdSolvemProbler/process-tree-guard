@@ -102,7 +102,7 @@ fn auto_by_name() -> bool {
     // reports are read, so the storage needs no clearing first. A name that
     // does not fit (the call then reports the size it was given) or cannot
     // be read at all takes the std call above, whose growth loop settles
-    // both cases exactly as it did before.
+    // both cases.
     let mut buffer = [std::mem::MaybeUninit::<u16>::uninit(); 1024];
     let units = match crate::sys::windows::image_name_units(&mut buffer) {
         Some(units) => units,

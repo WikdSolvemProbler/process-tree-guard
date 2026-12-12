@@ -66,9 +66,9 @@ impl Rate {
 pub(in crate::extend) struct Limiter {
     pub(in crate::extend) rates: Vec<Rate>,
     /// The position of each rate in `rates`, by its key. The table
-    /// itself stays in insertion order — the sweep and the retaining
+    /// itself stays in insertion order, the sweep and the retaining
     /// passes walk it in that order, and the summaries they produce
-    /// keep it — and this index is what a key is looked up through:
+    /// keep it, and this index is what a key is looked up through:
     /// one hash lookup instead of a scan of the whole table, on the
     /// path of every connection. It is kept exactly with the table
     /// at every change to it: a push records the new entry's
@@ -177,7 +177,7 @@ impl Limiter {
         } else {
             None
         };
-        // The last request of the rate is now an earlier one, whose
+        // The last request of the rate becomes an earlier one, whose
         // window closes earlier: record that close.
         self.note_close(close);
     }

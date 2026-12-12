@@ -113,11 +113,11 @@ pub(super) fn shown(text: &str, limit: usize, keep: Keep) -> String {
         }
     }
     // One pass collects only the length of each character's shown
-    // form — a vector of lengths, where the form this replaces built
+    // form, a vector of lengths. Building
     // one owned string per character of the field (an allocation and
-    // a copy for every character, graphic ones included), held them
-    // all, and then copied the kept ones again into the result with
-    // `concat`. The characters themselves are walked again, from the
+    // a copy for every character, graphic ones included), holding them
+    // all, and then copying the kept ones again into the result with
+    // `concat` would cost far more. The characters themselves are walked again, from the
     // text, when the kept range is written into the result.
     let mut lengths = Vec::new();
     let mut chars = text.chars();

@@ -36,7 +36,7 @@
 //! Formats, and the host each one serves:
 //!
 //! - `pretooluse` serves the hosts whose pre-execution hook speaks the
-//!   PreToolUse protocol in this shape — Claude Code and Codex: it reads
+//!   PreToolUse protocol in this shape, Claude Code and Codex: it reads
 //!   `tool_input.command` (or `tool_input.cmd`) and answers in the
 //!   PreToolUse hook format: an allow is an empty JSON object with
 //!   exit code 0 (no decision, which is how the format allows), and a
@@ -59,7 +59,7 @@
 //! policy as a Google Antigravity SessionStart system message.
 //!
 //! `powershell-auto` serves Claude Code: it also rewrites, and reads that
-//! host's PreToolUse payload for its PowerShell tool — the watched
+//! host's PreToolUse payload for its PowerShell tool, the watched
 //! `permission_mode` is Claude Code's, and `bypassPermissions` is the
 //! value that makes its answer `allow` instead of `ask`. It replaces
 //! `tool_input.command` with a call to the automatic wrapper (returned
@@ -392,7 +392,7 @@ mod tests {
         let spaced_gate = "C:/Tools/ptg/libexec /process-tree-guard-gate.exe";
         assert!(envelope_paths(spaced_gate).is_empty());
         assert!(!valid_envelope(&line("C:/Tools/ptg/libexec /ptg.exe"), spaced_gate));
-        // Another file name keeps its own path only, as before.
+        // Another file name keeps its own path only.
         assert_eq!(envelope_paths("C:/Tools/ptg/libexec/other.exe"), vec!["C:/Tools/ptg/libexec/other.exe".to_string()]);
     }
 

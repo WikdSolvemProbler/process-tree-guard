@@ -166,9 +166,9 @@ impl Budget {
         // reader can observe, because every reader of `written`
         // (`allow`, and this function on a pass that does hold a
         // count) prunes it before reading it. The supervisor asks
-        // on every pass, so an idle run paid the scan of the whole
-        // written window — up to REFUSAL_LINES stamps — per pass
-        // for a None it could have had at the first field.
+        // on every pass, so an idle run would pay the scan of the whole
+        // written window, up to REFUSAL_LINES stamps, per pass
+        // for a None it has at the first field.
         if self.withheld == 0 {
             return None;
         }
@@ -220,8 +220,8 @@ pub(super) struct State {
     /// reap has completed yet: a `release` called with that same tick
     /// stands on that reap's answers and skips its own job-list query
     /// and aliveness polls (see `release`). Only a reap that ran in
-    /// full sets it — neither the no-holds return nor a skipped call
-    /// does — so the first settle at any later tick reaps in full.
+    /// full sets it, neither the no-holds return nor a skipped call
+    /// does, so the first settle at any later tick reaps in full.
     pub(super) release_stamp: Option<u64>,
     // An unknown row can protect existing time without authorizing new time.
     reap_has_uncertain_hold: bool,
@@ -407,9 +407,9 @@ impl State {
         if self.holds.is_empty() {
             return;
         }
-        // A reap has already completed at this very tick — a request
+        // A reap has already completed at this very tick, a request
         // settles the deadline once when it arrives and again when it
-        // is granted, microseconds apart, and each settle used to pay
+        // is granted, microseconds apart, and each settle would pay
         // the whole reap. Nothing the request itself did in between
         // can have changed what that reap found: the only changes
         // there can be are a holder exiting or a hold running out,
@@ -420,7 +420,7 @@ impl State {
         // the supervisor's next pass, which the job-exit completion
         // packet wakes at once (and whose wait is in any case bounded
         // by the backstop slice): the same bound that already governs
-        // every other lost reap, and no wider — the first pass at a
+        // every other lost reap, and no wider, the first pass at a
         // different tick reaps in full, as the stamp is only ever set
         // by a reap that ran.
         if self.release_stamp == Some(now) {
@@ -432,7 +432,7 @@ impl State {
         // list is handed over sorted (see
         // `with_job_process_ids_sorted`), so each hold's membership
         // is a binary search of the list, not a scan of it: a reap
-        // tests every hold, and the scan form paid holds times
+        // tests every hold, and the scan form pays holds times
         // members comparisons for answers the search gives in
         // logarithmic steps per hold.
         match job {
@@ -520,7 +520,7 @@ impl State {
             self.release(now, job);
             // The one fold of the hold list in this pass: the result
             // is kept in `expire_deadline` for the pass's reader (the
-            // supervisor), which no longer folds the list again.
+            // supervisor), which does not fold the list again.
             self.expire_deadline = self.deadline();
             if now >= self.expire_deadline {
                 self.passed = true;
@@ -659,8 +659,8 @@ impl State {
         // holds that process already has, and the deadline that
         // hold had before this grant, read here before the renewal
         // write below replaces it. The pass runs under the
-        // state lock on every grant, so each further scan was lock
-        // time — and supervisor wait — paid again for one table.
+        // state lock on every grant, so each further scan would be lock
+        // time, and supervisor wait, paid again for one table.
         let mut existing_index = None;
         let mut same_process = 0usize;
         for (index, hold) in self.holds.iter().enumerate() {

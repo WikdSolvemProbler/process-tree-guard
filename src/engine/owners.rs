@@ -30,7 +30,7 @@ pub(crate) fn parent_process_id() -> Result<u32, GuardError> {
 /// `parent_process_id` on a current-process pseudo-handle the caller
 /// already fetched for a creation-time read of this same process: the
 /// pseudo-handle is this process's own constant handle, so fetching
-/// it again for the query beside that read bought nothing — the same
+/// it again for the query beside that read gains nothing, the same
 /// discipline `harden_self` applies to its two uses of the handle in
 /// `cli_process`.
 fn parent_process_id_on(process: Handle) -> Result<u32, GuardError> {
@@ -109,8 +109,8 @@ pub(crate) fn ends_the_walk(name: &str, image: &str, windows: &str) -> bool {
     if windows.is_empty() || image.is_empty() || !WALK_ENDS_AT.iter().any(|end| end.eq_ignore_ascii_case(name)) {
         return false;
     }
-    // The expected path — the Windows folder, `\System32` for every name
-    // but the shell's, then the name — is compared against `image`
+    // The expected path, the Windows folder, `\System32` for every name
+    // but the shell's, then the name, is compared against `image`
     // segment by segment, in place: building it as a string allocated
     // twice for every ancestor level the walk examines. A segment whose
     // length would split a character of `image` cannot match, exactly
@@ -146,7 +146,7 @@ fn wide_units_eq_ignore_ascii_case(a: &[u16], b: &[u16]) -> bool {
 /// Whether a wide-unit run spells `ascii` (a pure-ASCII text) under
 /// ASCII-only case-insensitive comparison: a unit matches the ASCII
 /// character exactly when it is that character folded, so a non-ASCII
-/// unit — a surrogate half included — never matches.
+/// unit, a surrogate half included, never matches.
 fn wide_units_eq_ascii(units: &[u16], ascii: &str) -> bool {
     units.len() == ascii.len()
         && units.iter().zip(ascii.bytes()).all(|(&unit, byte)| fold_wide_unit(unit) == fold_wide_unit(byte as u16))
@@ -181,7 +181,7 @@ pub(crate) fn has_unpaired_surrogate(units: &[u16]) -> bool {
 /// ASCII-only folding; the folder prefix compares unit for unit under
 /// the same rule; the length arithmetic is `ends_the_walk`'s own, in
 /// units. Guard: this form is only for inputs with no unpaired
-/// surrogate — `String::from_utf16_lossy` maps each unpaired
+/// surrogate, `String::from_utf16_lossy` maps each unpaired
 /// surrogate to U+FFFD, so two different unpaired surrogates, or one
 /// beside a real U+FFFD, compare equal in the string form while their
 /// units differ. Valid pairs and all other units compare identically
@@ -305,7 +305,7 @@ pub(super) fn collect_owner_handles_with_levels(
         let facts = observe(parent)?;
         let name = crate::file_name_of(&facts.image);
         let stop = ends_the_walk(name, &facts.image, windows);
-        // As before, a direct parent that is itself the desktop boundary is
+        // A direct parent that is itself the desktop boundary is
         // still watched, so an automatic run never starts without an owner.
         // Above that parent a boundary ends the walk before its creation
         // time is required: a later process would end it too, and a
@@ -416,8 +416,8 @@ pub(super) fn direct_owner_chain(ours: u64, kept: &[Handle], cleanup: &mut Handl
         },
     };
     // The one Windows folder string of the run is built here and moved
-    // into the caller's slot at once, so every return path below —
-    // success, refusal and the snapshot fallback alike — leaves it
+    // into the caller's slot at once, so every return path below,
+    // success, refusal and the snapshot fallback alike, leaves it
     // there for the fallback and for the console finish to reuse
     // instead of querying and converting the folder again.
     *windows = Some(windows_folder());
@@ -600,14 +600,14 @@ pub(super) fn ancestor_ids() -> Vec<(u32, String)> {
             break;
         }
         // One open of the parent carries both facts this iteration
-        // reads from it: its creation time, and — only when the
-        // snapshot name is one the walk ends at — its image path for
-        // the boundary test. The one right both former opens used
+        // reads from it: its creation time, and, only when the
+        // snapshot name is one the walk ends at, its image path for
+        // the boundary test. The one access right the open asks for
         // covers both queries, and the handle is closed once. A
         // failed open fails both facts, which breaks the walk
-        // exactly as the former pair's failed creation-time open did
-        // after its failed image open had already refused the
-        // boundary test on an empty path.
+        // as a failed creation-time open does, after a failed
+        // image open has refused the boundary test on an
+        // empty path.
         let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, parent) };
         if handle.is_null() {
             break;
@@ -706,7 +706,7 @@ pub(crate) fn parent_image_path() -> String {
 #[cfg(test)]
 pub fn parent_image() -> String {
     // The lower case form this returns is its contract, so it is kept; the
-    // lowering now happens in place on the path already read, not on a copy.
+    // lowering happens in place on the path already read, not on a copy.
     let mut image = parent_image_path();
     image.make_ascii_lowercase();
     image

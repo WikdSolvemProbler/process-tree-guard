@@ -70,8 +70,8 @@ pub(super) struct AclStack([std::mem::MaybeUninit<u8>; 1024]);
 #[allow(clippy::large_enum_variant)]
 pub(super) enum AclOut {
     /// Uninitialised storage with a DWORD-aligned payload. The builder
-    /// writes every byte of the ACL's logical length — header, ACEs and
-    /// the copied tail — before the pointer reaches the kernel, so no
+    /// writes every byte of the ACL's logical length, header, ACEs and
+    /// the copied tail, before the pointer reaches the kernel, so no
     /// byte is read before it is written and none needs pre-zeroing.
     Stack(AclStack),
     // u32 storage guarantees DWORD alignment even though ACLs are written
@@ -202,13 +202,13 @@ pub(super) unsafe fn prepend_deny_acl(old_dacl: *mut c_void, mask: u32) -> Resul
         }
         (header[0], allocated, u16::from_le_bytes([header[4], header[5]]))
     };
-    // Two deny ACEs — Everyone and SYSTEM (the two built-in
-    // SIDs are the same 12-byte length each) — plus the
+    // Two deny ACEs, Everyone and SYSTEM (the two built-in
+    // SIDs are the same 12-byte length each), plus the
     // OWNER RIGHTS allow ACE (mask 0) that governs the owner's
     // implicit rights. The guard's own user needs no deny ACE
     // of its own: every access token carries Everyone, so the
     // Everyone deny at this same mask already refuses the
-    // guard's own user — a user ACE beside it denied nobody
+    // guard's own user, a user ACE beside it denied nobody
     // the Everyone ACE did not.
     let deny_size = (8 + EVERYONE_SID.len()) + (8 + SYSTEM_SID.len()) + (8 + OWNER_RIGHTS_SID.len());
     // AclSize includes spare capacity. Query its occupied extent only when the
@@ -223,9 +223,9 @@ pub(super) unsafe fn prepend_deny_acl(old_dacl: *mut c_void, mask: u32) -> Resul
     let mut out = AclOut::new(total);
     let acl = out.bytes_mut(total);
     if !old_dacl.is_null() {
-        // The old ACE bytes move straight from the fetched
-        // descriptor into their place at the new ACL's tail —
-        // one copy, no intermediate buffer — while the
+        // The existing ACE bytes move straight from the fetched
+        // descriptor into their place at the new ACL's tail,
+        // one copy, no intermediate buffer, while the
         // descriptor that owns them is still alive.
         let at = 8 + deny_size;
         // This copy writes the tail range in full before any read of it.
@@ -233,18 +233,18 @@ pub(super) unsafe fn prepend_deny_acl(old_dacl: *mut c_void, mask: u32) -> Resul
     }
     // The ACL is written byte by byte instead of through the
     // advapi32 formatting helpers (InitializeAcl and the
-    // Add*Ace calls): those perform no kernel work — each one
+    // Add*Ace calls): those perform no kernel work, each one
     // appends a documented fixed-layout record to this same
-    // buffer — and there were five of them per object. The
+    // buffer, and there were five of them per object. The
     // layout is the documented one, and this function's own
     // size arithmetic above already depends on it exactly:
     // an 8-byte header (revision, total size, ACE count) and,
-    // per ACE, a header (type — 0 allowed, 1 denied — flags 0,
+    // per ACE, a header (type: 0 allowed, 1 denied; flags 0,
     // record size), the mask, and the SID bytes, in the order
     // the helper calls appended them: Everyone deny, SYSTEM
-    // deny, OWNER RIGHTS allow, then the old
+    // deny, OWNER RIGHTS allow, then the existing
     // ACEs (already copied to the tail) or, for a null DACL,
-    // the Everyone GENERIC_ALL allow that replaces them. The
+    // the Everyone GENERIC_ALL allow that stands in for them. The
     // validation the helpers performed is not lost: every SID
     // here is kernel-supplied or a compile-time constant, and
     // the kernel validates the finished DACL before applying
@@ -399,7 +399,7 @@ pub(crate) unsafe fn spawn_diagnostic_thread(
 pub(super) fn harden_self(process_mask: u32) -> Result<(), GuardError> {
     // The pseudo-handle is fetched once and used for both the fetch of
     // the current access list and the application of the hardened one:
-    // fetching it again between the two bought nothing, as the value
+    // fetching it again between the two would gain nothing, as the value
     // is this process's own constant handle.
     let process = unsafe { GetCurrentProcess() };
     let mut process_acl = deny_acl(process, process_mask)?;

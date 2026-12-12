@@ -10,7 +10,7 @@ static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::n
 // The trace lines not yet written.
 thread_local! { static TRACE_LINES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) }; }
 
-/// With PROCESS_TREE_GUARD_TRACE set, or PROCESS_GUARD_TRACE when the new name is not set, note the milliseconds since start at each stage. The lines are
+/// With PROCESS_TREE_GUARD_TRACE set, or PROCESS_GUARD_TRACE when the current name is not set, note the milliseconds since start at each stage. The lines are
 /// kept and written to standard error by `flush_trace` once the tree has ended, never while it
 /// runs: a write to a standard error that nobody reads waits, and a wait must never be what
 /// keeps the tree past its deadline.
@@ -34,13 +34,13 @@ thread_local! { static TRACE_SAMPLE: std::cell::Cell<Option<bool>> = const { std
 
 /// One run's sample of whether the trace is on, taken when the run
 /// starts and restored when it ends. `trace` is called at every
-/// stage of a run, and on a returning library call — where the live
-/// environment is read, never a process cache — each of those calls
+/// stage of a run, and on a returning library call, where the live
+/// environment is read, never a process cache, each of those calls
 /// otherwise pays an environment lookup (a system call and an
 /// allocation) only to learn again what the run's first stage
 /// already learned. The sample is taken fresh for every run, so a
-/// change between runs is honoured exactly as before; a change
-/// during one run no longer toggles its trace halfway through.
+/// change between runs is honoured; a change
+/// during one run does not toggle its trace halfway through.
 pub(crate) struct TraceSample {
     previous: Option<bool>,
 }

@@ -50,7 +50,7 @@ pub(in crate::extend) struct AuditFile {
     /// The file's size as tracked here, in bytes: seeded from one metadata call at
     /// `settle`, incremented by the bytes of each line and notice actually written
     /// through the held handle, and re-seeded only at a turn over (to the empty
-    /// file a turn over leaves). The trade: the turn-over decision no longer sees
+    /// file a turn over leaves). The trade: the turn-over decision does not see
     /// bytes appended by foreign writers (none are sanctioned; the audit file is
     /// the guard's own record). While only the guard writes, the tracked size is
     /// the file's real size at every decision.
@@ -139,9 +139,9 @@ impl AuditFile {
 
     /// Write one line through the held append handle, and count its bytes
     /// (with the newline) in the tracked size once they are written. A
-    /// handle that was never opened — a reader that denies writers was
-    /// there first, at `new` — is tried again here, as the fresh open of
-    /// the old per-line write was; a write that fails lets the handle go,
+    /// handle that was never opened, a reader that denies writers was
+    /// there first, at `new`, is tried again here, as the fresh open of
+    /// a per-line write would be; a write that fails lets the handle go,
     /// so the next try opens the file afresh too.
     pub(in crate::extend) fn write(&mut self, line: &str) -> std::io::Result<()> {
         self.scratch.clear();
@@ -200,13 +200,13 @@ impl AuditFile {
         // With nothing held, the line goes straight to the file:
         // queueing it first copied it into a fresh string for the
         // queue, only for `drain` to pop that string and write the
-        // line at once — one allocation and one full copy per line
+        // line at once, one allocation and one full copy per line
         // on the path where writes succeed. A line that cannot be
         // placed falls through to the queue below, and `flush`
-        // accounts for the failure exactly as it always has (its
+        // accounts for the failure (its
         // retry of the placement is the failure path's second
-        // attempt; the outcome — the line held, the alert sent
-        // once, the run told — is the same). Nothing held also
+        // attempt; the outcome, the line held, the alert sent
+        // once, the run told, is the same). Nothing held also
         // means no failure is outstanding: `drain` sets `failing`
         // only with a line held, and clears it only as the last
         // held line is written, so no late-line accounting is owed
@@ -258,7 +258,7 @@ impl AuditFile {
                     // of the clock, and carried to both places it
                     // is owed: the alert reads it where it stands
                     // and the held queue takes it. Building it per
-                    // destination paid the escape pass, the
+                    // destination would pay the escape pass, the
                     // allocation and the clock sample twice for
                     // two copies of the one notice.
                     let line = notice_line(unix_ms_now(), &text);

@@ -49,7 +49,7 @@ impl CountedText {
 /// before anything is built: a length pass over each field in its shown form (`shown_len`, no
 /// string built), the fixed words and the share-independent pieces (the cap, the deadline and
 /// the note, each counted once by the caller) by their lengths. Every piece counted here is
-/// plain ASCII — the shown forms by construction, the rest as noted at their definitions — so
+/// plain ASCII, the shown forms by construction, the rest as noted at their definitions, so
 /// each length counted is the piece's length in UTF-16 units.
 fn hello_len(subject: &Subject, exception: &Exception, percent: usize, hours_units: usize, deadline_units: usize, note_units: usize) -> usize {
     let field_len = |text: &str, limit: usize| if text.is_empty() { "(unknown)".len() } else { shown_len(text, limit, Keep::End) };
@@ -82,9 +82,9 @@ pub(in crate::auth) fn hello_text_counted(subject: &Subject, exception: &Excepti
 
 /// The share, in percent, of the limits of the fields that the message for Windows Hello is made with: the largest of 100, 75, 50
 /// and 25 that keeps it within `HELLO_MESSAGE_LIMIT`, and 0 when none does. The search measures each share's message
-/// (`hello_len`: length passes only, nothing built) and builds none of them, so a caller that then makes the text — and the
+/// (`hello_len`: length passes only, nothing built) and builds none of them, so a caller that then makes the text, and the
 /// record of a run that Windows Hello decided, which cuts the command line and the starter by the same share, so that it never
-/// shows more than the user was shown — pays for arithmetic, not for the builds of the shares it did not choose.
+/// shows more than the user was shown, pays for arithmetic, not for the builds of the shares it did not choose.
 pub(in crate::auth) fn hello_share(subject: &Subject, exception: &Exception, seconds: f64) -> usize {
     // The share-independent pieces, counted once: the words of the cap and the deadline are
     // plain ASCII (figures, a point, spaces and the words for hours and seconds), as is the note.

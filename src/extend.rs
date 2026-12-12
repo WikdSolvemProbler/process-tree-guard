@@ -256,9 +256,9 @@ pub(crate) fn escape(text: &str) -> String {
 }
 
 /// `escape` into a buffer the caller already holds: a log line escapes
-/// two of its fields, and building each as its own string first —
+/// two of its fields, and building each as its own string first,
 /// plus a third, formatted string for every character that is itself
-/// escaped — allocated for text the line then copied out of them.
+/// escaped, allocated for text the line then copied out of them.
 /// Plain text is copied in runs, not character by character: within
 /// ASCII the escape decision is a byte question (the quote, the
 /// backslash and the C0 controls and DEL), and a non-ASCII character
@@ -343,7 +343,7 @@ impl Refusal {
     /// Every reason but the over-cap one is a fixed text, so it is
     /// borrowed, not built: describing a refusal allocated a string
     /// for text that stands in the binary, on the path of every
-    /// refused request — the flood path of the extension server,
+    /// refused request, the flood path of the extension server,
     /// whose refusal line materialises from this text, and of every
     /// refused client, whose error formats it a second time.
     pub(crate) fn describe(self, cap: f64) -> std::borrow::Cow<'static, str> {

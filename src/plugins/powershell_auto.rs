@@ -225,7 +225,7 @@ pub fn powershell_auto(role: Role) -> i32 {
         Err(why) => return powershell_deny(why),
     };
     let command = std::mem::take(slot);
-    // The spelling is resolved here — after the captured command
+    // The spelling is resolved here, after the captured command
     // has been extracted and before the path set is built from it,
     // mirroring `antigravity_entry`'s placement: every payload that
     // is not a tool call with a string command (every return above)
@@ -248,8 +248,8 @@ pub fn powershell_auto(role: Role) -> i32 {
     // else, including a command that merely starts with a guard path, is wrapped
     // again (a double guard is harmless).
     // The prefix is matched in segments, in place: building it as a
-    // formatted string per wrapper — with a second, escaping copy of
-    // the wrapper inside it — allocated twice for every wrapper the
+    // formatted string per wrapper, with a second, escaping copy of
+    // the wrapper inside it, allocated twice for every wrapper the
     // check tried (three on the gate role), for a comparison that
     // reads the command and the wrapper where they already stand.
     // A wrapper whose folder holds a quote takes the formatted

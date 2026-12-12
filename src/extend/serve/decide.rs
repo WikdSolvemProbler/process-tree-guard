@@ -17,7 +17,7 @@ pub(in crate::extend) enum Shut {
 
 /// The file name of the program a client runs, as an arrival carries
 /// it: resolved for every connection whose decision reads it, and
-/// unresolved — no image query paid, no string built — for a
+/// unresolved, no image query paid, no string built, for a
 /// connection the rate limiter counted, whose decision drops it
 /// unread unless the request is the release that is let past the
 /// count (see `evaluate`, which resolves it there from the client it
@@ -110,7 +110,7 @@ pub(in crate::extend) fn arrive(shared: &Shared, id: u32) -> Arrival {
     };
     // The client's image is not queried yet: which connections read
     // it is settled by the admission below, and a counted connection
-    // — the flood's steady state — reads it nowhere on its ordinary
+    // in the flood's steady state reads it nowhere on its ordinary
     // path, so it must not pay the query and the string for text that
     // is dropped unread.
     let mut image: Option<String> = None;
@@ -129,7 +129,7 @@ pub(in crate::extend) fn arrive(shared: &Shared, id: u32) -> Arrival {
             // (a new entry is `Allowed`, and only that outcome is
             // checked for one below): the entry it made is repaired
             // at once, still under this lock, before another
-            // connection can read it — a real image is never empty
+            // connection can read it, a real image is never empty
             // (an unreadable client is "unknown"), so the empty text
             // marks the push, and the repair resolves the image
             // here, under the lock, on that first connection of a
@@ -140,7 +140,7 @@ pub(in crate::extend) fn arrive(shared: &Shared, id: u32) -> Arrival {
                 // A rate this admission pushed is the table's last
                 // entry: `admit` appends a new rate and mutates
                 // nothing after it, and no rate with an empty image
-                // can already stand in the table — the placeholder
+                // can already stand in the table, the placeholder
                 // above is the only empty image a push can carry
                 // (every other push's image is a resolved name, the
                 // OUTSIDE key's fixed text included), and a pushed
@@ -148,9 +148,9 @@ pub(in crate::extend) fn arrive(shared: &Shared, id: u32) -> Arrival {
                 // before any other admission can run. So the entry
                 // to repair, when this admission pushed one, is the
                 // last one when it carries this key and the empty
-                // image, and scanning the whole table for it — up to
+                // image, and scanning the whole table for it, up to
                 // MAX_RATE_KEYS entries, under the state lock, on
-                // every allowed connection, pushed or not — bought
+                // every allowed connection, pushed or not, gains
                 // nothing the last entry does not say in one look.
                 if let Some(rate) = state.limiter.rates.last_mut().filter(|rate| rate.key == key && rate.image.is_empty()) {
                     let resolved = client.as_ref().map_or_else(|| "unknown".to_string(), Process::image);
@@ -181,12 +181,12 @@ pub(in crate::extend) fn arrive(shared: &Shared, id: u32) -> Arrival {
 }
 
 /// A refusal's line, not yet built: everything the line is built
-/// from, and nothing built. A refusal in a flood — past the budget
-/// of refusal lines in its window — is dropped whole by `decide_ranked`,
+/// from, and nothing built. A refusal in a flood, past the budget
+/// of refusal lines in its window, is dropped whole by `decide_ranked`,
 /// and building its line first (the reason text, the escaping, the
-/// formatted line) was work paid for every refused request only to
-/// be thrown away. The descriptor is built instead — the arrival's
-/// image is moved into it, not cloned — and `decide_ranked` materialises
+/// formatted line) would be work paid for every refused request only to
+/// be thrown away. The descriptor is built instead, the arrival's
+/// image is moved into it, not cloned, and `decide_ranked` materialises
 /// the line from it only once the budget has allowed the line to be
 /// kept.
 pub(in crate::extend) struct RefusedLine {
@@ -198,15 +198,15 @@ pub(in crate::extend) struct RefusedLine {
 }
 
 impl RefusedLine {
-    /// Build the line, exactly as `refused` built it before the line
-    /// was made lazy: same fields, same reason text. Its wall-clock
+    /// Build the line, with the fields and the reason text that
+    /// `refused` gave the descriptor. Its wall-clock
     /// time is sampled here, at its materialisation, not where
     /// `refused` constructed this descriptor: `materialise` is
     /// called within the same decision, after only the state lock,
     /// a `tick()` and the budget's in-memory arithmetic, so at the
     /// log's millisecond resolution a kept line's time is unchanged
     /// except across a millisecond boundary during that
-    /// sub-millisecond arithmetic — and a line the budget withholds
+    /// sub-millisecond arithmetic, and a line the budget withholds
     /// is never built and pays no wall-clock query at all.
     fn materialise(&self) -> String {
         let reason = self.refusal.describe(self.cap);
@@ -226,7 +226,7 @@ pub(in crate::extend) enum Line {
     Counted,
 }
 
-/// A refusal: the reply, and the line to log — as a descriptor, for
+/// A refusal: the reply, and the line to log, as a descriptor, for
 /// `decide_ranked` to materialise only if the budget allows it.
 pub(in crate::extend) fn refused(id: u32, image: String, requested: Option<f64>, refusal: Refusal, cap: f64) -> (Reply, Line) {
     (Reply::Refused { refusal, cap }, Line::Refused(RefusedLine { pid: id, image, requested, refusal, cap }))
@@ -279,7 +279,7 @@ fn evaluate_ranked(shared: &Shared, arrival: Arrival, connected_at: u64, request
     // `refused` directly and moves the arrival's image into the
     // refusal's descriptor (`image.into_string()`): a closure over
     // the image could only lend it, and lending it forced the
-    // descriptor to clone it on every refused request — the flood
+    // descriptor to clone it on every refused request, the flood
     // path, where refusals are the load.
     let counted = || (Reply::Refused { refusal: Refusal::RateLimited, cap }, Line::Counted);
     // Before anything is believed of the client: the run may be over, and the client is
@@ -297,9 +297,9 @@ fn evaluate_ranked(shared: &Shared, arrival: Arrival, connected_at: u64, request
     // A counted connection reaches this point only with a release,
     // the one request let past the count, and its image arrives
     // unresolved: this is its resolution point, before the first
-    // reader on the release's path — the unverified and not-in-job
+    // reader on the release's path, the unverified and not-in-job
     // refusals below, the released line, and the refusal of a
-    // release that finds no hold — and it resolves at most once,
+    // release that finds no hold, and it resolves at most once,
     // from the client this connection still holds (an arrival whose
     // image is already resolved, and a counted non-release
     // connection, which returned above, pay nothing here).
@@ -365,9 +365,9 @@ fn evaluate_ranked(shared: &Shared, arrival: Arrival, connected_at: u64, request
     };
     // The held process's name comes from the image path the shell walk
     // already read for it, when it read one: querying that path again
-    // here paid a second `QueryFullProcessImageNameW` and a second
-    // full-path string for a name the walk had in hand. A walk that
-    // read no path takes the query it always took.
+    // here would pay a second `QueryFullProcessImageNameW` and a second
+    // full-path string for a name the walk has in hand. A walk that
+    // read no path takes the query.
     let held = holder.as_ref().map(|parent| (parent.id, match holder_path.take() {
         Some(path) => image_file_name(path),
         None => parent.image(),
@@ -376,7 +376,7 @@ fn evaluate_ranked(shared: &Shared, arrival: Arrival, connected_at: u64, request
     // The grant's own pass over the holds reads the deadline the
     // hold had before it, and it comes back with the grant's
     // success: a separate search of the same table for it, under
-    // the same lock, paid a second full scan per granted request.
+    // the same lock, would pay a second full scan per granted request.
     let (outcome, now, reap_wake) = {
         let mut state = shared.lock();
         let (outcome, now) = shared.begin_locked(&mut state, rank, client, holder, parent_rate, seconds, token, lease);
@@ -399,7 +399,7 @@ fn evaluate_ranked(shared: &Shared, arrival: Arrival, connected_at: u64, request
     // built the string (and an empty second string for the absent
     // suffix) on every grant, for text the log line holds as well
     // from the literal. Only a parent grant, whose reason names the
-    // held process, formats — and formats once, into its one string.
+    // held process, formats, and formats once, into its one string.
     let reason_owned;
     let reason: &str = match &held {
         Some((pid, name)) => {
@@ -410,7 +410,7 @@ fn evaluate_ranked(shared: &Shared, arrival: Arrival, connected_at: u64, request
     };
     // One wall-clock sample serves both the line's time and the
     // reply's deadline time: the two are the same instant's reading,
-    // and sampling the clock twice for them bought a second reading
+    // and sampling the clock twice for them would take a second reading
     // that could only disagree with the first by the time between.
     let unix_ms = unix_ms_now();
     let line = log_line(unix_ms, &Entry { pid: id, image: image.as_str(), requested: Some(seconds), granted: Some(seconds), reason });

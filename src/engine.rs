@@ -55,8 +55,8 @@ pub(crate) const TEARDOWN_BUDGET_MS: u32 = 5000;
 /// validated against the deadline bounds or derived from the
 /// run's own tick counts: this form carries no guard for a
 /// non-finite or client-supplied number, because the audit
-/// log's own seconds form — the one that records numbers a
-/// client sent, unvalidated — carries those guards instead.
+/// log's own seconds form, the one that records numbers a
+/// client sent, unvalidated, carries those guards instead.
 /// The two forms are not interchangeable.
 pub(crate) fn format_seconds(seconds: f64) -> String {
     let mut out = String::new();
@@ -230,8 +230,8 @@ fn start_no_extension(_job: Handle, _mode: &RunMode, _seconds: f64, _log: &mut O
 /// The exception decisions and the extension handling a run is made with,
 /// supplied by its entry point as a type: the run is compiled once per set,
 /// so a run on the plain path is compiled with the set that asks nothing and
-/// serves nothing — its extension slot is the unit value, no extension
-/// exists in the run even as an empty one — and the approval machinery and
+/// serves nothing, its extension slot is the unit value, no extension
+/// exists in the run even as an empty one, and the approval machinery and
 /// the extension server are not in its image at all.
 trait Decisions {
     /// What the run holds for its extension: the extension it started, or
@@ -454,8 +454,8 @@ fn run_job_core<D: Decisions>(
     // The console is probed inside the outcome, immediately before the
     // creation attributes are prepared: the only readers of the probe are
     // the CREATE_NO_WINDOW decision there and `finish` after the run, so a
-    // run that fails before that point — before the job is set up, at the
-    // extension start or at the owner open — never pays its CreateFileW
+    // run that fails before that point, before the job is set up, at the
+    // extension start or at the owner open, never pays its CreateFileW
     // probes. The probed console is stored here so `finish` can read it.
     let mut console: Option<crate::cli_process::Console> = None;
 
@@ -478,8 +478,8 @@ fn run_job_core<D: Decisions>(
             // standard handles with it: it is fetched on that branch's
             // first duplication and kept for the rest. A process-owning
             // CLI invocation passes its original handles and never
-            // reads the value, so fetching it before the loop charged
-            // every such run one call for a handle it never used.
+            // reads the value, so fetching it before the loop would cost
+            // every such run one call for a handle it never uses.
             let mut current: Option<Handle> = None;
             for (which_handle, slot) in [(STD_INPUT_HANDLE, 0usize), (STD_OUTPUT_HANDLE, 1), (STD_ERROR_HANDLE, 2)] {
                 // On a process-owning CLI invocation the entry probe
@@ -706,7 +706,7 @@ fn run_job_core<D: Decisions>(
     // termination, hands the console back as it would without the guard: input
     // queued in the launching consoles, the user's type-ahead included, stays
     // there. Input can still reach those consoles from processes outside the Job,
-    // so a flush here guarded nothing it could promise. The flush remains for
+    // so a flush here guards nothing it can promise. The flush runs for
     // every run the guard ended or could not confirm, where queued input was
     // meant for a program that no longer runs.
     let quiet_exit = natural_quiet_exit(child_exited, guard_terminated, job_proven_empty,
@@ -723,7 +723,7 @@ fn run_job_core<D: Decisions>(
         StopNotice::OwnerExited => "PROCESS_OWNER_EXITED: terminating process tree".into(),
     }));
     unsafe {
-        // The real CLI reclaims now-unused handles at its immediate native exit.
+        // The real CLI reclaims the unused handles at its immediate native exit.
         if !process_cli {
             for &handle in handles.iter().rev() { CloseHandle(handle); }
         }

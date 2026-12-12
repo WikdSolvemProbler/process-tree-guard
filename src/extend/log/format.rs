@@ -57,7 +57,7 @@ pub(in crate::extend) fn log_line(unix_ms: u64, entry: &Entry) -> String {
     // escaped fields and the two numbers were each built as their own
     // string first (up to six allocations, counting a formatted string
     // per escaped character inside `escape`) and then copied into the
-    // line by its format — on the path of every extension request,
+    // line by its format, on the path of every extension request,
     // grant and refusal alike.
     use std::fmt::Write as _;
     let mut out = String::with_capacity(160 + entry.image.len() + entry.reason.len());
@@ -218,7 +218,7 @@ pub(crate) fn exception_line(record: &ExceptionRecord) -> String {
     // second figures and the hours figure were each built as their
     // own string first (a dozen allocations, counting the formatted
     // string inside each `escape`) and then copied into the line by
-    // its format, on the path of every exception decision — each
+    // its format, on the path of every exception decision, each
     // prompt attempt and each refusal before one.
     use std::fmt::Write as _;
     let mut out = String::with_capacity(192 + record.image.len() + record.account.len()

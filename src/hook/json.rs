@@ -108,8 +108,8 @@ impl<'a> Parser<'a> {
                 // consumes its run: the byte-at-a-time loop advanced
                 // `pos` past exactly this prefix and nothing else
                 // reads the intermediate positions, so the slice the
-                // `f64` parse is handed — and the position it starts
-                // from — are the loop's.
+                // `f64` parse is handed, and the position it starts
+                // from, are the loop's.
                 let rest = &self.bytes[self.pos..];
                 let run = rest.iter().position(|&b| !matches!(b, b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9')).unwrap_or(rest.len());
                 self.pos += run;
@@ -243,10 +243,10 @@ pub(crate) fn write_escaped(text: &str, out: &mut String) {
     use std::fmt::Write as _;
     // The escape decision is byte-decidable: every byte that needs
     // an escape is ASCII below 0x20 or one of the two ASCII marks,
-    // and every other byte — a plain ASCII byte, 0x7f included, or
+    // and every other byte, a plain ASCII byte, 0x7f included, or
     // any byte of a multi-byte character, whose bytes are all at
     // least 0x80 and so decode to a character above 0x20 that is
-    // neither mark — is copied as it stands, exactly as the
+    // neither mark, is copied as it stands, exactly as the
     // per-character form pushed its character. A maximal plain run
     // is therefore copied as one slice of the text instead of being
     // decoded character by character and re-encoded per character:

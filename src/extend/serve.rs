@@ -374,7 +374,7 @@ pub(super) fn stopped_serving(shared: &Shared) {
 
 /// The instances that have no serve thread yet, as a fixed list in
 /// stack storage: there are never more than `INSTANCES - 1` of them,
-/// so the list a serve thread carries needs no heap vector — the
+/// so the list a serve thread carries needs no heap vector, the
 /// vector form allocated once when the extension started and once
 /// more for the tail of the list at the first connection, for a
 /// count the constant already bounds.
@@ -560,8 +560,8 @@ fn handle_client_ranked(shared: &Shared, io: &Io, request: &ServerRequest<'_>, c
         // The client was let in and sent nothing: it has used a request of its share, and the
         // log says so (as a refusal, within the budget of refusal lines). There is nothing to answer.
         // The budget is asked first, as in `decide_ranked`: a line the
-        // budget withholds is never built — building it first (the reason text, the
-        // escaped line, and a wall-clock sample for its time) was work paid for
+        // budget withholds is never built, building it first (the reason text, the
+        // escaped line, and a wall-clock sample for its time) would be work paid for
         // every silent client in a flood only to be thrown away.
         // The budget's answer is taken into a value first, so the
         // state lock is released before the line is built and
@@ -585,9 +585,9 @@ fn handle_client_ranked(shared: &Shared, io: &Io, request: &ServerRequest<'_>, c
     // The peek is paid only for a message the decision can read the
     // answer of: a message that is not bytes (nothing arrived, or too
     // much of it) decodes to no request, and `evaluate` returns for
-    // that — on the refusal its `shut` already carries, or as
-    // malformed — before it ever reads `gone`, so asking the pipe
-    // about those connections bought a call no verdict used.
+    // that, on the refusal its `shut` already carries, or as
+    // malformed, before it ever reads `gone`, so asking the pipe
+    // about those connections would cost a call no verdict uses.
     arrival.gone = matches!(message, Message::Bytes(_)) && client_gone(io.pipe);
     let (route, mut reply, line, mut back) = decide_ranked(shared, arrival, connected_at, &message, rank);
     let mut route = Some(route);
@@ -614,7 +614,7 @@ fn handle_client_ranked(shared: &Shared, io: &Io, request: &ServerRequest<'_>, c
                 // fixed for the run's life (see `Shared`), the copy
                 // `evaluate` already reads without the lock: taking
                 // the state lock for this one field again, straight
-                // after the withdraw's lock above, bought a second
+                // after the withdraw's lock above, would cost a second
                 // serialisation with the supervisor for a value that
                 // cannot change under the run.
                 let cap = shared.cap_seconds;

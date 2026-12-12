@@ -240,7 +240,7 @@ fn wait_with_published_deadline(
         }
         // No zero-time poll stands at the head of the pass: the timed wait
         // below returns the same native receipt (a ready handle's index, in
-        // the current window — never a manufactured global owner index, so
+        // the current window, never a manufactured global owner index, so
         // timing v1 still retains an exact native DWORD) and returns it at
         // once, so a poll first would only double the wait calls of every
         // pass. Deadline expiry keeps its own final poll in the branch
@@ -294,7 +294,7 @@ fn wait_with_published_deadline(
         let wake_index = wake.map(|handle| { handles[ordinary_count] = handle; ordinary_count });
         let timer_index = ordinary_count + usize::from(wake.is_some());
         handles[timer_index] = timer.0;
-        // Retain the original short fixed-run rechecks as well as the later
+        // Keep the short fixed-run rechecks as well as the later
         // cap, including when a backward wall-clock step postpones this timer.
         let fixed_cap = if initial_passes < 3 { initial_passes += 1; 250 } else { 10_000 };
         let mut interval = if wake.is_some() { wait_slice_wake(milliseconds) } else { milliseconds.min(fixed_cap) as u32 };
@@ -362,15 +362,15 @@ pub(crate) fn with_job_process_ids<R>(job: Handle, use_ids: impl FnOnce(Option<&
 /// As `with_job_process_ids`, with the identifiers sorted before they
 /// are handed over: for a caller that only tests membership in the
 /// list, once per hold it reaps. Sorting the scratch prefix in place
-/// is safe for that caller — the buffer's contents are not preserved
+/// is safe for that caller, the buffer's contents are not preserved
 /// across calls (only the prefix a call reports is ever read, and
-/// the next call refills it from the header onward) — and membership
+/// the next call refills it from the header onward), and membership
 /// in the sorted prefix, tested by binary search, is the membership
 /// of the list as the query reported it: sorting moves identifiers,
 /// it neither adds nor removes one, and duplicates search as present
 /// exactly as they scan as present. The reap of the extension state
-/// paid a linear scan of the whole list for every hold it tested —
-/// holds times members comparisons on every pass — where the sorted
+/// would pay a linear scan of the whole list for every hold it tests,
+/// holds times members comparisons on every pass, where the sorted
 /// form pays the sort once and a logarithmic search per hold.
 pub(crate) fn with_job_process_ids_sorted<R>(job: Handle, use_ids: impl FnOnce(Option<&[usize]>) -> R) -> R {
     with_job_process_ids_form(job, true, use_ids)

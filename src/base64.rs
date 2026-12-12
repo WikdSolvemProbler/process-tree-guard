@@ -13,9 +13,9 @@ pub fn base64_decode(text: &str) -> Option<Vec<u8>> {
     if bytes.is_empty() || !bytes.len().is_multiple_of(4) {
         return None;
     }
-    // Only four facts are ever read from this count — that the
+    // Only four facts are ever read from this count, that the
     // padding is 0, 1, 2, or more than 2 (the refusal below, and the
-    // body slice and the tail handling on a count of at most 2) —
+    // body slice and the tail handling on a count of at most 2),
     // so the count stops at 3: a trailing run of `=` past that, of
     // whatever length a value carries, was walked in full only to
     // be refused by the check below.
@@ -279,8 +279,8 @@ pub fn command_text_is_valid(value: &str) -> bool {
     // form shifted one value at a time and tested the position
     // modulo four on every byte to find the quartet's end. The
     // settled-answer test below runs at the same points as that
-    // form's — after each whole quartet's three emitted bytes, and
-    // never inside a quartet — so it returns at exactly the same
+    // form's, after each whole quartet's three emitted bytes, and
+    // never inside a quartet, so it returns at exactly the same
     // quartets. A byte outside the alphabet fails the whole value
     // in either form.
     let (quartets, remainder) = body.as_chunks::<4>();
@@ -333,9 +333,9 @@ pub fn command_text_is_valid(value: &str) -> bool {
 /// Whether `text` passes the command acceptance the callers share:
 /// nonempty after trimming, and no NUL anywhere. One pass settles
 /// both halves: a character that is not whitespace (the end-trim
-/// emptiness test — the trim strips exactly the
+/// emptiness test, the trim strips exactly the
 /// `char::is_whitespace` characters) and a NUL anywhere. The two
-/// tests as separate calls walked the text twice — the trim from
+/// tests as separate calls walked the text twice, the trim from
 /// both ends and the NUL search over the whole text. A NUL ends
 /// the walk: the refusal is the same whichever half refuses, as
 /// the combined condition's refusal was.
@@ -347,7 +347,7 @@ pub fn command_text_is_valid(value: &str) -> bool {
 /// byte (its bytes are all at least 0x80), so that one remaining
 /// test is a byte scan of the rest, exact where a per-character
 /// walk re-decoded every character and re-tested its whitespace
-/// for an answer already settled — a command may run to the
+/// for an answer already settled, a command may run to the
 /// payload cap, so the settled tail is the long part.
 pub fn nonempty_without_nul(text: &str) -> bool {
     for (index, c) in text.char_indices() {

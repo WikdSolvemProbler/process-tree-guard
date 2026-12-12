@@ -57,7 +57,7 @@ pub(super) fn bounded<T: Send + 'static>(timeout: Duration, owners: &Owners, wor
     // been hardened: the thread waits for its one job, the caller
     // hardens it through its creation handle (as every other worker
     // of a process-owning invocation is hardened), and only then is
-    // the job — which may carry credentials — released to it. A
+    // the job, which may carry credentials, released to it. A
     // thread that cannot be hardened is never given the work: the
     // job channel closes with this return and the thread ends.
     let (job_sender, job_receiver) = std::sync::mpsc::channel::<Box<dyn FnOnce() -> T + Send>>();
