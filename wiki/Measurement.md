@@ -70,10 +70,8 @@ The plain run path table stands second.
 | Wait, first plain pass, the child exits in it (`engine::wait_with_deadline_observed`) | `GetTickCount64` 1, `WaitForMultipleObjects` 1 | 2 |
 | Exit code (`run_job_core`) | `GetExitCodeProcess` 1 | 1 |
 | Teardown, the job already empty (`engine::terminate_and_wait` → `active_processes`) | `QueryInformationJobObject` 1 | 1 |
-| Console finish, fixed part (`cli_process::Console::finish`) | `GetSystemWindowsDirectoryW` 1; for an attached console `FlushConsoleInputBuffer` 1, `GetConsoleProcessList` 1, `FreeConsole` 1 | 4 |
-| Console finish, first walk level (`cli_process::Console::finish` → `boundary`, on the first owner; the walk examines at least this one level on every run that reaches the finish, and the ordinary route's first owner is a boundary, so it breaks there) | `QueryFullProcessImageNameW` 1 | 1 |
 | Process exit (`diagnostics::cli_exit`) | `GetCurrentProcess` 1, `TerminateProcess` 1 (the guard itself) | 2 |
-| **Total, fixed core** | | **45** |
+| **Total, fixed core** | | **40** |
 
 The extendable run path table stands third.
 
