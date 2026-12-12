@@ -827,16 +827,16 @@ fn check_end(checks: &mut Checks, id: &str, name: &str, result: &Out, unit: f64,
     check_end_from(checks, id, name, result, unit, units, 0.0, by);
 }
 
-/// `check_end`, with the structural bound counted in units from `from` seconds into the run
-/// (the time a grant was logged), not from its start: a correct run ends a fixed time after
-/// the grant that holds it, however late the grant is, so the bound does not depend on how
-/// long the helper took to start.
+/// `check_end`, with the planned end and the structural bound counted in units from `from`
+/// seconds into the run (the time a grant was logged), not from its start: a correct run ends
+/// a fixed time after the grant that holds it, however late the grant is, so neither bound
+/// depends on how long the helper took to start.
 fn check_end_from(checks: &mut Checks, id: &str, name: &str, result: &Out, unit: f64, units: f64, from: f64, by: f64) {
     let elapsed = result.elapsed.as_secs_f64();
     checks.check(id, &format!("{}: ends with 124, not before {} units", name, units),
         result.code == 124 && elapsed >= units * unit - 0.1, shown(result));
-    checks.timing(id, &format!("{}: ends by {} units plus the grace", name, units), elapsed <= units * unit + GRACE, shown(result));
     let after = if from > 0.0 { format!(" after the grant at {:.2} s", from) } else { String::new() };
+    checks.timing(id, &format!("{}: ends by {} units plus the grace{}", name, units, after), elapsed <= from + units * unit + GRACE, shown(result));
     checks.bound(id, &format!("{}: ends before {} units{}, the first wrong answer", name, by, after), elapsed < from + by * unit, shown(result));
 }
 
@@ -1379,12 +1379,14 @@ fn g63_extend_under_git_bash_holds_the_shell_that_stays_not_the_copy_that_ends()
     let result = extendable(&[], BOSS, &[BASH, "--noprofile", "--norc", "-c", &command]);
     let granted = result.out().lines().find(|l| l.starts_with("PROCESS_TREE_GUARD_GRANTED: seconds=12 ")).unwrap_or("").to_string();
     checks.check("G63", "extend names the shell it held, a bash.exe", log_field(&granted, "image").as_deref() == Some("bash.exe"), format!("{} / {}", granted, shown(&result)));
-    check_end(&mut checks, "G63", "extend 12 from Git Bash inside a run of 8 units", &result, UNIT, 12.0, 26.0);
+    // Git Bash starts before it asks, and a slow machine can take longer over that than the grace. The hold
+    // runs from the grant, so the planned end is counted from the grant too.
+    check_end_from(&mut checks, "G63", "extend 12 from Git Bash inside a run of 8 units", &result, UNIT, 12.0, grant_at(&result, 12.0).unwrap_or(0.0), 26.0);
     check_hold(&mut checks, "G63", "extend 12 from Git Bash inside a run of 8 units", &result, UNIT, 12.0);
     // The same through the shell form of the guard, which is how a host runs it.
     let payload = base64(command.as_bytes());
     let via_shell = run_guard(&["--extendable", "--timeout", BOSS, "--shell", "bash", "--command-b64", &payload]);
-    check_end(&mut checks, "G63", "the same through --shell bash", &via_shell, UNIT, 12.0, 26.0);
+    check_end_from(&mut checks, "G63", "the same through --shell bash", &via_shell, UNIT, 12.0, grant_at(&via_shell, 12.0).unwrap_or(0.0), 26.0);
     check_hold(&mut checks, "G63", "the same through --shell bash", &via_shell, UNIT, 12.0);
     checks.finish();
 }
