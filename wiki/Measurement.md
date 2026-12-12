@@ -26,13 +26,13 @@ The floor is the cost of a spawn-and-die guard with no added work. Measure the g
 
 ## Contexts
 
-Each principal path stands in its own context. The hook allow path streams the payload and counts its scan work. The run path counts its creation, wait, and teardown work. The extendable path counts its pipe and log work. The full record gives one table per path. The summary tables stand in the dropdown of the Results section.
+Each principal path stands in its own context. The hook allow path streams the payload and counts its scan work. The run path counts its creation, wait, and teardown work. The extendable path counts the start of its extension. The full record gives one table per path. The summary tables stand in the dropdown of the Results section.
 
 [↑ Back to Contents](#contents)
 
 ## Results
 
-The counted totals of the principal paths stand here, as counted from the source of version 1.0.0. The hook verdict path costs 18 native calls for the allow decision. The same path costs 21 native calls for the deny decision. The plain run path costs 43 native calls in its fixed core, from entry to process exit, with no thread created and one process spawned, the command itself. The first rows of the extendable path, its extension start in the form that a returning library call uses, cost 35 native calls. The start of the process-owning program also creates its worker threads before the command starts, so no total for that form stands here. Each total is a count of named calls from the source. No total here is a wall-clock result.
+The counted totals of the principal paths stand here, as counted from the source of version 1.0.0. The hook verdict path costs 18 native calls for the allow decision. The same path costs 21 native calls for the deny decision. The plain run path costs 43 native calls in its fixed core, from entry to process exit, with no thread created and one process spawned, the command itself. The start of the extension of an extendable run costs 29 native calls in the form that a returning library call uses. It costs 50 in the process-owning program, which starts and hardens its worker threads before the command starts, and each of its audit writers adds 3. The record counts no other part of the extendable path. Each total is a count of named calls from the source. No total here is a wall-clock result.
 
 The measured speed results of version 1.0.0 stand in the release speed record:
 
@@ -77,30 +77,23 @@ The plain run path table stands second.
 | Process exit (`diagnostics::cli_exit`) | `GetCurrentProcess` 1, `TerminateProcess` 1 (the guard itself) | 2 |
 | **Total, fixed core** | | **43** |
 
-The extendable run path table stands third.
-
-The extension-start rows below describe the lazy form, which a returning library call uses: one serve thread and the job monitor start with the extension, and each further serve thread starts when the previous one takes its first connection. The start gates of the started threads are Rust channels and make no native call, so they have no row. The process-owning program instead prepares its four serve threads, its monitor, its accounting worker and its audit writers before the command is created, and hardens each of them. Its thread creations, channel wakeups and worker hardening are not in these rows, so no total here is a count for that form. The rows have not otherwise been recounted for 1.0.0.
+The extendable run path table stands third. It counts the start of the extension only. The start has two forms. A returning library call starts one serve thread, the job monitor and the worker for due notices, and hardens none of them. The process-owning program starts four serve threads, the monitor, the worker for due notices and its audit writers before the command is created, and hardens each of them.
 
 | Step (source) | Calls | Count |
 |---|---|---|
-| Opening the log (`extend::open_log` → `extend::check_log_path`, `Log::start` in `src/extend/log.rs`) | `GetFileType` 1 (on the check's open; the handle that open made is handed through to the audit file, not opened or typed again) | 1 |
-| The channel name (`extend::channel_name` → `sys::secure_random_16`, first use) | `LoadLibraryExW` 1, `GetProcAddress` 1, `GetModuleHandleExW` 1, and the generator call itself (`SystemFunction036`) 1 | 4 |
-| The deadline base (`Extension::start` → `tick`: the tick the run's own deadline is counted from) | `GetTickCount64` 1 | 1 |
-| The wake and stop events (`Extension::start`) | `CreateEventW` 2 | 2 |
-| The pipe instances (`extend::create_pipes`, including `current_user_sid`) | `GetCurrentProcess` 1, `OpenProcessToken` 1, `GetTokenInformation` 1, `ConvertSidToStringSidW` 1, `LocalFree` 1, `CloseHandle` 1 (the token), `ConvertStringSecurityDescriptorToSecurityDescriptorW` 2, `CreateNamedPipeW` 4, `SetKernelObjectSecurity` 4, `LocalFree` 2 | 18 |
+| The log path check (`open_log` → `check_log_path` → `require_disk_file` in `src/extend/log.rs`) | `GetFileType` 1 | 1 |
+| The channel name (`channel_name` → `sys::secure_random_16`, first use in the process) | `LoadLibraryExW` 1, `GetProcAddress` 1, `GetModuleHandleExW` 1, and the generator call itself (`SystemFunction036`) 1 | 4 |
+| The deadline base (`Extension::start` → `tick`) | `GetTickCount64` 1 | 1 |
+| The wake and stop events (`create_events_with`) | `CreateEventW` 2 | 2 |
+| The pipe instances (`create_pipes` in `src/extend/descriptor.rs`, including `current_user_sid`) | `GetCurrentProcess` 1, `OpenProcessToken` 1, `GetTokenInformation` 1, `ConvertSidToStringSidW` 1, `LocalFree` 1, `CloseHandle` 1 (the token), `ConvertStringSecurityDescriptorToSecurityDescriptorW` 2, `CreateNamedPipeW` 4, `SetKernelObjectSecurity` 4, `LocalFree` 2 | 18 |
 | The completion port (`Extension::start`) | `CreateIoCompletionPort` 1, `SetInformationJobObject` 1 | 2 |
-| Hardening the two threads started here (`cli_process::harden_worker` → `harden_thread`, once per thread) | `GetKernelObjectSecurity` 2, `GetSecurityDescriptorDacl` 2, `SetKernelObjectSecurity` 2 | 6 |
-| The first serve thread's own operation event (`extend::serve`, created as the thread starts and closed as it ends) | `CreateEventW` 1 | 1 |
-| **Subtotal of the rows above, lazy form** | | **35** |
-| Side (source) | Calls | Count |
-|---|---|---|
-| Server: accept (`extend::accept`, the overlapped connect completes pending) | `ResetEvent` 1 (the connect's event, reset before the connect is posted), `ConnectNamedPipe` 1, `GetLastError` 1, `WaitForMultipleObjects` 1, `GetSystemTimePreciseAsFileTime` 1, `GetOverlappedResult` 1 | 6 |
-| Server: who the client is (`extend::handle_client`, `extend::arrive`, `Process::open`) | `GetNamedPipeClientProcessId` 1, `OpenProcess` 1, `GetProcessTimes` 1, `QueryFullProcessImageNameW` 1, `IsProcessInJob` 1, `GetTickCount64` 1 (the rate admission's clock) | 6 |
-| Server: the request (`Io::read` in `src/extend/serve.rs`, finished by `finish_io`) | `ResetEvent` 1, `ReadFile` 1, `GetLastError` 1 (the pending finish reads the error state before it waits), `WaitForMultipleObjects` 1, `GetOverlappedResult` 1 | 5 |
-| Server: the decision (`extend::client_gone`, `extend::evaluate`) | `PeekNamedPipe` 1, `WaitForSingleObject` 1 (the aliveness poll of `started_before`), `GetTickCount64` 1 (the grant's clock), `SetEvent` 1 (the wake) | 4 |
-| Server: the reply (`Io::write`, finished by `finish_io`) and the disconnect (`extend::serve`) | `ResetEvent` 1, `WriteFile` 1, `GetLastError` 1 (the pending finish, as in the request), `WaitForMultipleObjects` 1, `GetOverlappedResult` 1, `DisconnectNamedPipe` 1 | 6 |
-| **Server total per grant** | | **27** |
-| Client: connect and exchange (`extend::connect`, `extend::exchange` in `src/extend/client.rs`, finished by `finish_io`) | `CreateFileW` 1, `SetNamedPipeHandleState` 1, `WriteFile` 1, `ReadFile` 1, `ResetEvent` 2 (the exchange event is thread-local: created once per thread and reset before each phase, not created and closed per exchange), `GetLastError` 2 (the pending finish of each phase, before its wait), `WaitForMultipleObjects` 2 (one per overlapped finish), `GetOverlappedResult` 2, `CloseHandle` 1 (the pipe) | 13 |
+| **Subtotal, both forms** | | **28** |
+| The operation event of each serve thread (`ServerRequest::new` in `src/extend/serve.rs`) | `CreateEventW` 1 for each serve thread | 1 or 4 |
+| Hardening of the six threads started here, process-owning program only | `GetKernelObjectSecurity` 6, `GetSecurityDescriptorDacl` 6, `SetKernelObjectSecurity` 6 | 18 |
+| **Total at the start, returning library call** | | **29** |
+| **Total at the start, process-owning program, before its audit writers** | | **50** |
+
+The record gives no count for the supervisor's passes, for a grant, for the hold of a returning library call or for the shutdown. The number of calls in a grant depends on how many wait passes the answer of the other side takes.
 
 </details>
 

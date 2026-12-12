@@ -192,7 +192,7 @@ contain-role run, whose entry makes no automatic-name check, totals
 42 on this boundary for its run core, but a contain run cannot start
 at all without its mandatory enclosing-run request, which the core
 above does not include: before the job is set up it pays the client
-exchange of §2.3, whose named calls are listed there and not totalled,
+exchange with that run, which §2.3 names and does not count,
 so no entry-to-exit total is given for a contain run. A plain run
 started inside an extendable run pays the same request the same way; the ordinary route counted above
 is a top-level run, which pays none of it (its channel probe finds no
@@ -320,254 +320,86 @@ Dependences on this path:
 The route: `cli::run_args` → `engine::run_job_with` →
 `engine::run_job_core`, whose extension starter is
 `Extension::start` (`src/extend/server.rs`). The run otherwise follows
-the plain path, with three differences counted where they occur: no
-fixed deadline anchor is read before creation (the deadline is the
-holds'), the child's environment carries the channel name, and the wait
-is the extendable wait. This section counts what the extension itself
-adds: its start, the supervisor's passes, and one grant.
+the plain path, with three differences: no fixed deadline anchor is read
+before creation (the deadline is the holds'), the child's environment
+carries the channel name, and the wait is the extendable wait
+(`engine::wait_extendable`).
+
+This section counts the start of the extension and nothing else. The
+supervisor's passes, one grant, the retirement of a returning call's
+hold and the shutdown are named at the end of the section with the
+functions that hold them, and no count is given for them.
 
 Ordinary route, as counted: the cap is at or below the default, so no
 approval is asked; an `--extension-log` file is given and opens as a
 regular file; the run is not enclosed in another run.
 
-Extension start (inside `run_job_core`, after the job is set up):
+Two start forms exist, and `Extension::start` chooses between them by
+whether the process is a process-owning command-line interface (CLI)
+(`cli_process::process_owning_cli`).
 
-Two start forms exist, and the tables below count only the first. In the
-lazy form, used by a returning library call, `Extension::start` creates one
-serve thread and the job monitor, and each further serve thread starts when
-the previous one takes its first connection (`spawn_next`). In the
-process-owning command-line interface (CLI), `Extension::start` prepares everything before the payload
-is created: the four serve threads (one for each pipe instance), the job
-monitor (`extension-monitor`), the accounting worker for due notices
-(`extension-accounting`, `active_notices`), and the audit writers
-(`Log::prepare_workers`). Every one of those threads is held at a start gate
-that is a Rust channel, not a native event, and is hardened with
-`cli_process::harden_worker` before it is released.
+| | Returning library call (lazy form) | Process-owning CLI |
+|---|---|---|
+| Serve threads started in `Extension::start` | 1, for the first pipe instance; the first connection a serve thread takes starts the thread of the next instance (`spawn_next`), up to the 4 instances (`INSTANCES` in `src/extend.rs`) | 4, one for each pipe instance |
+| Job monitor (`extension-monitor`, `watch_job`) | 1 | 1 |
+| Worker for due notices (`extension-accounting`, `active_notices`) | 1 | 1 |
+| Audit writers | Each sink's thread starts with its first queued line (`Sink::ensure_started`) | Started before the command is created (`Log::prepare_workers`): one for standard error, and one for the audit file when a file is given |
+| Hardening of each started thread (`cli_process::harden_worker`) | None: the call hardens a thread only in a process-owning CLI | `GetKernelObjectSecurity` 1, `GetSecurityDescriptorDacl` 1 and `SetKernelObjectSecurity` 1 for each thread |
 
-The extension-start rows below describe the lazy form. The start gates of
-the started threads are channels and make no native call, so they have no
-row. The rows have not otherwise been recounted for 1.0.0. The
-process-owning CLI adds the thread creations, the channel wakeups and the
-worker hardening of the threads listed above, so no total in this section is
-a count for that form.
+Every thread that `Extension::start` starts is held at a start gate that
+is a Rust channel, not a native event, so the gates make no native call.
+
+The named native calls of `Extension::start`, in the order it makes them:
 
 | Step (source) | Calls | Count |
 |---|---|---|
-| Opening the log (`extend::open_log` → `extend::check_log_path`, `Log::start` in `src/extend/log.rs`) | `GetFileType` 1 (on the check's open; the handle that open made is handed through to the audit file, not opened or typed again) | 1 |
-| The channel name (`extend::channel_name` → `sys::secure_random_16`, first use) | `LoadLibraryExW` 1, `GetProcAddress` 1, `GetModuleHandleExW` 1, and the generator call itself (`SystemFunction036`) 1 | 4 |
-| The deadline base (`Extension::start` → `tick`: the tick the run's own deadline is counted from) | `GetTickCount64` 1 | 1 |
-| The wake and stop events (`Extension::start`) | `CreateEventW` 2 | 2 |
-| The pipe instances (`extend::create_pipes`, including `current_user_sid`) | `GetCurrentProcess` 1, `OpenProcessToken` 1, `GetTokenInformation` 1, `ConvertSidToStringSidW` 1, `LocalFree` 1, `CloseHandle` 1 (the token), `ConvertStringSecurityDescriptorToSecurityDescriptorW` 2, `CreateNamedPipeW` 4, `SetKernelObjectSecurity` 4, `LocalFree` 2 | 18 |
+| The log path check (`open_log` → `check_log_path` → `require_disk_file` in `src/extend/log.rs`) | `GetFileType` 1, on the handle that the check opened | 1 |
+| The channel name (`channel_name` → `sys::secure_random_16`, first use in the process) | `LoadLibraryExW` 1, `GetProcAddress` 1, `GetModuleHandleExW` 1, and the generator call itself (`SystemFunction036`) 1 | 4 |
+| The deadline base (`Extension::start` → `tick`) | `GetTickCount64` 1 | 1 |
+| The wake and stop events (`create_events_with`) | `CreateEventW` 2 | 2 |
+| The pipe instances (`create_pipes` in `src/extend/descriptor.rs`, including `current_user_sid`) | `GetCurrentProcess` 1, `OpenProcessToken` 1, `GetTokenInformation` 1, `ConvertSidToStringSidW` 1, `LocalFree` 1, `CloseHandle` 1 (the token), `ConvertStringSecurityDescriptorToSecurityDescriptorW` 2, `CreateNamedPipeW` 4, `SetKernelObjectSecurity` 4, `LocalFree` 2 | 18 |
 | The completion port (`Extension::start`) | `CreateIoCompletionPort` 1, `SetInformationJobObject` 1 | 2 |
-| Hardening the two threads started here (`cli_process::harden_worker` → `harden_thread`, once per thread) | `GetKernelObjectSecurity` 2, `GetSecurityDescriptorDacl` 2, `SetKernelObjectSecurity` 2 | 6 |
-| The first serve thread's own operation event (`extend::serve`, created as the thread starts and closed as it ends) | `CreateEventW` 1 | 1 |
-| **Subtotal of the rows above, lazy form** | | **35** |
+| **Subtotal, both forms** | | **28** |
+| Hardening of the threads started here, process-owning CLI only (4 serve threads, the monitor and the worker for due notices) | `GetKernelObjectSecurity` 6, `GetSecurityDescriptorDacl` 6, `SetKernelObjectSecurity` 6 | 18 |
 
-Threads created at the start of the lazy form: 2 (one serve thread for the
-first pipe instance, and the job monitor thread). Each of those two threads is
-started under a name built as one `String`: `"extension-server"` for
-the serve thread and `"extension-monitor"` for the monitor thread
-(the starter's `name.into()` in `Extension::start`): two fixed
-allocations at the start, one per thread, neither scaling with any
-input, and none for the thread bodies themselves, which the
-starter takes as the closures they are rather than boxed trait
-objects. The log's sink names are built the same way when the log is
-made: one String per sink (`Sink::start_with`'s `name.into()`: two
-sinks with an audit file, one without), fixed allocations of the same
-kind, though no sink thread is started there. Two more fixed
-allocations of the passage are named here so the passage's account
-is complete: the channel name is one String, built once by
-`channel_name` and held in the Extension for the run; and each sink
-holds its writer as one boxed closure (`Sink`'s `write` field), one
-box per sink of the same counts as the sink names, with the file
-sink's idle hook and the audit file's alert boxed the same way. The log's own threads are not
-among them: a log sink's thread starts on its first queued line, not at
-the start (see the grant below). Standard operations at the start, not
-in the tally: the log file is opened once through `std::fs` (the path
-check), the handle that open made is handed through to the audit file
-and held for the run's appends, and its metadata is read once to seed
-the tracked size. Without `--extension-log`,
-`standard_error_records` is asked instead of the file checks:
-`GetStdHandle` 1, `GetConsoleMode` 1, and `GetFileType` 1 when standard
-error is not a console. The first two are standard error's one slot
-probe, paid here because this ask comes first: the handle loop of
-§2.2 reads that slot back, so an extendable run without a log file
-pays the pair once in all, at this ask; the pair §2.2 counts at the
-handle loop is the same pair, not a second one.
+Each serve thread creates its own operation event as it starts
+(`ServerRequest::new` in `src/extend/serve.rs`): `CreateEventW` 1 for each
+serve thread, so 1 in the lazy form and 4 in the process-owning CLI. With
+that event the lazy form makes 29 named calls at its start. The
+process-owning CLI makes 50 (28, the hardening 18 and the events 4), and
+the audit writers that `Log::prepare_workers` starts add their own
+hardening, 3 named calls for each writer.
 
-The child's environment block (`engine::environment_block`) allocates in
-proportion to the environment it copies: the entries are held as
-`vars_os` yielded them (no per-entry encoding is built to hold them),
-one upper-case string for each variable whose name is not already
-upper-case American Standard Code for Information Interchange (ASCII) text its entry holds (a name that already is borrows
-its entry's text, building nothing), one sort-key row and one sort
-index per variable, and the block itself, reserved to a byte-length
-upper bound on its unit size and written with each entry encoded once,
-straight into it. The sort borrows each key's held text in place at
-every comparison instead of re-forming its lossy text per comparison.
-It scales with the number of variables
-and their total length, and makes no native call.
+Standard operations at the start, not in the tally: the log file is opened
+once through `std::fs` for the path check, and that handle is handed on to
+the audit file and held for the run's appends. The other calls that
+`Log::start` makes, and the thread creations themselves, are not counted
+here. A second extension start in one process does not load the generator
+again: `secure_random_16` keeps it for the life of the process.
 
-Supervisor passes. The supervisor waits in `Extension::remaining` plus
-one wait per pass (`engine::wait_extendable` → `wait_until` →
-`wait_with_deadline_observed`, with the extension's wake event in the
-wait set):
+Not counted in this section:
 
-- Each blocking pass with positive time remaining costs
-  `GetSystemTimeAsFileTime` 1, `GetTickCount64` 1 (in `remaining`, under
-  the state lock), `SetWaitableTimer` 1 and `WaitForMultipleObjects` 1:
-  4 named calls, including the first pass.
-- A pass that carries the wake event waits in slices of at most
-  1,000 ms (`wait_slice_wake`, the `BACKSTOP_WAKE_MS` of `src/extend.rs`),
-  so an idle run makes about one pass per second, and a grant or a job
-  exit ends the pass at once through the wake event instead.
-- The first blocking pass creates its timer with `CreateWaitableTimerExW`
-  1 on the ordinary high-resolution route (one more call on fallback).
-  The wait closes it once with `CloseHandle`. These two one-time calls
-  are additional to the four calls per pass above.
-- `remaining` with `H` holds standing adds, per pass, the job's process
-  list query (`QueryInformationJobObject` 1, into a thread-held buffer
-  that is reused and grows only to the largest list its thread has seen)
-  and one aliveness poll per hold the list still names
-  (`WaitForSingleObject` with a zero timeout, in `State::release`:
-  a hold the list no longer names is dropped on the in-place
-  membership search alone, with no poll). With no holds it adds
-  neither.
-- The monitor thread (`extend::watch_job`) blocks in
-  `GetQueuedCompletionStatus` with a 10,000 ms timeout and sets the wake
-  event (`SetEvent` 1) for each job-exit packet it receives. It is the
-  run's second standing thread, beside the supervisor itself.
+- The supervisor's passes (`Extension::remaining`, `Extension::observe_deadline`
+  and `engine::wait_extendable`). An idle run wakes about once a second
+  (`BACKSTOP_WAKE_MS` in `src/extend.rs`); a grant or a job exit ends the
+  wait at once through the wake event.
+- One grant: the server side in `src/extend/serve.rs` and
+  `src/extend/serve/decide.rs`, and the client side in
+  `src/extend/client.rs` and `src/extend/client/lease_exchange.rs`. Every
+  overlapped phase waits through `engine::wait_with_deadline`, so the number
+  of named calls depends on how many passes the answer of the other side
+  takes.
+- The hold of a returning library call and its retirement
+  (`src/extend/lease.rs`).
+- The audit lines (`src/extend/log.rs`).
+- The shutdown (`Extension::shutdown`), which signals the stop event, posts
+  one packet to the completion port, waits for the threads it started and
+  closes the four instances, the stop event, the port and the wake event.
 
-One grant, steady state: not the run's first connection and not its first
-log line, whose one-time costs follow. The asking side is a process in the
-job asking for its own deadline (`Target::Caller`), and the grant stands.
-No per-grant total is given. Every overlapped phase of the exchange waits
-through `engine::wait_with_deadline`, the suspend-inclusive timer wait whose
-per-pass calls are counted under "Wait passes" in §2.2, so the number of
-named calls depends on how many passes the peer's answer takes. What each
-side does, with the native calls each step makes:
-
-- Server, accept (`ServerRequest::accept` in `src/extend/serve.rs`, when
-  the overlapped connect completes pending): `ResetEvent` 1,
-  `ConnectNamedPipe` 1, `GetLastError` 1, `WaitForMultipleObjects` 1
-  (infinite, with the stop event), `GetSystemTimePreciseAsFileTime` 1 and
-  `GetOverlappedResult` 1: 6 named calls. The time taken is the instant the
-  serving thread learned of the connection.
-- Server, who the client is (`handle_client_ranked`, `arrive` in
-  `src/extend/serve/decide.rs`, `Process::open` in
-  `src/extend/state/process.rs`): `GetNamedPipeClientProcessId`,
-  `OpenProcess`, `GetProcessTimes`, `QueryFullProcessImageNameW`,
-  `IsProcessInJob` and the tick of the rate admission (`GetTickCount64`).
-  This is settled before a byte of the request is waited for.
-- Server, the request (`Io::read`, `ServerRequest::start_read` and
-  `finish`): `ResetEvent`, `ReadFile`, `GetLastError` when the read is
-  pending, the bounded wait, then `GetOverlappedResult`.
-- Server, the decision (`client_gone`, `evaluate`): `PeekNamedPipe` (the
-  client's end must still be open), a zero-timeout `WaitForSingleObject`
-  (the aliveness poll of `started_before`), the grant's tick and `SetEvent`
-  on the wake event.
-- Server, the reply (`Io::write`) and the disconnect: `ResetEvent`,
-  `WriteFile`, `GetLastError` when the write is pending, the bounded wait,
-  `GetOverlappedResult`, then `DisconnectNamedPipe`.
-- Client (`extend::client::connect` and `ask`, `lease_exchange::legacy_exchange`
-  for the request of the `extend` program or a nested guard's start):
-  `CreateFileW`, `SetNamedPipeHandleState`, one `CreateEventW` for the
-  exchange, then per phase (write, then read) `ResetEvent`, the I/O call,
-  `GetLastError` when it is pending, the bounded wait, a zero-timeout
-  `WaitForSingleObject` and `GetOverlappedResult`; the event and the pipe
-  are closed when the exchange ends.
-
-A call that completes synchronously instead of pending skips its wait and
-its reap. A busy channel makes the client's connect retry (`WaitNamedPipeW`
-once per retry, inside its 5,000 ms bound in `CONNECT_MS`).
-
-Standard operations, not in the tally: one wall-clock query through the
-standard clock (`SystemTime::now`) per grant, refusal or release on the
-server side, for the log line's time and, on a grant, the reply's deadline.
-
-Dependence on the holds already standing. The client's process handle is
-not closed on a grant: `State::grant` moves the opened `Process` into the
-hold it creates, and the handle is closed only when the hold is later
-reaped, dropped or cleared at shutdown. `arrive` and `State::grant` each
-settle the deadline first (`State::ended` → `State::expire` →
-`State::release`). With `H` holds standing, each reap pays the job's
-process-list query (`QueryInformationJobObject` 1) and one zero-timeout
-aliveness poll (`WaitForSingleObject`, up to `H`) per hold whose time has
-not run out and which the list still names; a hold the list no longer names
-is dropped on the in-place membership search alone, with no poll. With no
-holds a reap does nothing. `State::release` keeps a stamp, the tick of its
-last completed reap, and a settle called with that same tick skips the
-list query and the polls and stands on that reap's answers; the deadline is
-still folded on every settle. A renewal, a grant whose (process, token)
-already stands, does not move the newly opened client `Process` into a
-hold, so it is dropped as `State::grant` returns, for one `CloseHandle`.
-The supervisor's passes pay the same reap once per pass, as counted under
-"Supervisor passes" above; a refusal decided before `State::grant` is
-reached pays only `arrive`'s pass.
-
-One-time costs around the grant:
-
-- In the lazy form, the first connection a serve thread takes starts the
-  serve thread of the next pipe instance (`spawn_next`): one thread
-  creation, its hardening (`GetKernelObjectSecurity` 1,
-  `GetSecurityDescriptorDacl` 1, `SetKernelObjectSecurity` 1), the thread's
-  own operation event (`CreateEventW` 1) and one String for its name,
-  built as at the start. The thread waits at a channel gate, which makes no
-  native call. The fleet grows by one thread per concurrent connection up
-  to the pipe's instance count, 4 (`INSTANCES` in `src/extend.rs`), and no
-  further. The process-owning CLI has made all four before the payload.
-- The first line queued for the log starts that sink's thread
-  (`Sink::ensure_started` in `src/extend/log.rs`): one thread creation, its
-  hardening (3 named calls) and a channel gate that makes no native call,
-  per sink: two sinks with an audit file (standard error and the file), one
-  without. In the process-owning CLI the sink threads are made before the
-  payload by `Log::prepare_workers`.
-- The grant's log line itself: the serve thread builds one line string and
-  queues that one build for every sink (shared storage; a second sink queues
-  a reference, not a copy). The writing is the sink threads' work: the
-  standard-error sink writes through the counted line writer (`WriteFile`
-  or `WriteConsoleW` 1 in steady state; the sink thread resolved its handle
-  and console verdict once, on its first line, through one `GetStdHandle`
-  and one `GetConsoleMode`, because the cached verdict of
-  `cli_process::enter` is a property of the entering thread), and the file
-  sink makes one file write through `std::fs` per line. With no audit file a
-  grant stands only once its line has been written to standard error
-  (`Log::record`, waited for at most 500 ms); with a file, the line is
-  queued and not waited for.
-
-Allocations that scale on this path, beyond the plain path's: the
-environment block above; the hold table, which grows with the number of
-live holds (at most 256, `MAX_HOLDS`); the rate table, one entry with
-one image string and one vector of request times per distinct asking
-process (at most 1,024 entries, `MAX_RATE_KEYS`); per connection, the
-client's image strings (the message itself is held inline, in the
-64 bytes the read already made, and copies into no vector); and the
-log lines as described. The four pipe instance handles and each
-serve thread's list of unserved instances are not allocations: both
-are fixed stack storage bounded by `INSTANCES`.
-
-Shutdown of the extension (`Extension::shutdown`, after the tree is
-gone) adds `SetEvent` 1, `CancelIoEx` 4 (one per pipe instance),
-`PostQueuedCompletionStatus` 1, `GetTickCount64` 1 (the tick the
-final notices are sampled at) and `CloseHandle` 7 (the four instances,
-the stop event, the port and the wake event): 14 named calls in
-`shutdown` itself, and the joins of the threads it started. Accepts
-are charged by one attribution rule (the counts of this paragraph are
-those of the lazy form, with one serve thread): each accept is charged to the
-connection it serves, and the final dangling accept of each serve
-thread (the one no client ever completes) is charged to shutdown.
-On the never-asked run this census quantifies, that dangling accept
-is guaranteed to have been posted pending, so its issue is charged
-here: `ResetEvent` 1, `ConnectNamedPipe` 1, `GetLastError` 1 and
-`WaitForMultipleObjects` 1 (infinite), 4 named calls; and its
-completion during the joins is charged here too: `GetOverlappedResult`
-1 and the close of its own operation event (`CloseHandle` 1 per serve
-thread, one on such a run), 2 named calls, for 20 named calls in all
-on such a run (14 + issue 4 + completion 2), 21 when that serve
-thread's own cancellation also fires. `shutdown` runs once: it is called
-explicitly at the end of the run and again by the extension's
-`Drop`, and a completion flag set by the first call makes the
-second return at once, paying none of the above again.
+Bounds that hold on this path: at most 256 holds (`MAX_HOLDS`) and 8 for
+one process (`MAX_HOLDS_PER_PROCESS`), at most 1,024 entries in the rate
+table (`MAX_RATE_KEYS`), 4 pipe instances (`INSTANCES`), and a client's
+connect retries inside 5,000 ms (`CONNECT_MS`).
 
 [↑ Back to Contents](#contents)
 
@@ -845,7 +677,7 @@ benchmark session that meets the registered rule of
 Each row of section 2 names the function it was counted from, and the
 function names and file paths in this document are checked against the
 source: a name that the source no longer holds is a defect of this document.
-Section 2.3 states which of its counts are not current. For a numerical
+Section 2.3 counts the start of the extension only and names the parts of that path that it does not count. For a numerical
 replay of a benchmark session, use the ordered observations, executable
 hashes and replay command that the session's record holds
 (`windows_release_speed.py --replay DIRECTORY`).
