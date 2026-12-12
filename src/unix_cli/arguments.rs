@@ -32,6 +32,23 @@ fn auto_seconds(mut lookup: impl FnMut(&str) -> Option<OsString>) -> Result<f64,
     Ok(7200.0)
 }
 
+// Match the automatic entry's help before any PATH lookup, also when
+// selected by argv[0]. An explicit -- stops option processing.
+pub(super) fn wants_help(args: &[OsString], leased: bool, auto_name: bool) -> bool {
+    let args = match args {
+        [ack, rest @ ..] if leased && ack == "--leased-uid" => rest,
+        _ => args,
+    };
+    let (automatic, tail) = match args {
+        [mode, rest @ ..] if mode == "auto" => (true, rest),
+        _ => (auto_name, args),
+    };
+    (automatic || tail.len() == 1)
+        && tail
+            .first()
+            .is_some_and(|opt| opt == "--help" || opt == "-h")
+}
+
 pub(super) fn parse(
     args: &[OsString],
     leased: bool,
@@ -77,9 +94,7 @@ pub(super) fn parse(
         _ => return Err(GuardError("expected --timeout SECONDS or auto".into())),
     };
     let argv = match tail {
-        [shell, name, encoded, value]
-            if !automatic && shell == "--shell" && encoded == "--command-b64" =>
-        {
+        [shell, name, encoded, value] if shell == "--shell" && encoded == "--command-b64" => {
             let path = match name.to_str() {
                 Some("sh") => "/bin/sh",
                 Some("bash") => "/bin/bash",
@@ -96,7 +111,9 @@ pub(super) fn parse(
             ]
         }
         [separator, rest @ ..] if separator == "--" => rest.to_vec(),
-        [first, ..] if automatic && first.as_encoded_bytes().starts_with(b"--") => {
+        [first, ..]
+            if automatic && (first == "-h" || first.as_encoded_bytes().starts_with(b"--")) =>
+        {
             return Err(GuardError("unsupported or duplicate auto option".into()))
         }
         _ if automatic => tail.to_vec(),
@@ -226,6 +243,59 @@ mod tests {
         }
         for name in ["extend", "hook"] {
             assert!(parse(&args(&[name]), false, true, |_| None).is_err());
+        }
+    }
+
+    #[test]
+    fn automatic_help_never_resolves_a_program() {
+        for opt in ["-h", "--help"] {
+            for alias in [false, true] {
+                assert!(wants_help(&args(&["auto", opt, "unused"]), false, alias));
+                assert!(wants_help(
+                    &args(&["--leased-uid", "auto", opt]),
+                    true,
+                    alias
+                ));
+                assert!(wants_help(&args(&[opt]), true, alias));
+                let literal = args(&["auto", "--", opt]);
+                assert!(!wants_help(&literal, false, alias));
+                assert_eq!(
+                    parse(&literal, false, alias, |_| None).unwrap().argv,
+                    literal[2..]
+                );
+                assert!(parse(
+                    &args(&["auto", "--timeout", "1", opt]),
+                    false,
+                    alias,
+                    |_| None
+                )
+                .is_err());
+            }
+            assert!(wants_help(&args(&[opt, "unused"]), false, true));
+        }
+    }
+
+    #[test]
+    fn automatic_encoded_commands_require_an_explicit_shell() {
+        let text = "printf '%s' 'a leading space and 雪'";
+        let encoded = crate::base64::base64_encode(text.as_bytes());
+        for alias in [false, true] {
+            let words = args(&[
+                "auto",
+                "--timeout",
+                "9",
+                "--shell",
+                "sh",
+                "--command-b64",
+                &encoded,
+            ]);
+            let request = if alias { &words[1..] } else { &words[..] };
+            let parsed = parse(request, false, alias, |_| None).unwrap();
+            assert!(parsed.automatic);
+            assert_eq!(parsed.seconds, 9.0);
+            assert_eq!(parsed.argv, args(&["/bin/sh", "-c", "--", text]));
+            let incomplete = args(&["auto", "--command-b64", &encoded]);
+            assert!(parse(&incomplete, false, alias, |_| None).is_err());
         }
     }
 

@@ -30,12 +30,21 @@ An empty cgroup alone cannot establish those facts.
 
 The first parent sample precedes the procfs reads. A changed parent invalidates
 capture. No observation can reconstruct an owner lost before its first sample.
-Once the watchdog holds the original payload pidfd, a deadline wake triggers a
-zero-time check of owners, reaper and payload. Invalid evidence or a lost reaper
-prevents success. Otherwise an observed owner exit takes precedence over a
+Once the watchdog holds the original payload pidfd, it checks the owners,
+reaper and payload again on a deadline wake. The reaper makes the corresponding
+zero-time check with the watchdog as its peer after releasing the launch gate.
+An invalid final snapshot or a lost peer cannot certify a payload exit. Otherwise an observed owner exit takes precedence over a
 pending payload exit, which takes precedence over the timer. The first committed
 stop still wins. Simultaneous readiness does not prove the order of events
 while both controllers were off CPU.
+
+A timeout requires the worker to have reached the last stage before `execve`
+without reporting an exec error. Setup-only expiry or a known exec refusal
+cannot supply that evidence. This stage does not prove successful image
+replacement or execution of an application instruction. The [startup receiver](ordinary/bootstrap_wire_primitives.h)
+rejects unexpected attachments and unused fields in the initial request,
+owner, descriptor and payload transfers. The [Rust adapter](ordinary/caller_adapter.rs)
+checks that the native status, wait fields and evidence descriptor agree.
 
 [Settlement](ordinary/caller.c) checks the projected wait results against the
 original records, including the payload identity, terminal status, final child

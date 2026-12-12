@@ -376,7 +376,10 @@ timeout in `PROCESS_TREE_GUARD_AUTO_TIMEOUT`, `PROCESS_GUARD_AUTO_TIMEOUT` or
 `HARNESS_AUTO_TIMEOUT`, then defaults to 7200 seconds. Both modes accept finite
 durations above zero through 86400 seconds. The explicit shell form takes
 `--timeout SECONDS --shell sh|bash --command-b64 BASE64` with UTF-8 command text.
-Shell option parsing ends before the decoded command text. In automatic mode use
+Automatic mode also accepts `auto [--timeout SECONDS] --shell sh|bash --command-b64 BASE64`.
+Shell option parsing ends before the decoded command text. A single program
+argument stays a direct execution request. The automatic entry recognizes
+leading `-h` and `--help` before program lookup. In automatic mode use
 `--` before the program to pass a literal option-like name. Unsupported and
 duplicate leading double-dash options fail before launch.
 
@@ -401,7 +404,7 @@ cargo build --locked --release --features "$feature" --bin process-tree-guard --
 cargo test --locked --release --features "$feature" --lib -- --test-threads=1
 ```
 
-The [native driver](tests/unix/behavior.py) defines 54 cases per platform with a
+The [native driver](tests/unix/behavior.py) defines 57 cases per platform with a
 trusted absolute guard path and a separate outer supervisor. Run only in an
 enrolled, disposable lab. Use Python 3.10+ with `-I -B`. Choose one invocation.
 

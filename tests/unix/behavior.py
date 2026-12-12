@@ -328,11 +328,11 @@ def recover(proc):
         print("Settlement unconfirmed. Retain external supervision.", file=sys.stderr)
 
 
-def basic(cli, arguments, code, stdout=b"", stderr=b"", data=b""):
+def basic(cli, arguments, code, stdout=b"", stderr=b"", data=b"", executable=None):
     # communicate's local timeout never certifies settlement. Avoid run(timeout=...)
     # which would forcibly remove the very supervisor whose result we need.
     start = monotonic()
-    proc = subprocess.Popen(cli + arguments, **PIPES)
+    proc = subprocess.Popen(cli + arguments, executable=executable, **PIPES)
     try:
         out, err = proc.communicate(data, timeout=23)
     except BaseException:
@@ -360,7 +360,7 @@ def inherited_alarm(cli, mode):
 
 
 def writable_output(cli, mode):
-    if mode == "help":
+    if mode in ("help", "auto-help", "alias-help"):
         prefix = b"process-tree-guard"
         if sys.platform == "darwin":
             prefix += b" --leased-uid"
@@ -369,7 +369,13 @@ def writable_output(cli, mode):
             policy = b"Requires an enrolled Linux cgroup and matching ordinary helper."
         usage = (prefix + b" --timeout SECONDS -- PROGRAM [ARG ...]\n" +
                  prefix + b" --timeout SECONDS --shell sh|bash --command-b64 BASE64\n" +
-                 prefix + b" auto [--timeout SECONDS] -- PROGRAM [ARG ...]\n" + policy + b"\n")
+                 prefix + b" auto [--timeout SECONDS] -- PROGRAM [ARG ...]\n" +
+                 prefix + b" auto [--timeout SECONDS] --shell sh|bash --command-b64 BASE64\n" +
+                 policy + b"\n")
+        if mode == "auto-help":
+            return basic(cli, ["auto", "-h", "unused"], 0, usage)
+        if mode == "alias-help":
+            return basic(["ptg-auto", *cli[1:]], ["-h", "unused"], 0, usage, executable=cli[0])
         return basic([cli[0]], ["--help"], 0, usage)
     expected = b"" if mode == "timer" else ERROR + b" expected a finite timeout in (0, 86400] seconds\n"
     return basic(inherited_alarm(cli, mode), [], 125, b"", expected)
@@ -535,7 +541,7 @@ def run(options):
         print(json.dumps({"pass": name, **(evidence or {})}), flush=True)
         count += 1
 
-    for mode in ("help", "masked", "timer"):
+    for mode in ("help", "auto-help", "alias-help", "masked", "timer"):
         case(f"writable-{mode}", writable_output, mode)
     for mode in ("help", "masked", "timer", "timeout"):
         case(f"blocked-{mode}", blocked_output, mode)
@@ -552,6 +558,8 @@ def run(options):
          json.dumps(words).encode() + b"\n" + binary, b"fixture stderr\n", binary)
     encoded = base64.b64encode(b"printf 'shell-ok\\n'; exit 19").decode("ascii")
     case("shell", basic, ["--timeout", "9", "--shell", "sh", "--command-b64", encoded], 19, b"shell-ok\n")
+    case("auto-shell", basic, ["auto", "--timeout", "9", "--shell", "sh", "--command-b64", encoded],
+         19, b"shell-ok\n")
     option_text = base64.b64encode(b"-ptg-missing 2>/dev/null || exit 19").decode("ascii")
     case("shell-leading-dash", basic, ["--timeout", "9", "--shell", "sh", "--command-b64", option_text], 19)
     case("signal", basic, manual + fixture + ["signal"], 128 + signal.SIGTERM)

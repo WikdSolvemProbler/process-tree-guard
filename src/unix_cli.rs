@@ -71,7 +71,7 @@ fn dispatch(role: Role) -> Result<ResultCode, GuardError> {
         .is_some_and(|name| name.as_encoded_bytes().ends_with(b"-auto"));
     let args: Vec<OsString> = args.collect();
     let leased = cfg!(ptg_macos_build);
-    if !alias && matches!(args.as_slice(), [arg] if arg == "--help" || arg == "-h") {
+    if arguments::wants_help(&args, leased, alias) {
         let prefix = if leased {
             "process-tree-guard --leased-uid"
         } else {
@@ -85,7 +85,8 @@ fn dispatch(role: Role) -> Result<ResultCode, GuardError> {
         let help = format!(
             "{prefix} --timeout SECONDS -- PROGRAM [ARG ...]\n\
                             {prefix} --timeout SECONDS --shell sh|bash --command-b64 BASE64\n\
-                            {prefix} auto [--timeout SECONDS] -- PROGRAM [ARG ...]\n{policy}\n"
+                            {prefix} auto [--timeout SECONDS] -- PROGRAM [ARG ...]\n\
+                            {prefix} auto [--timeout SECONDS] --shell sh|bash --command-b64 BASE64\n{policy}\n"
         );
         report_and_exit(0, help.as_bytes());
     }
