@@ -50,16 +50,31 @@ pub(super) fn parse(
     } else {
         args
     };
-    let (automatic, seconds, tail) = if auto_name {
-        (true, auto_seconds(lookup)?, args)
-    } else {
-        match args {
-            [option, seconds, rest @ ..] if option == "--timeout" => {
-                (false, duration(seconds)?, rest)
-            }
-            [mode, rest @ ..] if mode == "auto" => (true, auto_seconds(lookup)?, rest),
-            _ => return Err(GuardError("expected --timeout SECONDS or auto".into())),
+    // An explicit auto subcommand takes precedence over the executable name.
+    // After --, every byte belongs to the payload, even a known option.
+    let (automatic, args) = match args {
+        [mode, rest @ ..] if mode == "auto" => (true, rest),
+        [mode, ..] if auto_name && (mode == "extend" || mode == "hook") => {
+            return Err(GuardError("unsupported Unix subcommand".into()))
         }
+        _ => (auto_name, args),
+    };
+    let (seconds, tail) = match args {
+        [option, seconds, rest @ ..] if option == "--timeout" => (duration(seconds)?, rest),
+        [option, rest @ ..]
+            if automatic && option.as_encoded_bytes().starts_with(b"--timeout=") =>
+        {
+            let seconds = option
+                .to_str()
+                .and_then(|s| s.strip_prefix("--timeout="))
+                .ok_or_else(|| GuardError("expected a numeric timeout".into()))?;
+            (duration(seconds.as_ref())?, rest)
+        }
+        [option] if option == "--timeout" => {
+            return Err(GuardError("missing timeout value".into()))
+        }
+        _ if automatic => (auto_seconds(lookup)?, args),
+        _ => return Err(GuardError("expected --timeout SECONDS or auto".into())),
     };
     let argv = match tail {
         [shell, name, encoded, value]
@@ -73,9 +88,17 @@ pub(super) fn parse(
             let text = value
                 .to_str()
                 .ok_or_else(|| GuardError("expected Base64 text".into()))?;
-            vec![path.into(), "-c".into(), decode_command(text)?.into()]
+            vec![
+                path.into(),
+                "-c".into(),
+                "--".into(),
+                decode_command(text)?.into(),
+            ]
         }
         [separator, rest @ ..] if separator == "--" => rest.to_vec(),
+        [first, ..] if automatic && first.as_encoded_bytes().starts_with(b"--") => {
+            return Err(GuardError("unsupported or duplicate auto option".into()))
+        }
         _ if automatic => tail.to_vec(),
         _ => return Err(GuardError("expected -- before the command".into())),
     };
@@ -167,6 +190,46 @@ mod tests {
     }
 
     #[test]
+    fn auto_timeout_never_becomes_a_program_or_overrides_payload_arguments() {
+        for alias in [false, true] {
+            for mut words in [
+                args(&["auto", "--timeout", "3"]),
+                args(&["auto", "--timeout=3"]),
+            ] {
+                words.extend(args(&["--", "/bin/echo", "--timeout", "17"]));
+                let parsed =
+                    parse(&words, false, alias, |_| panic!("explicit timeout wins")).unwrap();
+                assert!(parsed.automatic);
+                assert_eq!(parsed.seconds, 3.0);
+                assert_eq!(parsed.argv, args(&["/bin/echo", "--timeout", "17"]));
+            }
+        }
+        let leased = args(&["--leased-uid", "--timeout", "2", "--", "/bin/true"]);
+        let parsed = parse(&leased, true, true, |_| None).unwrap();
+        assert!(parsed.automatic);
+        assert_eq!(parsed.seconds, 2.0);
+        let literal = args(&["auto", "--", "--timeout", "0"]);
+        assert_eq!(
+            parse(&literal, false, false, |_| None).unwrap().argv,
+            literal[2..]
+        );
+        for words in [
+            &["auto", "--timeout"][..],
+            &["auto", "--timeout="],
+            &["auto", "--timeout", "0", "/bin/true"],
+            &["auto", "--timeout=1", "--timeout", "9", "/bin/true"],
+            &["auto", "--extendable", "/bin/true"],
+            &["auto", "--shell", "sh"],
+            &["auto", "--command-b64=x"],
+        ] {
+            assert!(parse(&args(words), false, false, |_| None).is_err());
+        }
+        for name in ["extend", "hook"] {
+            assert!(parse(&args(&[name]), false, true, |_| None).is_err());
+        }
+    }
+
+    #[test]
     fn shell_text_is_a_single_argument() {
         let encoded = crate::base64::base64_encode("printf '%s' '雪'".as_bytes());
         let request = args(&[
@@ -178,7 +241,29 @@ mod tests {
             &encoded,
         ]);
         let parsed = parse(&request, false, false, |_| None).unwrap();
-        assert_eq!(parsed.argv, args(&["/bin/sh", "-c", "printf '%s' '雪'"]));
+        assert_eq!(
+            parsed.argv,
+            args(&["/bin/sh", "-c", "--", "printf '%s' '雪'"])
+        );
+    }
+
+    #[test]
+    fn shell_options_end_before_command_text() {
+        for shell in ["sh", "bash"] {
+            for text in ["-x", "+e", "--help"] {
+                let encoded = crate::base64::base64_encode(text.as_bytes());
+                let request = args(&[
+                    "--timeout",
+                    "1",
+                    "--shell",
+                    shell,
+                    "--command-b64",
+                    &encoded,
+                ]);
+                let parsed = parse(&request, false, false, |_| None).unwrap();
+                assert_eq!(&parsed.argv[1..], args(&["-c", "--", text]));
+            }
+        }
     }
 
     #[cfg(unix)]

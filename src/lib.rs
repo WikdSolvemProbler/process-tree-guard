@@ -379,7 +379,7 @@ pub enum Role {
     /// The hook role: it answers hook payloads and never runs a command (see [`main_gate`]).
     Gate,
     /// The contain role: a `--timeout` run inside an extendable run, as a request to it (see [`main_contain`]).
-    #[cfg(windows)]
+    #[cfg(any(windows, ptg_linux_ordinary_build, ptg_macos_build))]
     Contain,
 }
 

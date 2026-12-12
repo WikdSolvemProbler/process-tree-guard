@@ -121,6 +121,7 @@ os._exit(0 if os.read(int(sys.argv[1]), 1) == b"X" else 93)
 WAITER = r"""
 import os, subprocess, sys
 guard = subprocess.Popen(sys.argv[1:], close_fds=True)
+os.write(2, f"GUARD {guard.pid}\n".encode())
 code = guard.wait(timeout=23)
 os.write(1, f"RESULT {code}\n".encode())
 """
@@ -138,6 +139,8 @@ def enrollment(options):
     require(os.path.isabs(sys.executable), "Python must have an absolute executable path")
     require(os.getuid() == os.geteuid() and signal.getsignal(signal.SIGCHLD) == signal.SIG_DFL,
             "use matching effective and real UIDs with default SIGCHLD")
+    require(signal.SIGPIPE not in signal.pthread_sigmask(signal.SIG_BLOCK, []),
+            "the SIGPIPE assertion requires an unblocked driver signal")
     if options.lab == "linux-enrolled":
         require(sys.platform == "linux" and os.getuid() and options.leased_uid is None,
                 "Linux requires the enrolled nonroot caller and no leased UID")
@@ -183,35 +186,48 @@ def enable_adoption():
             "could not enable and verify child subreaping")
 
 
-def direct_status(stack, pid):
-    """Pin the live CLI before releasing its parent and independently collect its status."""
+def watch_cli(stack, pid, adopted):
+    """Observe the CLI itself before waiting on any intermediate launcher."""
     require(pid > 1 and pid != os.getpid(), "invalid CLI PID")
     if sys.platform == "linux":
         fd = os.pidfd_open(pid)
         stack.callback(os.close, fd)
-        require(not select.select([fd], [], [], 0)[0], "CLI already exiting")
+        def cli_live():
+            require(not select.select([fd], [], [], 0)[0], "CLI already exiting")
+
+        cli_live()
 
         def confirm(until):
             left = until - monotonic()
-            require(left > 0 and select.select([fd], [], [], left)[0], "no adopted CLI exit")
+            require(left > 0 and select.select([fd], [], [], left)[0] and monotonic() <= until,
+                    "CLI exit missing or observation late")
+            if not adopted:
+                return
             result = os.waitid(os.P_PIDFD, fd, os.WEXITED | os.WNOHANG)
             require(result and result.si_pid == pid and result.si_code == os.CLD_EXITED
                     and result.si_status == 125, f"unexpected adopted CLI status {result!r}")
     else:
         # XNU bsd/sys/event.h. Python omits NOTE_EXITSTATUS on some versions.
-        flags = select.KQ_NOTE_EXIT | 0x04000000
+        flags = select.KQ_NOTE_EXIT | (0x04000000 if adopted else 0)
         queue = select.kqueue()
         stack.callback(queue.close)
         event = select.kevent(pid, filter=select.KQ_FILTER_PROC, fflags=flags,
                               flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT)
         require(not queue.control([event], 1, 0), "cannot watch live CLI status")
 
+        def cli_live():
+            require(not queue.control(None, 1, 0), "CLI already exiting")
+
         def confirm(until):
-            events = queue.control(None, 1, max(0, until - monotonic()))
-            require(len(events) == 1 and events[0].ident == pid and not events[0].flags & select.KQ_EV_ERROR
-                    and events[0].fflags & flags == flags and os.waitstatus_to_exitcode(events[0].data) == 125,
+            left = until - monotonic()
+            require(left > 0, "CLI observer already late")
+            events = queue.control(None, 1, left)
+            require(monotonic() <= until and len(events) == 1 and events[0].ident == pid
+                    and not events[0].flags & select.KQ_EV_ERROR
+                    and events[0].fflags & flags == flags
+                    and (not adopted or os.waitstatus_to_exitcode(events[0].data) == 125),
                     f"unexpected CLI exit event {events!r}")
-    return confirm
+    return confirm, cli_live
 
 
 def observe(stack, pids, session, adopted_by, double_fork):
@@ -259,6 +275,10 @@ def observe(stack, pids, session, adopted_by, double_fork):
                     and not event.flags & select.KQ_EV_ERROR}
             require(gone == set(pids), f"missing native exit events for {set(pids) - gone}")
 
+    def fixture_live():
+        events = watch.poll(0) if sys.platform == "linux" else watch.control(None, 2, 0)
+        require(not events, f"premature fixture exit {events!r}")
+
     def still_live(start):
         # A delayed cleanup can conceal an early kill on the outer stopwatch.
         # At 2.5 s neither pinned identity may have reported exit. If setup
@@ -271,7 +291,7 @@ def observe(stack, pids, session, adopted_by, double_fork):
             require(monotonic() < start + 3, "predeadline observation ran late")
             require(not events, f"premature fixture exit before deadline {events!r}")
 
-    return retired, still_live
+    return retired, still_live, fixture_live
 
 
 def verify_absent(pids):
@@ -323,7 +343,76 @@ def basic(cli, arguments, code, stdout=b"", stderr=b"", data=b""):
             f"expected {code}, observed {proc.returncode}, stdout={out!r}, stderr={err!r}")
     lease_released()
     if code == 124 and stderr == TIMEOUT + b"\n":
-        require(elapsed >= float(arguments[1]), f"early timeout after {elapsed:.3f}s")
+        options = arguments[1:] if arguments[0] == "auto" else arguments
+        seconds = options[1] if options[0] == "--timeout" else options[0].removeprefix("--timeout=")
+        require(elapsed >= float(seconds), f"early timeout after {elapsed:.3f}s")
+        return {"elapsed_seconds": round(elapsed, 6)}
+
+
+def inherited_alarm(cli, mode):
+    # Exec the guard on the same PID with an inherited alarm condition.
+    prepare = ("import os, signal, sys\n"
+               "signal.signal(signal.SIGALRM, signal.SIG_IGN)\n"
+               "signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGALRM])\n"
+               "if sys.argv[1] == 'timer': signal.alarm(10)\n"
+               "os.execv(sys.argv[2], sys.argv[2:])")
+    return PYTHON + [prepare, mode] + cli + ["--timeout", "0", "--", "/bin/true"]
+
+
+def writable_output(cli, mode):
+    if mode == "help":
+        prefix = b"process-tree-guard"
+        if sys.platform == "darwin":
+            prefix += b" --leased-uid"
+            policy = b"Experimental macOS mode requires a root custodian, exclusive enrollment and absolute program path."
+        else:
+            policy = b"Requires an enrolled Linux cgroup and matching ordinary helper."
+        usage = (prefix + b" --timeout SECONDS -- PROGRAM [ARG ...]\n" +
+                 prefix + b" --timeout SECONDS --shell sh|bash --command-b64 BASE64\n" +
+                 prefix + b" auto [--timeout SECONDS] -- PROGRAM [ARG ...]\n" + policy + b"\n")
+        return basic([cli[0]], ["--help"], 0, usage)
+    expected = b"" if mode == "timer" else ERROR + b" expected a finite timeout in (0, 86400] seconds\n"
+    return basic(inherited_alarm(cli, mode), [], 125, b"", expected)
+
+
+def blocked_output(cli, mode):
+    """Keep the read end open without consuming a byte until the guard exits."""
+    reader, writer = os.pipe()
+    with os.fdopen(reader, "rb", buffering=0) as source, os.fdopen(writer, "wb", buffering=0):
+        os.set_blocking(writer, False)
+        fill_by = monotonic() + 2
+        for chunk in (b"x" * 4096, b"x"):
+            while True:
+                try:
+                    require(monotonic() < fill_by and os.write(writer, chunk) > 0,
+                            "could not fill diagnostic pipe")
+                except BlockingIOError:
+                    break
+        os.set_blocking(writer, True)
+        streams = {**PIPES, ("stdout" if mode == "help" else "stderr"): writer}
+        if mode == "help":
+            command = [cli[0], "--help"]
+        elif mode == "timeout":
+            command = cli + ["--timeout", "1", "--", "/bin/sh", "-c", "printf running; exec /bin/sleep 10"]
+        else:
+            command = inherited_alarm(cli, mode)
+        started = monotonic()
+        proc = subprocess.Popen(command, **streams)
+        try:
+            out, err = proc.communicate(timeout=8 if mode == "timeout" else 3)
+        except BaseException:
+            source.close()
+            recover(proc)
+            raise
+        elapsed = monotonic() - started
+        require(os.get_blocking(writer), "writer changed shared descriptor flags")
+        expected = 124 if mode == "timeout" else 125
+        expected_out = b"running" if mode == "timeout" else b""
+        require(proc.returncode == expected and (out or b"") == expected_out and not err,
+                f"blocked {mode} ended with {proc.returncode}, {out!r}, {err!r}")
+        if mode == "timeout":
+            require(elapsed >= 1, "blocked diagnostic masked a premature timeout")
+        lease_released()
         return {"elapsed_seconds": round(elapsed, 6)}
 
 
@@ -365,42 +454,54 @@ def tree(cli, fixture, mode):
         start = monotonic()
         proc = subprocess.Popen(command, pass_fds=inherited, **PIPES)
         try:
-            if direct:
+            if owner:
                 guard = re.fullmatch(rb"GUARD ([0-9]+)", line(proc.stderr, start + 6))
                 require(guard, "missing original CLI PID")
-                confirm = direct_status(stack, int(guard[1]))
+                guard_pid = int(guard[1])
+            else:
+                guard_pid = proc.pid
+            confirm, cli_live = watch_cli(stack, guard_pid, direct)
             marker = line(proc.stdout, start + 6)
             match = re.fullmatch(rb"READY ([0-9]+) ([0-9]+) ([0-9]+) ([0-9]+)", marker)
             require(match, f"unexpected admission marker {marker!r}")
             pids = (int(match[1]), int(match[2]))
             session, adopted_by = int(match[3]), int(match[4])
-            retired, still_live = observe(stack, pids, session, adopted_by, direct)
+            retired, still_live, fixture_live = observe(stack, pids, session, adopted_by, direct)
             if mode == "overlap":
                 refused_overlap(cli)
                 require(proc.poll() is None, "lease holder died during the refusal")
+            cli_live()
+            fixture_live()
             require(proc.stdin.write(b"G") == 1, "failed to release fixture")
             if mode not in ("exit", "overlap", "success"):
                 require(line(proc.stdout, start + 6) == b"HOLDING", "fixture did not confirm hold")
             if mode == "timeout":
                 still_live(start)
+                cli_live()
+                fixture_live()
+                require(monotonic() < start + 3, "missed final predeadline observation")
             if owner:
                 require(proc.poll() is None and not select.select([proc.stdout, proc.stderr], [], [], 0)[0],
                         "owner or CLI returned before the requested owner exit")
+                cli_live()
+                fixture_live()
                 require(write_gate.write(b"X") == 1, "failed to release ancestor")
+            confirm(start + 12)
+            elapsed = monotonic() - start
+            # First observation after kernel notification, not an exit timestamp.
+            # No parent polling, stream drainage or grace period before this check.
+            retired()
+            verify_absent(pids)
+            lease_released()
+            if owner:
                 require(proc.wait(timeout=2) == 0, "ancestor did not exit as instructed")
-                if direct:
-                    confirm(start + 12)
-                else:
+                if not direct:
                     result = line(proc.stdout, start + 12)
                     require(result == b"RESULT 125", f"owner loss yielded {result!r}")
             else:
                 status = proc.wait(timeout=12)
                 expected = {"timeout": 124, "exit": 23, "success": 0, "overlap": 23}[mode]
                 require(status == expected, f"expected exit {expected}, observed {status}")
-            elapsed = monotonic() - start
-            retired()
-            verify_absent(pids)
-            lease_released()
             out, err = proc.communicate(timeout=3)
             require(not out, f"unexpected trailing output {out!r}")
             if owner:
@@ -434,9 +535,16 @@ def run(options):
         print(json.dumps({"pass": name, **(evidence or {})}), flush=True)
         count += 1
 
+    for mode in ("help", "masked", "timer"):
+        case(f"writable-{mode}", writable_output, mode)
+    for mode in ("help", "masked", "timer", "timeout"):
+        case(f"blocked-{mode}", blocked_output, mode)
     for status in (0, 7, 124, 125):
         case(f"natural-{status}", basic, manual + fixture + [str(status)], status, f"natural {status}\n".encode())
     case("auto", basic, ["auto", "--"] + fixture + ["0"], 0, b"natural 0\n")
+    case("auto-explicit", basic, ["auto", "--timeout=1", "--", "/bin/sleep", "10"], 124,
+         b"", TIMEOUT + b"\n")
+    case("auto-malformed", basic, ["auto", "--timeout"], 125, b"", ERROR + b" missing timeout value\n")
     words = ["", "a b", "--", "'quoted'", "雪", "$HOME", "a\nb"]
     words.extend(['quote"inside', "trail\\", 'back\\\\slash "mix"', "ünïcode"])
     binary = b"stdin\x00\xff\n"
@@ -444,6 +552,8 @@ def run(options):
          json.dumps(words).encode() + b"\n" + binary, b"fixture stderr\n", binary)
     encoded = base64.b64encode(b"printf 'shell-ok\\n'; exit 19").decode("ascii")
     case("shell", basic, ["--timeout", "9", "--shell", "sh", "--command-b64", encoded], 19, b"shell-ok\n")
+    option_text = base64.b64encode(b"-ptg-missing 2>/dev/null || exit 19").decode("ascii")
+    case("shell-leading-dash", basic, ["--timeout", "9", "--shell", "sh", "--command-b64", option_text], 19)
     case("signal", basic, manual + fixture + ["signal"], 128 + signal.SIGTERM)
     case("pipe", basic, manual + ["/bin/sh", "-c", "kill -PIPE $$; exit 77"], 128 + signal.SIGPIPE)
     if sys.platform == "linux":

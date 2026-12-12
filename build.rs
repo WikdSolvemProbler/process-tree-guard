@@ -288,7 +288,8 @@ fn build_linux_ordinary() {
     fs::create_dir_all(&objects).expect("create ordinary Linux object directory");
     let mut caller = Vec::with_capacity(ORDINARY_C.len() - 1);
     let mut helper = Vec::with_capacity(ORDINARY_C.len());
-    for name in ORDINARY_C {
+    println!("cargo:rerun-if-changed=src/sys/unix_output.c");
+    for name in ORDINARY_C.into_iter().chain(["unix_output"]) {
         let object = objects.join(format!("{name}.o"));
         let mut compile = std::process::Command::new(&gcc);
         compile.arg(&debug_prefix);
@@ -298,13 +299,15 @@ fn build_linux_ordinary() {
         } else {
             compile.arg("-fstack-protector-strong");
         }
-        let status = compile.arg("-I").arg(&shared).arg("-c").arg(source.join(format!("{name}.c")))
+        let input = if name == "unix_output" { manifest.join("src/sys/unix_output.c") }
+            else { source.join(format!("{name}.c")) };
+        let status = compile.arg("-I").arg(&shared).arg("-c").arg(input)
             .arg("-o").arg(&object).status().expect("compile ordinary Linux object");
         assert!(status.success(), "ordinary Linux compiler failed for {name}: {status}");
         if name != "helper_main" {
             caller.push(object.clone());
         }
-        helper.push(object);
+        if name != "unix_output" { helper.push(object); }
     }
     let archive = out.join("libptg_ordinary_caller.a");
     if archive.exists() {
@@ -331,8 +334,9 @@ fn build_macos() {
     let archive = out.join("libptg_macos.a");
     let mut objects = Vec::new();
     println!("cargo:rerun-if-changed=src/sys/macos/lease.h");
-    for name in ["lease", "supervise"] {
-        let source = format!("src/sys/macos/{name}.c");
+    for name in ["lease", "supervise", "unix_output"] {
+        let source = if name == "unix_output" { "src/sys/unix_output.c".to_owned() }
+            else { format!("src/sys/macos/{name}.c") };
         let object = out.join(format!("{name}.o"));
         println!("cargo:rerun-if-changed={source}");
         let status = std::process::Command::new("/usr/bin/xcrun")

@@ -369,17 +369,29 @@ names are unavailable in these Unix candidates.
 | [GNU Linux](#opt-in-linux-ordinary-component) | `linux-ordinary-library` | `ptg --timeout 10 -- /bin/echo hello` |
 | [macOS](src/sys/macos/README.md) | `macos-experimental` | `ptg --leased-uid --timeout 10 -- /bin/echo hello` |
 
-Manual mode monitors the original parent. Replace `--timeout 10` with `auto` to
-monitor the original ancestor chain. Automatic mode uses the first defined
+Manual mode monitors the parent captured at startup. Use `auto --timeout 10`
+to monitor the captured ancestor chain with an explicit deadline. Automatic mode
+also accepts `--timeout=10`. Without that option, it uses the first defined
 timeout in `PROCESS_TREE_GUARD_AUTO_TIMEOUT`, `PROCESS_GUARD_AUTO_TIMEOUT` or
 `HARNESS_AUTO_TIMEOUT`, then defaults to 7200 seconds. Both modes accept finite
 durations above zero through 86400 seconds. The explicit shell form takes
 `--timeout SECONDS --shell sh|bash --command-b64 BASE64` with UTF-8 command text.
+Shell option parsing ends before the decoded command text. In automatic mode use
+`--` before the program to pass a literal option-like name. Unsupported and
+duplicate leading double-dash options fail before launch.
 
 An ordinary exit preserves the command status, including 124 and 125. A signal
-returns 128 plus its number. Confirmed timeout reports `PROCESS_TIMEOUT` and 124.
-Owner loss, refusal and uncertain cleanup report `PROCESS_GUARD_ERROR` and 125.
-Keep the independent deadline active through settlement.
+returns 128 plus its number. Confirmed timeout returns 124 and attempts to write
+`PROCESS_TIMEOUT`. Owner loss, refusal and uncertain cleanup return 125 and
+attempt to write `PROCESS_GUARD_ERROR`. These diagnostics are best effort.
+An active or pending inherited alarm can suppress them. A closed or blocked
+stream can lose some or all output. Silence alone cannot distinguish natural
+124 or 125 from these failures. Help output failure returns 125.
+
+The one-shot CLI bounds its own final interruptible writes with a 200 ms alarm.
+It leaves the shared file status flags alone. Scheduling delays, uninterruptible
+I/O and process teardown can take longer. Keep independent supervision active
+through settlement and exit.
 
 On a native host with the documented prerequisites, set `feature` to the
 selected feature above. Execute each step within a finite whole-tree deadline.
@@ -389,7 +401,7 @@ cargo build --locked --release --features "$feature" --bin process-tree-guard --
 cargo test --locked --release --features "$feature" --lib -- --test-threads=1
 ```
 
-The [native driver](tests/unix/behavior.py) checks 44 cases per platform with a
+The [native driver](tests/unix/behavior.py) defines 54 cases per platform with a
 trusted absolute guard path and a separate outer supervisor. Run only in an
 enrolled, disposable lab. Use Python 3.10+ with `-I -B`. Choose one invocation.
 
@@ -402,7 +414,13 @@ The acknowledgment does not create supervision. The suite exercises the [shared 
 natural statuses, shell execution, signals, refusal, timeout, parent loss,
 ancestor loss, double-fork cleanup and 20 detached-child exits. Linux also checks
 PATH and relative names. macOS checks competing enrollment and rejects relative
-program paths. A successful build or case enumeration supplies no runtime verdict.
+program paths. Writable and saturated pipes exercise help and diagnostics,
+including masked alarms and inherited timers. Tree cases check the original CLI
+and fixture identities before release and inspect retirement at the first
+observed CLI exit. Observer scheduling can delay that check. Elapsed times use
+the driver's monotonic clock. Exclude host suspension. The 300 ms timeout case
+requires setup and observable execution within that interval.
+A successful build or case enumeration supplies no runtime verdict.
 
 ### Opt-in Linux separate-service components
 

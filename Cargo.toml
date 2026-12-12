@@ -34,6 +34,7 @@ include = ["/src/**/*.rs", "/build.rs", "/Cargo.toml", "/Cargo.lock", "/README.m
     "/src/sys/linux/waitid_bridge.h",
     "/src/sys/linux/ordinary/*.c",
     "/src/sys/linux/ordinary/*.h",
+    "/src/sys/unix_output.c",
     "/src/sys/macos/*.c",
     "/src/sys/macos/*.h",
     "/src/sys/macos/README.md",

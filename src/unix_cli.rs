@@ -49,6 +49,15 @@ fn launch(request: Request) -> Result<ResultCode, GuardError> {
     crate::sys::macos::run(&request.argv, request.seconds, request.automatic)
 }
 
+fn report_and_exit(code: i32, bytes: &[u8]) -> ! {
+    unsafe extern "C" {
+        fn ptg_cli_finish(code: i32, bytes: *const u8, size: usize) -> !;
+    }
+    // SAFETY: the one-shot CLI owns its signal state. The output remains
+    // live until _exit, including when the destination stops consuming.
+    unsafe { ptg_cli_finish(code, bytes.as_ptr(), bytes.len()) }
+}
+
 fn dispatch(role: Role) -> Result<ResultCode, GuardError> {
     if !matches!(role, Role::Full | Role::Deadline) {
         return Err(GuardError(
@@ -68,15 +77,17 @@ fn dispatch(role: Role) -> Result<ResultCode, GuardError> {
         } else {
             "process-tree-guard"
         };
-        println!("{prefix} --timeout SECONDS -- PROGRAM [ARG ...]");
-        println!("{prefix} --timeout SECONDS --shell sh|bash --command-b64 BASE64");
-        println!("{prefix} auto -- PROGRAM [ARG ...]");
-        if leased {
-            println!("Experimental macOS mode requires a root custodian, exclusive enrollment and absolute program path.");
+        let policy = if leased {
+            "Experimental macOS mode requires a root custodian, exclusive enrollment and absolute program path."
         } else {
-            println!("Requires an enrolled Linux cgroup and matching ordinary helper.");
-        }
-        return Ok(ResultCode::Exited(0));
+            "Requires an enrolled Linux cgroup and matching ordinary helper."
+        };
+        let help = format!(
+            "{prefix} --timeout SECONDS -- PROGRAM [ARG ...]\n\
+                            {prefix} --timeout SECONDS --shell sh|bash --command-b64 BASE64\n\
+                            {prefix} auto [--timeout SECONDS] -- PROGRAM [ARG ...]\n{policy}\n"
+        );
+        report_and_exit(0, help.as_bytes());
     }
     launch(arguments::parse(&args, leased, alias, |name| {
         std::env::var_os(name)
@@ -112,7 +123,9 @@ fn finish(result: Result<ResultCode, GuardError>, mut error: impl Write) -> i32 
 /// custody and the enrolled host must enforce the selected backend's policy.
 pub unsafe fn cli_exit(role: Role) -> ! {
     let result = dispatch(role);
-    std::process::exit(finish(result, std::io::stderr().lock()))
+    let mut message = Vec::new();
+    let code = finish(result, &mut message);
+    report_and_exit(code, &message)
 }
 
 #[cfg(test)]

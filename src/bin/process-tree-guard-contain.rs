@@ -11,8 +11,6 @@ fn main() {
     #[cfg(windows)]
     process_tree_guard::cli_exit(process_tree_guard::Role::Contain);
     #[cfg(any(ptg_linux_ordinary_build, ptg_macos_build))]
-    {
-        eprintln!("PROCESS_GUARD_ERROR: nested extension requests require the Windows backend");
-        std::process::exit(125);
-    }
+    // SAFETY: the Unix CLI refuses this role at startup on its sole thread.
+    unsafe { process_tree_guard::cli_exit(process_tree_guard::Role::Contain) }
 }
