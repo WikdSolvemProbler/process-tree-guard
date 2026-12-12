@@ -43,13 +43,13 @@ such an argued change, derived here in full:
   exactly as on the kill path). The sizes are a geometric ladder
   bracketing the two boundaries the guard's own failure tree
   names: width 8 (below) and width 72 (above) the 64-member
-  teardown window boundary of FAILURE-TREE section 2, and depth 4
+  teardown window boundary, and depth 4
   (a shallow chain) and depth 40 (the in-tree deep chain's size).
   The level conventions, stated exactly (round-27 F5): the
   in-tree deep chain starts at level 1 — the tree's battery B35
   runs testkit "deep 1 40" and asserts exactly 40 levels — and
   the campaign's deep chain uses the same convention: its child
-  spec starts the chain at level 1 (campaign.json's scale_deep
+  spec starts the chain at level 1 (the configuration's scale_deep
   args, mirrored by the stub config in the tests), so deep-D
   builds levels 1 through D, D processes in all, each publishing
   its PID. A wide-N tree is one root publishing N descendant

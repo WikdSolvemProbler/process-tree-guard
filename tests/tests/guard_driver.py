@@ -4,7 +4,7 @@
 
 Binaries are located, in order: the PTG_SUITE_BUILD environment
 variable when set, then the suite's build folder (build/ next to
-the suite root, as build.ps1 stages it). There is deliberately no
+the suite root). There is deliberately no
 fallback to the guard tree's cargo target folder: a binary found
 there was built by some other route, at some other time, from a
 tree state nothing in this package records, and families passing
@@ -78,7 +78,7 @@ def locate(role):
             return candidate
     raise BinaryMissing(
         f"{base} not found in any build folder {build_dirs()}; "
-        "build the package first (build.ps1 on Windows)")
+        "build the package first (on Windows)")
 
 
 def guard_present():

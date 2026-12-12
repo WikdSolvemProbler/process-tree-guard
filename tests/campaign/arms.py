@@ -19,21 +19,10 @@ path to certifying with a substitute. The report records the
 templates actually used.
 """
 
-import hashlib
-import os
-import re
-import subprocess
-import sys
 import types
 from collections.abc import Mapping
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from envcase import hidden_helper_kwargs  # noqa: E402
-
 PLACEHOLDERS = ("{timeout_s}", "{timeout_ms}", "{child}", "{child_args}")
-
-VERSION_PROBE_DEADLINE_S = 10.0   # finite deadline for one version probe
-_VERSION_TOKEN = re.compile(r"\d+\.\d+\.\d+")
 
 
 class ArmConfigError(ValueError):
@@ -207,7 +196,7 @@ GUARD_TIMEOUT_FLAG = "--timeout"
 # through a fresh traversal of the same type, so for
 # that class alone the classification makes exactly one
 # further iter() call, after the tokens are captured, at
-# the cost VERIFICATION names. That one post-capture
+# that cost. That one post-capture
 # call may RAISE, not only spend: its failure is
 # absorbed as unproven for ANY exception, not only
 # TypeError, so a read the capture completed never fails
@@ -401,12 +390,11 @@ GUARD_TIMEOUT_FLAG = "--timeout"
 # marker and cannot flip a settled minting on object
 # persistence.
 #
-# The breadth, at one breadth here and in VERIFICATION
-# alike: the kinds are a plain list minted over the one
+# The breadth: the kinds are a plain list minted over the one
 # shared source, a proven one-shot value minted over it,
 # and a wrapper handing back the one shared traversal,
 # beside every storing mapping — and one carrier stands
-# outside that breadth in both statements alike: a
+# outside that breadth: a
 # fresh-traversal mint, a factory whose every iter()
 # call recreates its traversal over the shared source so
 # no traversal object is ever handed back twice, is held
@@ -574,8 +562,7 @@ def materialized_list_proven(value):
     type is indistinguishable from it in one capture),
     so that class alone pays exactly one further
     iter() call, made AFTER the tokens are captured so
-    its spending can never reach them, at the cost
-    VERIFICATION's round-46 F4 sentence names. Every
+    its spending can never reach them. Every
     other value — its capture traversal not one-way,
     so the limb cannot hold for it whatever a second
     call returned — is proven False on the capture's
@@ -700,8 +687,7 @@ def materialized_child_args(spec):
     A factory mapping — a spec whose stated
     accesses mint distinct values over one shared
     source, in any mix of the three kinds the breadth
-    states (round-48 F2, one breadth with
-    VERIFICATION): a plain list minted over the shared
+    states (round-48 F2): a plain list minted over the shared
     source, a proven one-shot value minted over it, or
     a wrapper handing back the one shared traversal
     (round-43 P5's carrier among them) — is held at
@@ -710,8 +696,8 @@ def materialized_child_args(spec):
     stored "args" entry, so a later access that mints a
     fresh value over the same stored entry is served
     the first materialization instead of the source's
-    remainder. One carrier stands outside that breadth,
-    here and in VERIFICATION alike: a fresh-traversal
+    remainder. One carrier stands outside that breadth:
+    a fresh-traversal
     mint — a factory whose every iter() call recreates
     its traversal over the shared source, so no
     traversal object is ever handed back twice — is
@@ -847,14 +833,12 @@ def _materialized_child_args_proven_stated(spec):
     stands, and its stated replacement is re-read on
     the read that states it. The serve condition and
     the agreement claim state this one breadth, in
-    VERIFICATION's round-47 F1 sentence and here
-    alike: for a factory whose reads mint over one
+    round-47 F1: for a factory whose reads mint over one
     shared source, in any mix of the kinds above,
     repeated reads agree; a dict-carried spec keeps
     its storage view and its fingerprint serve,
     unchanged. Round-48 F1/F2 restate the ambiguous
-    branch and the breadth at one breadth, here and in
-    VERIFICATION alike: the confirmation access the
+    branch and the breadth at one breadth: the confirmation access the
     round-47 paragraph names is ABOLISHED — no verdict
     rests on any access beyond the reads' own captures,
     at any depth, so no decision access can return the
@@ -907,7 +891,7 @@ def _materialized_child_args_proven_stated(spec):
     proven, so its reads stand on the storing face, the
     first capture in full, then the drained remainder.
     Round-49 F1/F2 restate the deferred settlement at
-    the same breadth, here and in VERIFICATION alike:
+    the same breadth:
     an empty stated value is a value — a pending empty
     candidate's very object persisting across following
     reads settles STORING and the empty replacement
@@ -927,8 +911,7 @@ def _materialized_child_args_proven_stated(spec):
     both proven-gated write-backs), so a deferred
     verdict is settled by reads, never by writes.
     Round-50 F1/F2 restate two of those rules at the
-    breadth the landed mechanism proves, here and in
-    VERIFICATION alike. Round-50 F1: one rule for the
+    breadth the landed mechanism proves. Round-50 F1: one rule for the
     memo observable — no property of the returned
     object separates a storing empty value's
     persistence from a memoizing mint's return of its
@@ -1472,172 +1455,3 @@ def arm_executable(arm, config):
     if not exe:
         raise ArmConfigError(f"arm {arm!r}: no executable configured")
     return exe
-
-
-def probe_version(executable, version_args=("--version",)):
-    """Probe one binary's version: run it with its version arguments
-    under a finite deadline and return the first version-shaped token
-    (N.N.N) in its combined output, or None when the binary is
-    missing, cannot run, times out, or prints no version token. A
-    None here is an identity that could not be confirmed, never a
-    pass."""
-    if not executable or not os.path.isfile(executable):
-        return None
-    if not isinstance(version_args, (list, tuple)):
-        # A version-args field of another shape names no probe
-        # arguments: the identity is unconfirmed (None), never a
-        # crash out of the probe and never a per-character
-        # tokenisation of a string.
-        return None
-    # Round-44 F2: the tokens are read ONCE, through the
-    # shared materialization — a payload-carrying list
-    # subclass (a list whose __iter__ yields from a
-    # one-shot payload) checked by a raw any() and then
-    # read again by a raw list() would be probed with the
-    # empty remainder of its own validation read.
-    tokens = materialized_list(version_args)
-    if any(not isinstance(token, str) for token in tokens):
-        return None
-    try:
-        done = subprocess.run(
-            [executable] + tokens,
-            capture_output=True, text=True, errors="replace",
-            timeout=VERSION_PROBE_DEADLINE_S, **hidden_helper_kwargs())
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    text = (done.stdout or "") + "\n" + (done.stderr or "")
-    match = _VERSION_TOKEN.search(text)
-    return match.group(0) if match else None
-
-
-# Competitor identities are pinned in the configuration
-# ("competitor_identities"): for each competitor arm, the expected
-# binary file name, the version the supplied binary must probe as,
-# and the SHA-256 pin of the as-found binary — the preserved
-# bundle binary that actually ran, recorded in the bundle's own
-# run-manifest. The pin in the configuration is the anchor.
-# The staging step (build.ps1) verifies each supplied binary's
-# SHA-256 against the pin before staging and also records the
-# staged hashes into the staging record
-# (build/competitor-identities.json): that record remains as an
-# added consistency record, and identity is checked against it
-# as well — but a binary matching the staging record and not the
-# pin fails identity, and a binary matching the pin but not the
-# record fails too. A binary whose probed version disagrees with
-# the pinned version fails, and a same-named wrong binary (the
-# guard renamed to a competitor's file name, say) is caught,
-# never measured as that competitor.
-def sha256_pin_mismatch(arm, binary_name, actual_hash, expected_pin):
-    """The staging hash verification, as a testable unit: return
-    the mismatch string when a binary's actual SHA-256 differs
-    from its pinned SHA-256 in the configuration, else None.
-    This is the same comparison build.ps1 performs at staging
-    (its throw names the arm, the expected pin, and the actual
-    hash) and the comparison check_competitor_identities()
-    performs for later runs."""
-    if actual_hash == expected_pin:
-        return None
-    return (
-        f"{arm}: sha256 {actual_hash} != expected pin "
-        f"{expected_pin} (pinned in campaign.json) for "
-        f"{binary_name}")
-
-
-def check_competitor_identities(config, fingerprints_map, versions_map,
-                                staged_record=None):
-    """Return a list of identity-mismatch strings (empty = every
-    pinned competitor identity confirmed). fingerprints_map and
-    versions_map map arm name to fingerprint() output and to
-    probe_version() output for the binaries actually present.
-    staged_record, when given, maps arm name to the staging record
-    entry ({"sha256": ..., "version": ...}) build.ps1 wrote; it is
-    an added consistency record, checked as well — the pin in the
-    configuration stays the anchor."""
-    mismatches = []
-    pinned = config.get("competitor_identities", {}) or {}
-    if not isinstance(pinned, dict):
-        return [
-            "competitor_identities in the configuration is not "
-            "an object; competitor identity unconfirmed"]
-    if not isinstance(fingerprints_map, dict):
-        fingerprints_map = {}
-    if not isinstance(versions_map, dict):
-        versions_map = {}
-    if not isinstance(staged_record, dict):
-        staged_record = None
-    for arm in sorted(pinned):
-        spec = pinned[arm] or {}
-        if not isinstance(spec, dict):
-            mismatches.append(
-                f"{arm}: pinned identity entry is not an object; "
-                "identity unconfirmed")
-            continue
-        expected_version = spec.get("version")
-        expected_pin = spec.get("sha256")
-        expected_binary = spec.get("binary")
-        staged_hash = None
-        if staged_record and arm in staged_record:
-            staged_entry = staged_record.get(arm)
-            if isinstance(staged_entry, dict):
-                staged_hash = staged_entry.get("sha256")
-            else:
-                mismatches.append(
-                    f"{arm}: staging record entry is not an "
-                    "object; identity unconfirmed")
-        present = fingerprints_map.get(arm)
-        if present is None:
-            mismatches.append(
-                f"{arm}: competitor binary not present; identity "
-                f"unconfirmed (expected version {expected_version})")
-            continue
-        if not isinstance(present, dict):
-            mismatches.append(
-                f"{arm}: recorded fingerprint is not an object; "
-                "identity unconfirmed (expected version "
-                f"{expected_version})")
-            continue
-        present_path = present.get("path")
-        present_name = (os.path.basename(present_path)
-                        if isinstance(present_path, str) else "")
-        if expected_binary and present_name != expected_binary:
-            mismatches.append(
-                f"{arm}: binary file name {present_name!r} != pinned "
-                f"binary file name {expected_binary!r} (pinned in "
-                f"campaign.json)")
-        probed = versions_map.get(arm)
-        if expected_version is not None and probed != expected_version:
-            mismatches.append(
-                f"{arm}: probed version {probed!r} != pinned version "
-                f"{expected_version!r} for "
-                f"{present_name}")
-        if expected_pin:
-            mismatch = sha256_pin_mismatch(
-                arm, present_name, present.get("sha256"), expected_pin)
-            if mismatch:
-                mismatches.append(mismatch)
-        if staged_hash and present.get("sha256") != staged_hash:
-            mismatches.append(
-                f"{arm}: sha256 {present.get('sha256')} != expected "
-                f"{staged_hash} (staging consistency record) for "
-                f"{present_name}")
-        if not expected_pin and not staged_hash:
-            mismatches.append(
-                f"{arm}: no pinned sha256 and no staging record; "
-                "identity unconfirmed")
-    return mismatches
-
-
-def fingerprint(path):
-    """SHA-256 and size of a binary, for the evidence package. The
-    anchor arm of a certifying run is the current gauntlet binary, and
-    its fingerprint is what the report cites (never a stale anchor)."""
-    digest = hashlib.sha256()
-    size = 0
-    with open(path, "rb") as handle:
-        while True:
-            block = handle.read(1024 * 1024)
-            if not block:
-                break
-            digest.update(block)
-            size += len(block)
-    return {"path": os.path.abspath(path), "sha256": digest.hexdigest(), "size": size}

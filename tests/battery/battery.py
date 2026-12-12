@@ -19,9 +19,8 @@ Two kinds of condition:
   case_o.py) that executes the charged runs on Windows, decides
   "evidenced"/"refuted" per condition from the observed output,
   and preserves an evidence record (commands, exit codes, raw
-  outputs) for every command it runs. run.ps1 invokes this battery
-  as part of the run, with --results-dir, so driver verdicts and
-  their evidence records land in results\\. A missing driver makes
+  outputs) for every command it runs. With --results-dir, driver
+  verdicts and their evidence records land in that folder. A missing driver makes
   its case BLOCKED-ERROR, never PASS. The drivers also run in a
   stub tier (--mode stub via the case context) that exercises the
   decision logic against a stub probe on any platform; the stub
@@ -35,8 +34,7 @@ non-Windows hosts. Case A currently reports FAIL because its fixed
 Sleep(10) probe does not model the production deadline-clamped poll;
 the other cases remain BLOCKED-WINDOWS until their drivers run.
 
-Exit-code contract (consumed by run.ps1, which must not let a
-battery decision abort the run before the test families): 0 when
+Exit-code contract: 0 when
 the battery executed and no case is FAIL or BLOCKED-ERROR (PASS
 and BLOCKED-WINDOWS verdicts); EXIT_EXECUTION_FAILURE (2) when any
 case is BLOCKED-ERROR — the battery could not execute that case
@@ -50,7 +48,7 @@ unhandled crash) is not a verdict at all.
 
 Every case record — in the --json output and in battery.json —
 names the tree it audited under "tree": the --tree value exactly
-as passed (run.ps1 passes the resolved form of its own -Tree).
+as passed.
 
 Usage: python battery.py [--tree PATH] [--json]
                          [--results-dir DIR]

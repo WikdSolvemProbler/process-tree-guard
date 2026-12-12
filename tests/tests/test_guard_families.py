@@ -5,7 +5,7 @@ surfaces. These run on Windows against the built package; here they
 are skipped when the binaries are absent, and the negative-control
 family below proves the absence is detected for the right reason.
 
-Families (see FAILURE-TREE.md for the branch each covers):
+Families:
   F1 fast path        F4 CLI and error contract
   F2 kill path        F5 extendable runs
   F3 hook verdicts    F6 automatic mode and roles
@@ -463,8 +463,7 @@ class F4CliContractTests(unittest.TestCase):
         gated by needs_guard like its family, skips where the
         built package is absent (its skip is counted in the
         suite's skip census with that reason), and executes on
-        the ready-to-fly Windows run — the revival path
-        FAILURE-TREE.md section 4 names for this branch."""
+        the ready-to-fly Windows run."""
         with tempfile.TemporaryDirectory() as tmp:
             script = os.path.join(tmp, "x.bat")
             with open(script, "w", encoding="utf-8") as handle:
