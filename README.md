@@ -60,7 +60,7 @@ At the deadline, the guard closes the job and Windows ends every process in it.
 
 ## Quick start
 
-The Windows programs in the release ZIPs carry the C runtime and need no Visual C++ redistributable. They require Windows 10 or later.
+The Windows programs in the release ZIPs carry the C runtime and need no Visual C++ redistributable. They are tested on Windows 11 and built for Windows 10 and later.
 
 **1. Install.** The installer selects the native Windows build for x86-64 or Arm64. On Arm64 it uses an x64 ZIP only when the release lacks an Arm64 ZIP and Windows supports x64 emulation. It verifies the archive and its files, sets up automatic mode, and places its `bin` directory first on your User PATH. For supported install paths, it writes hook templates for detected coding agents under the installation’s `hooks` folder. Merge the desired template into your agent’s settings to enable it.
 
@@ -321,7 +321,7 @@ This section states, in full, what the guard does not promise and what it record
 
 ## Platform support
 
-The Windows programs require Windows 10 or later, on x86-64 or Arm64. They import their security and registry calls through API set contracts, and Windows resolves those contracts at load time.
+The Windows programs are tested on Windows 11 and built for Windows 10 and later, on x86-64 or Arm64. No test has run on Windows 10. They import their security and registry calls through API set contracts, and Windows resolves those contracts at load time.
 
 Each platform claim carries its evidence tier. Proven means execution evidence. Type-and-borrow means the code checks as types and borrows, with no execution. Theory means an argument and no check. [Platform Support](wiki/Platform-Support.md) defines each tier.
 
