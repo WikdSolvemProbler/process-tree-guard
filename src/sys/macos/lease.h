@@ -39,6 +39,10 @@ int ptg_lease_open(ptg_lease *lease, uint64_t until_ns);
 /* Trusted, forked payload stub only. Drop before processing any caller input.
  * Closes internal lease descriptors, sets both NPROC limits and changes IDs. */
 int ptg_lease_drop(const ptg_lease *lease);
+/* The authorization check is monotone. The trusted stub alone consumes
+ * its read-only mapping at the last gate and unmaps it before exec. */
+int ptg_lease_check_launch(const ptg_lease *lease);
+int ptg_lease_finish_gate(const ptg_lease *lease);
 /* While the direct child is blocked waiting for GO, bracket its UID charge. */
 int ptg_lease_confirm_stub(const ptg_lease *lease, pid_t child, uint64_t until_ns);
 /* Watch readability or EOF. After successful open, either signals a stop. */

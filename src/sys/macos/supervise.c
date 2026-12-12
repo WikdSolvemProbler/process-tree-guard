@@ -22,7 +22,7 @@
 #define MAX_OWNERS 248
 enum outcome {
     UNCONFIRMED = 0, EXITED, SIGNALED, TIMED_OUT, OWNER_ENDED, EXEC_REFUSED, NOT_STARTED,
-    PENDING_EXIT, PENDING_REFUSAL
+    PENDING_EXIT, PENDING_REFUSAL, PENDING_AT_EXPIRY
 };
 
 struct owner {
@@ -128,6 +128,7 @@ static _Noreturn void payload(const struct run *r, int fd, char *const argv[]) {
         break;
     }
     char *const env[] = {"PATH=/usr/bin:/bin", "HOME=/var/empty", "TMPDIR=/private/tmp", NULL};
+    if (ptg_lease_finish_gate(&r->lease) || now_ns() >= r->deadline) _exit(125);
     execve(argv[0], argv, env);
     int error = errno;
     (void)send(fd, &error, sizeof error, MSG_DONTWAIT);
@@ -145,7 +146,8 @@ static int authorize(struct run *r, int fd) {
      * From now on every control-channel event means trouble. */
     int trigger = ptg_lease_watch_fd(&r->lease);
     if (trigger < 0 || watch(r->queue, trigger, EVFILT_READ, 0) ||
-        !owners_intact(r) || !idle(r->queue) || now_ns() >= r->deadline) return -1;
+        !owners_intact(r) || !idle(r->queue) || now_ns() >= r->deadline ||
+        ptg_lease_check_launch(&r->lease)) return -1;
     return send(fd, "G", 1, MSG_DONTWAIT) == 1 ? 0 : -1;
 }
 
@@ -164,13 +166,18 @@ static int after_drain(struct run *r, int cause) {
     if (cause == PENDING_REFUSAL)
         return WIFEXITED(r->status) && WEXITSTATUS(r->status) == 125
             ? EXEC_REFUSED : UNCONFIRMED;
-    if (cause != PENDING_EXIT) return cause;
+    if (cause != PENDING_EXIT && cause != PENDING_AT_EXPIRY) return cause;
     if (WIFEXITED(r->status)) {
         r->value = WEXITSTATUS(r->status);
         return EXITED;
     }
     if (WIFSIGNALED(r->status)) {
-        r->value = WTERMSIG(r->status);
+        int sig = WTERMSIG(r->status);
+        if (sig <= 0 || sig >= NSIG) return UNCONFIRMED;
+        /* The independent custodian can already have intervened at D.
+         * Never present its possible SIGKILL as the program's own 137. */
+        if (cause == PENDING_AT_EXPIRY && sig == SIGKILL) return TIMED_OUT;
+        r->value = sig;
         return SIGNALED;
     }
     return UNCONFIRMED;
@@ -179,7 +186,8 @@ static int after_drain(struct run *r, int cause) {
 /* Events can coalesce. Process the whole batch before selecting a cause.
  * The exact wait and positive exec observation are separate obligations. */
 static int monitor(struct run *r, int gate) {
-    int released = 0, executed = 0;
+    int released = 0, executed = 0, exited = 0;
+    int exit_observed_open = 0;
     uint64_t owner_grace = 0;
     for (;;) {
         uint64_t now = now_ns();
@@ -200,7 +208,7 @@ static int monitor(struct run *r, int gate) {
          * readbacks. GO still requires its own final deadline check. */
         now = now_ns();
         if (now == UINT64_MAX) return UNCONFIRMED;
-        int ready = 0, exited = 0, owner_gone = 0;
+        int ready = 0, owner_gone = 0;
         for (int i = 0; i < n; ++i) {
             const struct kevent *event = &events[i];
             if (event->flags & EV_ERROR) return UNCONFIRMED;
@@ -208,7 +216,11 @@ static int monitor(struct run *r, int gate) {
                 if (!released || !event->fflags || (event->fflags & ~(NOTE_EXEC | NOTE_EXIT)))
                     return UNCONFIRMED;
                 if (event->fflags & NOTE_EXEC) executed = 1;
-                if (event->fflags & NOTE_EXIT) exited = 1;
+                if ((event->fflags & NOTE_EXIT) && !exited) {
+                    exited = 1;
+                    /* A later seal cannot change this observation. */
+                    exit_observed_open = ptg_lease_check_launch(&r->lease) == 0;
+                }
             } else if (event->filter == EVFILT_PROC && (event->fflags & NOTE_EXIT)) {
                 owner_gone = 1;
             } else if (event->filter == EVFILT_READ && event->ident == (uintptr_t)gate) {
@@ -232,7 +244,20 @@ static int monitor(struct run *r, int gate) {
             if (now >= owner_grace) return UNCONFIRMED;
             continue;
         }
-        if (now >= r->deadline) return released && executed ? TIMED_OUT : UNCONFIRMED;
+        if (now >= r->deadline) {
+            if (!released || ready) return UNCONFIRMED;
+            /* If this batch started before expiry, make one final poll
+             * after the clock sample. No grace or new deadline. Preserve
+             * original events already consumed under EV_CLEAR. */
+            if (left) continue;
+            if (!exited) return executed ? TIMED_OUT : UNCONFIRMED;
+            int cause = terminal(r, gate, executed);
+            /* If admission is still open after NOTE_EXIT, no sweep
+             * could have delivered the child's terminating signal. */
+            if (cause == PENDING_EXIT && !exit_observed_open)
+                return PENDING_AT_EXPIRY;
+            return cause;
+        }
         if (ptg_lease_healthy(&r->lease)) return UNCONFIRMED;
         if (exited) return terminal(r, gate, executed);
         if (ready) {

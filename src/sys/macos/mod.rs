@@ -22,7 +22,7 @@ unsafe extern "C" {
 fn decode(kind: i32, value: i32) -> Result<ResultCode, GuardError> {
     match (kind, value) {
         (1, 0..=255) => Ok(ResultCode::Exited(value)),
-        (2, 1..=127) => Ok(ResultCode::Signaled(value)),
+        (2, 1..=31) => Ok(ResultCode::Signaled(value)),
         (3, 0) => Ok(ResultCode::TimedOut),
         (4, 0) => Ok(ResultCode::OwnerEnded),
         (5, 1..) => Err(GuardError(format!("exec failed (errno {value})"))),
@@ -73,6 +73,7 @@ mod tests {
             (1, -1),
             (1, 256),
             (2, 0),
+            (2, 32),
             (3, 1),
             (4, -1),
             (5, 0),
@@ -81,6 +82,7 @@ mod tests {
             assert!(decode(kind, value).is_err());
         }
         assert!(matches!(decode(1, 124), Ok(ResultCode::Exited(124))));
+        assert!(matches!(decode(2, 31), Ok(ResultCode::Signaled(31))));
         assert!(matches!(decode(3, 0), Ok(ResultCode::TimedOut)));
         assert!(matches!(decode(4, 0), Ok(ResultCode::OwnerEnded)));
     }

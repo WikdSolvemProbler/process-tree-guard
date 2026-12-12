@@ -62,8 +62,25 @@ _Static_assert(ATOMIC_INT_LOCK_FREE == 2, "verifier publication must be lock-fre
  * mapping so the identity records stay sealed after publication. */
 struct ptg_settlement {
     atomic_ullong cutoff;
+    atomic_uint sealed;
 };
 _Static_assert(ATOMIC_LLONG_LOCK_FREE == 2, "cutoff must be lock-free");
+
+static int fail(int err) {
+    errno = err;
+    return -1;
+}
+
+static void seal_launch(const ptg_lease *l) {
+    atomic_store_explicit(&l->settlement->sealed, 1, memory_order_release);
+}
+
+int ptg_lease_check_launch(const ptg_lease *l) {
+    if (!l || !l->settlement ||
+        atomic_load_explicit(&l->settlement->sealed, memory_order_acquire))
+        return fail(ECANCELED);
+    return 0;
+}
 
 static uint64_t shorten(const ptg_lease *l, uint64_t end) {
     atomic_ullong *p = &l->settlement->cutoff;
@@ -75,11 +92,6 @@ static uint64_t shorten(const ptg_lease *l, uint64_t end) {
 
 static uint64_t cutoff(const ptg_lease *l) {
     return atomic_load_explicit(&l->settlement->cutoff, memory_order_acquire);
-}
-
-static int fail(int err) {
-    errno = err;
-    return -1;
 }
 
 static uint64_t now_ns(void) {
@@ -389,7 +401,7 @@ int ptg_lease_healthy(const ptg_lease *l) {
 static int enter_uid(const ptg_lease *l, rlim_t limit) {
     if (getuid() || geteuid() || !private_id(l->uid) || !private_id(l->gid))
         return fail(EPERM);
-    /* The payload already unmapped both. No enrolled helper needs write
+    /* The trusted stub prepared its own mappings. No enrolled helper needs write
      * access to shared privileged state, including short-lived probes. */
     if (l->settlement && (mprotect(l->settlement, sizeof *l->settlement, PROT_READ) ||
         mprotect(l->verifiers, VERIFIER_BYTES, PROT_READ))) return -1;
@@ -410,7 +422,7 @@ int ptg_lease_drop(const ptg_lease *l) {
     if (!l || !l->claimed || l->custodian <= 1 || l->trigger < 3 ||
         l->dirfd < 3 || l->lockfd < 3 || l->claimfd < 3) return fail(EINVAL);
     if (!l->verifiers || !l->settlement || munmap(l->verifiers, VERIFIER_BYTES) ||
-        munmap(l->settlement, sizeof *l->settlement)) return -1;
+        mprotect(l->settlement, sizeof *l->settlement, PROT_READ)) return -1;
     if (close(l->trigger) || close(l->dirfd) || close(l->claimfd) || close(l->lockfd)) return -1;
     for (int i = 0; i <= PTG_MAC_LIMIT; ++i)
         if (l->backup.gate[i] < 3 || close(l->backup.gate[i]) != 0) return -1;
@@ -418,6 +430,13 @@ int ptg_lease_drop(const ptg_lease *l) {
     stripped.verifiers = NULL;
     stripped.settlement = NULL;
     return enter_uid(&stripped, PTG_MAC_LIMIT);
+}
+
+int ptg_lease_finish_gate(const ptg_lease *l) {
+    /* This acquire commits permission to launch. A subsequent stop still
+     * owns cleanup, including a child entering exec at that instant. */
+    if (ptg_lease_check_launch(l)) return -1;
+    return munmap(l->settlement, sizeof *l->settlement);
 }
 
 static int exact_wait(pid_t *pid, int *status, uint64_t end) {
@@ -819,6 +838,9 @@ static int custody(const ptg_lease *l, int fd, uint64_t deadline, pid_t supervis
             cmd = receive_watched(fd, deadline, l, &r, supervisor, 0);
         }
     }
+    /* Revoke even if the clock or the trouble notification fails. A
+     * previous A cannot authorize GO after a cleanup decision. */
+    seal_launch(l);
     int error = cmd < 0 ? errno : 0;
     uint64_t now = now_ns();
     int expired = error == ETIMEDOUT && now != UINT64_MAX && now >= deadline;
@@ -899,6 +921,7 @@ int ptg_lease_open(ptg_lease *l, uint64_t end) {
     }
     l->settlement = map;
     atomic_init(&l->settlement->cutoff, end + CLEANUP_NS);
+    atomic_init(&l->settlement->sealed, 0);
     for (int i = 0; i < 2; ++i) atomic_init(&l->verifiers[i].ready, 0);
 
     /* Verify exclusive identity before any helper can sweep. Only a gated
@@ -950,6 +973,7 @@ static int await_drain(ptg_lease *l, uint64_t end, pid_t *primary, int *status) 
 int ptg_lease_drain(ptg_lease *l, uint64_t end, pid_t *primary, int *status) {
     if (!primary || !status || *primary < 0 || *primary == 1 ||
         ptg_lease_watch_fd(l) < 0 || getuid() || geteuid()) return fail(EINVAL);
+    seal_launch(l);
     int bad = 0;
     if (end) end = shorten(l, end);
     /* The independent deadline can beat this request. A closed channel
