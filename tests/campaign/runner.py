@@ -493,6 +493,11 @@ def _windows_resource_fields(proc, original_times=None, *, original_wait=False):
                 original_times.update(status="ok", lifetime_100ns=exited100ns - created100ns)
             else:
                 original_times["status"] = "invalid"
+            # Processor cycles charged to the original process: its own work,
+            # free of scheduling gaps and of the 15.625 ms CPU-time quantum.
+            cycles = ctypes.c_uint64()
+            if ctypes.windll.kernel32.QueryProcessCycleTime(handle, ctypes.byref(cycles)):
+                original_times["cycles"] = cycles.value
         counters = PMC()
         counters.cb = ctypes.sizeof(PMC)
         ok = ctypes.windll.psapi.GetProcessMemoryInfo(

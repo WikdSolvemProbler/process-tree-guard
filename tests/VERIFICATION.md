@@ -486,7 +486,7 @@ was run under finite deadlines. Raw outputs are in `evidence/`.
    The `vars_os()` call is at
    `src/engine/environment.rs`, function `environment_block`,
    line 72. The audit enumerates the four pseudo-handle fetch
-    sites in `harden_self` (lines 332, 339), `watched_owner_handles`
+    sites in `harden_self` (lines 404, 407), `watched_owner_handles`
     (line 508), and `cli_exit` (line 354), with their consumers,
     including `deny_acl`, `parent_process_id_on` line 516, and
     `TerminateProcess` line 354. The report lists each consumer’s current line.

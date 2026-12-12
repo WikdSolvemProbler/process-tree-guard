@@ -16,15 +16,15 @@
             "count": 1
           },
           {
-            "name": "GetSecurityInfo",
+            "name": "GetKernelObjectSecurity",
             "count": 2
           },
           {
-            "name": "LocalFree",
+            "name": "GetSecurityDescriptorDacl",
             "count": 2
           },
           {
-            "name": "SetSecurityInfo",
+            "name": "SetKernelObjectSecurity",
             "count": 2
           }
         ],
@@ -113,15 +113,15 @@
             "count": 1
           },
           {
-            "name": "GetSecurityInfo",
+            "name": "GetKernelObjectSecurity",
             "count": 2
           },
           {
-            "name": "LocalFree",
+            "name": "GetSecurityDescriptorDacl",
             "count": 2
           },
           {
-            "name": "SetSecurityInfo",
+            "name": "SetKernelObjectSecurity",
             "count": 2
           }
         ],

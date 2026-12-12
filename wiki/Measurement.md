@@ -43,7 +43,7 @@ The hook verdict path table stands first.
 
 | Step (source) | Calls | Count |
 |---|---|---|
-| Hardening (`cli_process::enter` → `harden_self` → `deny_acl`, for the process object and the thread object) | `GetCurrentProcess` 1, `GetCurrentThread` 1, `GetSecurityInfo` 2, `LocalFree` 2, `SetSecurityInfo` 2 | 8 |
+| Hardening (`cli_process::enter` → `harden_self` → `deny_acl`, for the process object and the thread object) | `GetCurrentProcess` 1, `GetCurrentThread` 1, `GetKernelObjectSecurity` 2, `GetSecurityDescriptorDacl` 2, `SetKernelObjectSecurity` 2 | 8 |
 | Console probes of the standard handles (`cli_process::probed_handle`, once per handle per invocation: each handle is probed at its own first use and kept in its own slot) | `GetStdHandle` 2, `GetConsoleMode` 2 (standard input and standard output; standard error is not used on this route) | 4 |
 | The executable's own spelling (`hook::stack_self_path`) | `GetModuleFileNameW` 1 | 1 |
 | Standard input handle (`cli_process::standard_input`; the handle and the console verdict are the ones its slot cached, so neither a second fetch nor a second probe) | — | 0 |
@@ -56,7 +56,7 @@ The plain run path table stands second.
 
 | Step (source) | Calls | Count |
 |---|---|---|
-| Entry hardening (`diagnostics::cli_exit` → `cli_process::enter` → `harden_self` → `deny_acl`, for the process object and the thread object; the same row §2.1 counts for the hook route) | `GetCurrentProcess` 1, `GetCurrentThread` 1, `GetSecurityInfo` 2, `LocalFree` 2, `SetSecurityInfo` 2 | 8 |
+| Entry hardening (`diagnostics::cli_exit` → `cli_process::enter` → `harden_self` → `deny_acl`, for the process object and the thread object; the same row §2.1 counts for the hook route) | `GetCurrentProcess` 1, `GetCurrentThread` 1, `GetKernelObjectSecurity` 2, `GetSecurityDescriptorDacl` 2, `SetKernelObjectSecurity` 2 | 8 |
 | Automatic-name check (`lib::entry_full` / `lib::entry_deadline` → `auto_by_name`, the stack form; the contain and gate entries make no such check) | `GetModuleFileNameW` 1 | 1 |
 | Job setup (`engine::run_job_core`) | `CreateJobObjectW` 1, `SetInformationJobObject` 1 | 2 |
 | Standard handles (the handle loop in `run_job_core`; on a process-owning invocation the three handles are read back from their per-handle slots; each slot's one probe is paid at its first read here, and no `GetStdHandle` is paid a second time for any of them. The current-process pseudo-handle only the returning-library branch duplicates with is fetched on that branch's first duplication and kept for its later ones, so this route pays no fetch for it) | `GetStdHandle` 3, `GetConsoleMode` 3 (the one probe of each handle's slot, paid at this first read), `SetHandleInformation` 3 (one per distinct handle) | 9 |
@@ -87,7 +87,7 @@ The extension-start operation rows below retain an earlier lazy-worker inventory
 | The wake and stop events (`Extension::start`) | `CreateEventW` 2 | 2 |
 | The pipe instances (`extend::create_pipes`, including `current_user_sid`) | `GetCurrentProcess` 1, `OpenProcessToken` 1, `GetTokenInformation` 1, `ConvertSidToStringSidW` 1, `LocalFree` 1, `CloseHandle` 1 (the token), `ConvertStringSecurityDescriptorToSecurityDescriptorW` 2, `CreateNamedPipeW` 4, `SetKernelObjectSecurity` 4, `LocalFree` 2 | 18 |
 | The completion port (`Extension::start`) | `CreateIoCompletionPort` 1, `SetInformationJobObject` 1 | 2 |
-| Hardening the two threads started here (`cli_process::harden_worker` → `harden_thread`, once per thread) | `GetSecurityInfo` 2, `LocalFree` 2, `SetSecurityInfo` 2 | 6 |
+| Hardening the two threads started here (`cli_process::harden_worker` → `harden_thread`, once per thread) | `GetKernelObjectSecurity` 2, `GetSecurityDescriptorDacl` 2, `SetKernelObjectSecurity` 2 | 6 |
 | The gates the two threads wait on before they run (`extend::spawn_gated`, one per thread: the starter creates the event and sets it at the release; the thread waits on it and closes it) | `CreateEventW` 2, `SetEvent` 2, `WaitForSingleObject` 2, `CloseHandle` 2 | 8 |
 | The first serve thread's own operation event (`extend::serve`, created as the thread starts and closed as it ends) | `CreateEventW` 1 | 1 |
 | **Total, extension start** | | **43** |
