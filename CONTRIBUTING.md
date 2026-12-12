@@ -15,7 +15,7 @@ Issues and pull requests are welcome.
 
 ## Requirements
 
-- Windows 10 or 11, 64-bit.
+- Windows 11, 64-bit, where the suites are tested.
 - A stable Rust toolchain for the Microsoft Visual C++ (MSVC) target, with the Visual Studio Build Tools. Make it the default toolchain of the machine that runs the tests. The version resources of the programs are linked only for that target. On a GNU's Not Unix (GNU) toolchain the check G39 cannot run. It prints a `NOTICE` line to standard error when it is skipped. That line shows on a plain `cargo test`. It fails instead when `CI` or `PROCESS_TREE_GUARD_REQUIRE_RESOURCES` is set. Set the second one on your machine. The suite then covers the resources.
 - Git Bash, Windows PowerShell and `cmd.exe`, which the tests use.
 

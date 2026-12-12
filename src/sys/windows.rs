@@ -376,7 +376,7 @@ extern "system" {
 // Every ordinary run uses these. Each block names the API set contract that
 // OneCore_apiset.lib in the Windows SDK assigns to its functions; all three
 // contracts are level 1 version 0 and resolve on Windows 10 and later, the
-// stated minimum.
+// oldest release the programs are built for.
 #[cfg_attr(target_arch = "x86", link(name = "api-ms-win-security-base-l1-1-0", kind = "raw-dylib", import_name_type = "undecorated"))]
 #[cfg_attr(not(target_arch = "x86"), link(name = "api-ms-win-security-base-l1-1-0", kind = "raw-dylib"))]
 extern "system" {
