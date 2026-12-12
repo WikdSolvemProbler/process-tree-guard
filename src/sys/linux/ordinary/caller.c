@@ -159,6 +159,14 @@ again: ;
         return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_RESULT_RECEIVE,
             expired ? -ETIMEDOUT : outcome, *cutoff, outcome, &observed_receive);
     }
+    if (msg.packet.step == PTG220_G_CREATED || msg.packet.step == PTG220_P_BIRTH) {
+        outcome = expired || *r_retired ? -EPROTO : ptg220_intake_hold_object(state, &msg);
+        ptg220_bootstrap_close(&msg);
+        if (outcome < 0)
+            return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_RESULT_RECEIVE,
+                outcome, *cutoff, 0, &observed_receive);
+        goto again;
+    }
     if (msg.packet.step == PTG220_W_FAILURE) {
         const uint64_t error = msg.packet.payload;
         if (ptg220_authenticate_sender(&msg, &state->watchdog, 0, state->startup->original_ids.gid) < 0 ||
@@ -188,7 +196,7 @@ again: ;
     }
     if (msg.packet.step == PTG220_R_SETTLED) {
         const uint64_t accepted_cutoff = msg.packet.cutoff_ns;
-        if (*r_retired || msg.sender != r->pid || msg.real_uid != 0 ||
+        if (state->payload.pidfd < 0 || *r_retired || msg.sender != r->pid || msg.real_uid != 0 ||
             msg.real_gid != state->startup->original_ids.gid ||
             accepted_cutoff == 0 || accepted_cutoff != state->cutoff ||
             ptg220_settlement_packet(&msg, PTG220_R_SETTLED, r->pid, state->startup->deadline_ns, accepted_cutoff) != 0) {
@@ -266,6 +274,7 @@ again: ;
     }
     if (observed.deadline != state->startup->deadline_ns || observed.cutoff != *cutoff ||
         *cutoff != state->cutoff || observed.reaper.expected_pid != r->pid ||
+        !ptg220_matches_custody(state, &observed) || ptg220_pidfd_terminal(state->payload.pidfd) != 1 ||
         !ptg220_valid_scope(&observed, retirement, code, value) ||
         memcmp(&observed.payload.frame, &wait, sizeof(wait)) != 0) {
         return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_SCOPE_MATCH,
@@ -305,6 +314,21 @@ static int report_intake(const struct ptg220_intake *h, const struct ptg220_resu
     return status < 0 ? status : sent;
 }
 
+/* Only after the actor has handed off its last obligation. Leave time to
+ * fence a stalled helper. Intervention cannot produce a positive receipt. */
+static int join_retired(const struct ptg220_birth *actor, uint64_t cutoff, int timer,
+                        struct ptg220_wait_record *receipt) {
+    if (cutoff < PTG220_SETTLEMENT_NS) return -EPROTO;
+    const uint64_t fence = cutoff - PTG220_SETTLEMENT_NS / 8;
+    int result = ptg220_join_original_with_timer(actor, fence, timer, receipt);
+    if (result == -ETIME && original_exit_zero(actor, receipt, cutoff)) return 0;
+    if (result == -ETIMEDOUT) {
+        (void)ptg220_signal_original(actor->pidfd);
+        (void)ptg220_join_original_with_timer(actor, cutoff, timer, receipt);
+    }
+    return result;
+}
+
 int ptg220_coordinate(struct ptg220_intake *h, int status) {
     uint64_t cutoff = h->startup->deadline_ns + PTG220_SETTLEMENT_NS;
     struct ptg220_result result = {.outcome = PTG220_UNCONFIRMED, .evidence_fd = -1};
@@ -319,28 +343,28 @@ int ptg220_coordinate(struct ptg220_intake *h, int status) {
     } else {
         status = read_result(h, &h->reaper, &result, &cutoff, &evidence, &r_retired, &retirement);
     }
-    /* Even a failed communication path must not block discovery of an existing earlier C. */
-    if (status < 0 && h->cutoff == 0 && h->watchdog.pidfd >= 0) {
-        short unused;
-        (void)ptg220_intake_poll(h, -1, h->watchdog.pidfd, cutoff, &unused);
-    }
-    if (h->cutoff != 0) cutoff = h->cutoff;
+    if (status < 0) ptg220_intake_abort(h, &cutoff);
+    if (h->cutoff != 0 && h->cutoff < cutoff) cutoff = h->cutoff;
     evidence.cutoff = cutoff;
     if (status == -ETIMEDOUT && r_retired) (void)ptg220_signal_original(h->watchdog.pidfd);
     if (h->watchdog.pidfd >= 0) {
-        const int joined = ptg220_join_original_with_timer(&h->watchdog, cutoff, h->join_timer, &evidence.watchdog);
+        const int joined = status == 0
+            ? join_retired(&h->watchdog, cutoff, h->join_timer, &evidence.watchdog)
+            : ptg220_join_original_with_timer(&h->watchdog, cutoff, h->join_timer, &evidence.watchdog);
         if (status == 0 && joined < 0) status = joined;
         if (status == 0 && !original_exit_zero(&h->watchdog, &evidence.watchdog, cutoff)) status = -EUCLEAN;
     }
+    if (status < 0) ptg220_intake_recover(h, cutoff);
     if (status == 0 && (h->reaper.pidfd < 0 || ptg220_pidfd_terminal(h->reaper.pidfd) != 1)) status = -EUCLEAN;
-    if (h->boundary.pidfd >= 0 && h->cutoff != 0) {
-        const int joined = ptg220_join_original_with_timer(&h->boundary, cutoff, h->join_timer, &evidence.bootstrap);
+    const int transferred = h->cutoff && h->timer_verified_ns && !h->cutoff_failure;
+    if (h->boundary.pidfd >= 0 && transferred) {
+        const int joined = join_retired(&h->boundary, cutoff, h->join_timer, &evidence.bootstrap);
         if (status == 0 && joined < 0) status = joined;
         if (status == 0 && !original_exit_zero(&h->boundary, &evidence.bootstrap, cutoff)) status = -EUCLEAN;
     }
     /* Keep exact A as the final subreaper in failures. H never waits on a
        sentinel that still needs H to exit before it can retire. */
-    if (h->cutoff != 0 && h->timer_verified_ns != 0) {
+    if (transferred) {
         const int drained = ptg220_intake_drain(h, cutoff, &evidence.intake_empty);
         if (status == 0 && drained < 0) status = drained;
         if (status == 0 && !exact_empty(&evidence.intake_empty, cutoff, 0)) status = -EUCLEAN;
@@ -534,7 +558,10 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
                 failure_stage = PTG220_FAILURE_A_INTAKE_JOIN;
             }
             if (empty < 0 && evidence.caller_empty.frame.call_errno != ECHILD) {
-                evidence.caller_drain_error = drain_unexpected_adoption(hard, cutoff, &evidence);
+                uint64_t now, drain_end = cutoff;
+                if (ptg220_boottime(&now) == 0 && cutoff > now && cutoff - now > PTG220_SETTLEMENT_NS)
+                    drain_end = now + PTG220_SETTLEMENT_NS;
+                evidence.caller_drain_error = drain_unexpected_adoption(hard, drain_end, &evidence);
             }
         }
     }

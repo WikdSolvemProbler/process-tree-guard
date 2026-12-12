@@ -14,7 +14,7 @@ struct ptg220_object {
     uint32_t device_minor;
 };
 
-/* Root-private MAP_SHARED state. Only original W and R may write it. */
+/* Root-private MAP_SHARED state. W and R administer it. H can irreversibly seal on failure. */
 struct ptg220_lease {
     _Atomic unsigned int phase;
     struct ptg220_object parent;
@@ -29,7 +29,7 @@ struct ptg220_leaf {
     int events;
 };
 
-/* These operations require the independently enrolled C and original W/R. */
+/* These operations require the independently enrolled C. W prepares, R accepts. */
 void ptg220_lease_init(struct ptg220_lease *lease);
 int ptg220_lease_prepare(struct ptg220_lease *lease, int parent, int pid_namespace,
                          pid_t creator_w, pid_t recovery_r);
@@ -56,7 +56,8 @@ int ptg220_lease_remove_sealed(const struct ptg220_lease *lease, int parent,
                                const struct ptg220_leaf *leaf);
 int ptg220_lease_remove_observed(const struct ptg220_lease *lease, int parent,
                                  const struct ptg220_leaf *leaf, struct ptg220_native_action *action);
-/* Pre-activation only. R holds the exclusive lease and W's original pidfd. */
+/* Pre-activation only. R after W dies, or H with both original controllers
+   terminal and W still unreaped to retain the name reservation. */
 int ptg220_lease_recover_sealed(const struct ptg220_lease *lease, int parent,
                                 int original_w_pidfd);
 /* Only W, after its successful mkdir returned and while R cannot remove. */

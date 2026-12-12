@@ -21,8 +21,8 @@ int main(void) {
 
     assert(ptg220_stop_matches_result(PTG220_TIMED_OUT, 0, PTG220_TIMED_OUT, 0));
     assert(ptg220_stop_matches_result(PTG220_OWNER_ENDED, 0, PTG220_OWNER_ENDED, 0));
-    assert(ptg220_stop_matches_result(PTG220_TIMED_OUT, ENOENT, PTG220_TIMED_OUT, 0));
-    assert(ptg220_stop_matches_result(PTG220_OWNER_ENDED, EACCES, PTG220_OWNER_ENDED, 0));
+    assert(!ptg220_stop_matches_result(PTG220_TIMED_OUT, ENOENT, PTG220_TIMED_OUT, 0));
+    assert(!ptg220_stop_matches_result(PTG220_OWNER_ENDED, EACCES, PTG220_OWNER_ENDED, 0));
     assert(!ptg220_stop_matches_result(PTG220_TIMED_OUT, 0, PTG220_EXITED, 124));
     assert(!ptg220_stop_matches_result(PTG220_OWNER_ENDED, 0, PTG220_OWNER_ENDED, 1));
 

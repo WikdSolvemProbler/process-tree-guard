@@ -82,6 +82,14 @@ static int check_startup_fields(void) {
 }
 
 static int check(void) {
+    const uint64_t start = 100;
+    CHECK(ptg220_recovery_at(start + PTG220_SETTLEMENT_NS, 0) == start + UINT64_C(50000000));
+    CHECK(ptg220_recovery_at(start + PTG220_SETTLEMENT_NS, 1) == start + UINT64_C(3750000000));
+    CHECK(ptg220_recovery_at(UINT64_MAX, 0) < ptg220_recovery_at(UINT64_MAX, 1));
+    CHECK(ptg220_recovery_at(UINT64_MAX, 1) < UINT64_MAX);
+    CHECK(ptg220_recovery_at(3, 0) == 0);
+    CHECK(!ptg220_stop_matches_result(PTG220_TIMED_OUT, ENOENT, PTG220_TIMED_OUT, 0));
+    CHECK(!ptg220_stop_matches_result(PTG220_OWNER_ENDED, EIO, PTG220_OWNER_ENDED, 0));
     struct pollfd fds[4] = {{.fd = 5}, {.fd = 6}, {.fd = 7}, {.fd = 8}};
     CHECK(ptg220_deadline_snapshot(NULL, 2) == PTG220_UNCONFIRMED);
     CHECK(ptg220_deadline_snapshot(fds, 1) == PTG220_UNCONFIRMED);
@@ -118,6 +126,20 @@ static int check(void) {
     e.reaper_peek.native_options |= WNOWAIT;
 #define VALID(kind, value) ptg220_valid_scope(&e, &e.caller_retirement, kind, value)
     CHECK(VALID(PTG220_EXITED, 125));
+    struct ptg220_intake held = {.payload = {.pid = 24, .pidfd = 9},
+        .rescue = {.kill = 10, .identity = {.inode = 42, .mount = 5}}};
+    CHECK(ptg220_matches_custody(&held, &e));
+    held.payload.pid++;
+    CHECK(!ptg220_matches_custody(&held, &e));
+    held.payload.pid--;
+    held.rescue.identity.inode++;
+    CHECK(!ptg220_matches_custody(&held, &e));
+    held.rescue.identity.inode--;
+    held.rescue.identity.mount++;
+    CHECK(!ptg220_matches_custody(&held, &e));
+    held.rescue.identity.mount--;
+    held.payload.pidfd = -1;
+    CHECK(!ptg220_matches_custody(&held, &e));
     const struct ptg220_evidence original = e;
 #define REJECT(change) do { change; CHECK(!VALID(PTG220_EXITED, 125)); e = original; } while (0)
     REJECT(e.payload.expected_pid++);

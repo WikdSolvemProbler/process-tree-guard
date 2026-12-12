@@ -38,6 +38,33 @@ pending payload exit, which takes precedence over the timer. The first committed
 stop still wins. Simultaneous readiness does not prove the order of events
 while both controllers were off CPU.
 
+The intake pins the same cgroup before the first clone into it and the same
+payload pidfd before release. Success requires matching payload and leaf
+identities. The watchdog also wakes on payload exit. If the reaper stalls,
+the watchdog allows at most one 50 ms inspection interval before acting,
+subject to the original deadline and any earlier published stop. An early
+watchdog intervention alone cannot establish a natural exit.
+
+The intake checks the original owners, payload and clock on its existing
+inspection cadence. Two observations without a committed stop trigger
+recovery. Within the five-second settlement window, the intake checks for
+a physical stop after 50 ms and missing evidence after three quarters of
+the window. It checks queued messages before declaring a stall. The watchdog
+reserves half the window for recovery if the reaper stalls. The final
+helper waits reserve the last eighth for fencing. These are decision points
+for scheduled code, not guarantees of kernel completion by a timestamp.
+
+The intake can seal and stop the pinned cgroup on failure. It preserves
+the creator reservation during pre-admission recovery. After admission it
+requires terminal controllers before repeating the stop to cover an
+in-flight clone, then checks for emptiness before removal. Neither a
+successful rescue nor an empty group permits a positive receipt.
+Qualification must interrupt each handoff, overlap controller stalls with
+owner loss and deadline expiry, and inject transient and persistent write
+errors. Loss of all active holders, uninterruptible kernel waits or repeated
+stop failures can still leave work behind. The extra handoffs and wakeups
+need native latency and CPU measurements.
+
 A timeout requires the worker to have reached the last stage before `execve`
 without reporting an exec error. Setup-only expiry or a known exec refusal
 cannot supply that evidence. This stage does not prove successful image
