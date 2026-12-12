@@ -79,7 +79,7 @@ line. Named native calls:
 
 | Step (source) | Calls | Count |
 |---|---|---|
-| Hardening (`cli_process::enter` → `harden_self` → `deny_acl`, for the process object and the thread object) | `GetCurrentProcess` 1, `GetCurrentThread` 1, `GetSecurityInfo` 2, `LocalFree` 2, `SetSecurityInfo` 2 | 8 |
+| Hardening (`cli_process::enter` → `harden_self` → `deny_acl`, for the process object and the thread object) | `GetCurrentProcess` 1, `GetCurrentThread` 1, `GetKernelObjectSecurity` 2, `GetSecurityDescriptorDacl` 2, `SetKernelObjectSecurity` 2 | 8 |
 | Console probes of the standard handles (`cli_process::probed_handle`, once per handle per invocation: each handle is probed at its own first use and kept in its own slot) | `GetStdHandle` 2, `GetConsoleMode` 2 (standard input and standard output; standard error is not used on this route) | 4 |
 | The executable's own spelling (`hook::stack_self_path`) | `GetModuleFileNameW` 1 | 1 |
 | Standard input handle (`cli_process::standard_input`; the handle and the console verdict are the ones its slot cached, so neither a second fetch nor a second probe) | — | 0 |
@@ -124,7 +124,10 @@ Dependences on this path:
 - Hardening's access-list storage (`cli_process::AclOut`) is stack
   storage when the built list fits 1,024 bytes and one heap allocation
   otherwise; which of the two occurs depends on the size of the access
-  list the process already has.
+  list the process already has. The descriptor that list is read from
+  is stack storage as well when it fits 1,024 bytes; a larger one is
+  read a second time into one heap allocation (`GetKernelObjectSecurity`
+  1 more for that object).
 - Arguments: the argument iterator materialises one `OsString` per
   argument it yields, and this route consumes the vendor argument (and,
   for the full command, the `hook` token before it). Nothing else on the
@@ -156,7 +159,7 @@ count below except as noted in section 4). Named native calls:
 
 | Step (source) | Calls | Count |
 |---|---|---|
-| Entry hardening (`diagnostics::cli_exit` → `cli_process::enter` → `harden_self` → `deny_acl`, for the process object and the thread object; the same row §2.1 counts for the hook route) | `GetCurrentProcess` 1, `GetCurrentThread` 1, `GetSecurityInfo` 2, `LocalFree` 2, `SetSecurityInfo` 2 | 8 |
+| Entry hardening (`diagnostics::cli_exit` → `cli_process::enter` → `harden_self` → `deny_acl`, for the process object and the thread object; the same row §2.1 counts for the hook route) | `GetCurrentProcess` 1, `GetCurrentThread` 1, `GetKernelObjectSecurity` 2, `GetSecurityDescriptorDacl` 2, `SetKernelObjectSecurity` 2 | 8 |
 | Automatic-name check (`lib::entry_full` / `lib::entry_deadline` → `auto_by_name`, the stack form; the contain and gate entries make no such check) | `GetModuleFileNameW` 1 | 1 |
 | Job setup (`engine::run_job_core`) | `CreateJobObjectW` 1, `SetInformationJobObject` 1 | 2 |
 | Standard handles (the handle loop in `run_job_core`. A process-owning invocation captures each raw handle once. It reads the console mode of standard output and standard error before cleanup. Passing stdin through needs only its handle. Only returning library calls duplicate the handles.) | `GetStdHandle` 3, `GetConsoleMode` 2 (standard output and standard error), `SetHandleInformation` 3 (one per distinct handle) | 8 |
@@ -319,7 +322,7 @@ The extension-start operation rows below retain an earlier lazy-worker inventory
 | The wake and stop events (`Extension::start`) | `CreateEventW` 2 | 2 |
 | The pipe instances (`extend::create_pipes`, including `current_user_sid`) | `GetCurrentProcess` 1, `OpenProcessToken` 1, `GetTokenInformation` 1, `ConvertSidToStringSidW` 1, `LocalFree` 1, `CloseHandle` 1 (the token), `ConvertStringSecurityDescriptorToSecurityDescriptorW` 2, `CreateNamedPipeW` 4, `SetKernelObjectSecurity` 4, `LocalFree` 2 | 18 |
 | The completion port (`Extension::start`) | `CreateIoCompletionPort` 1, `SetInformationJobObject` 1 | 2 |
-| Hardening the two threads started here (`cli_process::harden_worker` → `harden_thread`, once per thread) | `GetSecurityInfo` 2, `LocalFree` 2, `SetSecurityInfo` 2 | 6 |
+| Hardening the two threads started here (`cli_process::harden_worker` → `harden_thread`, once per thread) | `GetKernelObjectSecurity` 2, `GetSecurityDescriptorDacl` 2, `SetKernelObjectSecurity` 2 | 6 |
 | The gates the two threads wait on before they run (`extend::spawn_gated`, one per thread: the starter creates the event and sets it at the release; the thread waits on it and closes it) | `CreateEventW` 2, `SetEvent` 2, `WaitForSingleObject` 2, `CloseHandle` 2 | 8 |
 | The first serve thread's own operation event (`extend::serve`, created as the thread starts and closed as it ends) | `CreateEventW` 1 | 1 |
 | **Total, extension start** | | **43** |
@@ -460,8 +463,8 @@ One-time costs around the grant:
 
 - The first connection a serve thread takes starts the serve thread of
   the next pipe instance (`extend::spawn_next`): `CreateEventW` 1 (its
-  gate), one thread creation, its hardening (`GetSecurityInfo` 1,
-  `LocalFree` 1, `SetSecurityInfo` 1), `SetEvent` 1 (the gate), and in
+  gate), one thread creation, its hardening (`GetKernelObjectSecurity` 1,
+  `GetSecurityDescriptorDacl` 1, `SetKernelObjectSecurity` 1), `SetEvent` 1 (the gate), and in
   the new thread `WaitForSingleObject` 1 and `CloseHandle` 1 (the gate
   again), plus the new thread's own operation event (`CreateEventW` 1,
   as in the extension start above) — 8 named calls and 1 thread, and
