@@ -1,0 +1,89 @@
+# Publishes a draft release from the staged Windows assets of one CI run on a
+# tagged commit, with build provenance attestations for every asset.
+#
+# Run it from the Actions tab with the tag and the run ID of the CI push run
+# for the tagged commit. The `release` environment can require approval.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag that already exists, for example v1.0.0
+        required: true
+      run_id:
+        description: ID of the CI push run on the tagged commit
+        required: true
+
+permissions: {}
+
+jobs:
+  publish:
+    name: Draft the release with attestations
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      actions: read
+    env:
+      TAG: ${{ inputs.tag }}
+      RUN_ID: ${{ inputs.run_id }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check that the run built the tagged commit on main and passed
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag must look like v1.2.3"; exit 1; }
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "run_id must be numeric"; exit 1; }
+          tag_sha=$(timeout 30 gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+          read -r run_sha event branch conclusion < <(timeout 30 gh api "repos/$GH_REPO/actions/runs/$RUN_ID" \
+            --jq '[.head_sha, .event, .head_branch, .conclusion] | @tsv')
+          echo "tag $TAG at $tag_sha; run $RUN_ID: $event on $branch at $run_sha, $conclusion"
+          [ "$run_sha" = "$tag_sha" ] || { echo "the run did not build the tagged commit"; exit 1; }
+          [ "$event" = push ] && [ "$branch" = main ] || { echo "the run is not a push run on main"; exit 1; }
+          [ "$conclusion" = success ] || { echo "the run did not pass"; exit 1; }
+
+      - name: Download the staged release assets
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: process-tree-guard-windows-release-assets
+          path: ${{ runner.temp }}/assets
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      # SHA256SUMS lists each ZIP and, as FOLDER/NAME, each file inside it.
+      # Extracting the ZIPs beside a copy of the list checks every entry, so
+      # the attestations below also cover each installed program on its own.
+      - name: Verify every listed file, inside the ZIPs too
+        working-directory: ${{ runner.temp }}/assets
+        run: |
+          set -euo pipefail
+          ls -l
+          test -s SHA256SUMS
+          check="$RUNNER_TEMP/check"
+          mkdir "$check"
+          cp ./* "$check/"
+          cd "$check"
+          for zip in ./*.zip; do unzip -q "$zip"; done
+          sha256sum --strict --check SHA256SUMS
+          listed=$(awk '{print $2}' SHA256SUMS | sort)
+          present=$(find . -type f ! -name SHA256SUMS -printf '%P\n' | sort)
+          [ "$listed" = "$present" ] || { echo "SHA256SUMS does not list exactly the released files"; exit 1; }
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/assets/SHA256SUMS
+
+      - name: Create the draft release
+        working-directory: ${{ runner.temp }}/assets
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          printf 'Draft. Replace with the release notes before publishing.\n' > "$RUNNER_TEMP/notes.md"
+          timeout 120 gh release create "$TAG" --draft --verify-tag \
+            --title "process-tree-guard $version" --notes-file "$RUNNER_TEMP/notes.md" ./*
