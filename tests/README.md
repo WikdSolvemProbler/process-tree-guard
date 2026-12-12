@@ -333,7 +333,7 @@ Every stage's exit code stands recorded in `results\stage-exit-codes.txt`.
   The 5% bound holds that spread with headroom.
   The bound stands in place of the earlier 10%.
   Each distance is decomposed against the counted-ops census.
-  The census states plain path 48 named calls, hook path 18.
+  The census states plain path 43 named calls, hook path 18.
   That census is the vendored enumeration of MEASUREMENT §2's named calls.
   The enumeration stands in `campaign/census.json`.
   The counted-ops census tests in `tests/test_campaign_logic.py` enforce the census.
@@ -666,7 +666,7 @@ That size is the size of the corpus.
 The size is reported separately from the test count.
 Every case is compared, guard against an independent parsed-form reference.
 The comparison count is in 1,453 comparisons per Windows run.
-The guard's own in-tree Rust tests (516 counted once) belong to the tree.
+The guard's own in-tree Rust tests (520 counted once) belong to the tree.
 That is a current source recount, not a new execution receipt.
 This suite does not recount those tests.
 `FAILURE-TREE.md` states which failure branches have families.

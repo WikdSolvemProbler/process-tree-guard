@@ -16,15 +16,15 @@
             "count": 1
           },
           {
-            "name": "GetSecurityInfo",
+            "name": "GetKernelObjectSecurity",
             "count": 2
           },
           {
-            "name": "LocalFree",
+            "name": "GetSecurityDescriptorDacl",
             "count": 2
           },
           {
-            "name": "SetSecurityInfo",
+            "name": "SetKernelObjectSecurity",
             "count": 2
           }
         ],
@@ -113,15 +113,15 @@
             "count": 1
           },
           {
-            "name": "GetSecurityInfo",
+            "name": "GetKernelObjectSecurity",
             "count": 2
           },
           {
-            "name": "LocalFree",
+            "name": "GetSecurityDescriptorDacl",
             "count": 2
           },
           {
-            "name": "SetSecurityInfo",
+            "name": "SetKernelObjectSecurity",
             "count": 2
           }
         ],
@@ -312,38 +312,6 @@
         "count": 1
       },
       {
-        "step": "Console finish, fixed part (`cli_process::Console::finish`)",
-        "calls": [
-          {
-            "name": "GetSystemWindowsDirectoryW",
-            "count": 1
-          },
-          {
-            "name": "FlushConsoleInputBuffer",
-            "count": 1
-          },
-          {
-            "name": "GetConsoleProcessList",
-            "count": 1
-          },
-          {
-            "name": "FreeConsole",
-            "count": 1
-          }
-        ],
-        "count": 4
-      },
-      {
-        "step": "Console finish, first walk level (`cli_process::Console::finish` → `boundary`, on the first owner; the walk examines at least this one level on every run that reaches the finish, and the ordinary route's first owner is a boundary, so it breaks there)",
-        "calls": [
-          {
-            "name": "QueryFullProcessImageNameW",
-            "count": 1
-          }
-        ],
-        "count": 1
-      },
-      {
         "step": "Process exit (`diagnostics::cli_exit`)",
         "calls": [
           {
@@ -358,7 +326,7 @@
         "count": 2
       }
     ],
-    "total": 48
+    "total": 43
   },
   "subtotal_run_core": {
     "definition": "The subtotal from job setup to process exit, as the prose after the plain-path table in section 2.2 states it: the plain path's steps from Job setup through Process exit, excluding Entry hardening and the Automatic-name check.",
@@ -375,10 +343,8 @@
       "Wait, first plain pass, the child exits in it (`engine::wait_with_deadline_observed`)",
       "Exit code (`run_job_core`)",
       "Teardown, the job already empty (`engine::terminate_and_wait` → `active_processes`)",
-      "Console finish, fixed part (`cli_process::Console::finish`)",
-      "Console finish, first walk level (`cli_process::Console::finish` → `boundary`, on the first owner; the walk examines at least this one level on every run that reaches the finish, and the ordinary route's first owner is a boundary, so it breaks there)",
       "Process exit (`diagnostics::cli_exit`)"
     ],
-    "total": 39
+    "total": 34
   }
 }

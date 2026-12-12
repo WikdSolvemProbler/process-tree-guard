@@ -658,7 +658,7 @@ fn run_job_core<D: Decisions>(
     let original_child_cleanup;
     unsafe {
         if assigned {
-            job_proven_empty = terminate_and_wait(job, Some(&info), EXIT_TIMEOUT as u32, teardown_deadline,
+            job_proven_empty = terminate_and_wait(job, Some(&info), EXIT_TIMEOUT as u32, teardown_deadline, child_exited,
                 &mut member_wait_uncertainty, &mut member_capture_failure, &mut job_termination_error,
                 &mut guard_terminated);
             trace(if job_proven_empty && member_wait_uncertainty.is_none() && member_capture_failure.is_none() && job_termination_error.is_none() { "job empty" } else { "job cleanup unconfirmed" });
@@ -709,10 +709,10 @@ fn run_job_core<D: Decisions>(
     // so a flush here guarded nothing it could promise. The flush remains for
     // every run the guard ended or could not confirm, where queued input was
     // meant for a program that no longer runs.
-    let natural_quiet_exit = child_exited && !guard_terminated && job_proven_empty
-        && member_wait_uncertainty.is_none() && member_capture_failure.is_none()
-        && job_termination_error.is_none() && outcome.is_ok();
-    if process_cli && !info.process.is_null() && !natural_quiet_exit {
+    let quiet_exit = natural_quiet_exit(child_exited, guard_terminated, job_proven_empty,
+        member_wait_uncertainty.is_some(), member_capture_failure.is_some(),
+        job_termination_error.is_some(), outcome.is_ok());
+    if process_cli && !info.process.is_null() && !quiet_exit {
         // A created process is only ever reached past the probe inside the
         // outcome, so the console is present on every run that gets here.
         if let Some(console) = &console { console.finish(first_owner, console_owners.as_deref(), console_windows.as_deref()); }
@@ -752,6 +752,18 @@ fn extension_cleanup_outcome(outcome: Result<u32, GuardError>, status: Extension
         Err(error) => format!("original run error: {}", error.message()),
     };
     Err(GuardError(format!("extension service cleanup could not be confirmed ({status:?}). {original}")))
+}
+
+/// Whether a run handed the console back with no action by the guard: the
+/// command exited by itself, no termination was requested, the Job was proven
+/// empty, and neither the cleanup nor the outcome leaves anything in doubt.
+/// Every other run keeps the console input flush.
+fn natural_quiet_exit(
+    child_exited: bool, guard_terminated: bool, job_proven_empty: bool,
+    member_wait_uncertain: bool, member_capture_failed: bool, job_termination_failed: bool, outcome_ok: bool,
+) -> bool {
+    child_exited && !guard_terminated && job_proven_empty
+        && !member_wait_uncertain && !member_capture_failed && !job_termination_failed && outcome_ok
 }
 
 #[cfg(test)]
