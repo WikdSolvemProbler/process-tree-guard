@@ -20,12 +20,6 @@ The suite holds in-tree Rust tests and one campaign suite. The in-tree tests cov
 
 ## Build and run
 
-Build the suite package on a Windows laptop with one command:
-
-```powershell
-.\build.ps1
-```
-
 Run the suite tests with one command from the tests folder:
 
 ```
@@ -38,7 +32,7 @@ Run the in-tree tests from the tree root with one command:
 cargo test
 ```
 
-Give every command a finite deadline. The suite commands carry deadlines of their own. The suite stands in [tests/](../tests/README.md). Run `build.ps1` and `run_tests.py` from that folder.
+Give every command a finite deadline. The suite commands carry deadlines of their own. The suite stands in [tests/](../tests/README.md). Run `run_tests.py` from that folder.
 
 [↑ Back to Contents](#contents)
 
@@ -70,7 +64,7 @@ Open at this version, each a test that needs redesign rather than a product chan
 
 The benchmark campaign did not complete for this version: run-20261104T230944Z-s20261029 recorded 922 of 1,940 slots and was stopped. It is not a speed result, and this release makes no speed claim.
 
-The counts for this version come from the release test run on Windows. The full record stands in the suite accounting at [tests/COMPLETENESS.md](../tests/COMPLETENESS.md).
+The counts for this version come from the release test run on Windows.
 
 The final accounting states run, skipped, and failed counts in one line. No count in this set counts one test twice across two harnesses. A count from the harness logic on Linux is a harness fact, not a Windows backend fact.
 

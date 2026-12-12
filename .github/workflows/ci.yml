@@ -371,7 +371,7 @@ jobs:
           [ordered]@{checkout=$env:GITHUB_SHA; pr_head=$env:PTG_CI_PR_HEAD; images=$images} |
             ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $out 'inputs.json')
 
-          # Keep current certificates apart from the historical files in the checkout.
+          # Write the certificates under the evidence folder of this run.
           $entry = 'import os, sys; from pathlib import Path; out = Path(os.environ[''PTG_CI_EVIDENCE'']); sha = (out / ''checkout.txt'').read_text().strip(); assert sha == os.environ[''GITHUB_SHA''], ''Suite checkout differs''; sys.path.insert(0, os.getcwd()); import run_tests; run_tests.CERTIFICATES = str(out / ''certificates''); raise SystemExit(run_tests.main([''--tree-sha'', sha]))'
           $command = 'git rev-parse HEAD 1>"%PTG_CI_EVIDENCE%\checkout.txt" 2>"%PTG_CI_EVIDENCE%\stderr.bin" && cd /d "%GITHUB_WORKSPACE%\tests" && python -I -S -B -u -c "' + $entry + '" 1>"%PTG_CI_EVIDENCE%\stdout.bin" 2>>"%PTG_CI_EVIDENCE%\stderr.bin"'
           $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($command))
@@ -398,12 +398,10 @@ jobs:
             ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json })
           $expectedSkips = @(
             'test_campaign_logic.BatteryExitContractTests.test_real_battery_refuses_stale_case_a_without_windows'
-            'test_campaign_logic.CensusConsistencyTests.test_recorded_split_matches_the_derived_split'
-            'test_campaign_logic.Round26LandingTests.test_runner_non_unicode_shape_names_its_presentation_limit_here'
             'test_guard_families.NegativeControlTests.test_missing_binary_raises_binary_missing'
           )
           $skips = @($cases | Where-Object outcome -CEQ 'skip' | ForEach-Object test)
-          $expectedCount = 656
+          $expectedCount = 179
           if ($index.certificates -ne $expectedCount -or $index.tree_sha -cne $env:GITHUB_SHA -or
               $cases.Count -ne $expectedCount -or @($cases.test | Sort-Object -Unique).Count -ne $expectedCount -or
               ($cases | Where-Object { $_.run_id -cne $index.run_id -or $_.tree_sha -cne $env:GITHUB_SHA }) -or

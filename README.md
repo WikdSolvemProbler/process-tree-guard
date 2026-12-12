@@ -172,9 +172,9 @@ A plain timeout ends only `npm test`; the red processes keep running. Under proc
 | Walk the tree and kill it, as `taskkill /T` does | The walk follows parent links at kill time. A process whose parent already exited has no link to follow, so it survives. A process can also start during the walk. |
 | process-tree-guard | The command is created suspended, placed in the job at creation with `PROC_THREAD_ATTRIBUTE_JOB_LIST`, then resumed. Every descendant inherits the job. The job refuses breakaway. The job carries kill on close, so closing it ends every process in it. |
 
-**Windows termination timing remains open.** When a complete, timely Job list contains only the original child, the guard waits on the handle it has held since atomic placement. Windows preserves the [process identifier](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/ns-processthreadsapi-process_information) for the held object and the [Job association](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects). Other active trees can still require member discovery and handle acquisition before termination. This work can delay the first stop request. An incomplete list still prevents a successful result. [Readiness finding](tests/evidence/windows-enforcement-order-readiness-20261125.json) · [Earlier extension fixes](https://github.com/WikdSolvemProbler/process-tree-guard/blob/67d3296f5168df1fc91c1667735b7ff6ec3149ce/README.md?plain=1#L175)
+**Windows termination timing remains open.** When a complete, timely Job list contains only the original child, the guard waits on the handle it has held since atomic placement. Windows preserves the [process identifier](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/ns-processthreadsapi-process_information) for the held object and the [Job association](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects). Other active trees can still require member discovery and handle acquisition before termination. This work can delay the first stop request. An incomplete list still prevents a successful result. [Earlier extension fixes](https://github.com/WikdSolvemProbler/process-tree-guard/blob/67d3296f5168df1fc91c1667735b7ff6ec3149ce/README.md?plain=1#L175)
 
-A process-owning Windows CLI with `--extendable` starts and hardens four pipe workers, a Job monitor, and a worker for due extension notices before payload launch. With both audit destinations enabled, the two audit writers bring the prelaunch total to eight. Fixed Manual starts no extension workers. [Repair validation and local timing results](tests/evidence/windows-extension-snapshot-20261129-summary.json).
+A process-owning Windows CLI with `--extendable` starts and hardens four pipe workers, a Job monitor, and a worker for due extension notices before payload launch. With both audit destinations enabled, the two audit writers bring the prelaunch total to eight. Fixed Manual starts no extension workers.
 
 No gap stands between creation and placement. No descendant can leave the job by asking. The guard then uses one bounded 5-second budget to confirm Job emptiness, retained descendant waits, and the original child's exit. If required cleanup cannot be confirmed, it reports a guard error (125) instead of preserving a successful child result. [Guarantees and Limits](wiki/Guarantees-and-Limits.md) states each guarantee with its tier.
 
@@ -518,9 +518,9 @@ After `Outcome::Unconfirmed(errno)`, keep the surrounding finite supervision
 until independent observation confirms that descendants and helpers have
 retired and that the caller has recovered exclusive child-wait custody.
 
-The [Cargo build evidence](tests/evidence/linux-ordinary-cargo-build-20261127-summary.json)
+The Cargo build
 covers compilation, downstream linkage, emitted-code inspection and package
-contents. A [separate extracted-package build](tests/evidence/linux-ordinary-cargo-package-20261127-summary.json)
+contents. A separate extracted-package build
 used the published source. It packaged with `--no-verify`, then verified the
 archive contents, rebuilt the extracted library offline with the lockfile, and
 linked a public API consumer.
@@ -529,7 +529,7 @@ Each case used a fresh offline x86-64 Linux VM with an enrolled caller.
 The four [Manual consumers](tests/linux/ordinary) came from
 [CI at `bc3c4df`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46933321616).
 Their helper SHA-256 was `f52623b1fa30bd8c62fef6cbb498155b19b64870d81fe4e49b786eccf83f976e`.
-The [data package](tests/evidence/linux-ordinary-request-capture-20261201.zip) records each consumer’s hash, outcome, original pidfd polls and retirement time in `short/release-cases.json`.
+The data package records each consumer’s hash, outcome, original pidfd polls and retirement time in `short/release-cases.json`.
 The [short-command timings](tests/benchmark/README.md#short-command-p95-on-the-revised-helper)
 used a separate cross-build of that revision. The Auto cases below used earlier
 cross-builds. The library returns typed outcomes. Consumers choose the exit codes.
@@ -565,7 +565,7 @@ for. Separate VMs returned `TimedOut` and `OwnerEnded`. In each, the observer
 found all seven original process handles signaled on its first poll after joining
 the caller. The archive includes the consumer source, binary hashes and seven
 outcomes in `short/exec-classification-e9aaf5f.{json,rs}`. It also records one
-prelaunch refusal and one incomplete boot. [Repair](https://github.com/WikdSolvemProbler/process-tree-guard/commit/e9aaf5fe7362fe7fa9213594f177db0798603390) · [Data package](tests/evidence/linux-ordinary-request-capture-20261201.zip)
+prelaunch refusal and one incomplete boot. [Repair](https://github.com/WikdSolvemProbler/process-tree-guard/commit/e9aaf5fe7362fe7fa9213594f177db0798603390)
 
 One separate enrolled Manual check used a temporary [missing-command consumer](tests/linux/ordinary/public_exec_refused_case.rs)
 variant against `9c295ea`. It duplicated stdout to fd 96 and lowered the soft
@@ -622,7 +622,7 @@ transcript correction. The first attempt remains recorded as unverified.
 
 </details>
 
-Earlier builds have separate records for [timeout](tests/evidence/linux-x64-ordinary-public-api-deadline-20261127-summary.json), [owner loss](tests/evidence/linux-x64-ordinary-public-api-owner-loss-20261127-summary.json), [natural exit 124](tests/evidence/linux-ordinary-public-api-natural124-20261128-summary.json) and [exec refusal](tests/evidence/linux-ordinary-public-api-exec-refused-20261128-summary.json).
+Earlier builds have separate records for timeout, owner loss, natural exit 124 and exec refusal.
 
 ## Results
 
@@ -654,13 +654,13 @@ Open at this version, each a test that needs redesign rather than a product chan
 
 The benchmark campaign did not complete for this version: run-20261104T230944Z-s20261029 recorded 922 of 1,940 slots and was stopped. It is not a speed result, and this release makes no speed claim.
 
-A separate [Windows DLL-binding diagnostic](tests/evidence/windows-provider-binding-diagnostic-20261128-summary.json) completed 64 relay runs. The candidate reduced peak working set by a paired median of 520 KiB, but latency reversed with run order: 16 pairs favored each build. It did not establish a speed improvement, and the production binding remains unchanged.
+A separate Windows DLL-binding diagnostic completed 64 relay runs. The candidate reduced peak working set by a paired median of 520 KiB, but latency reversed with run order: 16 pairs favored each build. It did not establish a speed improvement, and the production binding remains unchanged.
 
-A separate [C runtime linkage comparison](tests/evidence/windows-crt-linkage-diagnostic-20261128-summary.json) used unchanged guard source, passed 324 library tests and eight selected checks, and completed a 768-run counterbalanced confirmation after its pilot. It did not pass the preregistered speed screen. The production linkage remains unchanged.
+A separate C runtime linkage comparison used unchanged guard source, passed 324 library tests and eight selected checks, and completed a 768-run counterbalanced confirmation after its pilot. It did not pass the preregistered speed screen. The production linkage remains unchanged.
 
-The [extension-worker hardening repair](tests/evidence/windows-extension-worker-prelaunch-20261129-summary.json) creates and protects its authority and audit workers before payload launch. The old control failed the new seven-worker check; the repaired source passed 324 library tests and eight targeted checks. Two 64-run diagnostics leave performance acceptance open, including a +0.340 ms paired median with extensions enabled but unused.
+The extension-worker hardening repair creates and protects its authority and audit workers before payload launch. The old control failed the new seven-worker check; the repaired source passed 324 library tests and eight targeted checks. Two 64-run diagnostics leave performance acceptance open, including a +0.340 ms paired median with extensions enabled but unused.
 
-The [optional diagnostic writer repair](tests/evidence/windows-optional-writer-creation-20261129-summary.json) supplies its protected thread DACL at creation, retaining the original output targets and one 500 ms grace. It passed 324 library tests, the 50-test Windows battery, the existing unread-pipe deadline case and quiet console output checks. Empty optional output starts no writer. The 64-run Manual diagnostic remains sensitive to run order and does not establish speed parity or improvement.
+The optional diagnostic writer repair supplies its protected thread DACL at creation, retaining the original output targets and one 500 ms grace. It passed 324 library tests, the 50-test Windows battery, the existing unread-pipe deadline case and quiet console output checks. Empty optional output starts no writer. The 64-run Manual diagnostic remains sensitive to run order and does not establish speed parity or improvement.
 
 The test suite and the campaign record stand under [tests/](tests/README.md). [Testing and Benchmark](wiki/Testing-and-Benchmark.md) says how to run the suite and read a result. [Measurement](wiki/Measurement.md) states the cost of each path as counted native calls above a floor.
 

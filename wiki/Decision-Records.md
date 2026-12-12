@@ -725,10 +725,7 @@ counted twice. A total built that way certifies a suite
 that does not exist.
 
 **Fix:** The suite reports one counted-once total, derived
-by a census of its own test files, in
-`suite/COMPLETENESS.md`. The evidence file that states the
-total is refreshed only from a green run, in its canonical
-form.
+by a census of its own test files.
 
 **Why:** The total is the suite's first claim about
 itself. If the count can inflate, every claim under it is
@@ -896,9 +893,8 @@ One form is a cross-module helper write. One form is a
 dict-merge rebind under a variable key. One form is
 indirection that hides the executing callable.
 
-**Fix:** The property stands as a named open item in
-`suite/COMPLETENESS.md` and on the wiki's testing page, in
-this exact form. It closes only by a completeness argument
+**Fix:** The property stands as a named open item on the
+wiki's testing page, in this exact form. It closes only by a completeness argument
 that survives hostile review. It closes by a restructure
 that makes the property hold by construction.
 
