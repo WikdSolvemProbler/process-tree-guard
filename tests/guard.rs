@@ -3526,7 +3526,9 @@ fn g104_an_ordinary_run_does_not_load_advapi32_and_imports_only_contracts_or_sys
         let Some((normal, delayed)) = imports else { continue };
         let allowed = |module: &str| module.starts_with("api-ms-win-") || matches!(module,
             "kernel32.dll" | "ntdll.dll" | "bcryptprimitives.dll" | "user32.dll");
-        // The C runtime is linked in: no Visual C++ runtime and no Universal C runtime contract.
+        // The C runtime is linked in: no Visual C++ runtime and no Universal C runtime contract. The setting
+        // is `target-feature=+crt-static` in `.cargo/config.toml`; an explicit RUSTFLAGS replaces it and must
+        // carry the flag itself, or this check fails.
         let shared_runtime = |module: &str| module == "vcruntime140.dll" || module.starts_with("api-ms-win-crt-");
         checks.check("G104", &format!("{file}: advapi32.dll is not a normal import"),
             !normal.iter().any(|module| module == "advapi32.dll"), format!("{normal:?}"));
@@ -3535,7 +3537,7 @@ fn g104_an_ordinary_run_does_not_load_advapi32_and_imports_only_contracts_or_sys
         checks.check("G104", &format!("{file}: every normal import is a contract or an allowed system module"),
             normal.iter().all(|module| allowed(module)), format!("{normal:?}"));
         checks.check("G104", &format!("{file}: the C runtime is linked in, not imported"),
-            !normal.iter().any(|module| shared_runtime(module)), format!("{normal:?}"));
+            !normal.iter().any(|module| shared_runtime(module)), format!("{normal:?}; a build with RUSTFLAGS set needs -C target-feature=+crt-static in it"));
         checks.check("G104", &format!("{file}: delay-loaded modules are advapi32.dll at most"),
             delayed.iter().all(|module| module == "advapi32.dll"), format!("{delayed:?}"));
     }
