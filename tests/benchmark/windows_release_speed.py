@@ -22,7 +22,6 @@ from statistics import median
 
 TESTS = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(TESTS / "campaign"), str(TESTS / "benchmark")]
-from laptop_analysis import ranked
 from plan import Slot
 
 ARMS = ("guard", "sysprims", "processkit")
@@ -42,15 +41,15 @@ INPUT_NAMES = {"sysprims": "sysprims.exe", "processkit": "processkit-cli.exe", "
 RELAY = {"args": ["relay", "0"], "stdin": "ptg-output-stdout",
          "expected_stdout": "ptg-output-stdout\n", "expected_stderr": "error-stream\n"}
 BLOCKS, WARMUPS, DRAWS, LENGTH = 128, 6, 20000, 4
-# Sessions saved before the block count became a parameter carry no count and used 128.
-# The hosted protocol keeps its registered 128; the local release set asks for more.
+# A saved session that carries no block count is read as 128 (SPEC_Benchmark section 4).
+# The hosted protocol registers 128 blocks; the local release set asks for more.
 LEGACY_BLOCKS, DEFAULT_BLOCKS = 128, 128
 HIGH_PRIORITY_CLASS = 0x80
 ORDER_SEED, RESAMPLE_SEED = 947321, 916283
 QUANTILES = ("median", "p95")
-# Release finish line, fixed before collection. Differences are guard minus the other arm,
+# The registered release rule (SPEC_Benchmark section 7), fixed before collection. Differences are guard minus the other arm,
 # in ms, read from the simultaneous 95% intervals. Nuewframe, the fastest rival, carries a
-# stated overhead budget: it accepted no cleanup in the timeout record, so the guard's
+# stated overhead budget: it accepts no cleanup, so the guard's
 # post-exit work has no counterpart there. Against the previous shipping guard the session
 # fails only on a demonstrated regression (lower bound above zero) and is void, to be rerun,
 # when it could not have resolved a 1.5 ms regression. Rivals that accept cleanup must be
@@ -62,6 +61,12 @@ FINISH_LINE = {"nuewframe": {"median_upper_at_most_ms": 3.0, "p95_lower_at_most_
                "control": {"median_interval_contains_ms": 0.0},
                "sysprims": {"median_upper_below_ms": 0.0},
                "processkit": {"median_upper_below_ms": 0.0}}
+
+
+
+def ranked(ordered, numerator, denominator):
+    """Nearest rank in a pre-sorted sample."""
+    return ordered[(len(ordered) * numerator + denominator - 1) // denominator - 1]
 
 
 def set_blocks(count):
@@ -220,7 +225,7 @@ def prepare(args, arms=ARMS):
         if fresh[name].read_bytes() != source.read_bytes():
             raise OSError(f"fresh copy of {name} differs from its source")
 
-    config = get_json(TESTS / "campaign.json")
+    config = get_json(Path(__file__).with_name("windows-release-config.json"))
     config["_windows_slot_jobs"] = True
     fixture = config["children"]["fast"]
     if {key: fixture[key] for key in RELAY} != RELAY:
@@ -243,8 +248,7 @@ def prepare(args, arms=ARMS):
         config["arms"][arm]["executable"] = str(path)
     if "sysprims" in arms:
         templates = config["arms"]["sysprims"]["templates"]
-        readiness = get_json(TESTS / "benchmark/competitors-002/sysprims-0.5.1/readiness.json")
-        templates["fast_workload"] = readiness["method"]["fast_template"]
+        templates["fast_workload"] = ["--log-level=warn", "timeout", "{timeout_ms}ms", "{child}", "{child_args}"]
     # Publish argv without runner-specific absolute paths or transient event filenames.
     argv = {arm: [arm, *["{relay}" if arg == fixture["program"] else arg
                          for arg in runner.fast_workload_argv(arm, config)[1:]]] for arm in arms}

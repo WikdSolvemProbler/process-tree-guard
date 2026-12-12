@@ -11,7 +11,7 @@ with a completion port (SetInformationJobObject with the
 association class, as the tree's extendable path does), members
 spawned and terminated, packets dequeued with
 GetQueuedCompletionStatus, and every verdict taken from
-QueryInformationJobObject at the decision instant — never from a
+QueryInformationJobObject at the decision instant, never from a
 packet. Nothing decided is a constant of this program:
 
 - Zero-packet delivery counts the active-process-zero packets
@@ -19,9 +19,9 @@ packet. Nothing decided is a constant of this program:
   once is that count, compared to 1 by the driver.
 - The packet-stream composition counts, per tree size, the exit
   packets and zero packets actually dequeued.
-- Port-close accounting performs the real teardown sequence —
+- Port-close accounting performs the real teardown sequence:
   create the port, associate, disassociate (a zeroed
-  association), drain-check, close — checking every call's
+  association), drain-check, close, checking every call's
   return value: each operation is recorded with its own
   confirmation (the disassociation is confirmed both by its
   call's success and by a subsequent association-state query
@@ -45,8 +45,8 @@ packet. Nothing decided is a constant of this program:
   active-process-zero message type claiming an empty job while
   a member lives and an exit message type claiming the opposite
   once the job is empty. The verdict function under test
-  receives each dequeued packet's fields — a code path that
-  could in principle read them — and returns the job query's
+  receives each dequeued packet's fields, a code path that
+  could in principle read them, and returns the job query's
   answer. Running this probe with --sensitive swaps in a
   verdict function that DOES read the packet's claim; the same
   driver must refute that run (the negative control that proves
@@ -264,10 +264,10 @@ def _poll_verdict(job):
 
 def _fallback_point(point, attempt):
     """One fallback point, decided from two independent
-    observations: (1) the fallback verdict — association is
+    observations: (1) the fallback verdict, association is
     attempted on a fresh job and fails, the member is
     terminated, and the poll proof runs on THAT job (the
-    behaviour with the port absent); (2) the poll verdict — a
+    behaviour with the port absent); (2) the poll verdict, a
     separate poll run over a separately created identical job
     state (a second fresh job, a second member of the same
     lifetime, terminated the same way). Each observation is
@@ -334,7 +334,7 @@ def teardown_cycle(port_holder):
     operations actually performed, in order, each with the
     confirmation its own call's return value (or a confirming
     query) produced. An operation whose call fails is recorded
-    unconfirmed — it is performed, but it does not count."""
+    unconfirmed, it is performed, but it does not count."""
     ops = []
     job = kernel32.CreateJobObjectW(None, None)
     port = kernel32.CreateIoCompletionPort(ctypes.c_void_p(-1),
@@ -446,7 +446,7 @@ def non_inheritance_trial():
         raise ValueError("port remained inheritable after flag clear")
     # Positive control: a deliberately inheritable event handle,
     # offered through the very same spawn, must be reported
-    # inherited — otherwise the trial cannot see inheritance.
+    # inherited, otherwise the trial cannot see inheritance.
     attrs = SecurityAttributes(ctypes.sizeof(SecurityAttributes),
                                None, 1)
     control = kernel32.CreateEventW(ctypes.byref(attrs), True,
@@ -470,7 +470,7 @@ def non_inheritance_trial():
 
 def verdict_from_query(packet, job):
     """The verdict function under test. The packet's fields are
-    in scope — this code path could read them — and the verdict
+    in scope, this code path could read them, and the verdict
     is the authoritative job query's at the decision instant."""
     _ = packet
     return active_processes(job) == 0

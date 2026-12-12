@@ -2,36 +2,67 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-Issues and pull requests are welcome.
+Issues and pull requests are welcome. Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes, and not in an issue. Everyone who takes part keeps to the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Contents
 
 - [Requirements](#requirements)
+- [Build and test](#build-and-test)
 - [Rules for changes](#rules-for-changes)
 - [Manual check of the prompts](#manual-check-of-the-prompts)
 - [License of contributions](#license-of-contributions)
-- [Release assets](#release-assets)
-- [Opt-in Linux service archive](#opt-in-linux-service-archive)
+- [Release workflow](#release-workflow)
+- [Opt-in Linux archives](#opt-in-linux-archives)
+- [Publication hygiene](#publication-hygiene)
 
 ## Requirements
 
-- Windows 11, 64-bit, where the suites are tested.
+- Windows 11, 64-bit, on x64 or Arm64, where the suites are tested. The programs are built for Windows 10 and later.
 - A stable Rust toolchain for the Microsoft Visual C++ (MSVC) target, with the Visual Studio Build Tools. Make it the default toolchain of the machine that runs the tests. The version resources of the programs are linked only for that target. On a GNU's Not Unix (GNU) toolchain the check G39 cannot run. It prints a `NOTICE` line to standard error when it is skipped. That line shows on a plain `cargo test`. It fails instead when `CI` or `PROCESS_TREE_GUARD_REQUIRE_RESOURCES` is set. Set the second one on your machine. The suite then covers the resources.
 - Git Bash, Windows PowerShell and `cmd.exe`, which the tests use.
+- Python 3, for the Python suite and the benchmark tools. Run the scripts of this repository with `python -I` so that the interpreter reads no code from the current folder.
 
-The library and the programs build with the Rust version that `rust-version` in `Cargo.toml` declares. The continuous integration job `minimum-rust` checks that on every change. The tests are run with the current stable toolchain only. A change that needs a newer Rust raises `rust-version` in the same commit. The change says so in the changelog.
+The library and the programs build with the Rust version that `rust-version` in `Cargo.toml` declares. The continuous integration (CI) job `minimum-rust` checks that on every change. The tests are run with the current stable toolchain only. A change that needs a newer Rust raises `rust-version` in the same commit. The change says so in the changelog.
 
-[â†‘ Back to Contents](#contents)
+The Windows programs link the C runtime statically, so a build from a checkout needs no Visual C++ redistributable: `.cargo/config.toml` sets `-C target-feature=+crt-static` for the Windows MSVC target. An explicit `RUSTFLAGS` replaces that setting. A `cargo install` from crates.io does not read the repository's Cargo configuration.
+
+[↑ Back to Contents](#contents)
+
+## Build and test
+
+Build the programs, then run the library tests and the four integration targets, from the repository root:
+
+```
+cargo build --release --locked
+cargo test --release --locked --lib
+cargo test --release --locked --features testkit --test guard --test auto --test battery --test plugins_antigravity --no-fail-fast -- --test-threads=1
+```
+
+The integration targets need the `testkit` feature, which builds the test helper programs. A plain `cargo build` or `cargo install` does not build them. The targets run one test at a time, because the checks share one machine, one Windows session and the lock that the prompts of the guard share.
+
+The Python suite in `tests/` runs every family that drives the built programs, the source-audit battery and the logic of the benchmark tools, and reports a counted-once total. Run it from `tests/` as `python run_tests.py`; the [test suite manual](tests/README.md) describes its options and the folder that holds the built programs.
+
+The CI workflow in `.github/workflows/ci.yml` runs on every push to `main` and every pull request:
+
+- `check` type-checks and borrow-checks the library, the programs and the test code on four Windows targets (x64, Arm64, 32-bit x86 and x64 GNU), in debug and release, with warnings denied. It runs on Linux and executes nothing.
+- `minimum-rust` repeats the check with the toolchain that `rust-version` names, and builds and tests the opt-in Linux programs.
+- `build` builds the programs for x64 on Windows, runs the library tests and the four integration targets, and runs the Python suite. `build-arm64` runs the library tests and the four integration targets natively on an Arm64 runner.
+- `package-windows` stages the release assets once both Windows builds pass (see [Release workflow](#release-workflow)).
+- `test-installer` installs the staged assets on Windows with `install.ps1`, runs a command through the installed programs and removes the installation with `uninstall.ps1`. Run the same check on your machine with `.github/scripts/test-installer.ps1 -Assets FOLDER`; without `-EditUserState` it leaves your PATH and the registry alone.
+- On manual dispatch, `windows-release-speed` runs the hosted short-command comparison that [SPEC_Benchmark.md](SPEC_Benchmark.md) specifies.
+
+[↑ Back to Contents](#contents)
 
 ## Rules for changes
 
-- `cargo test --release` passes. On a busy machine, `PROCESS_TREE_GUARD_TIMING=info` reports the timing bounds instead of asserting them. Say so in the pull request if you used it.
+- The library tests and the four integration targets pass (see [Build and test](#build-and-test)). On a busy machine, `PROCESS_TREE_GUARD_TIMING=info` reports the timing bounds instead of asserting them. Say so in the pull request if you used it.
 - A change adds no compiler warning; the continuous integration check step denies warnings.
 - No new dependencies. The guard uses only the Rust standard library and direct Windows system calls. Every line of code that runs is in this repository. No dependency has a source that a reviewer must also trust or read.
-- A change in behaviour comes with a test. A new check gets the next identifier in its series (`G`, `U`, `B` or `A`). The check gets a row in `tests/PARITY.md`.
+- A change in behaviour comes with a test. A new check gets the next identifier in its series: `G` in `tests/guard.rs`, `U` in `tests/auto.rs`, `B` in `tests/battery.rs` and `A` in `tests/plugins_antigravity.rs`.
 - Tests take every program from the binaries cargo built in the run (`CARGO_BIN_EXE_*`). Tests never take a program by a file name in the build folder. A stale file left there is never picked up.
 - Tests do not depend on the file name of the built guard. They copy it to the names they need (`process-tree-guard`, the earlier name `process-guard`, accepted as an alias, and the short name `ptg`, each with an `-auto` copy where the check needs one) in a temporary folder.
-- The README is updated when a flag, exit code, guarantee or limit changes.
+- The README is updated when a flag, exit code, guarantee or limit changes, and the `Unreleased` entry of `CHANGELOG.md` says what changed.
+- The command forms, the exit codes 0, 2, 124 and 125, the notices, the environment variables, the program names and their earlier aliases, and the install layout are fixed for version 1.x. A change adds to them and does not alter what they mean.
 - No test shows a prompt to the person who runs the suite.
 - A run over the default cap (`--max-extension` over 21600) in a test says `--authenticate console` on the same line. The run has a standard input that is null, a pipe or a file. Check G93 scans the test sources for one that does not. The helpers that start a guard refuse a cap that a test builds when it runs.
 - No test makes a request for Windows Hello or shows the credential dialog. A scripted consent stands in for Windows Hello in the unit tests. The only calls of Windows Hello made for real are two. One asks whether Windows Hello is available. One creates its owner window, which shows nothing. The window is made only on a window station that is not visible.
@@ -43,15 +74,15 @@ The library and the programs build with the Rust version that `rust-version` in 
 - A guard that another guard started is refused before its window station or its console is looked at. The refusal comes by the file names above it or by the job it is in. When the suite is run under a guard (`process-guard -- cargo test`, or a shell wrapped by the automatic wrapper), a refusal rule applies. Four tests report NOT ASSERTED. Those tests are G95, G97, G98 and G103. They fail instead where their variable is set. The other runs over the cap are refused for the guard above them. They are not refused for their standard input. G94, G99, G100, U25 and A42 assert that refusal in any surroundings.
 - Cargo puts the tests it runs in a job. That job kills them when it closes. A guard takes that job for the job of a guard. Each test program therefore puts its own process in a job of its own. That job kills nothing. The job is nested in the job that cargo made. The test program does this before it starts a guard (`leave_the_job_of_the_runner` in `tests/common/mod.rs`).
 - Five unit tests in `src/auth/tests.rs` run a copy of the test executable. They make checks that need no prompt. The checks hold under any guard. One checks the detection of a window station that is not visible. It also checks the refusal of the seat of the credential dialog there, on one of its own stations. One makes a buffer for a secret in a copy that nothing else has set up. It sees a panic zero that buffer. One begins the console prompt with a standard input that is not a console. It sees the prompt refused before anything is written. One puts a copy in a job of its own. It does so with the limit of a job of the guard, and without it. It checks that only the first job is taken for the job of a guard. One makes the owner window of the request for Windows Hello. It serves that window and destroys it. It does so on a desktop of a window station of its own that is not visible.
-- Start builds and tests in a terminal outside every guard under comparison. For example, from the repository root, `python -I -S -B tests/campaign/windows_slot_job.py --run 1800 cargo.exe test --release --locked` gives Cargo and its children an independent Windows Job deadline. See the [full campaign command](tests/README.md) for the longer run.
+- Start builds and tests in a terminal outside every guard under comparison. For example, from the repository root, `python -I -S -B tests/campaign/windows_slot_job.py --run 1800 cargo.exe test --release --locked` gives Cargo and its children an independent Windows Job deadline. The [test suite manual](tests/README.md) describes the rest of the suite.
 
-[â†‘ Back to Contents](#contents)
+[↑ Back to Contents](#contents)
 
 ## Manual check of the prompts
 
 The tests do not exercise two prompts with a real password or a real request. One is the sign-in prompt for a cap over the default. The other is the prompt of Windows Hello. Three cases are the exceptions. One is the refusal on a window station that is not visible (G95, G103). One is the console prompt in a pseudo console with empty answers (G97). One is the same prompt left unanswered in a pseudo console while its starter exits (G98).
 
-Before a release that changes `src/auth.rs` or `src/sys.rs`, run these steps on a machine where someone is present. Sign in with an account that has a password. Run the steps from the interactive desktop. Steps 9 and 10 are the exceptions. Step 12 needs an account for which Windows Hello is set up. Run them in a terminal that is not under a guard. Run them in a terminal that is not in a job. That job must not kill its processes when it closes. A guard that another guard started is refused before anything is shown.
+Before a release that changes `src/auth.rs`, a file under `src/auth/`, or `src/sys/windows.rs`, run these steps on a machine where someone is present. Sign in with an account that has a password. Run the steps from the interactive desktop. Steps 9 and 10 are the exceptions. Step 12 needs an account for which Windows Hello is set up. Run them in a terminal that is not under a guard. Run them in a terminal that is not in a job. That job must not kill its processes when it closes. A guard that another guard started is refused before anything is shown.
 
 Use a short command, for example `cmd /c echo ran`, and a deadline under 30 seconds. Write down what you see where a step says so. The documents say what is expected. The steps confirm it.
 
@@ -117,7 +148,7 @@ The desktop method asks Windows Hello first. It shows the credential dialog only
 - Another account: sign in as one account. Start the guard as another account. Windows Hello is set up for that account as well. Use `runas /user:OTHER` with a command prompt of that account, in the session of the first. Windows Hello may not be set up for OTHER. Then the credential dialog asks for the password of OTHER. That is the right behaviour. Run the step again with an account that has Windows Hello. The run is refused at once with 125, `method="hello"` and `attempt=0`. The reason names both accounts. The reason says that Windows Hello verifies only the signed-in user. No prompt of Windows Hello is shown. No credential dialog is shown.
 - A Remote Desktop session: from a Remote Desktop session of the user, run the command. Write down the availability that the log gives (`Windows Hello was not available: ...`). Or write down the prompt that appears. Write down that the run is decided in the same way as at the console.
 
-[â†‘ Back to Contents](#contents)
+[↑ Back to Contents](#contents)
 
 ## License of contributions
 
@@ -129,46 +160,36 @@ Sign off every commit to certify the [Developer Certificate of Origin](https://d
 git commit -s
 ```
 
-[â†‘ Back to Contents](#contents)
+[↑ Back to Contents](#contents)
 
-## Release assets
+## Release workflow
 
-After the Windows x64 and Windows Arm64 jobs pass, the CI
-workflow stages their release assets in `process-tree-guard-windows-release-assets`.
-The existing artifact name is stable. It contains both versioned Windows ZIPs
-and their shared `SHA256SUMS`. The tested opt-in Linux archives are not part of
-it; they stay in the `process-tree-guard-x86_64-unknown-linux-gnu` artifact of
-the same run. The packager reads the version
-from `Cargo.toml`, verifies each Windows executable's PE architecture and adds the
-release documents and an inner checksum manifest to each ZIP. CI uploads the
-assets to the workflow run.
+A release is made from a tag of the form `vMAJOR.MINOR.PATCH` on a commit of `main`. Before the tag, `Cargo.toml` and `Cargo.lock` carry the version and `CHANGELOG.md` has its entry. The programs of the release are the ten Windows executables (five programs for each of x64 and Arm64).
 
-A maintainer publishes them with the `release` workflow. Start it from the
-release tag, with the tag and the ID of the CI push run on the tagged commit.
-The workflow checks that the run passed and built that commit on `main`. It
-verifies every file that `SHA256SUMS` lists, the files inside the ZIPs
-included. It attests build provenance for every released file and creates a
-draft release.
+After the Windows x64 and Windows Arm64 jobs pass, the CI workflow stages their release assets in the artifact `process-tree-guard-windows-release-assets`. It contains both versioned Windows ZIP archives and their shared `SHA256SUMS`. The packager reads the version from `Cargo.toml`, verifies each Windows executable's Portable Executable (PE) architecture, and adds the release documents and an inner checksum manifest to each ZIP. The tested opt-in Linux archives are not part of it; they stay in the `process-tree-guard-x86_64-unknown-linux-gnu` artifact of the same run.
 
-When all six signing variables are set in the repository, the workflow first
-signs the ten programs with Azure Artifact Signing and packages them again.
-`SHA256SUMS` and the attestations then cover the signed programs. A signed
-program does not have the hash of the program that the CI run tested. The
-release therefore also carries `signing-record.json`, which lists the SHA-256
-of each program before and after signing.
+A maintainer publishes the assets with the `release` workflow. Start it from the Actions tab, select the release tag under "Use workflow from", and enter the same tag and the ID of the CI push run on the tagged commit. The workflow must run at the tagged commit, because the attestations name the commit that the workflow runs at. Every job runs in the `release` environment, which can require approval. The workflow:
 
-## Opt-in Linux service archive
+1. checks that the tag has the required form, that the run is a run of the `ci` workflow, that it was a push run on `main` that built the tagged commit, and that it passed;
+2. when all six signing variables are set in the repository (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `ARTIFACT_SIGNING_ENDPOINT`, `ARTIFACT_SIGNING_ACCOUNT` and `ARTIFACT_SIGNING_PROFILE`), signs the ten programs with Azure Artifact Signing, checks every signature and its timestamp, and packages them again. When only some of the six are set, the workflow fails and publishes nothing; when none is set, the release carries the programs that the CI run staged, unchanged;
+3. verifies every file that `SHA256SUMS` lists, the files inside the ZIP archives included, and that it lists exactly the released files;
+4. attests build provenance for every released file, `SHA256SUMS` included; and
+5. creates a draft release.
 
-The native x64 Linux CI artifact retains both dedicated separate-service
-binaries and their two-entry `SHA256SUMS`. The same artifact includes the
-`process-tree-guard` and `ptg` client entry points and a four-entry
-`SHA256SUMS.separate-service`. The packager reads the architecture from all four
-ELF executables and rejects mixed x64 and Arm64 inputs. The versioned tar.gz includes all four programs, the
-inactive `process-tree-guard.socket` and `process-tree-guard@.service` units,
-the `50-process-tree-guard-ref.rules.in` polkit template, the deployment guide,
-license, notice and a payload checksum manifest. Extracting the archive
-configures no policy and activates no service.
+A signed program does not have the hash of the program that the CI run tested. The release therefore also carries `signing-record.json`, which lists the Secure Hash Algorithm 256-bit (SHA-256) hash of each program before and after signing. The record is released beside `SHA256SUMS` and is not listed in it.
 
-## Publication privacy
+The release is a draft with placeholder notes. The maintainer writes the release notes from the changelog and publishes it.
 
-Keep SSH targets, private network addresses, personal account names, home-directory paths, and machine ownership details in local configuration. Do not commit raw transport commands, local connection files, or unreviewed execution archives. Publish only artifacts reviewed for these details. Preserve original evidence locally; label any redacted public copy and retain its relationship to the original hash. Use neutral environment descriptions for reproducibility.
+[↑ Back to Contents](#contents)
+
+## Opt-in Linux archives
+
+The native x64 Linux CI artifact retains both dedicated separate-service binaries and their two-entry `SHA256SUMS`. The same artifact includes the `process-tree-guard` and `ptg` client entry points and a four-entry `SHA256SUMS.separate-service`. The packager reads the architecture from all four ELF executables and rejects mixed x64 and Arm64 inputs. The versioned tar.gz includes all four programs, the inactive `process-tree-guard.socket` and `process-tree-guard@.service` units, the `50-process-tree-guard-ref.rules.in` polkit template, the deployment guide, license, notice and a payload checksum manifest. Extracting the archive configures no policy and activates no service. The artifact also carries the opt-in ordinary-library archive, built from the packaged source.
+
+[↑ Back to Contents](#contents)
+
+## Publication hygiene
+
+Keep Secure Shell targets, private network addresses, personal account names, home-directory paths and machine ownership details out of commits, issues and pull requests. Use neutral environment descriptions where a result depends on the environment.
+
+[↑ Back to Contents](#contents)

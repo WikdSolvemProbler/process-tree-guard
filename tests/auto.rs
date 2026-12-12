@@ -4,9 +4,9 @@
 #![cfg(windows)]
 
 //! Behaviour tests for automatic mode: the wrapper a host puts in front of every
-//! shell command (inventory U1 to U25), including the deadline role and the hook
+//! shell command (checks U1 to U25), including the deadline role and the hook
 //! role in both install layouts. Git Bash, Windows PowerShell and cmd are
-//! required. The parity table is in tests/PARITY.md.
+//! required.
 
 mod common;
 

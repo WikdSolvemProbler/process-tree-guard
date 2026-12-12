@@ -9,7 +9,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: The release you ran, for example 0.5.0.
+      description: The release you ran, for example 1.0.0. In PowerShell, (Get-Item (Get-Command process-tree-guard).Source).VersionInfo.ProductVersion prints it.
     validations:
       required: true
   - type: input
@@ -50,6 +50,7 @@ body:
         - Codex
         - Cursor
         - Antigravity
+        - Meta Muse Code
         - Continuous integration
         - Other
     validations:

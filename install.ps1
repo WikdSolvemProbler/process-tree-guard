@@ -9,7 +9,7 @@
 # 1. Reads the machine: 64-bit Windows on x86-64 runs the programs natively; Windows on Arm64
 #    runs the native aarch64 programs when the release has them and otherwise the x86-64
 #    programs when Windows supports x64 emulation; 32-bit Windows is refused.
-# 2. Downloads the latest release zip (or the version in $env:PTG_VERSION, for example 0.5.0)
+# 2. Downloads the latest release zip (or the version in $env:PTG_VERSION, for example 1.0.0)
 #    and checks the zip and every file in it against the release's SHA256SUMS. The build
 #    that was chosen is printed.
 # 3. Installs the documented install layout under %LOCALAPPDATA%\Programs\process-tree-guard:

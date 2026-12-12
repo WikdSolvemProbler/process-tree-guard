@@ -2,86 +2,92 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-This page guides the testing and benchmark proof for process-tree-guard. The suite is the evidence of the guard. A benchmark is a test. A result that a reader cannot read is evidence with no use.
+This page guides the testing and benchmark proof for process-tree-guard. The suites are the evidence of the guard. A benchmark is a test. A result that a reader cannot read is evidence with no use.
 
 ## Contents
 
-- [What the suite is](#what-the-suite-is)
+- [What the suites are](#what-the-suites-are)
 - [Build and run](#build-and-run)
-- [Read a campaign result](#read-a-campaign-result)
+- [Where the suites run](#where-the-suites-run)
+- [The benchmark tools](#the-benchmark-tools)
+- [Read a benchmark result](#read-a-benchmark-result)
 - [Counts](#counts)
-- [The resource_note vocabulary tie](#the-resource_note-vocabulary-tie)
 
-## What the suite is
+## What the suites are
 
-The suite holds in-tree Rust tests and one campaign suite. The in-tree tests cover the guard code in the tree. The campaign suite builds the four programs and runs a campaign against competitor programs as found. A competitor loss is a work order, not a footnote. The suite repairs a general defect and runs the campaign again after a loss.
+The suites hold in-tree Rust unit tests, four Rust integration targets, and one Python suite. The in-tree unit tests cover the guard code in the tree. The integration targets are `tests/guard.rs`, `tests/auto.rs`, `tests/battery.rs` and `tests/plugins_antigravity.rs`. They run the built programs against real process trees, automatic mode, the source and document audit battery, and the hook programs. The Python suite holds the test families for the scanner, the battery drivers, the benchmark slot logic, the output observation and the coverage families. [Tests](../tests/README.md) describes the layout.
+
+No test shows a prompt to the person who runs the suites. The manual check of the prompts, with a real password and a real request, stands in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 [↑ Back to Contents](#contents)
 
 ## Build and run
 
-Build the suite package on a Windows laptop with one command:
-
-```powershell
-.\build.ps1
-```
-
-Run the suite tests with one command from the tests folder:
+Run the Rust integration targets from the tree root with one command:
 
 ```
-python3 run_tests.py
+cargo test --release --locked --features testkit --test guard --test auto --test battery --test plugins_antigravity --no-fail-fast -- --test-threads=1
 ```
 
-Run the in-tree tests from the tree root with one command:
+Run the library unit tests with `cargo test --release --lib`.
+
+Run the Python suite from the tests folder:
 
 ```
-cargo test
+python run_tests.py --count-only
+python run_tests.py --tree-sha COMMIT_SHA
 ```
 
-Give every command a finite deadline. The suite commands carry deadlines of their own. The suite stands in [tests/](../tests/README.md). Run `build.ps1` and `run_tests.py` from that folder.
+A test that cannot run on its host is reported as skipped, never as passed. A full run writes one certificate for each test, and an index, into `certificates/`, which version control does not track. The families that drive the built programs need the programs in the folder named by `PTG_SUITE_BUILD`, or in `build/` beside `run_tests.py`, and they are skipped when the programs are absent.
+
+On a busy machine, `PROCESS_TREE_GUARD_TIMING=info` reports the timing bounds of the Rust tests instead of asserting them. Say so when you report a result. Give every command a finite deadline.
 
 [↑ Back to Contents](#contents)
 
-## Read a campaign result
+## Where the suites run
 
-A campaign result names each cell as measured, as a standing loss, or as not measured with a reason. A standing loss is a cell that the campaign counts as a loss until a repair closes it. Read the standing losses first. A complete campaign with standing losses is an honest result. A campaign that hides a loss is not a result at all.
+Continuous Integration (CI) runs the suites on every push to `main` and on every pull request. A release is published only from a commit on `main` whose CI run passed.
 
-The completeness accounting maps each branch of the failure tree to a named test. The accounting also maps each documentation claim to a named test. A branch with no test stands as a tier-labelled non-execution with a revival path.
+| Suite | Where it runs |
+|---|---|
+| Library unit tests | Windows x64 and Windows 11 Arm64, natively |
+| The four Rust integration targets, with the `testkit` feature and one test thread | Windows x64 and Windows 11 Arm64, natively |
+| Python suite, with one certificate for each test | Windows x64 |
+| Arm64 native checks (the test program is an Arm64 executable, six core guard cases, and the choice of the native Arm64 ZIP by the installer) | Windows 11 Arm64, natively |
+| Installer check: `install.ps1` and `uninstall.ps1` on the staged release assets, with a command run through the installed programs | Windows x64 |
+| Type and borrow check, debug and release, with warnings denied | A Linux host, for the x64, Arm64 and i686 Microsoft Visual C++ (MSVC) Windows targets and the x64 GNU Windows target |
+| Check with the declared minimum Rust version, 1.88 | A Linux host |
+| Opt-in Linux checks: the client tests, the refusals of its entry points before activation, and the build of the ordinary library and its consumers | A Linux x64 host |
+
+A check with the type-and-borrow tier proves no execution. [Platform Support](Platform-Support.md) defines each tier.
+
+[↑ Back to Contents](#contents)
+
+## The benchmark tools
+
+The benchmark tools stand in [tests/benchmark/](../tests/benchmark/README.md), and their evaluation contract stands in [SPEC_Benchmark.md](../SPEC_Benchmark.md). They write their output to a folder that the command line names, never into the repository.
+
+| Tool | Job |
+|---|---|
+| `windows_release_speed.py` | Runs one ordered session of the short-command relay comparison, and replays a saved session with `--replay DIRECTORY`. |
+| `windows_release_battery.py` | Runs the full set of sessions on one machine and writes its review record. |
+| `windows_data_room.py` | Assembles the review record for a set of sessions, replaying each from its rows. |
+| `windows_relay_job.py`, `windows_relay_phases.py` | Observe and analyze the phases of one relay slot. |
+
+Collection runs under `tests/campaign/windows_slot_job.py --run SECONDS`, so that an independent Windows Job deadline contains the driver. The rival release archives and executables stand pinned by Secure Hash Algorithm 256 (SHA-256) hash in `windows-release-inputs.json`.
+
+[↑ Back to Contents](#contents)
+
+## Read a benchmark result
+
+A session compares the guard with pinned rival releases on one short command, in randomized order, and reports each difference between the guard and a rival for the median and for the 95th percentile, with a simultaneous 95 percent interval. A saved session can be replayed without processes from its rows, so a reader can check each reported figure. Speed is stated as a distance above a floor, the time that two minimal tools agree on under one harness on one machine; [Measurement](Measurement.md) states the method and the counted cost of each path. A count settles what a path costs in native calls. It does not settle a wall-clock result.
+
+[FINAL SET: figures and link]
 
 [↑ Back to Contents](#contents)
 
 ## Counts
 
-Results of the release test run for 0.5.0, Wednesday, 04NOV2026. The logs are attached to the v0.5.0 release.
-
-| Run | Where | Result |
-|---|---|---|
-| In-tree tests, `cargo test --release --no-fail-fast` | Windows 11, x86-64, Microsoft Visual C++ (MSVC) toolchain | 437 tests: 433 passed, 4 failed, 0 ignored |
-| Library unit tests | same run | 264 of 264 passed |
-| Automatic mode tests (`tests/auto.rs`) | same run | 21 of 21 passed |
-| Hook program tests (`tests/plugins_antigravity.rs`) | same run | 21 of 21 passed |
-| Battery (`tests/battery.rs`) | same run | 49 of 49 passed |
-| Guard tests (`tests/guard.rs`) | same run | 78 of 82 passed |
-| Harness logic, `python3 tests/run_tests.py` | Ubuntu 24.04, aarch64 | 647 tests: 592 passed, 54 skipped, 1 failed (a timing gate defined for a sampler-verified quiet host; it varies on a virtual machine) |
-| Type and borrow check, debug and release, zero warnings | Linux aarch64 and macOS arm64 hosts | x86-64, aarch64 and i686 Windows MSVC, and x86-64 Windows GNU: all pass |
-| Check with the declared minimum Rust, 1.88 | Linux aarch64 host | passes |
-
-Open at this version, each a test that needs redesign rather than a product change: G62, G72, G80 and G83 suspend the guard through a new handle to it, which the guard denies by design (see [SECURITY.md](../SECURITY.md)); they can pass only for an elevated caller. One library test, `engine::tests::deep_owner_expiry_after_existing_timer_preserves_native_last_error`, is timing dependent: it failed in one of three full runs on the final tree, when the whole suite ran in parallel, and passed in five of five runs on its own.
-
-The benchmark campaign did not complete for this version: run-20261104T230944Z-s20261029 recorded 922 of 1,940 slots and was stopped. It is not a speed result, and this release makes no speed claim.
-
-The counts for this version come from the release test run on Windows. The full record stands in the suite accounting at [tests/COMPLETENESS.md](../tests/COMPLETENESS.md).
-
-The final accounting states run, skipped, and failed counts in one line. No count in this set counts one test twice across two harnesses. A count from the harness logic on Linux is a harness fact, not a Windows backend fact.
-
-[↑ Back to Contents](#contents)
-
-## The resource_note vocabulary tie
-
-The named open item stands here in its permanent home. Name: resource_note vocabulary tie, converse completeness unproven. The property is this: no code path in the suite writes a `resource_note` value outside the approved vocabulary. The covered set stands in the suite accounting. The escape classes stand in a list. The classes are call-spelled writes and a cross-module helper write. The classes are a dict-merge rebind under a variable key. The classes are indirection that hides the executing callable. Indirection covers helper pass-throughs, alias chains, inheritance, and `__code__` replacement.
-
-Two closure criteria stand. Give a completeness argument that survives adversarial review. Or restructure the write sites so that the property holds by construction, in the choke-point form.
-
-This item is about the bookkeeping of the suite itself. It does not change the guard, the method of measurement, or any measured result. The item stands as carried, not closed.
+The Python suite holds 179 tests, each counted once. `python run_tests.py --count-only` prints that census, and a full run reports each test as passed, failed or skipped. No count in this set counts one test twice across two harnesses. The Rust suites state their own counts in the log of each CI run. A count from a Linux host is a harness fact, not a Windows backend fact.
 
 [↑ Back to Contents](#contents)

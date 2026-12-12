@@ -3,7 +3,7 @@
 
 #![cfg(windows)]
 
-//! Behaviour tests for the process guard binary (inventory G1 to G104).
+//! Behaviour tests for the process guard binary (checks G1 to G104).
 //!
 //! They run the built guard, or the one named by PROCESS_TREE_GUARD_EXE (the earlier
 //! name PROCESS_GUARD_EXE also works), through timeouts, descendant cleanup,
@@ -11,9 +11,8 @@
 //! quoting, and under both of its program names. They also run the deadline role
 //! in both install layouts, check the version resource of each program, check
 //! that the programs under test are the files cargo recorded for this run, check
-//! that the shell the guard chooses is found as in the earlier version, end the tree of the deadline
-//! role when its owner exits, and run the library's calls and its owner rule. The helper executable stands in for every child. The
-//! parity table is in tests/PARITY.md.
+//! that the shell the guard chooses is found by the documented search order, end the tree of the deadline
+//! role when its owner exits, and run the library's calls and its owner rule. The helper executable stands in for every child.
 
 mod common;
 #[path = "support/shared_process_behavior.rs"]
@@ -489,7 +488,7 @@ fn g41_programs_under_test_come_from_cargo_and_no_test_names_the_build_folder() 
 // ------------------------------------------------- the shell host (G42)
 
 #[test]
-fn g42_the_shell_host_is_found_as_in_1x_by_the_path_search() {
+fn g42_the_shell_host_is_found_by_the_path_search() {
     let mut checks = Checks::new("shell hosts");
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
     let system = format!("{}\\System32", root);
@@ -520,9 +519,9 @@ fn g42_the_shell_host_is_found_as_in_1x_by_the_path_search() {
     let result = shell_in(&dir, "powershell", "Write-Output 'guard-ok'", &Env { path: Some(&only(host.path())), ..Env::default() });
     checks.check("G42", "powershell with an absolute PATH folder that holds pwsh.exe: that pwsh.exe is the host", result.code == 97, shown(&result));
     let result = shell_in(&dir, "powershell", "Write-Output 'guard-ok'", &Env { path: Some(&only(shim.path())), ..Env::default() });
-    checks.check("G42", "powershell with a PATH folder that holds powershell.exe and no pwsh.exe reachable: that powershell.exe is the host (as in the earlier version)", result.code == 97, shown(&result));
+    checks.check("G42", "powershell with a PATH folder that holds powershell.exe and no pwsh.exe reachable: that powershell.exe is the host", result.code == 97, shown(&result));
     let result = shell_in(&dir, "cmd", "echo guard-ok", &Env { path: Some(&only(shim.path())), comspec: Some(None), ..Env::default() });
-    checks.check("G42", "cmd without COMSPEC and with a PATH folder that holds cmd.exe: that cmd.exe is the host (as in the earlier version)", result.code == 97, shown(&result));
+    checks.check("G42", "cmd without COMSPEC and with a PATH folder that holds cmd.exe: that cmd.exe is the host", result.code == 97, shown(&result));
     let result = shell_in(&dir, "cmd", "echo guard-ok", &Env { path: Some(&system_only), comspec: Some(Some(&shim_path)), ..Env::default() });
     checks.check("G42", "cmd with COMSPEC set to a path: that program is the host", result.code == 97, shown(&result));
 
@@ -533,9 +532,9 @@ fn g42_the_shell_host_is_found_as_in_1x_by_the_path_search() {
         std::fs::copy(testkit(), planted.join(name)).expect("plant a decoy");
     }
     let result = shell_in(&planted, "powershell", "Write-Output 'guard-ok'", &Env { path: Some(&system_only), ..Env::default() });
-    checks.check("G42", "powershell with pwsh.exe in the current folder: that pwsh.exe is the host (as in the earlier version)", result.code == 97, shown(&result));
+    checks.check("G42", "powershell with pwsh.exe in the current folder: that pwsh.exe is the host", result.code == 97, shown(&result));
     let result = shell_in(&planted, "cmd", "echo guard-ok", &Env { path: Some(&system_only), comspec: Some(None), ..Env::default() });
-    checks.check("G42", "cmd without COMSPEC and with cmd.exe in the current folder: that cmd.exe is the host (as in the earlier version)", result.code == 97, shown(&result));
+    checks.check("G42", "cmd without COMSPEC and with cmd.exe in the current folder: that cmd.exe is the host", result.code == 97, shown(&result));
     let result = shell_in(&planted, "powershell", "Write-Output 'guard-ok'", &Env { path: Some(&system_only), no_default_current_folder: true, ..Env::default() });
     checks.check("G42", "powershell with pwsh.exe in the current folder and NoDefaultCurrentDirectoryInExePath set: the real shell runs", real(&result), shown(&result));
     let result = shell_in(&planted, "cmd", "echo guard-ok", &Env { path: Some(&system_only), comspec: Some(None), no_default_current_folder: true, ..Env::default() });
@@ -1178,8 +1177,8 @@ fn g59_extension_arguments_are_checked_before_anything_runs() {
     let after = guarded("5", &[testkit(), "args-json", "--extendable", "--max-extension"]);
     checks.check("G59", "an option after the command is the command's own argument", after.code == 0 && after.out().contains("[\"--extendable\",\"--max-extension\"]"), shown(&after));
     // A variable that does not name a live channel names no run that encloses the process: a name that is not a channel's
-    // (never opened), and the name of a channel that is gone. A guard keeps its own fixed deadline, as it did before
-    // extendable runs, and no value of an environment variable can stop it from running its command; `extend` has no run
+    // (never opened), and the name of a channel that is gone. A guard keeps its own fixed deadline,
+    // and no value of an environment variable can stop it from running its command; `extend` has no run
     // to ask and says so; the contain role never runs without one.
     let gone = format!("\\\\.\\pipe\\process-tree-guard-{}", "0".repeat(32));
     for value in ["C:\\Windows\\win.ini", "x", gone.as_str()] {
@@ -3057,7 +3056,7 @@ fn g96_no_program_imports_the_libraries_of_the_prompt_so_a_run_under_the_cap_doe
     }
     // The declarations that would import them are not in the source.
     let sys = include_str!("../src/sys/windows.rs").replace("\r\n", "\n");
-    checks.check("G96", "src/sys.rs links none of the six libraries and loads them from the system folder, and declares no static import of LogonUserW, LookupAccountNameW, CredUnprotectW or WTSQuerySessionInformationW",
+    checks.check("G96", "src/sys/windows.rs links none of the six libraries and loads them from the system folder, and declares no static import of LogonUserW, LookupAccountNameW, CredUnprotectW or WTSQuerySessionInformationW",
         ["credui", "user32", "ole32", "secur32", "combase", "wtsapi32"].iter().all(|library| !sys.contains(&format!("link(name = \"{}\")", library))) && sys.contains("LOAD_LIBRARY_SEARCH_SYSTEM32")
             && ["LogonUserW", "LookupAccountNameW", "CredUnprotectW", "WTSQuerySessionInformationW", "OpenInputDesktop"].iter().all(|function| !sys.contains(&format!("pub fn {}", function)))
             && ["combase.dll", "wtsapi32.dll"].iter().all(|library| sys.contains(&format!("library(\"{}\")", library))), "");
@@ -3066,7 +3065,7 @@ fn g96_no_program_imports_the_libraries_of_the_prompt_so_a_run_under_the_cap_doe
     let loader = function_text(&sys, "fn library(");
     let sources = [include_str!("../src/auth.rs"), include_str!("../src/base64.rs"), include_str!("../src/cli.rs"), include_str!("../src/engine.rs"),
         include_str!("../src/extend.rs"), include_str!("../src/hook.rs"), include_str!("../src/lib.rs"), include_str!("../src/main.rs"), include_str!("../src/sys/windows.rs")];
-    checks.check("G96", "src/sys.rs: the one function `library` loads every library of the prompts, with the one call of LoadLibraryExW (its declaration is the other mention), which passes LOAD_LIBRARY_SEARCH_SYSTEM32; \
+    checks.check("G96", "src/sys/windows.rs: the one function `library` loads every library of the prompts, with the one call of LoadLibraryExW (its declaration is the other mention), which passes LOAD_LIBRARY_SEARCH_SYSTEM32; \
         no other loader is named in the library crate",
         loader.contains("LoadLibraryExW(name.as_ptr(), std::ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32)") && sources.iter().map(|source| source.matches("LoadLibraryExW").count()).sum::<usize>() == 2
             && sources.iter().all(|source| ["LoadLibraryW", "LoadLibraryA", "LoadLibraryExA", "LoadPackagedLibrary"].iter().all(|name| !source.contains(name))), "");

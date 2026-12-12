@@ -16,8 +16,8 @@ kill-path family uses; in logic exercises, the stub tree, which also
 records the child's own PID). Each kill slot gets its own marker
 file: the configuration names it with the {marker} placeholder and
 {self} for the child program's own path. The observation record
-carries the tree's identity — marker path, child PID where the
-workload records it, grandchild PID, and the arm's PID — and the
+carries the tree's identity, marker path, child PID where the
+workload records it, grandchild PID, and the arm's PID, and the
 survivor check is the shipped probe (probe.py) invoked with the
 recorded tree PIDs (the child PID where the workload
 records it, and the grandchild PID), per slot, before the slot's
@@ -32,14 +32,14 @@ kill slots must produce the arm's documented timeout code. A
 mismatch is classified "exit-mismatch", distinctly from
 infrastructure failure, and is excluded from every median.
 
-Output observation (profile dimension (1)'s output component):
-the fast child is an output workload — it emits a known stdout
+Output observation:
+the fast child is an output workload, it emits a known stdout
 line and a known stderr line (the shipped child is testkit
 "relay": the runner feeds it the configured stdin text on a
 regular file, and relay copies that text plus one newline to
 stdout and writes its fixed "error-stream" line to stderr; the
 stub child of the same name has the identical shape). Every
-fast-path slot — product arms and both floor arms, every kind —
+fast-path slot, product arms and both floor arms, every kind,
 runs with its stdout and stderr redirected to per-slot regular
 files, never to the null device and never to pipes (a pipe the
 harness drains late could block a writing child and distort the
@@ -48,20 +48,20 @@ regular file holding the child spec's configured stdin text
 (the null device when the spec names none). After the arm
 exits, still inside the slot's elapsed time, the harness reads
 the two files back and records, per stream, the emitted bytes'
-SHA-256 and length and — when the child spec in the
+SHA-256 and length and, when the child spec in the
 configuration names the expected bytes for that stream
 ("expected_stdout" / "expected_stderr", configuration data
-identical for every arm) — the match verdict. A fast slot whose
+identical for every arm), the match verdict. A fast slot whose
 exit code matches but whose output does not is classified
 "output-mismatch", distinctly from exit-mismatch and from
 infrastructure failure, and is excluded from every median.
 Kill-path slots carry no output observation (their output
 fields stay null and their streams stay on the null device):
 the kill child's observable product is the tree it leaves
-behind — the PID marker the survivor probe judges — not a byte
+behind, the PID marker the survivor probe judges, not a byte
 stream, and no arm is compared on bytes it wrote while being
-killed; dimension (1)'s kill component is kill-path
-correctness, and its output component is observed on the fast
+killed; the kill component is judged as kill-path
+correctness, and output is observed on the fast
 path, where output passthrough is the arm's ordinary work.
 
 Every slot runs under a finite deadline. A slot that exceeds its
@@ -71,7 +71,7 @@ bounded kill of the arm process (the harness makes no tree claim for
 itself; survivor state is exactly what the cleanup check records).
 A deadline-killed slot stays infrastructure failure whatever the
 cleanup check answers: survival may be recorded in the record and
-its detail, but it must not reclassify the slot — the arm never
+its detail, but it must not reclassify the slot, the arm never
 returned, so its slot is not descendant-survived evidence about
 anybody's kill path. The survivor-before-exit-code precedence
 applies only to arms that returned inside the deadline: a
@@ -87,28 +87,28 @@ DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP on Windows. On any other
 platform the context is recorded but not applied, and the run is a
 logic exercise, not a measurement (the report says so).
 
-Malformed-input slots (profile dimension (6), round-26 F1): a
+Malformed-input slots: a
 malformed slot presents one named shape (plan.MALFORMED_SHAPES) to
-the arm through the arm's own fast-path template — the timeout
+the arm through the arm's own fast-path template, the timeout
 spelled as raw text where the shape is a timeout, the child
 program or its arguments replaced where the shape is a command
 shape (see malformed_argv). The arm's exit code IS the
-observation, with one designated-only exception (round-31 F2):
+observation, with one designated-only exception:
 for the designated arm, the shapes its own contract pins carry
-a pinned expected code (plan.malformed_expected_exit — the
+a pinned expected code (plan.malformed_expected_exit, the
 documented refusal, 125), and a designated slot answering a
 pinned shape with any other code is classified "exit-mismatch"
 by the ordinary expected-exit rule below, exactly as on the
 fast and kill paths. The shape read here is the SLOT's own
-variant — the plan identity the slot was built from — and
+variant, the plan identity the slot was built from, and
 the rule binds warmup and measured slots alike; the report
 checker applies the same expectation through the one shared
-formulation (plan.malformed_pin_violation, round-32 F2) to
+formulation (plan.malformed_pin_violation) to
 records of both kinds, reading the shape from the record's
-slot identity, never from a record's carried variant label. Every other malformed slot — every
-competitor slot, and the designated arm's unpinned shape —
+slot identity, never from a record's carried variant label. Every other malformed slot, every
+competitor slot, and the designated arm's unpinned shape,
 carries no expected code, and a slot whose arm spawned and
-returned inside the deadline is classified "ok" — presented,
+returned inside the deadline is classified "ok", presented,
 and answered with the recorded code. A shape
 the harness itself cannot present on this platform (a lone
 surrogate argument the platform's exec encoding refuses) is an
@@ -116,7 +116,7 @@ infrastructure failure naming that limit, never a pass and never
 an arm verdict; on Windows, whose process creation is wide-text,
 the shape presents as written.
 
-Scaling slots (profile dimension (4), round-26 F4): a scaling
+Scaling slots: a scaling
 slot is a kill slot whose child builds a tree of the slot's named
 width or depth (plan.SCALE_VARIANTS) through the configured scale
 children (the testkit "wide" / "deep" shapes on Windows; the stub
@@ -124,26 +124,26 @@ equivalents at logic tier). Its marker is a directory the child
 publishes its tree's PIDs into; the survivor probe judges every
 published PID exactly as on the kill path, and the classification
 rules are the kill path's. The published count is held to the
-variant (round-27 F1): a wide-N record must publish exactly N
+variant: a wide-N record must publish exactly N
 descendant PIDs and a deep-D record exactly D (the chain starts
 at level 1, the in-tree convention of plan.py's derivation, so
 deep-D has D levels each publishing its PID); a slot whose tree
-published fewer — the arm's fixed timeout truncating a
-sequential build is the standing case — is an infrastructure
+published fewer, the arm's fixed timeout truncating a
+sequential build is the standing case, is an infrastructure
 failure, never "ok", at every count below the variant's, not
 only at zero.
 
-Resource instrumentation (profile dimension (3), round-26 F3):
-every record carries the arm process's own resource counters —
+Resource instrumentation:
+every record carries the arm process's own resource counters:
 "cpu_ms" (the arm's user + system CPU time) and
-"peak_working_set_bytes" (its peak resident/working set) — read
+"peak_working_set_bytes" (its peak resident/working set), read
 from the platform's per-process accounting at slot close: on
 POSIX, the rusage of the wait4 reap that ends the slot (exact for
 that child; ru_maxrss is KiB on Linux, bytes on macOS); on
 Windows, GetProcessTimes and GetProcessMemoryInfo on the arm's
 process handle after its wait. A field the platform cannot
 honestly supply for a slot is null and "resource_note" names why
-— absent-with-reason, never silently zero. The floor arms are
+absent-with-reason, never silently zero. The floor arms are
 processes too and carry the same fields.
 """
 
@@ -179,92 +179,64 @@ PROBE_DEADLINE_S = 10.0         # finite deadline for one probe call
 
 def _materialized_args(spec):
     """The child spec's args as a fresh list, materialized
-    ONCE (round-41 F4): a value stated as a one-shot iterator
-    (a generator above all) is read to a list here, so every
-    later read of the shared configuration object — this
-    module's other constructions and the checker's budget
-    derivation alike (cmd_run shares one configuration
-    object between the runner and the checker) — sees the
-    same full vector, never an exhausted iterator.
-    Round-42 F3/F4: the materialization never requires a
-    mutable mapping and is confined to the values that
-    need it — a one-shot iterator's list is carried by
-    arms' identity cache (and written back into the spec
-    only where the spec accepts the assignment; a refusal
-    — a MappingProxyType spec, a frozen dict — is
-    absorbed, never raised, and the cache serves every
-    later read identically, exactly as the as-found
-    construction read such a spec without raising), while
-    a re-iterable non-list value (a string, a dict, a
-    tuple) is read through a local list() and never
-    rewritten in the caller's spec. A value already stated
-    as a list is copied, as before, with no write-back.
-    Round-43 F3/F4: the read goes through arms'
-    materialized_child_args — the one shared read every
-    consumer of the spec uses (this construction, the
-    checker's derivation, the pricing probes) — and the
-    confinement's test is one-shot-ness of the value
-    (is_one_shot_value), not iterator identity: a one-shot
-    iterable, or a list subclass carrying a one-shot
-    payload, is materialized once on the same terms as a
-    generator, while a provably re-iterable value (a
-    plain list included) is copied locally and never
-    rewritten in the caller's spec.
-    Round-44 F4: the shared read and the write-back are
-    confined to a value PROVEN one-shot
-    (is_proven_one_shot_value — an iterator in fact, or
-    successive iter() calls handing back the same
-    iterator). A merely unprovable value (the
-    conservative third disjunct of is_one_shot_value) is
-    copied through a local list() exactly as a provably
-    re-iterable value is: it may be genuinely re-iterable
-    over a live backing, and a local read sees that
-    backing as its owner states it at this moment,
-    neither freezing it by write-back nor serving it a
-    cached snapshot.
-    Round-45 F5: that local-read split is abolished —
-    it made this construction read a different value
-    than the derivation's cached read of the same
-    object (an owner's append visible here and frozen
-    there; a per-call payload alternating here against
-    a fixed budget there), so the budget was no longer
-    a function of the construction. Now EVERY value is
-    read through the one shared read
+    ONCE: a value stated as a one-shot iterator (a generator
+    above all) is read to a list here, so every later read of
+    the shared configuration object (this module's other
+    constructions and the checker's budget derivation alike;
+    cmd_run shares one configuration object between the runner
+    and the checker) sees the same full vector, never an
+    exhausted iterator. The materialization never requires a
+    mutable mapping and is confined to the values that need
+    it: a one-shot iterator's list is carried by arms'
+    identity cache (and written back into the spec only where
+    the spec accepts the assignment; a refusal, as from a
+    MappingProxyType spec or a frozen dict, is absorbed, never
+    raised, and the cache serves every later read
+    identically), while a re-iterable non-list value (a
+    string, a dict, a tuple) is read through a local list()
+    and never rewritten in the caller's spec. A value already
+    stated as a list is copied, with no write-back.
+
+    The read goes through arms' materialized_child_args, the
+    one shared read every consumer of the spec uses (this
+    construction, the checker's derivation, the pricing
+    probes), so the budget is a function of the construction.
+    EVERY value is read through the one shared read
     (arms.materialized_child_args_proven): a provably
-    re-iterable value is read live by that read itself,
-    on every consumer alike, and any other value —
-    proven or merely unprovable — is served the first
-    materialization the identity cache holds, the same
-    tokens the derivation prices and the pricing probes
-    read, in any reader order. Round-45 F3/F4: the
-    write-back below fires only on the proven
-    classification the shared read derives from its
-    own materialization (the repaired breadth: a
-    traversal that cannot restart by construction) —
-    a merely unprovable value, and a restarting
-    iterator, are served the shared read and never
-    rewritten in the caller's spec. Round-49 F4: the
-    write-back is gated ALSO on no candidate pending
-    on the slot (arms.materialized_candidate_pending):
-    this construction may itself BE the ambiguous
-    read, and while a deferred candidate pends the
-    interim value is unproven for write-back purposes
-    — the interim candidate is never planted into the
-    caller's spec, so the consumer-first sequence and
-    the materialized-only sequence over the same spec
-    reach the same settlement, and no write destroys
-    the traversal-persistence evidence a following
-    settlement reads. Round-50 F2: the gate is judged
-    on the state the consumer's read found, not the
-    state it left — the no-pending consultation is
-    taken BEFORE this construction's own read as well
-    as after it, so a construction whose read SETTLES
-    a candidate (its read found the candidate pending)
-    writes nothing back in its own call, and one whose
-    read creates a candidate writes nothing either: a
-    settling read plants nothing, and the
-    consumer-first and materialized-only sequences
-    over the same factory reach the same settlement
+    re-iterable value is read live by that read itself, on
+    every consumer alike, and any other value, proven or
+    merely unprovable, is served the first materialization
+    the identity cache holds, the same tokens the derivation
+    prices and the pricing probes read, in any reader order.
+    The confinement's test is one-shot-ness of the value
+    (is_one_shot_value), not iterator identity: a one-shot
+    iterable, or a list subclass carrying a one-shot payload,
+    is materialized once on the same terms as a generator.
+
+    The write-back below fires only on the proven
+    classification the shared read derives from its own
+    materialization (a traversal that cannot restart by
+    construction, see is_proven_one_shot_value): a merely
+    unprovable value, and a restarting iterator, are served
+    the shared read and never rewritten in the caller's spec.
+    The write-back is gated ALSO on no candidate pending on
+    the slot (arms.materialized_candidate_pending): this
+    construction may itself BE the ambiguous read, and while
+    a deferred candidate pends the interim value is unproven
+    for write-back purposes, so the interim candidate is never
+    planted into the caller's spec, the consumer-first and
+    materialized-only sequences over the same spec reach the
+    same settlement, and no write destroys the
+    traversal-persistence evidence a following settlement
+    reads. The gate is judged on the state the consumer's
+    read found, not the state it left: the no-pending
+    consultation is taken BEFORE this construction's own read
+    as well as after it, so a construction whose read SETTLES
+    a candidate (its read found the candidate pending) writes
+    nothing back in its own call, and one whose read creates a
+    candidate writes nothing either. A settling read plants
+    nothing, and the consumer-first and materialized-only
+    sequences over the same factory reach the same settlement
     and serve the owner's replacement identically."""
     candidate_at_read_start = \
         materialized_candidate_pending(spec)
@@ -329,7 +301,7 @@ def _observe_output(record, spec, out_path, err_path):
     per stream, the emitted bytes' SHA-256 and length, and the
     match verdict when the child spec names the expected bytes
     for that stream (no expectation named: the digest is recorded
-    and the verdict stays null — observed bytes, no judgement)."""
+    and the verdict stays null, observed bytes, no judgement)."""
     for stream, path, key in (
             ("stdout", out_path, "expected_stdout"),
             ("stderr", err_path, "expected_stderr")):
@@ -354,9 +326,9 @@ NON_UNICODE_ARGUMENT = "\ud800ptg-non-unicode"
 
 def malformed_argv(slot, config):
     """The argv presenting one malformed shape to one arm, built
-    through the arm's own fast-path template (the reviewer's
-    executed proof: the shapes go through the template fields —
-    timeout text, child, child_args — on every arm)."""
+    through the arm's own fast-path template: the shapes go through
+    the template fields (timeout text, child, child_args) on every
+    arm."""
     exe = arm_executable(slot.arm, config)
     spec = config["children"]["fast"]
     program = spec["program"]
@@ -392,7 +364,7 @@ def scale_child_for(slot, config, marker_dir):
     PID file inside the marker directory, {dir} the marker
     directory itself, {sleep_s} and {self} as on the kill path).
     Returns None when the configuration names no scale child for
-    the variant — the slot then records an infrastructure failure
+    the variant, the slot then records an infrastructure failure
     (the shape was not presented), never a crash."""
     import plan as plan_mod
     variants = {name: (w, d) for name, w, d in plan_mod.SCALE_VARIANTS}
@@ -448,7 +420,7 @@ def _windows_resource_fields(proc, original_times=None, *, original_wait=False):
     """(cpu_ms, peak_bytes, note) from a Windows arm handle after
     its wait: GetProcessTimes for CPU, GetProcessMemoryInfo for
     the peak working set. Any failure yields nulls with the
-    reason named — absent-with-reason, never a fabricated zero.
+    reason named, absent-with-reason, never a fabricated zero.
     An opt-in original_times record exports relative times after the original wait.
     """
     if original_times is not None:
@@ -513,7 +485,7 @@ def _windows_resource_fields(proc, original_times=None, *, original_wait=False):
 def floor_spawn_for(config):
     """The second floor arm's minimal program: a distinct
     exit-at-once program with the same outer-lifetime shape as the
-    fast child's. Falls back to the fast child itself — still a real
+    fast child's. Falls back to the fast child itself, still a real
     process spawn, never an empty in-process measurement."""
     spec = config["children"].get("floor_spawn") or config["children"]["fast"]
     return spec["program"], _materialized_args(spec)
@@ -541,7 +513,7 @@ def _read_pid(path):
 def _checker_configured(config):
     """True when the configuration states a survivor
     checker with at least one token, judged on the
-    materialized tokens (round-44 F2): a payload-carrying
+    materialized tokens: a payload-carrying
     list subclass's empty list storage is not "no
     checker", here or at the probe itself."""
     checker = config.get("survivor_checker")
@@ -567,10 +539,10 @@ def descendants_alive(config, descendant_pids, *, record=None):
         # check did not run (None, an infrastructure failure by
         # design), never a crash out of the probe invocation.
         return None
-    # Round-44 F2: the checker's tokens are read ONCE,
+    # The checker's tokens are read ONCE,
     # through the shared materialization, and the
     # emptiness judgement is taken on the materialized
-    # tokens — a raw any() validation pass over a
+    # tokens, a raw any() validation pass over a
     # payload-carrying list subclass drained it (and its
     # empty list storage read as unconfigured), and the
     # command was then built from the empty remainder.
@@ -807,7 +779,7 @@ def _run_slot(slot, config, job, event_dir, *, retention=None):
             # UnicodeEncodeError is the presentation limit of a
             # non-Unicode shape on a platform whose exec encoding
             # refuses a lone surrogate: the harness could not
-            # present the shape here (on Windows it presents) —
+            # present the shape here (on Windows it presents):
             # an infrastructure failure naming that limit, never
             # an arm verdict.
             record["outcome"] = "infra-failure"
@@ -890,7 +862,7 @@ def _run_slot(slot, config, job, event_dir, *, retention=None):
             _observe_output(record, output_spec_for(slot, config),
                             out_path, err_path)
         if slot.path == "kill":
-            # Identity first, then the probe — both inside the slot's
+            # Identity first, then the probe, both inside the slot's
             # elapsed time, which closes only after this check.
             record["child_pid"] = _read_pid(marker + ".child") if marker else None
             record["grandchild_pid"] = _read_pid(marker) if marker else None
@@ -900,7 +872,7 @@ def _run_slot(slot, config, job, event_dir, *, retention=None):
             _record_survivor_check(record, config, targets, timed_out)
         if slot.path == "scale":
             # The scale child's tree identity: every PID the child
-            # published into the marker directory — the wide
+            # published into the marker directory, the wide
             # child's ids file (its N children) plus its own
             # child.pid, the deep child's per-level files (levels
             # 1 through D, the in-tree convention: every level's
@@ -939,21 +911,20 @@ def _run_slot(slot, config, job, event_dir, *, retention=None):
             _record_survivor_check(record, config, targets, timed_out)
             if record["survivor"] is False \
                     and record["outcome"] is None:
-                # The published count is held to the variant
-                # (round-27 F1): the arm killed the scale child
+                # The published count is held to the variant:
+                # the arm killed the scale child
                 # before it published the whole tree it was
-                # building — at zero published PIDs or at any
+                # building, at zero published PIDs or at any
                 # count below the variant's, the named tree was
                 # never presented in full, so its teardown is
-                # unverified — the kill path's rule (no recorded
+                # unverified, the kill path's rule (no recorded
                 # identity: infrastructure failure, never "ok")
                 # applied to the scale path at every short count.
                 import plan as plan_mod
                 expected_count = plan_mod.expected_descendants(
                     slot.variant)
-                # THE scale count rule (round-27 F1; round-28 F2;
-                # round-29 F4; round-30 F1: ONE PREDICATE IN BOTH
-                # PLACES) — plan.scale_count_matches, the same
+                # THE scale count rule (ONE PREDICATE IN BOTH
+                # PLACES): plan.scale_count_matches, the same
                 # function the report checker's count hold calls,
                 # so this classification and the checker agree by
                 # construction, by the same numbers: the published
@@ -972,7 +943,7 @@ def _run_slot(slot, config, job, event_dir, *, retention=None):
                 # root offered as a descendant, or an excluded
                 # root published BESIDE the full tree (length
                 # owed+1) presented a tree other than the named
-                # tree — never "ok" here, and named by the
+                # tree, never "ok" here, and named by the
                 # checker on the record written here.
                 if expected_count is not None \
                         and not plan_mod.scale_count_matches(
@@ -992,7 +963,7 @@ def _run_slot(slot, config, job, event_dir, *, retention=None):
                         f"exclusion, the record carries "
                         f"{len(record['descendant_pids'])} "
                         f"published PID(s), {published} of them "
-                        f"distinct — survival unverified for the "
+                        f"distinct; survival unverified for the "
                         f"unpublished remainder")
         if record["outcome"] is None:
             expected = expected_exit(

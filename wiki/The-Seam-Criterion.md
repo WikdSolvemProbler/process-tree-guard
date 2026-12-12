@@ -9,12 +9,9 @@ This page states the seam criterion of process-tree-guard in full. The criterion
 - [The first principle](#the-first-principle)
 - [Terms](#terms)
 - [Mint and census](#mint-and-census)
-- [The pure set and the pinned exception](#the-pure-set-and-the-pinned-exception)
+- [The pure set](#the-pure-set)
 - [The two anchors](#the-two-anchors)
-- [Payload steps and the ring](#payload-steps-and-the-ring)
-- [Recorded limits](#recorded-limits)
-- [What the shipped gate holds and does not hold](#what-the-shipped-gate-holds-and-does-not-hold)
-- [Judged pairs and census results](#judged-pairs-and-census-results)
+- [What a reader can check, and what the repository does not check](#what-a-reader-can-check-and-what-the-repository-does-not-check)
 
 ## The first principle
 
@@ -24,7 +21,7 @@ A platform mechanism is a capability that only one operating system provides. St
 
 ## Terms
 
-A declaration is a name that the platform module states for a platform mechanism or its data. Declarations state. Declarations do not decide. `sys` is the one folder that holds the backends. A backend module is the one module that holds the declarations of one operating system.
+A declaration is a name that the platform module states for a platform mechanism or its data. Declarations state. Declarations do not decide. `sys` is the one folder that holds the backends. A backend module is the one module that holds the declarations of one operating system. For Windows it is `src/sys/windows.rs`, with the logic files `src/sys/windows/rng.rs` and `src/sys/windows/encoding.rs` beside it.
 
 Reach is a fact about code. A file reaches a platform mechanism when its code uses a declaration. A file also reaches a platform mechanism in one more case. Its code uses a thing. That thing itself uses a declaration in one step. A file that talks about a mechanism does not reach that mechanism by talk alone.
 
@@ -38,13 +35,30 @@ The mint is the closed set of names from which reach is judged. The mint holds t
 
 The census is the counting that tests reach. For each production file, the census counts the ways the code of that file can reach a platform mechanism. The channels stand in a list. One channel is a backend reference. One channel is a wrapper use or a wrapper-type naming. One channel is a derived name. One channel is a platform or architecture path in the standard library. One channel is an external declaration of the file itself. One channel is a refusal for a channel that no counting can see.
 
+The complete computation of the census is not part of this repository. The [Dependency Graph](Dependency-Graph.md) carries one of its counts, the direct platform calls of each file, and the sections below state what a reader can check from the repository.
+
 [↑ Back to Contents](#contents)
 
-## The pure set and the pinned exception
+## The pure set
 
-A pure file is a production file with a census count of zero on every channel. The earlier census pinned 12 files, including one exception for the Windows UTF-16 encoding in `src/engine/environment.rs`.
+A pure file is a production file with a census count of zero on every channel. `src/lib.rs` names the pure set of version 1.0.0, twelve files:
 
-The environment builder now calls the encoder in `src/sys/windows/encoding.rs`. The earlier pin records its own revision. A fresh graph census is pending for the changed boundary.
+- `src/auth/hello/text.rs`
+- `src/auth/message.rs`
+- `src/base64.rs`
+- `src/cli/help.rs`
+- `src/deadline.rs`
+- `src/engine/resolve.rs`
+- `src/engine/trace.rs`
+- `src/extend/codec.rs`
+- `src/extend/log/audit.rs`
+- `src/extend/log/format.rs`
+- `src/hook/json.rs`
+- `src/hook/scanner.rs`
+
+The environment builder `src/engine/environment.rs` is not in the set. It encodes operating system text through `src/sys/windows/encoding.rs`, so it uses a thing that reaches the platform.
+
+A reader can confirm three facts about each file of the set. The file makes no direct platform call. The file names no `crate::sys` path, no `std::os` path and no `extern` declaration, and its code uses none of the names that the backend declares, even where the file glob-imports the names of its parent module. The file names no other module of the crate by a `crate::` path, except in three cases: `src/cli/help.rs` calls `diagnostics::stdout_line`, which only queues a line of text, and `src/engine/resolve.rs` and `src/engine/trace.rs` call `cli_process::active`, which only reads a thread-local flag. Neither function uses a declaration, so neither is a wrapper.
 
 [↑ Back to Contents](#contents)
 
@@ -56,113 +70,15 @@ Anchor A2 is universality, answered by refusal. The guard does not move to a sys
 
 [↑ Back to Contents](#contents)
 
-## Payload steps and the ring
+## What a reader can check, and what the repository does not check
 
-A payload step is a step on a `Result` value or an `Option` value. The step passes the value inside the container onward. The step can pass that value out itself, by reference, as a copy, or under the sibling container. A step that acts on the container and passes nothing is not a payload step. The ring is the closed list of payload steps that the census reads. The ring is closed under one condition. Every stable step of the two container surfaces stands in the list. Or a step stands outside the list under a named exclusion with its reason.
+A reader can check these facts from the repository:
 
-[↑ Back to Contents](#contents)
+- `src/sys/mod.rs` selects the backend, declares nothing, and refuses a target with no proven backend at compile time.
+- The Windows declarations stand in one module, `src/sys/windows.rs`. Its logic files stand under `src/sys/windows/`.
+- No production file receives platform names by a glob. Every production file imports the platform names that it uses from `crate::sys` explicitly, in its own text. The only `pub use` of a `sys` item is the opt-in Linux ordinary library, which a Windows build does not compile.
+- The direct platform calls of each file stand in the [Dependency Graph](Dependency-Graph.md).
 
-## Recorded limits
-
-The census does not count a receiver call whose type arrives through a generic parameter. The census does not count a receiver call whose type arrives through a trait object. The census does not count a bare name with more than one production definition. The re-export chase has a bound of 8 hops and 16 module-path variants. A chain over a bound fails closed by name. The macro channel stands in refusal form. Each limit stands here as a present fact about the breadth of the computation.
-
-[↑ Back to Contents](#contents)
-
-## What the shipped gate holds and does not hold
-
-The shipped gate holds pin-match. The gate checks that the pinned files match the recorded pin. The gate checks that each production import list equals its pinned list. The gate does not recompute derivation. A change in an intermediate file can change derivation with no list change. Such a change is an initialiser change, an alias change, or a re-export change. The shipped gate cannot see that class of change. That loss stands by name as L-T1.
-
-Revival has one form. Restore the full census computation from its recorded commit. Use the commit that the graph records: `d7d64f6516df9f6df98fdfe9b531e2799ec5ae85`, the head of the `ptg-gauntlet-instruments` branch. That branch is kept outside this repository. Run that computation against the current tree. Revival is mandatory before a change that reopens the shape. Revival is also mandatory before a pure claim for a file outside the recorded pin.
-
-The numeric deadline extraction revived the exact historical census against a reconciled current baseline and the candidate. Its only added pure member was `src/deadline.rs`. The evidence preserves the raw graphs and a separate prose-only rendering that distinguishes current derivation from the historical gate. The older D43 occurrence pins still require reconciliation. [Current census and exact source pins — raw archive withdrawn](../tests/evidence/README.md#withdrawn-private-evidence)
-
-[↑ Back to Contents](#contents)
-
-## Judged pairs and census results
-
-The D45 judged pairs stand in summary here: 77 (struct, field) pairs. Open the dropdown for the full list. The impl-census totals stand at their stated breadth: Option 30 and Result 16 in all. The `IsZero`-for-Option count is 5 headers over 29 implementations. By tree, core holds Option 24 and Result 13 over 288 files. The `alloc` tree holds Option 5 and Result 0 over 93 files. The `std` tree holds Option 1 and Result 3 over 646 files.
-
-<details>
-<summary>The full D45 judged-pairs list stands in this dropdown.</summary>
-
-- `AssociateCompletionPort.key`
-- `AssociateCompletionPort.port`
-- `BasicLimitInformation.affinity`
-- `BasicLimitInformation.maximum_working_set_size`
-- `BasicLimitInformation.minimum_working_set_size`
-- `Com.0`
-- `ConsoleApi.expunge`
-- `ConsoleApi.handler`
-- `ConsoleApi.prompt`
-- `CredUiInfoW.banner`
-- `CredUiInfoW.caption`
-- `CredUiInfoW.message`
-- `CredUiInfoW.parent`
-- `DesktopApi.free`
-- `DesktopApi.prompt`
-- `DesktopApi.protected`
-- `DesktopApi.unpack`
-- `DesktopApi.unprotect`
-- `ExtendedLimitInformation.job_memory_limit`
-- `ExtendedLimitInformation.peak_job_memory_used`
-- `ExtendedLimitInformation.peak_process_memory_used`
-- `ExtendedLimitInformation.process_memory_limit`
-- `HString.delete`
-- `HString.raw`
-- `HelloApi.create`
-- `HelloApi.delete`
-- `HelloApi.factory`
-- `HelloApi.initialize`
-- `HelloApi.uninitialize`
-- `LogonApi.logon`
-- `LogonApi.lookup`
-- `Msg.l`
-- `Msg.w`
-- `Msg.window`
-- `NameApi.name`
-- `Overlapped.event`
-- `Overlapped.internal`
-- `Overlapped.internal_high`
-- `ProcessBasicInformation.affinity`
-- `ProcessBasicInformation.parent_process_id`
-- `ProcessBasicInformation.peb`
-- `ProcessBasicInformation.unique_process_id`
-- `ProcessEntry32W.default_heap_id`
-- `ProcessInformation.process`
-- `ProcessInformation.thread`
-- `SecurityAttributes.descriptor`
-- `StartupInfoExW.attribute_list`
-- `StartupInfoW.desktop`
-- `StartupInfoW.reserved`
-- `StartupInfoW.reserved2`
-- `StartupInfoW.std_error`
-- `StartupInfoW.std_input`
-- `StartupInfoW.std_output`
-- `StartupInfoW.title`
-- `WindowApi.create`
-- `WindowApi.default_procedure`
-- `WindowApi.destroy`
-- `WindowApi.dispatch`
-- `WindowApi.peek`
-- `WindowApi.register`
-- `WindowApi.unregister`
-- `WindowApi.wait`
-- `WindowStationApi.close_desktop`
-- `WindowStationApi.information`
-- `WindowStationApi.input_desktop`
-- `WindowStationApi.station`
-- `WindowStationApi.thread_desktop`
-- `WndClassExW.background`
-- `WndClassExW.class_name`
-- `WndClassExW.cursor`
-- `WndClassExW.icon`
-- `WndClassExW.icon_small`
-- `WndClassExW.instance`
-- `WndClassExW.menu`
-- `WndClassExW.procedure`
-- `WtsApi.free`
-- `WtsApi.query`
-
-</details>
+The repository does not check one class of change. A change in an intermediate file can change the derivation of a name with no change to the import list of a pure file. Such a change is an initialiser change, an alias change, or a re-export change. The criterion of this page is the standard for that change: judge the reach of the affected files again, by hand and against the definitions above, before a change that reopens the shape, and before a claim that a file outside the pure set is pure. A claim that a file is pure holds only at the breadth that this section states.
 
 [↑ Back to Contents](#contents)

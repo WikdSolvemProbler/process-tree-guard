@@ -4,7 +4,7 @@
 teardown wait vs the Sleep(10) poll.
 
 Windows tier: probe_win_a.py executes the charged runs at the API
-level the adoption decision is about — for tree sizes 0/1/2/64/65
+level the adoption decision is about, for tree sizes 0/1/2/64/65
 and a member that never dies it races both strategies (poll of the
 job's active-process count; wait on the job handle) against the
 same job under the single 5,000 ms budget: one job per trial,
@@ -29,7 +29,7 @@ the adoption, while a systematic excess beyond one tick can.
 The charged coverage set is enforced before anything is
 evidenced: the dying trials at sizes 0/1/2/64/65 and a
 never-dies trial must all be present in the records, and the
-race must record its charged 1,000 repetitions — a truncated
+race must record its charged 1,000 repetitions, a truncated
 observation set is BLOCKED-ERROR, never evidenced.
 """
 
@@ -75,7 +75,7 @@ def decide(obs):
               "records: dying-trial sizes charged "
               f"{list(CHARGED_SIZES)}, sizes missing "
               f"{missing_sizes or 'none'}; a never-dies trial "
-              f"is present: {has_never_dies} — a truncated "
+              f"is present: {has_never_dies}; a truncated "
               "observation set cannot evidence the condition "
               "(the budget clause is vacuous without the "
               "never-dies member); the verdict is BLOCKED-ERROR, "
@@ -147,13 +147,13 @@ def _race(obs):
     if "repetitions" not in race or "lost_wakeups" not in race:
         return ("error",
                 "the race record carries no repetition count or "
-                "lost-wakeup count to decide from — BLOCKED-ERROR, "
+                "lost-wakeup count to decide from; BLOCKED-ERROR, "
                 "never evidenced")
     if race["repetitions"] < 1000:
         return ("error",
                 f"{race['repetitions']} race repetitions "
                 "recorded, below the charged 1,000: a truncated "
-                "race cannot evidence the condition — "
+                "race cannot evidence the condition; "
                 "BLOCKED-ERROR, never evidenced")
     ok = race.get("lost_wakeups") == 0
     return ("evidenced" if ok else "refuted",

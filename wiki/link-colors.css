@@ -9,5 +9,5 @@
    on the first self-rendered surface the project adopts, and it is
    never faked. */
 /* Internal links: in-page anchors. External links: all others. */
-a[href^="#"] { color: #C0392B; }   /* red   — internal */
-a:not([href^="#"]) { color: #1A5276; } /* blue — external */
+a[href^="#"] { color: #C0392B; }   /* red: internal */
+a:not([href^="#"]) { color: #1A5276; } /* blue: external */

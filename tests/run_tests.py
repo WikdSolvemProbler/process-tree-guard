@@ -9,11 +9,10 @@ Usage: python run_tests.py [--count-only] [--tree-sha <commit-sha>]
 
 The tree SHA may also be supplied through the PTG_TREE_SHA
 environment variable; the command-line form wins. A full run emits
-one certificate per test into certificates/ (see
-certificates/README.md): the certificate states the test's name,
-its outcome, the run identity and date, the tree SHA the run was
-given, and — for benchmark tests — what the test was tested
-against. A run made without a valid tree SHA produces certificates
+one certificate per test into certificates/ (not tracked by
+version control): the certificate states the test's name,
+its outcome, the run identity and date, and the tree SHA the run
+was given. A run made without a valid tree SHA produces certificates
 that state on their face that they certify nothing: a test is
 certified only when a certificate at the current tree SHA says so,
 and a stale SHA is not certified.
@@ -38,13 +37,6 @@ sys.path.insert(0, os.path.join(HERE, "battery"))
 
 from envcase import suppress_windows_error_dialogs  # noqa: E402
 
-# The benchmark test families: the families whose subject is the
-# campaign and its competitor arms. Certificates for tests in these
-# modules carry the tested-against record; every other family's
-# certificates carry tested_against as null (no competitor arm
-# applies to them).
-BENCHMARK_MODULES = ("test_campaign_logic", "test_output_observation")
-
 _SHA_FORM = re.compile(r"^[0-9a-f]{40}$")
 
 CERTIFIED_STATEMENT = (
@@ -66,29 +58,6 @@ def load_suite():
 
 def count(suite):
     return suite.countTestCases()
-
-
-def tested_against():
-    """The competitor arms of the campaign, from the campaign's own
-    records (campaign.json's competitor_identities — name, version,
-    binary, and SHA-256 pin for each arm as found)."""
-    try:
-        with open(os.path.join(HERE, "campaign.json"),
-                  encoding="utf-8") as handle:
-            config = json.load(handle)
-        identities = config["competitor_identities"]
-    except (OSError, KeyError, ValueError):
-        return []
-    arms = []
-    for arm in sorted(identities):
-        spec = identities[arm]
-        arms.append({
-            "arm": arm,
-            "binary": spec.get("binary"),
-            "version": spec.get("version"),
-            "sha256": spec.get("sha256"),
-        })
-    return arms
 
 
 class CertificateResult(unittest.TextTestResult):
@@ -147,12 +116,10 @@ def emit_certificates(records, tree_sha):
     run_id = "run-{}-{}".format(
         now.strftime("%Y%m%dT%H%M%SZ"),
         tree_sha[:8] if certified else "no-sha")
-    arms = tested_against()
     seen = set()
     for record in records:
         test_id = record["test"]
         seen.add(test_id)
-        module = test_id.split(".")[0]
         certificate = {
             "schema": "ptg-test-certificate/1",
             "test": test_id,
@@ -167,8 +134,6 @@ def emit_certificates(records, tree_sha):
                 else UNCERTIFIED_STATEMENT),
             "run_id": run_id,
             "run_date_utc": run_date,
-            "tested_against": (
-                arms if module in BENCHMARK_MODULES else None),
         }
         path = os.path.join(CERTIFICATES, test_id + ".json")
         with open(path, "w", encoding="utf-8") as handle:
@@ -191,7 +156,6 @@ def emit_certificates(records, tree_sha):
             CERTIFIED_STATEMENT if certified else UNCERTIFIED_STATEMENT),
         "certificates": len(records),
         "outcomes": outcomes,
-        "tested_against": arms,
     }
     with open(os.path.join(CERTIFICATES, "index.json"), "w",
               encoding="utf-8") as handle:
@@ -243,7 +207,7 @@ def main(argv=None):
           f"{len(result.failures)} failures, {len(result.errors)} errors)")
     print(f"certificates: {len(result.certificate_records)} records "
           f"in certificates/ (run {run_id}; "
-          f"{'certified at tree SHA ' + tree_sha if tree_sha else 'UNCERTIFIED — no tree SHA supplied, records certify nothing'})")
+          f"{'certified at tree SHA ' + tree_sha if tree_sha else 'UNCERTIFIED; no tree SHA supplied, records certify nothing'})")
     return 0 if result.wasSuccessful() else 1
 
 

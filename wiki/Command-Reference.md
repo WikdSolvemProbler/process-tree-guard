@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-This page is the complete command reference for process-tree-guard. Every command form, option, subcommand, and exit code stands in this page. The page text comes from the help texts in the source.
+This page is the complete command reference for process-tree-guard. Every command form, option, subcommand, and exit code stands in this page. The page text comes from the help texts in the source. From version 1.0.0 the forms, the exit codes, the notices and the environment variables on this page are fixed. A later 1.x release only adds to them.
 
 ## Contents
 
@@ -11,6 +11,7 @@ This page is the complete command reference for process-tree-guard. Every comman
 - [Subcommands](#subcommands)
 - [Exit codes](#exit-codes)
 - [Diagnostics](#diagnostics)
+- [Environment variables](#environment-variables)
 - [Full option tables by role](#full-option-tables-by-role)
 
 ## Forms at a glance
@@ -27,7 +28,7 @@ This page is the complete command reference for process-tree-guard. Every comman
 
 `SECONDS` is a finite number. `SECONDS` is greater than zero. `SECONDS` is at most 86400.
 
-`ptg` is the short name of the full program: every form above that runs in the full program runs the same way under `ptg.exe`, and `ptg-auto.exe` is the automatic copy of `ptg.exe`. The examples on this page use `process-tree-guard`.
+`ptg` is the short name of the full program: every form above that runs in the full program runs the same way under `ptg.exe`, and `ptg-auto.exe` is the automatic copy of `ptg.exe`. The earlier names `process-guard` and `process-guard-auto` are accepted as aliases of the full program. The examples on this page use `process-tree-guard`.
 
 [↑ Back to Contents](#contents)
 
@@ -37,7 +38,7 @@ This page is the complete command reference for process-tree-guard. Every comman
 |---|---|
 | `--timeout SECONDS` | Set the deadline for the run. This option is required for a direct run. |
 | `--shell {powershell,bash,cmd}` | Run the command text in the named shell. Use this option with `--command-b64`. |
-| `--command-b64 BASE64` | Give the command text as Base64 encoded UTF-8 text. |
+| `--command-b64 BASE64` | Give the command text as Base64 encoded 8-bit Unicode Transformation Format (UTF-8) text. |
 | `--extendable` | Start an extendable run. [Extendable Runs](Extendable-Runs.md) states the rules. |
 | `--max-extension SECONDS` | Set the cap for one hold. The default cap is 21600 seconds. The largest cap is 86400 seconds. This option needs `--extendable`. |
 | `--extension-log PATH` | Name the audit file for an extendable run. This option needs `--extendable`. |
@@ -74,7 +75,18 @@ The command itself can return 124 or 125. Check standard error for a guard diagn
 
 ## Diagnostics
 
-The notices `PROCESS_TIMEOUT` and `PROCESS_OWNER_EXITED` report a deadline end and an owner end. A program run writes each notice to standard error after the tree ends. A library call returns the notices as owned records. Call `take_diagnostics` after a library call to get the records. The record queue holds at most 1 MiB or 256 records. The queue adds a truncation marker at that limit.
+The notices `PROCESS_TIMEOUT` and `PROCESS_OWNER_EXITED` report a deadline end and an owner end. A program run writes each notice to standard error after the tree ends. A guard error is one line on standard error of the form `PROCESS_GUARD_ERROR: MESSAGE`, and the exit code is 125. A library call returns the notices as owned records. Call `take_diagnostics` after a library call to get the records. The record queue holds at most 1 MiB or 256 records. The queue adds a truncation marker at that limit.
+
+[↑ Back to Contents](#contents)
+
+## Environment variables
+
+| Variable | Meaning |
+|---|---|
+| `PROCESS_TREE_GUARD_AUTO_TIMEOUT` | The default deadline of automatic mode, in seconds. Where it is unset, the guard reads the earlier name `PROCESS_GUARD_AUTO_TIMEOUT`, then `HARNESS_AUTO_TIMEOUT`. With none set, the default is 7200 seconds. |
+| `PROCESS_TREE_GUARD_CHANNEL` | The name of the private pipe of an extendable run. The guard sets it for the command. A process in the run reads it to ask for a hold. |
+| `PROCESS_TREE_GUARD_TRACE` | When set, the guard notes the milliseconds since start at each stage and writes the lines to standard error after the tree ends. The earlier name `PROCESS_GUARD_TRACE` is read where the new name is unset. |
+| `PROCESS_TREE_GUARD_TIMING_NONCE` | A 32-character lowercase hexadecimal value that selects the opt-in self-measurement record when the trace is on. The earlier name `PROCESS_GUARD_TIMING_NONCE` is read where the new name is unset. |
 
 [↑ Back to Contents](#contents)
 
@@ -124,7 +136,7 @@ Open one dropdown per role for the full table of that role. The summary table ab
 
 | Form | Notes |
 |---|---|
-| `--timeout SECONDS` run | Runs only inside an extendable run. The value of that flag is a request to that run. |
+| `--timeout SECONDS` run | Direct form and shell form. Runs only inside an extendable run. The value of that flag is a request to that run. |
 | No enclosing run | Exits with code 125. Runs nothing. |
 | Extension options, `auto`, `hook` | Not forms of this role. The role refuses them. |
 
