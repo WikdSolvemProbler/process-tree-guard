@@ -95,19 +95,26 @@ The failure names the missing item and its remedy.
   A copy of the suite folder alone has no guard sources to build.
 - The preserved competitor bundle, for the competitor arms.
   The bundle stands in this package at `benchmark\competitors-001\`.
-  Its `bins\` folder holds the three as-found binaries flat.
+  The package tracks no competitor binary.
   The binaries are `processkit-cli.exe`, `timeout.exe`, and `sysprims.exe`.
-  The bundle's `run-manifest.json` stands beside the binaries.
+  The bundle's `sources.json` pins a release archive for each binary.
+  Each pin states the archive's address and the archive's SHA-256 checksum.
+  Each pin also states the binary's SHA-256 checksum and its size.
+  The bundle's `run-manifest.json` stands beside that record.
   `campaign.json` pins each binary by its SHA-256 checksum.
-  The build never fetches a competitor binary.
+  The default build fetches each archive from its pinned address.
+  The fetch has a finite timeout of 120 s.
+  The build refuses an archive whose checksum differs from its pin.
+  The build refuses a binary whose checksum differs from its pin.
+  The build keeps the fetched binaries in `build\competitor-cache\`.
+  A binary already there under its pin is not fetched again.
   The build never patches a competitor binary.
-  `build.ps1` also checks two locations beside this folder.
-  One is `..\tree\benchmark\competitors-001\bins` in a guard-tree checkout.
-  One is `..\benchmark\competitors-001\bins` below a repo root.
-  The default build finds the vendored bundle with no named folder.
-  `-Competitors` names a different bundle folder.
-  That override always wins.
-  With no bundle and no override, the build stages the guard alone.
+  `build.ps1` also checks two locations beside this folder for the record.
+  One is `..\tree\benchmark\competitors-001\sources.json` in a guard-tree checkout.
+  One is `..\benchmark\competitors-001\sources.json` below a repo root.
+  `-Competitors` names a folder that already holds the three binaries.
+  That override always wins, and nothing is fetched for it.
+  With no source record and no override, the build stages the guard alone.
   A campaign run then refuses at pre-flight admission.
   The refusal names the missing competitor binaries.
   The run records no spawn failures for binaries that never staged.
@@ -116,9 +123,8 @@ The failure names the missing item and its remedy.
 .\build.ps1
 ```
 
-With no arguments, the build stages the competitors from the preserved bundle.
-In this package, that bundle is the vendored bundle in this folder.
-A different bundle stands under `-Competitors`:
+With no arguments, the build fetches the competitors from the pinned release archives.
+A folder of supplied binaries stands under `-Competitors`:
 `.\build.ps1 -Competitors <folder holding processkit-cli.exe, timeout.exe, sysprims.exe>`.
 
 The build finds MSVC first.
@@ -129,7 +135,7 @@ The build stages the programs into `build\`.
 The cargo build runs under a finite deadline of 1,800 s.
 A build that passes the deadline loses its whole process tree.
 The script then fails and names the deadline.
-Competitor binaries are package inputs, supplied as found.
+Competitor binaries are package inputs, taken as found.
 Before staging, the build verifies each competitor binary.
 The verification reads the identity that `campaign.json` pins.
 The identity is the file name, the probed version, and the SHA-256 pin.

@@ -1,0 +1,26 @@
+{
+  "processkit": {
+    "binary": "processkit-cli.exe",
+    "version": "0.3.4",
+    "url": "https://github.com/ZelAnton/ProcessKit-CLI/releases/download/v0.3.4/processkit-cli-v0.3.4-x86_64-pc-windows-msvc.zip",
+    "archive_sha256": "285204634bc2164ace2f74c2f3ec58be329ff92cee95d03b38aef53c685aa789",
+    "exe_sha256": "a79542cfe449f6916921845c2d7e02ea425c496c1a12d6359f7ca6b5f75141bb",
+    "exe_bytes": 3508736
+  },
+  "nuewframe": {
+    "binary": "timeout.exe",
+    "version": "1.0.0",
+    "url": "https://github.com/nuewframe/timeout/releases/download/v1.0.0/timeout-v1.0.0-x86_64-pc-windows-msvc.zip",
+    "archive_sha256": "f0c2058fa1f844511c2b2646ffcfe6cc7df34f463298d5fb7a8114a5ee3b14f4",
+    "exe_sha256": "765a364afd529c10b58b7cfa1cd9f13cf955e7a053f1e4a2d467038f064d16e9",
+    "exe_bytes": 1276928
+  },
+  "sysprims": {
+    "binary": "sysprims.exe",
+    "version": "0.2.4",
+    "url": "https://github.com/3leaps/sysprims/releases/download/v0.2.4/sysprims-0.2.4-windows-amd64.zip",
+    "archive_sha256": "0a05cdd0b59a2dcb55989a630c2c820dc28e1027eb98ac59ebbe1d98d601fbbe",
+    "exe_sha256": "0a3144a6ca7b2df7ee382bbbac85d89f5ed75ee2643e1036356a8eaa4d490867",
+    "exe_bytes": 6129282
+  }
+}

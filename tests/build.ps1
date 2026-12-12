@@ -7,9 +7,10 @@
 # Steps: locate MSVC (vswhere), build the guard's four role programs
 # and its test helper with the MSVC target in release, verify the
 # binaries, and stage them into build\ beside this script. Competitor
-# binaries are package inputs, supplied as found: the staging source
-# is the folder -Competitors names, or, when it names none, the
-# preserved bundle beside this package (see the staging-source block
+# binaries are package inputs, taken as found: the staging source
+# is the folder -Competitors names, or, when it names none, a fetch
+# of each program from the release address that the competitors-001
+# record pins for it (see the staging-source block
 # below). Either way the binaries from that source, holding
 # processkit-cli.exe, timeout.exe (nuewframe) and sysprims.exe,
 # are verified against the pinned identities in campaign.json
@@ -21,7 +22,8 @@
 # added consistency record later campaign runs are also checked
 # against (the pin in campaign.json is the anchor, not that
 # record). The build
-# never fetches or patches them.
+# fetches a program only from its pinned address and under its two
+# pinned hashes, and never patches one.
 #
 # Every build also writes the staged build record,
 # build\build-record.json: the tree this build built, recorded as
@@ -48,30 +50,83 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "support\windows-error-mode.ps1")
 
 # --- competitor staging source -------------------------------------------
-# With no -Competitors folder named, the staging source defaults to
-# the preserved competitor bundle beside this package, at the first
-# of these locations that exists: the bundle inside the guard tree
-# checkout beside the suite, the bundle at the root of the repo the
-# suite sits in, or the bundle inside this folder. An explicitly
-# named -Competitors folder is the override and always wins. The
-# SHA-256 pins in campaign.json are verified either way; the default
-# changes where the binaries come from, never what is accepted.
+# With no -Competitors folder named, the three competitor programs are
+# fetched. The record benchmark\competitors-001\sources.json pins, for
+# each program, the release archive's address, the archive's SHA-256
+# and the program's SHA-256. The record is looked for at the first of
+# these locations that exists: inside the guard tree checkout beside
+# the suite, at the root of the repo the suite sits in, or inside this
+# folder. Each archive is fetched into build\competitor-cache under a
+# finite timeout and accepted only under its pinned hash; the program
+# is taken from it only under its own pinned hash. A program already in
+# the cache under its pin is not fetched again. An explicitly named
+# -Competitors folder is the override and always wins, and nothing is
+# fetched for it. The SHA-256 pins in campaign.json are verified either
+# way at staging; the default changes where the binaries come from,
+# never what is accepted.
 if ($Competitors -eq "") {
-    $bundleCandidates = @(
-        (Join-Path $PSScriptRoot "..\tree\benchmark\competitors-001\bins"),
-        (Join-Path $PSScriptRoot "..\benchmark\competitors-001\bins"),
-        (Join-Path $PSScriptRoot "benchmark\competitors-001\bins")
+    $sourceCandidates = @(
+        (Join-Path $PSScriptRoot "..\tree\benchmark\competitors-001\sources.json"),
+        (Join-Path $PSScriptRoot "..\benchmark\competitors-001\sources.json"),
+        (Join-Path $PSScriptRoot "benchmark\competitors-001\sources.json")
     )
-    foreach ($candidate in $bundleCandidates) {
+    $sourcesPath = ""
+    foreach ($candidate in $sourceCandidates) {
         if (Test-Path $candidate) {
-            $Competitors = $candidate
+            $sourcesPath = $candidate
             break
         }
     }
+    if ($sourcesPath -ne "") {
+        $cache = Join-Path $PSScriptRoot "build\competitor-cache"
+        New-Item -ItemType Directory -Force $cache | Out-Null
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $FetchTimeoutSeconds = 120
+        $sources = Get-Content $sourcesPath -Raw | ConvertFrom-Json
+        foreach ($arm in @("processkit", "nuewframe", "sysprims")) {
+            $source = $sources.$arm
+            if (-not $source -or -not $source.url -or -not $source.archive_sha256 -or -not $source.exe_sha256) { throw "competitor source missing: $arm has no pinned address and hashes in $sourcesPath" }
+            $cached = Join-Path $cache $source.binary
+            if ((Test-Path $cached) -and ((Get-FileHash $cached -Algorithm SHA256).Hash.ToLower() -eq $source.exe_sha256)) {
+                Write-Host "competitor $arm ($($source.binary)): already in the cache under its pin"
+                continue
+            }
+            $archive = Join-Path $cache "$arm.zip"
+            if (-not ((Test-Path $archive) -and ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLower() -eq $source.archive_sha256))) {
+                $fetchProgressPreference = $ProgressPreference
+                try {
+                    $ProgressPreference = "SilentlyContinue"
+                    Invoke-WebRequest -Uri $source.url -OutFile $archive -UseBasicParsing -TimeoutSec $FetchTimeoutSeconds
+                } finally {
+                    $ProgressPreference = $fetchProgressPreference
+                }
+            }
+            $archiveHash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
+            if ($archiveHash -ne $source.archive_sha256) {
+                throw "competitor archive mismatch: $arm archive sha256 actual '$archiveHash' != pinned '$($source.archive_sha256)' for $($source.url); refusing to extract"
+            }
+            $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+            try {
+                $entries = @($zip.Entries | Where-Object { $_.Name -eq $source.binary })
+                if ($entries.Count -ne 1) { throw "competitor archive mismatch: $arm archive holds $($entries.Count) entries named $($source.binary); refusing to extract" }
+                [IO.Compression.ZipFileExtensions]::ExtractToFile($entries[0], $cached, $true)
+            } finally {
+                $zip.Dispose()
+            }
+            $fetchedHash = (Get-FileHash $cached -Algorithm SHA256).Hash.ToLower()
+            if ($fetchedHash -ne $source.exe_sha256) {
+                Remove-Item -LiteralPath $cached -Force
+                throw "competitor identity mismatch: $arm ($($source.binary)) fetched sha256 actual '$fetchedHash' != pinned '$($source.exe_sha256)'; refusing to stage"
+            }
+            Write-Host "fetched competitor $arm ($($source.binary)) from $($source.url)"
+        }
+        $Competitors = $cache
+    }
     if ($Competitors -ne "") {
-        Write-Host "competitor staging source: the preserved bundle at $Competitors"
+        Write-Host "competitor staging source: the pinned release archives, fetched into $Competitors"
     } else {
-        Write-Host "competitor staging source: none found beside the package and no -Competitors folder named; the guard alone will be staged"
+        Write-Host "competitor staging source: no pinned source record found beside the package and no -Competitors folder named; the guard alone will be staged"
     }
 }
 
@@ -153,7 +208,7 @@ if ($Competitors -ne "") {
         $spec = $config.competitor_identities.$arm
         $name = $spec.binary
         $src = Join-Path $Competitors $name
-        if (-not (Test-Path $src)) { throw "competitor input missing (supplied as found, never fetched): $src" }
+        if (-not (Test-Path $src)) { throw "competitor input missing: $src" }
         $expectedPin = $spec.sha256
         if (-not $expectedPin) { throw "competitor identity mismatch: $arm ($name) has no pinned sha256 in campaign.json; refusing to stage" }
         $actualHash = (Get-FileHash $src -Algorithm SHA256).Hash.ToLower()

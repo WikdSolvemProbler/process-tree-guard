@@ -2530,7 +2530,8 @@ its observed outcomes recorded in the artifact.
   identity verification failing the build on a wrong-version
   competitor or on a binary whose SHA-256 differs from its pin
   in `campaign.json`, and the default competitor staging source
-  (the preserved bundle beside the package, an operator-named
+  (a fetch of each binary from its pinned release archive, under
+  the archive's pinned SHA-256 and the binary's own, an operator-named
   `-Competitors` folder overriding it) — all implemented and
   mechanically checked here, executed nowhere yet. A normal build's exit code and staging
   are unchanged by construction: the bounded wait returns the
@@ -2574,10 +2575,11 @@ its observed outcomes recorded in the artifact.
   at staging; the hashes staged are also recorded into
   `build\competitor-identities.json` as an added consistency
   record. The check itself is Linux-proven at
-  stub tier in item 6; and the binaries vendored in-package at
-  `benchmark/competitors-001/bins` are matched against the pins
-  here by the vendored-bundle control in item 6 (hash only —
-  their version probe at staging remains a Windows-run event).
+  stub tier in item 6; and the release sources pinned in
+  `benchmark/competitors-001/sources.json` are held to the pins
+  here by the vendored-bundle control in item 6 (the stated hash
+  only — the fetch, the hashing of the fetched binaries and their
+  version probe at staging remain Windows-run events).
 - The full campaign (reference plan as configured: 1,940 slots — 36 control + 224 warmup + 1,680 measured; the size is set by the measurement argument, not by quota) and every number it will produce.
 - The 54 guard-driving tests (F1–F10, the context and rewriting
   vendor families, and the scanner differential's guard side:
