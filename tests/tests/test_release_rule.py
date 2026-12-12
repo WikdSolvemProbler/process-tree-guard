@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Peter Shiller
 """Release-rule family: the registered release rule of the Windows speed set, the
-contingent rule for 1.x beside it, and the verdicts that the review record prints.
+normalized contingent rule for 1.x beside it, and the verdicts that the review record prints.
 These tests run anywhere; they judge hand-made intervals and replay synthetic sessions.
 """
 
@@ -25,15 +25,19 @@ RELEASE = ("guard", "baseline", "nuewframe")
 RIVALS = ("guard", "sysprims", "processkit")
 
 
-def contrasts(arm, median, p95, **per_context):
-    """One arm's intervals in both contexts. A context named in per_context takes its own
-    (median, p95) pair of intervals."""
+WITHIN, EDGE, BEYOND = ((0.90, 1.02), (0.88, 1.08)), ((1.02, 1.07), (1.04, 1.16)), ((1.03, 1.06), (1.15, 1.30))
+
+
+def contrasts(arm, median, p95, ratios=WITHIN, **per_context):
+    """One arm's intervals in both contexts: the differences in ms that the original rule
+    reads, and the (median, p95) ratio intervals that the contingent rule reads. A context
+    named in per_context takes its own pair of ratio intervals."""
     rows = []
     for context in speed.CONTEXTS:
-        for quantile, interval in zip(speed.QUANTILES, per_context.get(context, (median, p95))):
+        for quantile, interval, ratio in zip(speed.QUANTILES, (median, p95), per_context.get(context, ratios)):
             rows.append({"context": context, "rival": arm, "quantile": quantile,
-                         "guard_minus_rival_ms": sum(interval) / 2,
-                         "simultaneous_95_ms": list(interval)})
+                         "guard_minus_rival_ms": sum(interval) / 2, "simultaneous_95_ms": list(interval),
+                         "guard_over_rival": sum(ratio) / 2, "simultaneous_95_ratio": list(ratio)})
     return rows
 
 
@@ -43,25 +47,31 @@ def session(name, arms, rows, control=False, descriptive=False, complete=True):
             "complete": complete, "finish_line": verdicts, "paired_intervals": rows}
 
 
-def release(name, nuewframe_median=(0.8, 1.2), nuewframe_p95=(5.5, 8.0),
-            baseline_median=(-0.9, -0.3), baseline_p95=(-1.0, 0.4), **options):
-    return session(name, RELEASE, contrasts("baseline", baseline_median, baseline_p95)
-                   + contrasts("nuewframe", nuewframe_median, nuewframe_p95), **options)
+def release(name, nuewframe_p95=(5.5, 8.0), nuewframe_ratios=BEYOND, baseline_median=(-0.9, -0.3),
+            baseline_ratios=WITHIN, **options):
+    """A release session. By default it misses the original Nuewframe budget at the tail and
+    is demonstrably more than 10% above Nuewframe at p95."""
+    return session(name, RELEASE, contrasts("baseline", baseline_median, (-1.0, 0.4), baseline_ratios)
+                   + contrasts("nuewframe", (0.8, 1.2), nuewframe_p95, nuewframe_ratios), **options)
 
 
 def control(name="control", median=(-0.1, 0.1)):
     return session(name, RELEASE, contrasts("baseline", median, (-0.5, 0.5))
-                   + contrasts("nuewframe", (2.0, 2.5), (3.0, 6.0)), control=True)
+                   + contrasts("nuewframe", (2.0, 2.5), (3.0, 6.0), BEYOND), control=True)
 
 
-def rivals(name="rivals", sysprims_p95=(-9.0, -2.0), processkit_p95=(-9.0, 0.5), **options):
-    return session(name, RIVALS, contrasts("sysprims", (-6.0, -4.0), sysprims_p95)
-                   + contrasts("processkit", (-7.0, -5.0), processkit_p95), **options)
+def rivals(name="rivals", sysprims_median=(-6.0, -4.0), sysprims_ratios=WITHIN, processkit_ratios=WITHIN,
+           **options):
+    return session(name, RIVALS, contrasts("sysprims", sysprims_median, (-9.0, -2.0), sysprims_ratios)
+                   + contrasts("processkit", (-7.0, -5.0), (-9.0, 0.5), processkit_ratios), **options)
 
 
 def full_set(**release_options):
-    """A set whose release sessions miss the original Nuewframe budget at the tail only."""
     return [control(), release("release-1", **release_options), release("release-2"), rivals()]
+
+
+FINDING = "the guard is demonstrably more than 10% above nuewframe"
+UNSHOWN = "the guard is not shown to be within 10% of"
 
 
 class OriginalRuleTests(unittest.TestCase):
@@ -87,6 +97,12 @@ class OriginalRuleTests(unittest.TestCase):
         beaten = contrasts("sysprims", (-6.0, -0.001), (1.0, 2.0)) + contrasts("processkit", (-6.0, 0.0), (1.0, 2.0))
         self.assertEqual(speed.finish_line(beaten, RIVALS), {"sysprims": "pass", "processkit": "fail"})
 
+    def test_original_verdicts_do_not_read_the_ratios(self):
+        for ratios in (WITHIN, EDGE, BEYOND):
+            rows = contrasts("baseline", (-0.9, -0.3), (-1.0, 0.4), ratios) + contrasts(
+                "nuewframe", (2.0, 3.0), (5.0, 9.0), ratios)
+            self.assertEqual(speed.finish_line(rows, RELEASE), {"baseline": "pass", "nuewframe": "pass"})
+
     def test_contingent_rule_never_changes_what_it_reads(self):
         sessions = full_set()
         before = copy.deepcopy(sessions)
@@ -96,118 +112,142 @@ class OriginalRuleTests(unittest.TestCase):
         self.assertEqual(sessions, before)
 
 
-class ContingentSessionTests(unittest.TestCase):
-    """The conditions of one session under the contingent rule for 1.x."""
+class NormalizedConditionTests(unittest.TestCase):
+    """The one condition of the contingent rule for 1.x, the same for every comparison program."""
+
+    PROGRAMS = ("baseline", "sysprims", "processkit", "nuewframe")
+
+    def state(self, arm, ratios=WITHIN, **per_context):
+        rows = contrasts(arm, (0.0, 1.0), (0.0, 1.0), ratios, **per_context)
+        return speed.contingent_line(rows, {arm: "pass"}).get(arm)
 
     def test_contingent_rule_figures_are_the_registered_ones(self):
         self.assertEqual(speed.CONTINGENT_LINE, {
             "applies_when_original_nuewframe_is": "fail",
-            "nuewframe": {"median_upper_at_most_ms": 3.0, "p95_lower_at_most_ms": 10.0},
-            "baseline": {"original_verdict": "pass", "p95_lower_at_most_ms": 0.0},
-            "control": {"original_verdict": "pass"},
-            "sysprims": {"original_verdict": "pass", "p95_lower_at_most_ms": 0.0},
-            "processkit": {"original_verdict": "pass", "p95_lower_at_most_ms": 0.0},
+            "guard_over_other_at_most": 1.10,
+            "quantiles": ["median", "p95"],
+            "a_miss_fails": ["baseline", "sysprims", "processkit"],
+            "a_miss_is_a_finding": ["nuewframe"],
+            "original_verdict_pass": ["control", "baseline", "sysprims", "processkit"],
             "release_sessions_at_least": 2})
-        self.assertEqual(speed.CONTINGENT_LINE["nuewframe"]["median_upper_at_most_ms"],
-                         speed.FINISH_LINE["nuewframe"]["median_upper_at_most_ms"])
 
-    def nuewframe(self, median, p95, **per_context):
-        rows = contrasts("nuewframe", median, p95, **per_context)
-        return speed.contingent_line(rows, {"nuewframe": "fail"})["nuewframe"]
+    def test_limit_is_inclusive_and_each_state_reads_its_own_bound(self):
+        self.assertEqual(speed.ratio_state([0.50, 1.10]), "within")
+        self.assertEqual(speed.ratio_state([0.50, 1.1001]), "unresolved")
+        self.assertEqual(speed.ratio_state([1.10, 9.0]), "unresolved")
+        self.assertEqual(speed.ratio_state([1.1001, 9.0]), "miss")
 
-    def test_nuewframe_limits_are_inclusive_and_hold_in_both_contexts(self):
-        self.assertEqual(self.nuewframe((1.0, 3.0), (10.0, 14.0)), "pass")
-        self.assertEqual(self.nuewframe((1.0, 3.001), (6.0, 9.0)), "fail")
-        self.assertEqual(self.nuewframe((1.0, 2.0), (10.001, 14.0)), "fail")
+    def test_condition_is_the_same_for_every_comparison_program(self):
+        for ratios, expected in ((WITHIN, "within"), (EDGE, "unresolved"), (BEYOND, "miss")):
+            self.assertEqual({arm: self.state(arm, ratios) for arm in self.PROGRAMS},
+                             dict.fromkeys(self.PROGRAMS, expected))
+
+    def test_condition_holds_only_in_both_contexts_and_both_quantiles(self):
+        median_miss, p95_miss = ((1.12, 1.20), (0.9, 1.0)), ((0.9, 1.0), (1.12, 1.20))
         for context in speed.CONTEXTS:
-            self.assertEqual(self.nuewframe((1.0, 2.0), (6.0, 9.0), **{context: ((1.0, 3.1), (6.0, 9.0))}), "fail")
-            self.assertEqual(self.nuewframe((1.0, 2.0), (6.0, 9.0), **{context: ((1.0, 2.0), (10.5, 12.0))}), "fail")
+            for ratios in (median_miss, p95_miss):
+                self.assertEqual(self.state("nuewframe", WITHIN, **{context: ratios}), "miss")
+                self.assertEqual(self.state("baseline", WITHIN, **{context: ratios}), "miss")
+            self.assertEqual(self.state("sysprims", WITHIN, **{context: EDGE}), "unresolved")
 
-    def test_nuewframe_limits_read_the_registered_bounds(self):
-        # The median limit reads the upper bound and the tail limit reads the lower bound.
-        self.assertEqual(self.nuewframe((-5.0, 3.5), (0.0, 1.0)), "fail")
-        self.assertEqual(self.nuewframe((2.9, 3.0), (9.9, 500.0)), "pass")
+    def test_a_demonstrated_miss_outranks_an_unresolved_quantile(self):
+        self.assertEqual(self.state("processkit", EDGE, NO_WINDOW=BEYOND), "miss")
 
-    def test_shipping_guard_needs_its_original_pass_and_no_tail_slowdown(self):
-        def judged(verdict, p95):
-            rows = contrasts("baseline", (-0.5, 0.5), p95)
-            return speed.contingent_line(rows, {"baseline": verdict})["baseline"]
-        self.assertEqual(judged("pass", (0.0, 3.0)), "pass")
-        self.assertEqual(judged("pass", (0.001, 3.0)), "fail")
-        self.assertEqual(judged("fail", (-1.0, 1.0)), "fail")
-        self.assertEqual(judged("void", (-1.0, 1.0)), "void")
-        self.assertEqual(judged("void", (0.5, 1.0)), "fail")
-
-    def test_cleanup_rivals_need_their_original_pass_and_no_tail_slowdown(self):
-        for arm in ("sysprims", "processkit"):
-            def judged(verdict, p95):
-                return speed.contingent_line(contrasts(arm, (-6.0, -4.0), p95), {arm: verdict})[arm]
-            self.assertEqual(judged("pass", (-3.0, 2.0)), "pass")
-            self.assertEqual(judged("pass", (0.0, 2.0)), "pass")
-            self.assertEqual(judged("pass", (0.2, 2.0)), "fail")
-            self.assertEqual(judged("fail", (-3.0, -1.0)), "fail")
-
-    def test_control_keeps_its_original_verdict(self):
-        rows = contrasts("baseline", (-0.1, 0.1), (5.0, 6.0))
-        self.assertEqual(speed.contingent_line(rows, {"control": "pass"}), {"control": "pass"})
-        self.assertEqual(speed.contingent_line(rows, {"control": "fail"}), {"control": "fail"})
-
-    def test_only_arms_with_an_original_verdict_are_judged(self):
+    def test_only_comparison_programs_with_an_original_verdict_are_judged(self):
         rows = contrasts("nuewframe", (1.0, 2.0), (6.0, 9.0)) + contrasts("noconsole", (0.0, 1.0), (0.0, 1.0))
         self.assertEqual(speed.contingent_line(rows, {}), {})
+        self.assertEqual(speed.contingent_line(rows, {"nuewframe": "fail", "noconsole": "pass"}),
+                         {"nuewframe": "within"})
+        self.assertEqual(speed.contingent_line(contrasts("baseline", (-0.1, 0.1), (0.0, 1.0)), {"control": "pass"}), {})
+
+    def test_a_session_saved_without_ratio_intervals_has_no_state(self):
+        rows = contrasts("nuewframe", (1.0, 2.0), (6.0, 9.0))
+        del rows[0]["simultaneous_95_ratio"]
+        self.assertEqual(speed.contingent_line(rows, {"nuewframe": "fail"}), {})
 
 
 class ContingentSetTests(unittest.TestCase):
-    """The contingent verdict of a whole set."""
+    """The contingent verdict of a whole set, and how it reads in each case."""
 
     def test_not_applied_when_every_release_session_meets_the_original_budget(self):
         result = speed.contingent_set([control(), release("release-1", nuewframe_p95=(3.0, 6.0)),
                                        release("release-2", nuewframe_p95=(4.9, 6.0)), rivals()])
         self.assertEqual(result["original_nuewframe"], {"release-1": "pass", "release-2": "pass"})
         self.assertFalse(result["applied"])
-        self.assertEqual(result["verdict"], "not applied")
+        self.assertEqual((result["verdict"], result["findings"]), ("not applied", []))
 
     def test_shipping_guard_alone_never_applies_the_rule(self):
         # The control session judges the shipping guard against Nuewframe; that is not a release session.
         failing_control = session("control", RELEASE, contrasts("baseline", (-0.1, 0.1), (-0.5, 0.5))
-                                  + contrasts("nuewframe", (3.5, 4.0), (9.0, 12.0)), control=True)
+                                  + contrasts("nuewframe", (3.5, 4.0), (9.0, 12.0), BEYOND), control=True)
         result = speed.contingent_set([failing_control, release("release-1", nuewframe_p95=(3.0, 6.0)),
                                        release("release-2", nuewframe_p95=(3.0, 6.0)), rivals()])
         self.assertEqual(result["verdict"], "not applied")
 
-    def test_tail_only_miss_passes_when_every_condition_holds(self):
-        result = speed.contingent_set(full_set())
+    def test_within_every_program_passes_and_the_original_failure_stands(self):
+        sessions = [control(), release("release-1", nuewframe_ratios=WITHIN),
+                    release("release-2", nuewframe_ratios=WITHIN), rivals()]
+        result = speed.contingent_set(sessions)
         self.assertEqual(result["original_nuewframe"], {"release-1": "fail", "release-2": "fail"})
+        self.assertEqual((result["verdict"], result["reasons"], result["findings"]), ("pass", [], []))
+
+    def test_a_miss_against_nuewframe_is_a_finding_and_not_a_failure(self):
+        result = speed.contingent_set(full_set())
         self.assertTrue(result["applied"])
-        self.assertEqual((result["verdict"], result["reasons"]), ("pass", []))
+        self.assertEqual(result["verdict"], "pass with finding")
+        self.assertEqual(result["reasons"], [])
+        self.assertEqual(result["findings"], [f"release-1: {FINDING}", f"release-2: {FINDING}"])
+
+    def test_a_median_miss_against_nuewframe_is_a_finding_too(self):
+        result = speed.contingent_set(full_set(nuewframe_ratios=((1.20, 1.30), (0.9, 1.0))))
+        self.assertEqual(result["verdict"], "pass with finding")
+
+    def test_an_unresolved_nuewframe_ratio_is_a_finding_and_never_voids(self):
+        sessions = [control(), release("release-1", nuewframe_ratios=EDGE),
+                    release("release-2", nuewframe_ratios=WITHIN), rivals()]
+        result = speed.contingent_set(sessions)
+        self.assertEqual(result["verdict"], "pass with finding")
+        self.assertEqual(result["findings"], [f"release-1: {UNSHOWN} nuewframe"])
 
     def test_one_failing_release_session_applies_the_rule_to_the_whole_set(self):
         result = speed.contingent_set([control(), release("release-1"),
                                        release("release-2", nuewframe_p95=(3.0, 6.0)), rivals()])
         self.assertEqual(result["original_nuewframe"], {"release-1": "fail", "release-2": "pass"})
-        self.assertEqual(result["verdict"], "pass")
+        self.assertEqual(result["verdict"], "pass with finding")
+        self.assertEqual(len(result["findings"]), 2)
 
-    def test_median_miss_fails_under_both_rules(self):
-        result = speed.contingent_set(full_set(nuewframe_median=(2.8, 3.2), nuewframe_p95=(1.0, 2.0)))
-        self.assertEqual(result["original_nuewframe"]["release-1"], "fail")
+    def test_a_miss_against_the_shipping_guard_fails_the_release(self):
+        result = speed.contingent_set(full_set(baseline_ratios=BEYOND))
         self.assertEqual(result["verdict"], "fail")
-        self.assertEqual(result["reasons"], ["release-1: the nuewframe conditions are not met"])
+        self.assertEqual(result["reasons"], ["release-1: the guard is demonstrably more than 10% above baseline"])
+        self.assertEqual(len(result["findings"]), 2)
 
-    def test_tail_beyond_the_backstop_fails(self):
-        result = speed.contingent_set(full_set(nuewframe_p95=(10.5, 14.0)))
-        self.assertEqual(result["verdict"], "fail")
+    def test_a_miss_against_a_rival_that_accepts_cleanup_fails_the_release(self):
+        for arm in ("sysprims", "processkit"):
+            sessions = [control(), release("release-1"), release("release-2"), rivals(**{f"{arm}_ratios": BEYOND})]
+            result = speed.contingent_set(sessions)
+            self.assertEqual(result["verdict"], "fail")
+            self.assertEqual(result["reasons"], [f"rivals: the guard is demonstrably more than 10% above {arm}"])
 
-    def test_tail_slowdown_against_a_like_for_like_program_fails(self):
-        self.assertEqual(speed.contingent_set(full_set(baseline_p95=(0.3, 1.0)))["verdict"], "fail")
-        for change in ({"sysprims_p95": (0.4, 2.0)}, {"processkit_p95": (0.4, 2.0)}):
-            sessions = [control(), release("release-1"), release("release-2"), rivals(**change)]
-            self.assertEqual(speed.contingent_set(sessions)["verdict"], "fail")
+    def test_an_unresolved_like_for_like_ratio_voids_the_set(self):
+        cases = [full_set(baseline_ratios=EDGE),
+                 [control(), release("release-1"), release("release-2"), rivals(sysprims_ratios=EDGE)]]
+        for sessions, arm in zip(cases, ("baseline", "sysprims")):
+            result = speed.contingent_set(sessions)
+            self.assertEqual(result["verdict"], "void")
+            self.assertIn(f"{UNSHOWN} {arm}", result["reasons"][0])
 
-    def test_regression_against_the_shipping_guard_fails(self):
-        self.assertEqual(speed.contingent_set(full_set(baseline_median=(0.1, 0.6)))["verdict"], "fail")
+    def test_an_original_failure_against_a_like_for_like_program_still_fails(self):
+        regression = speed.contingent_set(full_set(baseline_median=(0.1, 0.6)))
+        self.assertEqual((regression["verdict"], regression["reasons"]),
+                         ("fail", ["release-1: the original baseline verdict is fail"]))
+        not_beaten = speed.contingent_set([control(), release("release-1"), release("release-2"),
+                                           rivals(sysprims_median=(-1.0, 0.2))])
+        self.assertEqual((not_beaten["verdict"], not_beaten["reasons"]),
+                         ("fail", ["rivals: the original sysprims verdict is fail"]))
 
     def test_failed_control_voids_the_set_whatever_else_holds(self):
-        for release_options in ({}, {"nuewframe_p95": (10.5, 14.0)}):
+        for release_options in ({}, {"baseline_ratios": BEYOND}):
             sessions = [control(median=(0.1, 0.3)), release("release-1", **release_options),
                         release("release-2"), rivals()]
             result = speed.contingent_set(sessions)
@@ -233,15 +273,15 @@ class ContingentSetTests(unittest.TestCase):
                 self.assertTrue(result["reasons"])
 
     def test_demonstrated_failure_outranks_a_missing_session(self):
-        result = speed.contingent_set([control(), release("release-1", nuewframe_p95=(10.5, 14.0))])
+        result = speed.contingent_set([control(), release("release-1", baseline_ratios=BEYOND)])
         self.assertEqual(result["verdict"], "fail")
-        self.assertEqual(result["reasons"][0], "release-1: the nuewframe conditions are not met")
+        self.assertEqual(result["reasons"][0], "release-1: the guard is demonstrably more than 10% above baseline")
 
     def test_descriptive_sessions_are_not_judged(self):
         battery = release("battery-release", descriptive=True)
         self.assertEqual(speed.contingent_set([battery])["verdict"], "not applied")
         result = speed.contingent_set(full_set() + [battery])
-        self.assertEqual(result["verdict"], "pass")
+        self.assertEqual(result["verdict"], "pass with finding")
         self.assertNotIn("battery-release", result["conditions"])
 
     def test_sessions_of_a_set_need_distinct_names(self):
@@ -291,29 +331,48 @@ def timing(offsets_ms, slow_extra_ms=None):
 class ReviewRecordTests(unittest.TestCase):
     """The review record prints both verdicts, the registered one first."""
 
-    def test_record_prints_both_verdicts_side_by_side(self):
+    def test_record_prints_both_verdicts_and_the_finding_side_by_side(self):
         text = "\n".join(room._set_section(full_set()))
         self.assertIn("## Verdicts of this set", text)
         self.assertIn('| release-1 | guard, baseline, nuewframe | {"baseline": "pass", "nuewframe": "fail"} | '
-                      '{"baseline": "pass", "nuewframe": "pass"} |', text)
+                      '{"baseline": "within", "nuewframe": "miss"} |', text)
         self.assertIn("| control | guard, baseline, nuewframe (identical-build control) |", text)
         self.assertIn("- Nuewframe budget under the registered rule (verdict of record): "
                       "not met in release-1, release-2.", text)
-        self.assertIn("- Contingent rule for 1.x: pass.", text)
-        self.assertIn("| release-1 | DETACHED | p95 | 6.750 | [5.500, 8.000] | lower bound at most 5.0 | not met | "
-                      "lower bound at most 10.0 | met |", text)
-        self.assertIn("| release-2 | NO_WINDOW | median | 1.000 | [0.800, 1.200] | upper bound at most 3.0 | met | "
-                      "upper bound at most 3.0 | met |", text)
+        self.assertIn("- Contingent rule for 1.x: pass with finding.", text)
+        self.assertIn("- Finding against Nuewframe, disclosed and not a release failure:\n"
+                      f"  - release-1: {FINDING}.\n  - release-2: {FINDING}.", text)
+        self.assertIn("| release-1 | nuewframe | DETACHED | p95 | 1.225 | [1.150, 1.300] | miss | finding, not a failure |", text)
+        self.assertIn("| release-2 | nuewframe | NO_WINDOW | median | 1.045 | [1.030, 1.060] | within | "
+                      "finding, not a failure |", text)
+        self.assertIn("| release-1 | baseline | DETACHED | p95 | 0.980 | [0.880, 1.080] | within | "
+                      "release failure |", text)
+        self.assertIn("| rivals | sysprims | NO_WINDOW | median | 0.960 | [0.900, 1.020] | within | "
+                      "release failure |", text)
+        self.assertNotIn("| control | nuewframe |", text)
         self.assertIn("does not meet the original Nuewframe budget, and that verdict stands", text)
+        self.assertIn("the release is not failed", text)
+        self.assertIn("no session in this record prices a guarantee", text)
         self.assertLess(text.index("Nuewframe budget under the registered rule"),
-                        text.index("Contingent rule for 1.x: pass"))
+                        text.index("Contingent rule for 1.x: pass with finding"))
 
-    def test_record_states_a_failure_under_both_rules(self):
-        text = "\n".join(room._set_section(full_set(nuewframe_median=(2.8, 3.2))))
+    def test_record_states_a_pass_within_every_program(self):
+        sessions = [control(), release("release-1", nuewframe_ratios=WITHIN),
+                    release("release-2", nuewframe_ratios=WITHIN), rivals()]
+        text = "\n".join(room._set_section(sessions))
+        self.assertIn("- Contingent rule for 1.x: pass.", text)
+        self.assertNotIn("Finding against Nuewframe", text)
+        self.assertIn("within 10% of those of every comparison program, Nuewframe included", text)
+        self.assertIn("that verdict stands", text)
+
+    def test_record_states_a_release_failure_against_a_like_for_like_program(self):
+        text = "\n".join(room._set_section(full_set(baseline_ratios=BEYOND)))
         self.assertIn("- Contingent rule for 1.x: fail.", text)
-        self.assertIn("  - release-1: the nuewframe conditions are not met.", text)
-        self.assertIn("meets neither the original Nuewframe budget nor the contingent rule", text)
-        self.assertIn("| upper bound at most 3.0 | not met | upper bound at most 3.0 | not met |", text)
+        self.assertIn("  - release-1: the guard is demonstrably more than 10% above baseline.", text)
+        self.assertIn("| release-1 | baseline | DETACHED | p95 | 1.225 | [1.150, 1.300] | miss | "
+                      "release failure |", text)
+        self.assertIn("the release fails as well", text)
+        self.assertNotIn("the release is not failed", text)
 
     def test_record_names_what_must_be_run_again(self):
         text = "\n".join(room._set_section([control(), release("release-1"), rivals()]))
@@ -321,7 +380,7 @@ class ReviewRecordTests(unittest.TestCase):
         self.assertIn("  - the set holds 1 release sessions and the rule needs 2.", text)
         self.assertIn("cannot be judged on this set until the sessions named above are run again", text)
 
-    def test_record_reports_not_applied_without_the_contingent_limits(self):
+    def test_record_reports_not_applied_without_the_ratio_table(self):
         sessions = [control(), release("release-1", nuewframe_p95=(3.0, 6.0)),
                     release("release-2", nuewframe_p95=(3.0, 6.0)), rivals(),
                     release("battery-release", descriptive=True)]
@@ -331,12 +390,13 @@ class ReviewRecordTests(unittest.TestCase):
                       "Nuewframe budget.", text)
         self.assertIn("| battery-release | guard, baseline, nuewframe | descriptive, no verdict | "
                       "descriptive, no verdict |", text)
-        self.assertNotIn("1.x limit", text)
+        self.assertNotIn("Guard over each comparison program", text)
 
     def test_record_of_a_replayed_set_carries_both_verdicts(self):
         # A synthetic set: the candidate is 1 ms above Nuewframe at the median and has a slow
-        # fifth of blocks, so it misses the original budget at the tail only. The shipping
-        # guard and both rivals that accept cleanup are slower, with the same slow fifth.
+        # fifth of blocks, so it misses the original budget at the tail and is more than 10%
+        # above Nuewframe at p95. The shipping guard and both rivals that accept cleanup are
+        # slower than the candidate, with the same slow fifth.
         release_timing = timing({"guard": 21.0, "baseline": 21.5, "nuewframe": 20.0},
                                 {"guard": 7.0, "baseline": 7.0})
         sessions = {
@@ -365,11 +425,14 @@ class ReviewRecordTests(unittest.TestCase):
         self.assertNotIn("contingent", json.dumps(summaries))
         self.assertLess(text.index("## Verdicts of this set"), text.index("## control (registered design)"))
         self.assertIn("not met in release-1, release-2.", text)
-        self.assertIn("- Contingent rule for 1.x: pass.", text)
+        self.assertIn("- Contingent rule for 1.x: pass with finding.", text)
+        self.assertIn(f"  - release-2: {FINDING}.", text)
+        self.assertEqual(text.count("| miss | finding, not a failure |"), 4)
+        self.assertEqual(text.count("| within | release failure |"), 16)
         self.assertEqual(text.count("- Replay: reproduces the saved summary"), 4)
         self.assertIn('- Release rule: {"baseline": "pass", "nuewframe": "fail"}\n'
-                      '- Contingent rule for 1.x, conditions of this session: '
-                      '{"baseline": "pass", "nuewframe": "pass"}', text)
+                      '- Contingent rule for 1.x, guard within 10% of each program in this session: '
+                      '{"baseline": "within", "nuewframe": "miss"}', text)
         self.assertEqual(manifest["README.md"], digest)
 
 

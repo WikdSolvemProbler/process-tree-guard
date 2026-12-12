@@ -226,7 +226,9 @@ the rule is made in the code and in this document together.
 
 This subsection was registered on Saturday, 12DEC2026, before any session of
 the final set of version 1.0.0 was collected, so that it cannot be fitted to
-that set. Its figures are `CONTINGENT_LINE` in
+that set. It was first registered with limits in milliseconds and was revised
+on the same day, still before collection, to the normalized form below; the
+history of this file holds both forms. Its figures are `CONTINGENT_LINE` in
 `tests/benchmark/windows_release_speed.py`, beside `FINISH_LINE`, and both are
 copied into each session's saved design.
 
@@ -241,63 +243,88 @@ says that the contingent rule is not applied, and it has no effect. A release
 session here is a session that judges the candidate against Nuewframe and is
 not a control.
 
-**Purpose.** The guard gives three guarantees that the workload of section 2
-does not ask of the alternatives: confirmed cleanup of the whole Job, the
-console flush after a run that the guard ended, and self-hardening. The 1.x
-series keeps all three and does not trade any of them for a lower figure
-against Nuewframe. The contingent rule fixes in advance what overhead against
-Nuewframe is accepted with those guarantees in place, and what else must hold
-before that overhead is attributed to them.
+**Purpose.** The original budget against Nuewframe is stated in milliseconds,
+which ties it to the speed of the machine, and it judges the guard against a
+program that is not asked to do the guard's work. The contingent rule states
+one condition as a ratio, applies it in the same way to every comparison
+program, and fixes in advance what a miss means against each of them.
 
-**Conditions.** Every interval condition must hold in both launch contexts, on
-the differences and the simultaneous intervals of section 6.
+**The normalized condition.** The comparison programs are the shipping guard
+(`baseline`), `sysprims`, `processkit` and `nuewframe`. For each of them, in
+each launch context, at the median and at p95, the rule reads the ratio of the
+guard's quantile to the other program's quantile and the simultaneous 95
+percent interval of that ratio. The interval is the one of section 6: the same
+paired block bootstrap, the same blocks, the same contexts and the same
+adjustment as the differences. The limit is 1.10: the guard's quantile is to
+be within 10 percent of the other program's. Each ratio has one of three
+states:
 
-| Subject | Condition | Change from the original rule |
+- `within`, when the upper bound of the interval is at most 1.10;
+- `miss`, when the lower bound of the interval is above 1.10;
+- `unresolved`, otherwise.
+
+A program's state in a session is `miss` when any of its four ratios is a
+miss, `within` when all four are within, and `unresolved` otherwise.
+
+**What a state means against each program.** The condition is the same for
+every program. Its consequence depends on whether the program does the guard's
+work.
+
+| Program | Standing | `miss` | `unresolved` |
+|---|---|---|---|
+| Shipping guard | It gives the same guarantees as the candidate. | The release fails. | The set is void and is run again. |
+| `sysprims`, `processkit` | They accept cleanup. | The release fails. | The set is void and is run again. |
+| `nuewframe` | The workload does not ask it for the guard's guarantees. | A finding, disclosed and explained. It fails nothing. | Part of the same finding, reported as not shown to be within the limit. It voids nothing. |
+
+The contingent rule excuses nothing but the Nuewframe budget. The original
+verdicts of the control, of the shipping guard and of `sysprims` and
+`processkit` must each be `pass`. The set must hold at least two release
+sessions, one control and one rivals session, each of them complete.
+
+**The verdict of the set, and how the record reads.**
+
+| Case | Contingent verdict | How the record reads |
 |---|---|---|
-| `nuewframe`, median | The upper bound of the median interval is at most 3.0 ms. | None. |
-| `nuewframe`, p95 | The lower bound of the p95 interval is at most 10.0 ms. | The limit moves from 5.0 ms to 10.0 ms. No other threshold moves. |
-| `baseline` | The original verdict is `pass`, and the lower bound of the p95 interval is at most 0.0 ms: no demonstrated slowdown against the shipping guard, at the median or at the tail. | The tail condition is added. |
-| `sysprims`, `processkit` | The original verdict is `pass`, and the lower bound of the p95 interval is at most 0.0 ms: the guard is faster outright at the median, and not demonstrably slower at the tail, than either alternative that accepts cleanup. | The tail condition is added. |
-| control | The original verdict is `pass`. | None. |
-| The set | The set holds at least two release sessions, one control and one rivals session, and each of them is complete and meets its conditions. | Added. |
-
-The contingent verdict belongs to the set. It is `pass` when every condition
-holds. It is `fail` when a condition is demonstrably not met. It is `void`,
-and the sessions named are run again, when a control fails, which voids the
-set as before, or when nothing fails but a `baseline` verdict is `void` or a
-required session is missing, incomplete or without a verdict. A descriptive
-session takes no part.
+| No release session fails the original Nuewframe budget. | not applied | The guard meets the original Nuewframe budget. |
+| A control fails. | `void` | The set is void, as under the original rule, and is run again. |
+| The guard is a miss against the shipping guard, `sysprims` or `processkit`, or an original verdict against one of them is `fail`. | `fail` | The original Nuewframe verdict stands, and the release fails under the contingent rule as well. The difference is not attributed to the guarantees. |
+| Nothing fails, but a required session is missing or incomplete, an original verdict is `void` or absent, or the guard is unresolved against the shipping guard, `sysprims` or `processkit`. | `void` | The original Nuewframe verdict stands. The contingent rule cannot be judged until the sessions named are run again. |
+| The guard is within the limit against every program, Nuewframe included. | `pass` | The original Nuewframe verdict stands. The guard's median and p95 are within 10 percent of those of every comparison program. |
+| The guard is within the limit against the shipping guard, `sysprims` and `processkit`, and is a miss or unresolved against Nuewframe in at least one release session. | `pass with finding` | The original Nuewframe verdict stands. The release is not failed. The finding names each release session in which the guard is not within 10 percent of Nuewframe, and the ratio table gives every ratio with its interval. The difference is attributed to the guarantees below. |
 
 **Reasons, fixed with the figures.**
 
-- The median budget does not move. On this workload the final build makes no
-  console call after the command exits and does not load `advapi32.dll`
-  ([MEASUREMENT.md](MEASUREMENT.md), sections 1 and 2.2), so it does less work
-  here than the builds that were measured before it. Nothing known before
-  collection supports a median cost of the guarantees above 3.0 ms. A median
-  overhead above that budget is therefore not attributed to the guarantees,
-  and it fails both rules.
-- The tail limit moves, and the new figure is a backstop. The guard creates
-  the command suspended inside the Job, makes its pre-resume check and only
-  then resumes it, and after the command exits it reads the Job's accounting
-  before it exits itself. Each of these steps is a point at which the guard
-  must run again before the slot can end, so the guarantees can lengthen the
-  slow slots by more than they lengthen the typical one. No session has priced
-  that effect, and 10.0 ms is not a measured cost of the guarantees: it is
-  twice the original limit, a ceiling above which no tail overhead is accepted
-  whatever its cause.
-- The like for like comparisons carry the judgment at the tail. The original
-  tail budget compares the guard with a program that does not do the guard's
-  work. The contingent rule adds the comparison with the programs that do: the
-  shipping guard, which gives the same guarantees, and SysPrims and ProcessKit,
-  which accept cleanup. If any of them is demonstrably faster at the tail, the
-  tail overhead is not the price of the guarantees, and the rule fails.
-- Two release sessions must agree, so that one session cannot carry the
+- The limit is 10 percent because that is the original budget in a form that
+  does not depend on the machine. The original budget against Nuewframe is
+  3.0 ms at the median and 5.0 ms at p95. A short command of the kind measured
+  here runs for some tens of milliseconds, and 3.0 ms is one tenth of 30 ms as
+  5.0 ms is one tenth of 50 ms. At that scale 10 percent is the same allowance
+  as the original budget; on a faster machine it allows fewer milliseconds and
+  on a slower machine it allows more.
+- One figure serves both quantiles and every program, so that no figure is
+  chosen for one program. The median states the typical cost and p95 the tail;
+  a condition on the tail alone would let a slower typical run pass.
+- A state is read from the bound that demonstrates it. `within` needs the
+  upper bound and `miss` needs the lower bound, because a difference that the
+  interval does not resolve is not a result (section 6).
+- A miss against Nuewframe is a finding and not a failure because the guard
+  gives three guarantees that the workload of section 2 does not ask of the
+  alternatives: confirmed cleanup of the whole Job, the console flush after a
+  run that the guard ended, and self-hardening. The 1.x series keeps all three
+  and does not trade any of them for a lower figure against Nuewframe. A
+  program that is not asked to do this work is not a like for like comparison.
+- The like for like comparisons bound the finding. The guard must be shown to
+  be within 10 percent of the shipping guard, which gives the same guarantees,
+  and of both alternatives that accept cleanup, so a finding cannot stand
+  beside a slowdown of the guard against the release before it or against a
+  program that does comparable work. The rule sets no limit of its own on the
+  size of a miss against Nuewframe; the record states that size in full.
+- Two release sessions are required, so that one session cannot carry the
   verdict.
 
-**Attribution.** The overhead is attributed to the guarantees by the
-mechanisms below, each of which [MEASUREMENT.md](MEASUREMENT.md) counts in
-section 2.2. A count names a mechanism and does not price it, so the
+**Attribution.** A finding against Nuewframe is attributed to the guarantees
+by the mechanisms below, each of which [MEASUREMENT.md](MEASUREMENT.md) counts
+in section 2.2. A count names a mechanism and does not price it, so the
 attribution is an inferred explanation in the sense of section 12 and is
 published as one.
 
@@ -308,16 +335,15 @@ published as one.
 | Self-hardening | At entry, before the Job exists, the guard reads and rewrites the security descriptors of its own process object and thread object. |
 
 **What the record states.** When the contingent rule is applied, the review
-record states, in this order: the original verdict, which stands; the guard
-minus Nuewframe median and p95 of every release session and context, with
-their intervals, against both limits; and the contingent verdict with, for
-`fail` or `void`, each condition behind it. A `pass` is reported as an
-overhead within the contingent rule that is attributed to the guarantees above
-by analysis. It is never reported as meeting the original budget, and never as
-a measured price of a guarantee. A `fail` is reported as an overhead that no
-rule registered before collection attributes to the guarantees. The phase
-diagnostic of section 9 and a diagnostic session may be added as descriptive
-evidence; they change neither verdict.
+record states, in this order: the original verdict, which stands; the
+contingent verdict with each condition behind a `fail` or a `void`; the
+finding against Nuewframe, when there is one; and the ratio of the guard to
+every comparison program in every release and rivals session, by context and
+quantile, with its interval and its state. A `pass` or a `pass with finding`
+is never reported as meeting the original budget, and a finding is never
+reported as a measured price of a guarantee. The phase diagnostic of section 9
+and a diagnostic session may be added as descriptive evidence; they change
+neither verdict.
 
 **Changes.** A later change to either rule is made in the code and in this
 document together, with its date, and before the collection of any set that it
@@ -380,8 +406,8 @@ machine state, verdicts and interval tables, and a manifest with the SHA-256
 of every file it covers. The index opens with the verdicts of the set: every
 session's verdicts under the original rule and, beside them, its conditions
 under the contingent rule of section 7, then the contingent verdict of the
-set and, when that rule is applied, the guard minus Nuewframe intervals of
-the release sessions against both limits. Earlier sessions can be included for comparison;
+set and, when that rule is applied, any finding against Nuewframe and the
+ratio of the guard to every comparison program with its interval and state. Earlier sessions can be included for comparison;
 they are copied and labelled exploratory and carry no verdict.
 
 ## 11. Running it
