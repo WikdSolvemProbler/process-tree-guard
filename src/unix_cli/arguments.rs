@@ -295,7 +295,7 @@ mod tests {
             assert_eq!(parsed.seconds, 9.0);
             assert_eq!(parsed.argv, args(&["/bin/sh", "-c", "--", text]));
             let incomplete = args(&["auto", "--command-b64", &encoded]);
-            assert!(parse(&incomplete, false, alias, |_| None).is_err());
+            assert!(parse(&incomplete[usize::from(alias)..], false, alias, |_| None).is_err());
         }
     }
 

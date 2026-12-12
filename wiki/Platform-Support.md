@@ -42,6 +42,42 @@ static GNU helper build, Apple SDK behavior or privileged execution.
 Run the [native qualification cases](../README.md#unix-command-candidates)
 before making any platform, cleanup or performance claim about these builds.
 
+### Windows behavior compared with the Unix commands
+
+The [source comparison](https://github.com/WikdSolvemProbler/process-tree-guard/tree/4bd8ab6f70399a37be34a569bec6c6a1d9e0fc5f/src) covers every line of 71 Windows and shared Rust files under `src`, including comments and embedded tests. The count excludes `sys/linux/`, `sys/macos/`, `unix_cli*` and the two Linux service entry points. The Windows build selection and version resources in `build.rs` were reviewed separately. External integration suites and dependencies are outside this inventory.
+
+| Source family | Files | Physical lines |
+| --- | ---: | ---: |
+| Windows engine and Windows system interfaces | 12 | 6,925 |
+| Windows command parsing, dispatch, CLI process policy, diagnostics and timing | 9 | 3,824 |
+| Authentication and extensions | 32 | 15,935 |
+| Hooks and vendor adapters | 9 | 4,880 |
+| Shared Base64 and duration validation | 2 | 466 |
+| Mixed crate root, target selector and entry points | 7 | 589 |
+| **Total** | **71** | **32,619** |
+
+Count each source file once. For the Unix backends count Rust, C and header lines together. Linux ordinary has 5,976 lines in `sys/linux/ordinary.rs` and `sys/linux/ordinary/`. Both Linux variants use a further 418 in `invocation_capture.rs`, `invocation_native.rs`, `owner_watch.h` and `waitid_bridge.h`. The separate service accounts for another 9,478 including its two entry points. The Mac backend has 1,492 lines. The ordinary Unix commands share 572 more in `unix_cli.rs`, `unix_cli/arguments.rs` and `sys/unix_output.c`. These counts describe file ownership. They cannot establish feature parity, live code size or speed.
+
+#### What each operation must establish
+
+Paths in the first column are relative to `src`. Linux references in the second column are relative to [sys/linux](../src/sys/linux/). Mac references are relative to [sys/macos](../src/sys/macos/). The table groups related operations across the source inventory.
+
+| Windows source and question | GNU Linux ordinary | macOS experimental |
+| --- | --- | --- |
+| `cli/auto.rs` 35–104, `dispatch.rs` 121–159. Can a guard option accidentally name a program? | Shared [argument parser](../src/unix_cli/arguments.rs) recognizes automatic help and explicit timeouts before PATH lookup. A separator protects literal arguments. | Same rules with explicit enrollment. An alias selects syntax only and grants no authority. |
+| `hook/envelope.rs` 205–431, 1152–1377, `plugins/powershell_auto.rs` 111–210. Which bytes are authorized? | Both commands decode one validated UTF-8 command for an explicitly selected shell. Direct arguments remain separate. Repeated leading timeout options fail. | Same option boundary. Shell text follows the end of shell options even if it begins with a dash. No vendor rewriting on either port. |
+| `hook/paths.rs` 156–251, 362–422, `engine/resolve.rs` 85–164. Where does the executable come from? | `ordinary/caller_adapter.rs` checks caller PATH under owner and time validation. Absolute paths avoid search. | `mod.rs` requires an absolute path. `supervise.c` supplies a fixed environment and working directory. |
+| `engine/owners.rs` 223–341, 410–552, `auth.rs` 251–305. Is the original owner still present? | `invocation_capture.rs` brackets procfs inspection with a parent sample and retained pidfds. `ordinary/owners.c` checks the chain. | `supervise.c` registers original process events and checks parent, birth and exit state. Neither port can reconstruct an owner lost before capture. |
+| `engine.rs` 463–571, `engine/attributes.rs` 43–81. Can execution start before containment? | `ordinary/native_control_primitives.h` places the child in its cgroup at creation. Both controllers must hold the original before release. | A trusted stub waits for permission under the leased credentials and process cap. The lease depends on external credential restrictions. |
+| `extend/lease.rs` 380–469, `extend/state.rs` 921–965, 1180–1209. Can a prior approval be used after revocation? | `ordinary/lease.c` and `ordinary/lifecycle.c` recheck the launch seal before exec. | `lease.c` seals before teardown. `supervise.c` checks before sending permission and the stub checks again before unmapping. Later stops own any in-flight launch. |
+| `extend/codec.rs` 65–137. Can a stale or contradictory message authorize a transition? | `ordinary/bootstrap_wire_primitives.h` validates required attachments and unused fields on five startup transfers. Invalid transfers close received descriptors. | Private one-use channels, exact gate bytes and independent reserve checks. No general-purpose extension channel. |
+| `engine/wait.rs` 90–98, 198–343. What if exit and expiry become visible together? | Both controllers take a final nonblocking sample on expiry during payload supervision. The first committed stop wins. The exec stage establishes an attempt. | The supervisor preserves the first exit and seal observation through its last poll. A possible cleanup SIGKILL at expiry yields 124 only with confirmed exec and drain. |
+| `engine/wait.rs` 432–550, 682–999, `extend/client/lease_exchange.rs` 153–239. Can a later empty list hide a missed wait? | `ordinary/caller.c` requires original terminal records, a matching peek and reap, acknowledgment, exhausted waits and leaf removal. Rust checks the returned status and descriptor. | `lease.c` requires retained reservations, a complete sweep, a successful count witness, exact waits and a final census. Rescue cannot certify success. |
+| `cli_process/harden.rs`, `cli_process/stdio.rs`, `diagnostics.rs` 15–359. Who can interfere and what if output blocks? | Cooperative caller. The ordinary adapter restores eligible inherited descriptors. [Final CLI output](../src/sys/unix_output.c) preserves error status on failed reporting. | Standard streams only. Same-UID interference with verifiers must be excluded. The same bounded final writer runs after supervision. |
+| `timing.rs` 16–259, `engine/trace.rs`. Can the stopwatch isolate guard cost? | The adapter consumes internal evidence. There is no equivalent exported phase trace. | The native interface returns outcome and value. Neither wall time nor exit status alone attributes phase cost. |
+
+Windows authentication, extension grants, audit log delivery, console repair and vendor integration remain distinct product features. Their underlying checks for stale approval, original identity, incomplete messages and uncertain cleanup also matter to a headless command. A Unix guard must still refuse a positive result when required proof is missing. The [Linux](../src/sys/linux/README.md) and [Mac](../src/sys/macos/README.md) contracts list the remaining assumptions and native checks.
+
 ## The architecture table
 
 | Architecture | Tier |
