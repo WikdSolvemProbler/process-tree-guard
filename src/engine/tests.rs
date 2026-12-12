@@ -2286,3 +2286,20 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
             |_, _| panic!("no query at the deadline"), no_accounting, no_pause);
         assert_eq!(expired, Err(MemberCaptureFailure::BudgetExpired));
     }
+
+    #[test]
+    fn console_flush_is_skipped_only_for_a_natural_quiet_exit() {
+        // Seven inputs, 128 rows. One row alone skips the flush: the command
+        // exited by itself, the guard requested no termination, the Job was
+        // proven empty, no member wait is uncertain, no member capture failed,
+        // the termination request reported no error, and the outcome is a result.
+        let mut skipped = Vec::new();
+        for row in 0u32..128 {
+            let input = |bit: u32| row & (1 << bit) != 0;
+            let inputs = (input(0), input(1), input(2), input(3), input(4), input(5), input(6));
+            if natural_quiet_exit(inputs.0, inputs.1, inputs.2, inputs.3, inputs.4, inputs.5, inputs.6) {
+                skipped.push(inputs);
+            }
+        }
+        assert_eq!(skipped, [(true, false, true, false, false, false, true)]);
+    }
