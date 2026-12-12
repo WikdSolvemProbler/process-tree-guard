@@ -487,9 +487,9 @@ was run under finite deadlines. Raw outputs are in `evidence/`.
    `src/engine/environment.rs`, function `environment_block`,
    line 72. The audit enumerates the four pseudo-handle fetch
     sites in `harden_self` (lines 404, 407), `watched_owner_handles`
-    (line 508), and `cli_exit` (line 354), with their consumers,
+    (line 508), and `cli_exit` (line 355), with their consumers,
     including `deny_acl`, `parent_process_id_on` line 516, and
-    `TerminateProcess` line 354. The report lists each consumer’s current line.
+    `TerminateProcess` line 355. The report lists each consumer’s current line.
     `Console::finish` at `src/cli_process.rs` line 177 delegates both
     successful `AttachConsole` branches to `FlushedConsoles::flush_and_detach`,
     which flushes the input and calls `FreeConsole` at line 309. The audit also locates
