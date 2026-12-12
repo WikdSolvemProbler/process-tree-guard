@@ -321,6 +321,8 @@ This section states, in full, what the guard does not promise and what it record
 
 ## Platform support
 
+The Windows programs require Windows 10 or later, on x86-64 or Arm64. They import their security and registry calls through API set contracts, and Windows resolves those contracts at load time.
+
 Each platform claim carries its evidence tier. Proven means execution evidence. Type-and-borrow means the code checks as types and borrows, with no execution. Theory means an argument and no check. [Platform Support](wiki/Platform-Support.md) defines each tier.
 
 | Target | Tier | State |

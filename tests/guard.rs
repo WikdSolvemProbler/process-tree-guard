@@ -3,7 +3,7 @@
 
 #![cfg(windows)]
 
-//! Behaviour tests for the process guard binary (inventory G1 to G103).
+//! Behaviour tests for the process guard binary (inventory G1 to G104).
 //!
 //! They run the built guard, or the one named by PROCESS_TREE_GUARD_EXE (the earlier
 //! name PROCESS_GUARD_EXE also works), through timeouts, descendant cleanup,
@@ -3469,5 +3469,69 @@ fn g103_a_guard_on_a_window_station_that_is_not_visible_logs_the_desktop_method_
         !line.contains("Windows Hello") && !result.err().contains("Windows Hello") && !result.err().contains("the prompt was cancelled") && result.out().is_empty(), exception_summary(&result));
     checks.check("G103", "exit 125 and the command never runs", result.code == 125 && !ran, exception_summary(&result));
     checks.timing("G103", "the refusal is at once", result.elapsed.as_secs_f64() < 5.0 * UNIT + GRACE, exception_summary(&result));
+    checks.finish();
+}
+
+/// The PE import table of a built program: (normal imports, delay-loaded imports), as
+/// lower-case module names. None when the image is not a 64-bit PE it can read.
+fn pe_imports(image: &[u8]) -> Option<(Vec<String>, Vec<String>)> {
+    let u16_at = |at: usize| image.get(at..at + 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
+    let u32_at = |at: usize| image.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    let pe = u32_at(0x3C)? as usize;
+    if image.get(pe..pe + 4)? != b"PE\0\0" || u16_at(pe + 24)? != 0x20B { return None; }
+    let sections = u16_at(pe + 6)? as usize;
+    let optional = pe + 24;
+    let table = optional + u16_at(pe + 20)? as usize;
+    // Relative virtual address to file offset, through the section table.
+    let offset = |rva: u32| (0..sections).find_map(|index| {
+        let entry = table + index * 40;
+        let (size, address, raw) = (u32_at(entry + 8)?, u32_at(entry + 12)?, u32_at(entry + 20)?);
+        (rva >= address && rva < address + size).then(|| (rva - address + raw) as usize)
+    });
+    let name = |rva: u32| -> Option<String> {
+        let start = offset(rva)?;
+        let end = start + image.get(start..)?.iter().position(|&b| b == 0)?;
+        Some(String::from_utf8_lossy(&image[start..end]).to_ascii_lowercase())
+    };
+    // Directory 1 holds 20-byte import descriptors (name at 12); directory 13 holds
+    // 32-byte delay-load descriptors (name at 4). Both end with an all-zero entry.
+    let list = |directory: usize, stride: usize, name_at: usize| -> Option<Vec<String>> {
+        let rva = u32_at(optional + 112 + directory * 8)?;
+        let mut names = Vec::new();
+        if rva == 0 { return Some(names); }
+        let mut at = offset(rva)?;
+        while let Some(module) = u32_at(at + name_at).filter(|&module| module != 0) {
+            names.push(name(module)?);
+            at += stride;
+        }
+        Some(names)
+    };
+    Some((list(1, 20, 12)?, list(13, 32, 4)?))
+}
+
+#[test]
+fn g104_an_ordinary_run_does_not_load_advapi32_and_imports_only_contracts_or_system_modules() {
+    let mut checks = Checks::new("import table of the shipped programs");
+    // Ordinary runs reach their security and registry calls through API set contracts.
+    // advapi32.dll may appear only among delay-loaded modules, so it is mapped only when
+    // a call outside an ordinary run needs it. No program imports kernelbase.dll, which
+    // Microsoft does not publish as a link target.
+    for program in [env!("CARGO_BIN_EXE_process-tree-guard"), env!("CARGO_BIN_EXE_process-tree-guard-deadline"),
+        env!("CARGO_BIN_EXE_process-tree-guard-gate"), env!("CARGO_BIN_EXE_process-tree-guard-contain"), env!("CARGO_BIN_EXE_ptg")] {
+        let file = Path::new(program).file_name().and_then(|n| n.to_str()).unwrap_or(program).to_string();
+        let imports = std::fs::read(program).ok().as_deref().and_then(pe_imports);
+        checks.check("G104", &format!("{file}: the import table is readable"), imports.is_some(), program.to_string());
+        let Some((normal, delayed)) = imports else { continue };
+        let allowed = |module: &str| module.starts_with("api-ms-win-") || matches!(module,
+            "kernel32.dll" | "ntdll.dll" | "bcryptprimitives.dll" | "vcruntime140.dll" | "user32.dll");
+        checks.check("G104", &format!("{file}: advapi32.dll is not a normal import"),
+            !normal.iter().any(|module| module == "advapi32.dll"), format!("{normal:?}"));
+        checks.check("G104", &format!("{file}: kernelbase.dll is imported nowhere"),
+            !normal.iter().chain(&delayed).any(|module| module == "kernelbase.dll"), format!("{normal:?} {delayed:?}"));
+        checks.check("G104", &format!("{file}: every normal import is a contract or an allowed system module"),
+            normal.iter().all(|module| allowed(module)), format!("{normal:?}"));
+        checks.check("G104", &format!("{file}: delay-loaded modules are advapi32.dll at most"),
+            delayed.iter().all(|module| module == "advapi32.dll"), format!("{delayed:?}"));
+    }
     checks.finish();
 }

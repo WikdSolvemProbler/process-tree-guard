@@ -437,6 +437,7 @@ pub(super) fn terminate_and_wait(
     member_wait_uncertainty: &mut Option<MemberWaitUncertainty>,
     member_capture_failure: &mut Option<MemberCaptureFailure>,
     job_termination_error: &mut Option<u32>,
+    guard_terminated: &mut bool,
 ) -> bool {
     let mut members = CleanupMemberHandles(HandleList::new());
     let mut borrowed = None;
@@ -457,7 +458,8 @@ pub(super) fn terminate_and_wait(
             borrowed = capture_for_termination(ids, original, deadline, &mut members.0, failure,
                 |id| open_cleanup_member(job, id, deadline));
         }),
-        || unsafe { TerminateJobObject(job, code) }, member_capture_failure, job_termination_error,
+        || { *guard_terminated = true; unsafe { TerminateJobObject(job, code) } },
+        member_capture_failure, job_termination_error,
     ) {
         return empty;
     }

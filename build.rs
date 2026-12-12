@@ -343,6 +343,13 @@ fn main() {
     if !(is_windows && is_msvc) {
         return;
     }
+    // Ordinary runs resolve their security and registry calls through API set
+    // contracts and never need advapi32.dll; the calls that remain there
+    // (descriptor text and the extension's lease check) load it on first use.
+    println!("cargo:rustc-link-arg=/DELAYLOAD:advapi32.dll");
+    println!("cargo:rustc-link-arg=delayimp.lib");
+    // A program that calls none of those has nothing to delay; say nothing of it.
+    println!("cargo:rustc-link-arg=/IGNORE:4199");
     let version = env::var("CARGO_PKG_VERSION").expect("CARGO_PKG_VERSION");
     let numbers = (number("CARGO_PKG_VERSION_MAJOR"), number("CARGO_PKG_VERSION_MINOR"), number("CARGO_PKG_VERSION_PATCH"));
     let prerelease = env::var("CARGO_PKG_VERSION_PRE").is_ok_and(|pre| !pre.is_empty());
