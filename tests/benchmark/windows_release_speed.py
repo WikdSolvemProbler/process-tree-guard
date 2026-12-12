@@ -61,6 +61,23 @@ FINISH_LINE = {"nuewframe": {"median_upper_at_most_ms": 3.0, "p95_lower_at_most_
                "control": {"median_interval_contains_ms": 0.0},
                "sysprims": {"median_upper_below_ms": 0.0},
                "processkit": {"median_upper_below_ms": 0.0}}
+# The contingent rule for 1.x (SPEC_Benchmark section 7), registered before the final set of
+# 1.0.0 was collected. It never replaces FINISH_LINE, whose verdict stays the verdict of
+# record. It applies to a set only when a release session fails the original Nuewframe budget,
+# and its verdict is printed beside the original one. It states one normalized condition and
+# applies it in the same way to every comparison program: the ratio of the guard's quantile to
+# the other program's quantile, at the median and at p95, in both contexts, read from the
+# simultaneous 95% interval of the ratio. The guard is within the limit when the upper bound is
+# at most the limit, and misses it when the lower bound is above the limit. A miss against a
+# program that does the same work (the shipping guard, or a rival that accepts cleanup) fails
+# the release. A miss against Nuewframe is recorded as a disclosed finding and fails nothing.
+CONTINGENT_LINE = {"applies_when_original_nuewframe_is": "fail",
+                   "guard_over_other_at_most": 1.10,
+                   "quantiles": ["median", "p95"],
+                   "a_miss_fails": ["baseline", "sysprims", "processkit"],
+                   "a_miss_is_a_finding": ["nuewframe"],
+                   "original_verdict_pass": ["control", "baseline", "sysprims", "processkit"],
+                   "release_sessions_at_least": 2}
 
 
 
@@ -261,7 +278,7 @@ def prepare(args, arms=ARMS):
     design = {"arch": args.arch, "versions": versions, "images": identities,
                     "subject_commit": subject, "controller_commit": controller, "shipping_build_run": shipping_run,
                     "python": sys.version.split()[0], "python_machine": native.value,
-                    "machine": machine, "finish_line": FINISH_LINE,
+                    "machine": machine, "finish_line": FINISH_LINE, "contingent_line": CONTINGENT_LINE,
                     "descriptive": bool(args.descriptive or arms == DIAGNOSTIC_ARMS),
                     "control": ("baseline" in arms
                                 and identities["baseline"]["sha256"] == identities["guard"]["sha256"]),
@@ -508,6 +525,96 @@ def finish_line(contrasts, arms, control=False):
                 void = True
         verdicts[name] = "fail" if not all(checks) else "void" if void else "pass"
     return verdicts
+
+
+def ratio_state(interval):
+    """One cell of the normalized condition, from the simultaneous interval of guard over other."""
+    limit = CONTINGENT_LINE["guard_over_other_at_most"]
+    low, high = interval
+    return "miss" if low > limit else "within" if high <= limit else "unresolved"
+
+
+def contingent_line(contrasts, verdicts):
+    """The normalized condition of one session, for each comparison program that the original
+    rule judged there: a miss when any context or quantile is a demonstrated miss, within when
+    every one is demonstrated within, unresolved otherwise. `verdicts` is that session's
+    finish_line result, which stays the verdict of record."""
+    programs = (*CONTINGENT_LINE["a_miss_fails"], *CONTINGENT_LINE["a_miss_is_a_finding"])
+    conditions = {}
+    for name in verdicts:
+        if name not in programs:
+            continue
+        found = {(c["context"], c["quantile"]): c.get("simultaneous_95_ratio")
+                 for c in contrasts if c["rival"] == name}
+        cells = [found.get((context, quantile)) for context in CONTEXTS
+                 for quantile in CONTINGENT_LINE["quantiles"]]
+        if any(cell is None for cell in cells):
+            continue
+        states = [ratio_state(cell) for cell in cells]
+        conditions[name] = ("miss" if "miss" in states else "unresolved" if "unresolved" in states
+                            else "within")
+    return conditions
+
+
+def contingent_set(sessions):
+    """Judge one set under the contingent 1.x rule. Each session is a mapping with its name,
+    arms, control, descriptive and complete flags, and the finish_line and paired_intervals
+    of its replayed summary. The original verdicts are reported as they are and never changed."""
+    judged = [session for session in sessions if not session["descriptive"]]
+    if len({session["name"] for session in judged}) != len(judged):
+        raise ValueError("the sessions of a set need distinct names")
+    controls = [session for session in judged if session["control"]]
+    releases = [session for session in judged if "nuewframe" in session["arms"] and not session["control"]]
+    rivals = [session for session in judged if tuple(session["arms"]) == ARMS]
+    original = {session["name"]: session["finish_line"].get("nuewframe") for session in releases}
+    conditions = {session["name"]: contingent_line(session["paired_intervals"], session["finish_line"])
+                  for session in judged}
+    result = {"original_nuewframe": original, "conditions": conditions, "reasons": [], "findings": [],
+              "applied": CONTINGENT_LINE["applies_when_original_nuewframe_is"] in original.values()}
+    if not result["applied"]:
+        result["verdict"] = "not applied"
+        return result
+    percent = f"{(CONTINGENT_LINE['guard_over_other_at_most'] - 1) * 100:.0f}%"
+    failed, void, findings, control_failed = [], [], [], False
+    for group, label, needed, at_least in (
+            (controls, "control", ("control",), 1),
+            (releases, "release", ("baseline", "nuewframe"), CONTINGENT_LINE["release_sessions_at_least"]),
+            (rivals, "rivals", ("sysprims", "processkit"), 1)):
+        if len(group) < at_least:
+            void.append(f"the set holds {len(group)} {label} sessions and the rule needs {at_least}")
+        for session in group:
+            name = session["name"]
+            if not session["complete"]:
+                void.append(f"{name}: the session is incomplete")
+            for arm in needed:
+                verdict, state = session["finish_line"].get(arm), conditions[name].get(arm)
+                if arm in CONTINGENT_LINE["original_verdict_pass"] and verdict != "pass":
+                    if arm == "control" and verdict == "fail":
+                        control_failed = True
+                        void.append(f"{name}: the control failed, which voids the set")
+                    elif verdict == "fail":
+                        failed.append(f"{name}: the original {arm} verdict is fail")
+                    else:
+                        void.append(f"{name}: the original {arm} verdict is void" if verdict == "void"
+                                    else f"{name}: {arm} has no original verdict")
+                if arm == "control":
+                    continue
+                if state is None:
+                    void.append(f"{name}: {arm} has no ratio intervals in both contexts")
+                elif arm in CONTINGENT_LINE["a_miss_is_a_finding"]:
+                    if state != "within":
+                        findings.append(f"{name}: the guard is demonstrably more than {percent} above {arm}"
+                                        if state == "miss" else
+                                        f"{name}: the guard is not shown to be within {percent} of {arm}")
+                elif state == "miss":
+                    failed.append(f"{name}: the guard is demonstrably more than {percent} above {arm}")
+                elif state != "within":
+                    void.append(f"{name}: the guard is not shown to be within {percent} of {arm}")
+    result["verdict"] = ("void" if control_failed or (void and not failed) else "fail" if failed
+                         else "pass with finding" if findings else "pass")
+    result["reasons"] = void + failed if result["verdict"] == "void" else failed + void
+    result["findings"] = findings
+    return result
 
 
 def summarize(rows, arms=ARMS, descriptive=False, control=False):

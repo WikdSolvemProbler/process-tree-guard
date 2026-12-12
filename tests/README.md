@@ -56,7 +56,7 @@ python run_tests.py --count-only
 python run_tests.py --tree-sha <commit-sha>
 ```
 
-`--count-only` prints the number of tests the suite finds, which is 179 at this version. The tree identifier, a full 40-character commit hash of the Secure Hash Algorithm (SHA) kind, can also come from `PTG_TREE_SHA`, and the command line wins. A full run writes one certificate for each test and an index into `certificates/`. A certificate states the outcome, the run identity and date, and the tree SHA, and a run with no valid tree SHA writes certificates that say on their face that they certify nothing. The folder is not tracked. The exit code is 0 when no test failed or errored.
+`--count-only` prints the number of tests the suite finds, which is 212 at this version. The tree identifier, a full 40-character commit hash of the Secure Hash Algorithm (SHA) kind, can also come from `PTG_TREE_SHA`, and the command line wins. A full run writes one certificate for each test and an index into `certificates/`. A certificate states the outcome, the run identity and date, and the tree SHA, and a run with no valid tree SHA writes certificates that say on their face that they certify nothing. The folder is not tracked. The exit code is 0 when no test failed or errored.
 
 The families that drive the built programs need `process-tree-guard.exe`, `process-tree-guard-deadline.exe`, `process-tree-guard-gate.exe`, `process-tree-guard-contain.exe` and `testkit.exe` in the folder that `PTG_SUITE_BUILD` names, or in `build/` beside this file. They are skipped when the programs are absent. The suite never falls back to the `target` folder of Cargo, because a program found there came from some other build.
 
@@ -68,6 +68,7 @@ The families that drive the built programs need `process-tree-guard.exe`, `proce
 | `test_battery_cases.py` | The battery's source audits, refusals and driver evidence rules, and the check that `fixtures/battery-linux-source-audit.json` matches a fresh run of the audits. |
 | `test_campaign_logic.py` | The slot plan, the command templates, the slot runner, the survivor probe and the battery exit codes, against stub programs. |
 | `test_output_observation.py` | The runner's observation of the output of the fast path, including the shipped benchmark configuration. |
+| `test_release_rule.py` | The release rule of the Windows speed set, the normalized contingent rule for 1.x beside it, and the verdicts that the review record prints, over hand-made intervals and replayed synthetic sessions. |
 | `test_windows_slot_job.py` | The failed-close ownership of the Windows Job helper, on real Windows. |
 
 `guard_driver.py` finds and runs the built programs for the guard families. `scanner_reference.py` is the independent parsed-form reference of the scanner.

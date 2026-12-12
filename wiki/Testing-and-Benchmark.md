@@ -88,6 +88,6 @@ A session compares the guard with pinned rival releases on one short command, in
 
 ## Counts
 
-The Python suite holds 179 tests, each counted once. `python run_tests.py --count-only` prints that census, and a full run reports each test as passed, failed or skipped. No count in this set counts one test twice across two harnesses. The Rust suites state their own counts in the log of each CI run. A count from a Linux host is a harness fact, not a Windows backend fact.
+The Python suite holds 212 tests, each counted once. `python run_tests.py --count-only` prints that census, and a full run reports each test as passed, failed or skipped. No count in this set counts one test twice across two harnesses. The Rust suites state their own counts in the log of each CI run. A count from a Linux host is a harness fact, not a Windows backend fact.
 
 [↑ Back to Contents](#contents)
