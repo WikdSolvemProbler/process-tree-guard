@@ -168,8 +168,8 @@ pub(in crate::extend) fn enclosing_shell(mut process: Process, job: Handle) -> (
     // The image path of the process the walk stands on, read once and
     // carried up with it: the parent candidate's path is read to test
     // it against the child's, and when the walk moves up to that
-    // parent the carried string is the one the next level reads —
-    // reading it again there paid a second image query and a second
+    // parent the carried string is the one the next level reads,
+    // reading it again there would pay a second image query and a second
     // string for every level the walk climbed.
     let mut carried_path = process.image_path();
     for _ in 0..MAX_SHELL_COPIES {

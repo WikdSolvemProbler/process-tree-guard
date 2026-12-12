@@ -5,16 +5,16 @@
 
 // The sort key of one entry of an environment block: the entry's name in
 // upper case, ordered as `String` orders that same text. A name that a
-// byte-wise ASCII test shows is already its own upper case — pure ASCII
-// with no lower-case byte — is unchanged by upper-casing (ASCII upper case
+// byte-wise ASCII test shows is already its own upper case, pure ASCII
+// with no lower-case byte, is unchanged by upper-casing (ASCII upper case
 // maps only `a`..=`z`), so its key is the name itself and no upper-case
 // `String` is built for it: an environment entry in that case is valid
 // text, so its key is read from the entry's own held `OsString`, and the
 // entry being set reads from the `OsString` built from its name. Every
 // other name, non-ASCII ones included, takes the owned fallback: the
-// upper case of its lossy text, exactly as before (a name that is not
+// upper case of its lossy text (a name that is not
 // valid text at all takes an owned copy of that lossy text, whose
-// ordering is the one the lossy form decided before).
+// ordering is the one the lossy form decides).
 // Either way the key's text is held once, formed before the sort,
 // and the comparison reads it in place: forming the lossy text at
 // every comparison re-scanned the whole name for validity once per
@@ -22,8 +22,8 @@
 // of the order of the entry count times its logarithm. No second
 // key row is formed for the sort either: `str` ordering is the
 // ordering of its bytes, so the comparison reads the owned key's
-// bytes, or — for a name with no owned key, which the pass that
-// built the rows showed to be valid text — the entry name's encoded
+// bytes, or, for a name with no owned key, which the pass that
+// built the rows showed to be valid text, the entry name's encoded
 // bytes, which are that text's bytes. Both are the bytes of the
 // very text the key row form compared as `str`.
 
@@ -50,8 +50,8 @@ pub(super) fn environment_block(name: &str, value: &str) -> Vec<u16> {
     // whose key cannot be read from their entry's own text: the
     // entries whose name is not already its own upper case, and the
     // ones whose name is not valid text at all.
-    // An entry whose name is already upper-case ASCII — the ordinary
-    // shape of a Windows variable name — builds no sort string at
+    // An entry whose name is already upper-case ASCII, the ordinary
+    // shape of a Windows variable name, builds no sort string at
     // all, where the table form built the lossy text of every name
     // into an owned key string for the sort.
     let mut entries: Vec<(std::ffi::OsString, std::ffi::OsString)> = Vec::new();
@@ -62,23 +62,23 @@ pub(super) fn environment_block(name: &str, value: &str) -> Vec<u16> {
     // unit one byte, a surrogate pair four bytes for two units, an
     // unpaired surrogate three bytes for one), so a text's unit
     // count never exceeds its byte count. The bound is a capacity
-    // only — the writes below are the block's contents whatever the
-    // capacity — and it replaces a sizing pass that walked every
+    // only, the writes below are the block's contents whatever the
+    // capacity, and it spares a sizing pass that would walk every
     // entry's units a second time only to count them, before the
-    // writing pass walked them a third time to encode them.
+    // writing pass walks them again to encode them.
     // The block's final NUL; each entry below adds its byte length,
     // its `=` and its own NUL.
     let mut capacity = 1usize;
     for (key, entry_value) in std::env::vars_os() {
         // Whether the entry is the one being set, and which sort key
         // it takes, are both read from the entry's name as text. A
-        // name that is valid text — the ordinary case — is read
+        // name that is valid text, the ordinary case, is read
         // through the one validity check `to_str` makes: forming the
-        // lossy text first validated the same bytes a second time,
+        // lossy text first would validate the same bytes a second time,
         // and asking `to_str` again inside the upper-case branch
-        // validated them a third time, for answers the first check
+        // would validate them a third time, for answers the first check
         // already settled. A name that is not valid text takes the
-        // lossy walk exactly as before, whose text decides both
+        // lossy walk, whose text decides both
         // answers there.
         let (skip, owned_key) = match key.to_str() {
             Some(text) => {
@@ -115,9 +115,9 @@ pub(super) fn environment_block(name: &str, value: &str) -> Vec<u16> {
     // table form's was, so entries whose keys compare equal keep the
     // order `vars_os` gave them, the entry being set last among them.
     // The comparison reads each key's bytes in place (see the sort
-    // key note above): an owned key's own bytes, or — for an entry
+    // key note above): an owned key's own bytes, or, for an entry
     // with no owned key, which the pass above has shown to be valid
-    // text in exactly that case — its name's encoded bytes.
+    // text in exactly that case, its name's encoded bytes.
     let key_bytes = |index: usize| -> &[u8] {
         match &owned_keys[index] {
             Some(text) => text.as_bytes(),

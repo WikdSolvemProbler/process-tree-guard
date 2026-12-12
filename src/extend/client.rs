@@ -26,12 +26,12 @@ pub(super) fn valid_channel(name: &str) -> bool {
 
 /// The validated channel name of a process-owning invocation, computed
 /// once and reused for the invocation's life: the same premise the
-/// resolver's caches and the console cache already rest on — the
+/// resolver's caches and the console cache already rest on, the
 /// environment of a one-shot guard process does not change under it,
 /// and this process never sets the variable (the guard sets it only
 /// in the child's block). The cached value is the validated `Option`
 /// itself, absence included; a name that fails validation is never
-/// cached, so its error is re-derived on every call, exactly as the
+/// cached, so its error is derived again on every call, exactly as the
 /// live read derives it.
 static CACHED_CHANNEL: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
 
@@ -67,8 +67,8 @@ pub(super) fn channel_from_environment() -> Result<Option<std::borrow::Cow<'stat
 }
 
 /// The live read behind `channel_from_environment`: the environment
-/// lookup, the conversion and the validation walk, exactly as every
-/// call performed them before the cache.
+/// lookup, the conversion and the validation walk, exactly as a
+/// call performs them when nothing is cached.
 fn live_channel_from_environment() -> Result<Option<String>, GuardError> {
     match std::env::var_os(CHANNEL_VARIABLE) {
         None => Ok(None),
@@ -141,8 +141,8 @@ pub(super) fn connect(name: &str) -> Result<Option<Handle>, GuardError> {
                 // One clock read settles the retry bound: the
                 // first busy answer both starts the bound (the
                 // moment any waiting can begin) and is measured
-                // against it — reading the clock once for the
-                // insertion and again for the subtraction paid two
+                // against it, reading the clock once for the
+                // insertion and again for the subtraction would cost two
                 // `GetTickCount64` calls for the one instant the
                 // bound runs from.
                 let now = tick();
@@ -201,7 +201,7 @@ pub(super) fn ask(name: &str, target: Target, token: Token, seconds: f64) -> Res
 /// is a request for that many seconds. True when the request was made and granted, and
 /// false when no run encloses the guard: the variable is not set, does not name a channel,
 /// or names one that is gone. Such a value is no run, so the guard keeps its own fixed
-/// deadline, as it did before extendable runs; a value that names a channel that is
+/// deadline; a value that names a channel that is
 /// there, and a run that refuses or does not answer properly, end the guard with an error.
 /// `required` is the contain role, which has no use for a run that is not there and never
 /// runs a command without one: for it each of those cases is an error. The hold is the

@@ -158,17 +158,17 @@ impl FixedTiming {
         if extendable { return None; }
         let trace = crate::engine::trace_enabled();
         if !trace { return None; }
-        // Direct lookups for the nonce, chained new-first:
+        // Direct lookups for the nonce, chained current-name first:
         // `PROCESS_TREE_GUARD_TIMING_NONCE`, then
-        // `PROCESS_GUARD_TIMING_NONCE` when the new name is not set.
+        // `PROCESS_GUARD_TIMING_NONCE` when the current name is not set.
         // Materializing the whole environment to find a single name
         // would tax the run the trace measures. The chain pays one
         // extra failed `var_os` probe per traced fixed run when the
-        // new name is unset; the nonce is read only when the trace is
+        // current name is unset; the nonce is read only when the trace is
         // on, once per fixed run. A duplicated name in the environment
         // block cannot be rejected through a single lookup; within a
         // spelling the first entry wins, as `var_os` defines, and the
-        // new spelling wins over the legacy when both are set. The
+        // current spelling wins over the legacy when both are set. The
         // nonce pins a measurement, not a security decision.
         let entry = std::env::var_os("PROCESS_TREE_GUARD_TIMING_NONCE")
             .map(|value| ("PROCESS_TREE_GUARD_TIMING_NONCE".to_owned(), value.to_string_lossy().into_owned()))

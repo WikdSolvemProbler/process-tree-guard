@@ -80,7 +80,7 @@ fn read_search_dirs() -> SearchDirs {
 }
 
 /// Locate an executable as the PATH search does, honouring PATHEXT. This finds
-/// the program the caller asked to run and the shell the guard chooses, as in the earlier version;
+/// the program the caller asked to run and the shell the guard chooses;
 /// the guard's own files are never found this way.
 pub fn which(name: &str) -> Option<String> {
     use std::path::Path;
@@ -106,7 +106,7 @@ pub fn which(name: &str) -> Option<String> {
     // One pass decides whether the name carries a separator: `/`
     // and `\` are ASCII, so in text they are single bytes that
     // never occur inside a multi-byte character (whose bytes are
-    // all at least 0x80) — the byte test settles exactly what the
+    // all at least 0x80), the byte test settles exactly what the
     // two `contains` scans settled, without walking the name twice
     // for it (the same fusion as `needs_quote` below).
     if name.bytes().any(|byte| byte == b'/' || byte == b'\\') {
@@ -172,7 +172,7 @@ pub(crate) fn list2cmdline(args: &[String]) -> String {
 /// or a tab. One pass decides it: space and tab are ASCII, so in
 /// text they are single bytes that never occur inside a multi-byte
 /// character (whose bytes are all at least 0x80), and in wide units
-/// they are single units that are no half of a surrogate pair — so
+/// they are single units that are no half of a surrogate pair, so
 /// the byte (or unit) test settles exactly what the two `contains`
 /// scans settled, without walking the argument twice for it before
 /// the rendering walk walks it a third time.
@@ -285,8 +285,8 @@ pub(super) fn finish_wide_line(result: &mut WideLine<1024>, raw_tail: Option<&st
     result.push(0);
 }
 
-/// Writable UTF-16 command line with the old independent first-argument path.
-/// Retained as the parity reference for the fused production renderer.
+/// Writable UTF-16 command line with an independent first-argument path.
+/// Kept as the reference that the fused production renderer is tested against.
 #[cfg(test)]
 pub(super) fn command_line_wide<'a>(args: impl Iterator<Item = &'a str>, raw_tail: Option<&str>) -> WideLine<1024> {
     let mut result = WideLine::<1024>::new();
@@ -299,7 +299,7 @@ pub(super) fn command_line_wide<'a>(args: impl Iterator<Item = &'a str>, raw_tai
 }
 
 /// Reuse the exact application spelling for argv[0], excluding only its final
-/// terminator. Embedded NUL units remain in both native buffers as before.
+/// terminator. Embedded NUL units remain in both native buffers.
 pub(super) fn command_line_wide_from_application<'a>(application: &WideLine<260>, args: impl Iterator<Item = &'a str>, raw_tail: Option<&str>) -> WideLine<1024> {
     let mut result = WideLine::<1024>::new();
     let spelling = application.as_slice();
@@ -325,9 +325,9 @@ pub(super) fn command_line<'a>(args: impl Iterator<Item = &'a str>) -> String {
             result.push('"');
         }
         // The pending backslash run is a count, written straight
-        // into the result when it ends — the wide renderer's form
-        // (`append_wide_arg`). The string this replaces held the
-        // run in an auxiliary string built per argument and built
+        // into the result when it ends, the wide renderer's form
+        // (`append_wide_arg`). A string form would hold the
+        // run in an auxiliary string built per argument and build
         // a `repeat` temporary per embedded quote; the counts are
         // the same ones (each held character was one backslash, so
         // the held length was the count), and the written text is

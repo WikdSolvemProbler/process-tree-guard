@@ -38,7 +38,7 @@ pub fn antigravity_guarded(command: &str, set: &PathSet<'_>) -> bool {
         // Unicode trim changes the text exactly when its first or
         // its last character is whitespace, so comparing the whole
         // trimmed length walked both edges of the command for an
-        // answer its ends already give — and the envelope walk then
+        // answer its ends already give, and the envelope walk then
         // takes the text as it stands, through
         // `valid_envelope_paths_trimmed`, instead of trimming it a
         // third time inside the walk. For a command that is all
@@ -55,8 +55,8 @@ pub fn antigravity_guarded(command: &str, set: &PathSet<'_>) -> bool {
 /// straight into the answer: formatting it into its own string
 /// first built that string (one allocation and a full copy of a
 /// mostly literal text) only for the escaping to copy it back out
-/// character by character. The pieces escape independently — the
-/// escaping is per character, with no state across a boundary —
+/// character by character. The pieces escape independently, the
+/// escaping is per character, with no state across a boundary,
 /// so the answer is byte-for-byte the one the formatted reason
 /// produced.
 pub(super) fn antigravity_deny_with(build: impl FnOnce(&mut String)) -> String {
@@ -75,7 +75,7 @@ pub(super) fn antigravity_deny(why: &str) -> String {
 /// Watches the decoded characters of one object key against up to
 /// two names at once, without holding the key: for each name it
 /// tracks the exact match and the ASCII case-insensitive match, the
-/// two spellings the Antigravity ambiguity rule keeps apart — the
+/// two spellings the Antigravity ambiguity rule keeps apart, the
 /// hook reads the exact key, and a second key that is the same name
 /// in any letter case makes the payload ambiguous.
 pub(super) struct WatchKey {
@@ -361,7 +361,7 @@ pub(super) fn scan_tool_call_value<R: Read>(scan: &mut Scanner<R>) -> Option<Too
 /// `toolCall` keys are counted as they stream past and the last
 /// exact `toolCall` value is scanned for the fields the decision
 /// reads; every other value is skipped by shape. When `budget` is
-/// given it replaces the scanner's payload cap — a caller that
+/// given it takes the place of the scanner's payload cap, a caller that
 /// already holds the whole payload as text passes its length, so
 /// the scan covers exactly the text it was given. None when the
 /// payload is not exactly one JSON value or a read failed: the
@@ -423,7 +423,7 @@ pub(super) fn antigravity_decision(set: &PathSet<'_>, scanned: Option<PayloadSca
     // another tool and of an already-guarded command): building
     // those into a fresh string allocated for a text that stands
     // in the binary, on the path of every such payload. Built
-    // answers (denials and rewrites) are owned, as before, and
+    // answers (denials and rewrites) are owned, and
     // their bytes are the same either way.
     let payload = match scanned {
         Some(p) => p,
@@ -465,8 +465,8 @@ pub(super) fn antigravity_decision(set: &PathSet<'_>, scanned: Option<PayloadSca
         return antigravity_deny("run_command arguments hold ambiguous CommandLine keys (more than one key that is CommandLine in any letter case).").into();
     }
     // `command_prechecked` is the entry's word that it has already
-    // made exactly this command test — the nonempty-trim and the
-    // NUL scan below — when it settled whether the path set was
+    // made exactly this command test, the nonempty-trim and the
+    // NUL scan below, when it settled whether the path set was
     // needed at all: a caller that prechecked pays neither scan a
     // second time for the same text (the command can run to the
     // payload cap, so the NUL scan is a full pass over it). A
@@ -498,10 +498,10 @@ pub(super) fn antigravity_decision(set: &PathSet<'_>, scanned: Option<PayloadSca
     // The wrapped line's length is known before it is built: the
     // wrapper, the fixed ` --command-b64 ` span, and four Base64
     // characters per three command bytes (the encoding of a nonempty
-    // command — this point is past the empty-command denial above).
+    // command, this point is past the empty-command denial above).
     // A command past the limit is denied from that count alone:
-    // building the wrapped line first encoded the whole command into
-    // a string (and built the empty wrap a second time for its fixed
+    // building the wrapped line first would encode the whole command into
+    // a string (and build the empty wrap a second time for its fixed
     // part) only for the denial to read the string's length and drop
     // it.
     let wrapped_len = wrapper.len() + " --command-b64 ".len() + command.len().div_ceil(3) * 4;
@@ -533,9 +533,9 @@ pub(super) fn antigravity_decision(set: &PathSet<'_>, scanned: Option<PayloadSca
 
 /// `hook antigravity`: rewrite a Google Antigravity `run_command` call so the
 /// automatic guard runs it. Every outcome is a JSON decision and the exit code is 0.
-/// The executable is resolved only when the payload needs it. The path set — the executable query, the
+/// The executable is resolved only when the payload needs it. The path set, the executable query, the
 /// envelope and wrapper path sets built from it, and the probe of the
-/// wrapper beside it — is read by exactly one branch of the
+/// wrapper beside it, is read by exactly one branch of the
 /// decision: a payload whose tool is `run_command`. Every other
 /// payload the host sends through this hook (every other tool, and
 /// every malformed one) is decided from its scan alone, so it no
@@ -544,7 +544,7 @@ pub fn antigravity_entry(role: Role) -> i32 {
     let scanned = antigravity_scan(crate::cli_process::standard_input(), None);
     // The decision reads the path set at one point only: after the
     // ambiguity counts, the tool name, and the command itself have
-    // all passed. This condition is that point, mirrored — and it
+    // all passed. This condition is that point, mirrored, and it
     // is the one performance of the command test (the nonempty
     // trim and the NUL scan): the decision is told this route
     // prechecked it and does not perform either scan again.

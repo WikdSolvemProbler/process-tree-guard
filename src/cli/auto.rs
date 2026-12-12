@@ -49,7 +49,7 @@ pub fn auto_with(args: Vec<String>, library: bool) -> Result<u32, GuardError> {
 /// The slice form of `auto_with`: the prefix options borrow their values
 /// from the argument list and the remaining arguments dispatch as a slice,
 /// so a caller that holds no vector of its own (the library call
-/// `run_auto`) pays no whole-vector clone before dispatch — at most the
+/// `run_auto`) pays no whole-vector clone before dispatch, at most the
 /// one clone of a lone shell command, where the owned form moved that
 /// element instead. The checks keep the owned form's order exactly: the
 /// prefix loop first (the `--command-b64` decode and the
@@ -65,10 +65,10 @@ pub fn auto_slice(args: &[String], library: bool) -> Result<u32, GuardError> {
         if arg == "--" { i += 1; break; }
         // The prefix options take the same two spellings as in `parse`:
         // `--key value` and `--key=value`. A recognised key with no value
-        // is an error, never the command: before this, `--timeout` alone
+        // is an error, never the command: `--timeout` alone
         // (and likewise `--shell`, `--command-b64`, and every `--key=value`
-        // spelling) fell through to the command text, so a mistyped
-        // automatic call ran its own option line in a shell under the
+        // spelling) must not fall through to the command text, or a mistyped
+        // automatic call would run its own option line in a shell under the
         // default deadline instead of failing.
         let (key, inline) = arg.split_once('=').map_or((arg, None), |(key, value)| (key, Some(value)));
         match key {

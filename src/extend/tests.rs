@@ -491,7 +491,7 @@
         assert!(log.blocked(), "a file sink whose queue has closed takes no line ever: nothing is granted");
         // The line of a grant is not waited for with an audit file, and
         // `blocked`, which the server reads before it grants, refuses
-        // every later grant — but a grant whose own line is the run's
+        // every later grant, but a grant whose own line is the run's
         // first arrives before that state exists, so the record itself
         // must refuse it: the closed queue takes no line, and the grant
         // does not stand.
@@ -504,8 +504,8 @@
         // in this construction, so the one place its queue holds is
         // taken by the first line and the second is refused by the
         // queue itself. A grant line the queue refuses reaches no
-        // record — not the audit file, whose held lines it never
-        // joins, and not its blocked state — so the record refuses
+        // record, not the audit file, whose held lines it never
+        // joins, and not its blocked state, so the record refuses
         // the grant, as it refuses one the closed queue of the test
         // above refuses.
         let sink = Arc::new(Sink::start("test-file-full", Box::new(|_: &str| true), 1).expect("start the sink"));
@@ -528,7 +528,7 @@
         let bad = Log::start(Some(std::sync::Arc::from(folder.join("missing").join("audit.log").as_path())), 1 << 20, None).expect("start a log whose file cannot be written");
         assert!(!bad.record_decision("approved two", 5_000), "a line that the file could not take is not a record");
         assert!(bad.blocked(), "and nothing is granted while it cannot");
-        // The line of a grant is not waited for with an audit file, as before.
+        // The line of a grant is not waited for with an audit file.
         assert!(bad.record("granted", 0), "the line of a grant is queued and stands at once");
         bad.finish(1_000);
         let _ = std::fs::remove_dir_all(&folder);
@@ -789,7 +789,7 @@
         // The double settle of one request, with the time a number: `arrive` settles the
         // deadline, and `State::grant` settles it again under a fresh lock. When the two
         // settles share a tick, the second stands on the first's reap; at a later tick
-        // it reaps in full, exactly as before the stamp.
+        // it reaps in full.
         unsafe {
             let job = CreateJobObjectW(std::ptr::null_mut(), std::ptr::null());
             assert!(!job.is_null());
@@ -807,8 +807,8 @@
             child.kill().expect("end the holder");
             child.wait().expect("reap the holder");
             // The settle the grant then makes, at the same tick: the reap is skipped, so
-            // the holder that has just exited still stands — the staleness the stamp
-            // names, bounded by the supervisor's next pass — while the deadline is
+            // the holder that has just exited still stands, the staleness the stamp
+            // names, bounded by the supervisor's next pass, while the deadline is
             // still folded from the holds as they stand, on this call as on every call.
             assert!(!state.expire(1, Some(job)), "the run goes on");
             assert_eq!(state.holds.len(), 1, "a second settle at the reap's tick does not reap again");

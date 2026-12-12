@@ -490,7 +490,7 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
             assert_eq!(command_line_wide(args.iter().copied(), tail).as_slice(), wide(&old));
         }
         // The high surrogate is the last stack unit and the low surrogate
-        // begins the spill; the old renderer is the reference for every unit.
+        // begins the spill; the reference renderer is the check for every unit.
         let crossing = format!("{}😀", "a".repeat(1019));
         let args = ["exe", crossing.as_str()];
         let old = wide(&command_line(args.into_iter()));
@@ -818,7 +818,7 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
         assert_eq!(path, by_identifier);
         assert_eq!(path, without_open);
         assert!(without_drive.is_empty(), "an absent Windows drive cannot map a native image");
-        // The parent of this process: the path keeps its case; the old name is the same path in lower case.
+        // The parent of this process: the path keeps its case; `parent_image` is the same path in lower case.
         let parent = parent_image_path();
         assert!(!parent.is_empty() && parent_image() == parent.to_ascii_lowercase(), "{} {}", parent, parent_image());
         // An unreadable process has no image.

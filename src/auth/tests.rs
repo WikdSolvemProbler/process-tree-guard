@@ -2690,7 +2690,7 @@
         // The size is asked for and the system fills nothing: the first call does not fail with the error for the size.
         let (asked, _) = read_with(Script { packed: units("@protected"), clear: units("x"), unprotect_fails: Some(ERROR_NONE_MAPPED), ..Script::default() });
         assert!(rejected(asked).contains("could not be unprotected"));
-        // The dialog's answer cannot be read at all, or the name is too long: as before.
+        // The dialog's answer cannot be read at all, or the name is too long: the same refusal.
         let (asked, _) = read_with(Script { unpack_fails: Some(1168), ..Script::default() });
         assert!(rejected(asked).starts_with("the answer of the prompt could not be read as a user name and password: "));
         let (asked, script) = read_with(Script { unpack_fails: Some(ERROR_INSUFFICIENT_BUFFER), ..Script::default() });

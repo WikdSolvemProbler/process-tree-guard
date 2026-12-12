@@ -44,9 +44,9 @@ pub(crate) fn token_user_sid(token: Handle) -> Result<String, GuardError> {
         // The kernel writes a TOKEN_USER into the buffer given: a
         // pointer and attributes (up to 16 bytes) followed by the security
         // identifier itself, whose largest form is an 8-byte header
-        // and fifteen subauthorities — 84 bytes in all. A 128-byte
-        // stack buffer is therefore answered in one call. The sizing
-        // call this replaces paid a second GetTokenInformation, and a
+        // and fifteen subauthorities, 84 bytes in all. A 128-byte
+        // stack buffer is therefore answered in one call. A separate sizing
+        // call would pay a second GetTokenInformation, and a
         // zero-filled heap buffer, on every token read. Use a larger
         // buffer only if Windows reports an insufficient buffer.
         let mut stack = [std::mem::MaybeUninit::<u64>::uninit(); 16];
@@ -160,8 +160,8 @@ pub(super) fn security_descriptor(sddl: &str) -> Result<*mut c_void, GuardError>
 /// `core::fmt::Write` and converted through its stack wide form,
 /// so an extension start pays no heap allocation for either of its
 /// two descriptors. Text that exceeds the stack buffer takes the
-/// heap route unchanged — the same `format!` text converted by the
-/// same `wide()` in `security_descriptor` — so the descriptor text
+/// heap route unchanged, the same `format!` text converted by the
+/// same `wide()` in `security_descriptor`, so the descriptor text
 /// is byte-identical either way and the resulting access lists
 /// cannot differ.
 pub(super) fn pipe_security_descriptor(rights: &str, sid: &str) -> Result<*mut c_void, GuardError> {
@@ -203,7 +203,7 @@ pub(super) fn create_pipes(name: &str) -> Result<[Handle; INSTANCES as usize], G
         // its terminator and never reaches the heap form.
         let wide_name = wide_name(name);
         // The instance count is the constant `INSTANCES`, so the
-        // handles live in fixed stack storage: the vector form grew
+        // handles live in fixed stack storage: a vector would need
         // one heap allocation for a count already bounded here.
         // Slots past `made` were never written and hold null.
         let mut pipes = [std::ptr::null_mut(); INSTANCES as usize];

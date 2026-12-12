@@ -106,9 +106,9 @@ pub fn wrapper_paths(exe: &str, role: Role) -> Option<Vec<String>> {
     })
 }
 
-/// One automatic wrapper path as its segments — the borrowed
+/// One automatic wrapper path as its segments, the borrowed
 /// directory slice of the executable spelling and a static program
-/// name — so a wrapper that is only compared against is never built
+/// name, so a wrapper that is only compared against is never built
 /// as a string. The wrapper the segments spell is
 /// `<dir>/<name>-auto.exe`, exactly the string `wrapper_paths`
 /// builds from the same directory and name.
@@ -120,7 +120,7 @@ pub(crate) struct WrapperSpec<'a> {
 
 /// The wrapper specs of one executable, in fixed storage: there are
 /// never more than four (the hook role's deadline name and the three names), so the list a
-/// decision holds needs no heap vector — the vector form allocated
+/// decision holds needs no heap vector, the vector form allocated
 /// once for every call of a rewriting vendor, for a count the role
 /// already bounds. The form mirrors `EnvelopePaths`: specs stand in
 /// `list[..count]`, in the order they were added.
@@ -193,9 +193,9 @@ pub(crate) fn wrapper_specs<'a>(exe: &'a str, role: Role) -> WrapperSet<'a> {
 /// byte index the walk leaves stands on a character boundary.
 pub(crate) fn strip_wrapper_prefix<'t>(text: &'t str, spec: WrapperSpec<'_>) -> Option<&'t str> {
     // Segment by segment in slices: `starts_with` on the segment
-    // decides exactly what the per-character walk decided — a
+    // decides exactly what the per-character walk decided, a
     // segment is valid UTF-8, so its byte prefix stands in `text`
-    // exactly when its characters do, in order — and the index a
+    // exactly when its characters do, in order, and the index a
     // matched segment leaves stands on a character boundary, as
     // the walk's did, because the matched bytes are the segment's
     // own encoding.
@@ -211,15 +211,15 @@ pub(crate) fn strip_wrapper_prefix<'t>(text: &'t str, spec: WrapperSpec<'_>) -> 
 
 /// The path sets of one hook decision, computed once: the envelope
 /// paths a command may name, and the automatic wrapper paths beside
-/// the executable. A decision that needs both sets — the rewriting
-/// vendors — computes them here, once, and threads the one set
+/// the executable. A decision that needs both sets, the rewriting
+/// vendors, computes them here, once, and threads the one set
 /// through its checks instead of rebuilding either list per check.
 /// Both halves are the borrowed segment form (see
 /// `envelope_path_specs` and `wrapper_specs`): the rewriting vendors
 /// only ever compare against them, so they are never built as path
-/// strings. The one wrapper string a decision does need — the first
+/// strings. The one wrapper string a decision does need, the first
 /// wrapper, which is interpolated into the rewritten command,
-/// probed for beside the executable and named in a denial — is
+/// probed for beside the executable and named in a denial, is
 /// materialised once as `first_wrapper`.
 pub(crate) struct PathSet<'a> {
     pub(crate) envelope: EnvelopePaths<'a>,
@@ -239,9 +239,9 @@ pub(crate) fn path_set<'a>(exe: &'a str, role: Role) -> PathSet<'a> {
 /// `envelope_path_specs`): the segment form of the set
 /// `envelope_paths` builds as strings, giving the same verdict for
 /// every input (see `envelope_for_segments_trimmed`). Each caller
-/// trims once for the whole set — `powershell_auto` on the text it
+/// trims once for the whole set, `powershell_auto` on the text it
 /// already trimmed, `antigravity_guarded` on a text it has proved
-/// stable under a Unicode trim — and this walk shares that one
+/// stable under a Unicode trim, and this walk shares that one
 /// trim across every spec, instead of re-scanning the command's
 /// leading and trailing whitespace once per spec (up to five on
 /// the gate role) for a result the first trim already settled.
@@ -260,7 +260,7 @@ pub(crate) struct StackSpelling {
     // writes each byte of the `len` prefix before any read of it
     // (`as_str` and the prefix strip are confined to that prefix),
     // so no byte is read before the write that produced it and none
-    // of the 3,072 bytes needs clearing first — the same discipline
+    // of the 3,072 bytes needs clearing first, the same discipline
     // as the scanner window above and the line storage in
     // `cli_process`.
     bytes: [std::mem::MaybeUninit<u8>; 3072],
@@ -283,7 +283,7 @@ impl StackSpelling {
 /// and decoded in place. Extended UNC spellings keep their leading
 /// double slash. A name that does not fit, cannot be read,
 /// or does not decode returns None and the caller takes the standard
-/// call, whose growth loop settles those cases as it did before.
+/// call, whose growth loop settles those cases.
 pub(crate) fn stack_self_path() -> Option<StackSpelling> {
     let mut buffer = [std::mem::MaybeUninit::<u16>::uninit(); 1024];
     let units = crate::sys::windows::image_name_units(&mut buffer)?;
@@ -345,7 +345,7 @@ pub fn self_path() -> Option<String> {
 /// The executable spelling a caller uses:
 /// the stack spelling when it was taken, else
 /// the standard call's owned string, held in
-/// the caller's `owned` slot — filled on this
+/// the caller's `owned` slot, filled on this
 /// arm alone, as `LazyPaths::exe` fills its own.
 pub(crate) fn exe_spelling<'a>(
     stack: &'a Option<StackSpelling>,
@@ -380,8 +380,8 @@ pub(crate) const POLICY_NOT_FOUND: &str = "POLICY.md not found beside the instal
 /// `out`, as a quoted JSON string escaped directly into the buffer.
 /// Returning calls close the owned file; a one-shot CLI reclaims its raw
 /// handle at process exit. Bytes are validated as strict UTF-8 here. Any
-/// failure — no executable or policy path, a missing file, a read error,
-/// or invalid UTF-8 — writes the same fallback text.
+/// failure, no executable or policy path, a missing file, a read error,
+/// or invalid UTF-8, writes the same fallback text.
 pub(crate) fn write_policy(out: &mut String) {
     // The stack spelling first, as in the vendors of `main`: this
     // function's only use of the executable path is to derive the

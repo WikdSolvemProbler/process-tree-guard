@@ -255,7 +255,7 @@ pub(crate) fn write_text_to(handle: Handle, console: bool, text: &str, append_ne
             }
             // The units are collected from the text directly, as
             // the stack form above encodes them: building the
-            // line as a String first paid an allocation and a
+            // line as a String first would pay an allocation and a
             // copy of the whole text only to be encoded again
             // into the units that are written.
             let mut units: Vec<u16> = text.encode_utf16().collect();
@@ -318,12 +318,12 @@ pub(crate) fn try_write_line_counted_to(handle: Handle, console: bool, text: &st
 /// The counted write itself, on a handle and a console verdict the
 /// caller has already resolved (the captured-target form above),
 /// for a caller whose grant stands only when its line was recorded.
-/// The returned flag keeps the accounting of the extension log's
-/// former private copy of this writer, branch by branch: on a
+/// The returned flag is the accounting the extension log needs,
+/// branch by branch: on a
 /// console it means the single `WriteConsoleW` call succeeded and
 /// took every unit of the line (one call, never looped, unlike
-/// `write_std_line` above — the line is one call so that no other
-/// line of the log can land inside it — but a call that succeeds
+/// `write_std_line` above, the line is one call so that no other
+/// line of the log can land inside it, but a call that succeeds
 /// while taking only part of the line has not written the line, and
 /// counts as a failed write, as a partial take does in every other
 /// writer of this tree); on a byte stream it means the line was

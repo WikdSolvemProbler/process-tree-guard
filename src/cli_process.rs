@@ -179,24 +179,24 @@ impl Console {
         unsafe {
             // The Windows folder string of the whole call: the run's
             // own string when the run computed one (the ancestors
-            // route hands it in), and otherwise — the parent-only
-            // route, which never computed one — the one query this
-            // call has always made. Every level below compares its
+            // route hands it in), and otherwise, the parent-only
+            // route, which never computed one, the one query this
+            // call makes. Every level below compares its
             // image against that one string in place instead of
             // re-querying the folder per ancestor. A failed query
             // yields the empty string on either route, and every
-            // boundary test below fails on it, exactly as before.
+            // boundary test below fails on it.
             // The folder is held once in its wide units beside the
-            // string — the queried buffer's own units, or the
-            // handed-in string encoded once — and every level below
+            // string, the queried buffer's own units, or the
+            // handed-in string encoded once, and every level below
             // compares its reported image units against those units.
             // The units sit in stack storage: a folder name is
             // bounded by the 512-unit query buffer that produced
             // every string handed in here, so collecting them into
             // a heap vector copied a bounded buffer per finish for
             // storage the caller's frame already holds. A handed-in
-            // string past that bound — no route in this tree builds
-            // one — takes the heap form, encoded as it was before.
+            // string past that bound, no route in this tree builds
+            // one, takes the heap form, encoded once.
             let folder_units = match windows {
                 Some(windows) => FolderUnits::encoded(windows),
                 None => windows_directory(),
@@ -335,8 +335,8 @@ fn flush_attached() -> bool {
     cleared
 }
 /// The folder's wide units held once for a `Console::finish` call:
-/// stack storage carrying exactly the units, or — only for a
-/// handed-in string longer than the stack form holds — a heap
+/// stack storage carrying exactly the units, or, only for a
+/// handed-in string longer than the stack form holds, a heap
 /// vector carrying them. The one slice form below is what every
 /// boundary test reads, so the two forms cannot differ in a test.
 #[allow(clippy::large_enum_variant)]
@@ -356,8 +356,8 @@ impl FolderUnits {
         }
     }
     /// The handed-in string's units, encoded once: into the stack
-    /// storage while they fit it, and into the heap form — the
-    /// one collecting encode this call always paid — only for a
+    /// storage while they fit it, and into the heap form, a
+    /// collecting encode, only for a
     /// string past the stack form's bound.
     fn encoded(text: &str) -> FolderUnits {
         let mut storage = [std::mem::MaybeUninit::<u16>::uninit(); 512];
@@ -422,8 +422,8 @@ fn boundary(handle: Handle, windows_wide: &[u16]) -> bool {
     let name = crate::file_name_of(&image);
     // The folder's string form is built only on this fallback
     // branch, from the same reported units the wide form compared:
-    // its lossy text is exactly the string the finish used to build
-    // for every call, so the verdict is unchanged.
+    // its lossy text is exactly the string a conversion of the
+    // whole folder on every call would give, so the verdict is the same.
     let windows = String::from_utf16_lossy(windows_wide);
     crate::engine::ends_the_walk(name, &image, &windows)
 }

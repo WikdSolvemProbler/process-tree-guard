@@ -106,9 +106,9 @@ impl Sink {
     /// be started, or cannot be hardened, ends the sink instead: it is
     /// released dead and writes nothing, and the queue is closed, so the
     /// line that came and every later one are refused as the lines of a
-    /// closed queue are — the failure the start of the run once reported
-    /// before it began, now met by the first record, whose own refusal
-    /// paths already carry it.
+    /// closed queue are, the failure the start of the run could report
+    /// before it began, met instead by the first record, whose own refusal
+    /// paths carry it.
     fn ensure_started(&self, prestart: bool) {
         if self.started.load(Ordering::SeqCst) {
             return;
@@ -124,7 +124,7 @@ impl Sink {
         // again, whatever the spawn below does, so the flag is set
         // here, before it. A caller that raced this one already
         // observed the same outcome the pending take gave it (the
-        // materials gone), exactly as it did before the flag.
+        // materials gone).
         self.started.store(true, Ordering::SeqCst);
         let counted = self.dropped.clone();
         let written = self.progress.clone();
@@ -176,7 +176,7 @@ impl Sink {
                 // The dropped-lines notice is no queued line's
                 // record: its own outcome is not counted here (the
                 // standard-error copy's outcome still reaches the
-                // shared flag its closure stores, as before).
+                // shared flag its closure stores).
                 report_dropped(&counted, &mut |line: &str| {
                     write(line);
                 });
@@ -225,7 +225,7 @@ impl Sink {
 
     /// `enqueue` with the line already in shared storage: a line the
     /// log queues for several sinks is built once, and each further
-    /// sink queues a reference to the same text — an atomic count,
+    /// sink queues a reference to the same text, an atomic count,
     /// not another allocation and copy of the whole line per sink.
     pub(super) fn enqueue_shared(&self, line: &Arc<str>) -> Option<usize> {
         #[cfg(test)]
@@ -257,7 +257,7 @@ impl Sink {
 
     /// Whether this sink can never take another line: its thread was
     /// started (the starting materials were taken) and its queue has
-    /// since been closed — when the thread could not be started or
+    /// since been closed, when the thread could not be started or
     /// could not be hardened, and when the sink is finished. A sink
     /// that was never started is not closed: its first queued line
     /// is the one that starts it.
@@ -292,7 +292,7 @@ impl Sink {
     /// and the wait's end. A failure of this line always moves the
     /// failure count, so its outcome cannot be masked by a later
     /// line that was written; a failure of a neighbouring line in
-    /// the same window also refuses the record — while writes
+    /// the same window also refuses the record, while writes
     /// around it are failing, this line's record is not relied on.
     pub(super) fn wait_recorded(&self, number: usize, failed_before: usize, wait_ms: u64) -> bool {
         if !self.wait_written(number, wait_ms) {
@@ -333,7 +333,7 @@ pub(super) fn standard_error_records() -> bool {
     // The handle and its console verdict come from standard error's
     // own probe slot (see `cli_process::standard_error_target`): this
     // ask is made at the extension's start, before the run's handle
-    // loop reads the same slot, and probing the handle live here paid
+    // loop reads the same slot, and probing the handle live here would pay
     // a second `GetStdHandle` and `GetConsoleMode` for the one handle
     // on every extendable run that has no audit file.
     let (handle, console) = crate::cli_process::standard_error_target();
@@ -392,8 +392,8 @@ pub(super) struct StandardErrorOnly {
 }
 
 impl Log {
-    /// `keep` is the audit file already opened for `path` — on the start of a
-    /// run the one open `check_log_path` made and typed — and becomes the
+    /// `keep` is the audit file already opened for `path`, on the start of a
+    /// run the one open `check_log_path` made and typed, and becomes the
     /// audit file's held handle; it is not opened again here. None when no
     /// file was opened for the path (a file that a reader keeps open, whose
     /// lines are then held, see `AuditFile`).
@@ -525,7 +525,7 @@ impl Log {
 
     /// Queue the line of a grant and say whether the grant may stand. With an audit file the
     /// file is the record and `blocked` stops the grants when it fails, so the writing is not
-    /// waited for — but the line must at least have been taken by the file sink's queue: a
+    /// waited for, but the line must at least have been taken by the file sink's queue: a
     /// line that queue refuses (the queue is closed, because the sink's thread could not be
     /// started or hardened, or the queue is full behind a sink thread that cannot keep up)
     /// reaches no record at all, not even the audit file's held lines, so the grant does not
@@ -582,8 +582,8 @@ impl Log {
             let Some(file) = &self.file_sink else {
                 // No audit file and no only record either: the
                 // capture shape of the tests, whose present
-                // fall-through is kept — the last sink queued is
-                // waited for, as before.
+                // fall-through is kept, the last sink queued is
+                // waited for.
                 let shared: Arc<str> = Arc::from(line);
                 let mut last_sink = None;
                 let mut last_number = None;
@@ -644,8 +644,8 @@ impl Log {
     /// `push_decision` with the fallback of the server's decision lines:
     /// when the audit file's sink refused the line, the line is queued
     /// again to the copies that are not the file sink and the first of
-    /// them is waited for, at most `wait_ms` — the waited form `record`
-    /// gives a grant when standard error is the only record — so the
+    /// them is waited for, at most `wait_ms`, the waited form `record`
+    /// gives a grant when standard error is the only record, so the
     /// line reaches that remaining record, or the answer is false and
     /// the copies' dropped-lines notice is the word that it could not.
     /// With no audit file, or when the file took the line, this is

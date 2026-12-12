@@ -56,7 +56,7 @@ pub(crate) trait CharSink {
     /// consumed. Only the whitespace-free prefix of the run is
     /// consumed: the first decoded whitespace character and every
     /// byte after it are left unconsumed, so the caller delivers
-    /// them through the per-character path exactly as before.
+    /// them through the per-character path.
     /// Only called on a sink whose `takes_payload_run` holds.
     /// The run arrives as text: the caller validated it whole, as
     /// it does for the collecting form's `push_run`, so the
@@ -77,10 +77,10 @@ pub(crate) trait CharSink {
     /// Process one validated plain run of a string at the
     /// timeout stage and report how many of its leading bytes
     /// were consumed. Only the prefix of ASCII digits and `.`
-    /// is consumed: the first byte that is neither — a space, a
+    /// is consumed: the first byte that is neither, a space, a
     /// letter, or any byte at or past 0x80 (digits and the point
     /// are ASCII, so a multi-byte character's lead byte ends the
-    /// prefix on its own boundary) — and every byte after it are
+    /// prefix on its own boundary), and every byte after it are
     /// left unconsumed, as is everything after the feed on which
     /// the check settles, so the caller delivers the rest
     /// through the per-character and bulk paths exactly as
@@ -94,8 +94,8 @@ pub(crate) trait CharSink {
     }
     /// Whether the sink is at a stage of a live envelope check
     /// whose only act on a whitespace character is to stay in
-    /// place — the leading-whitespace stage, or the payload stage
-    /// once its trailing whitespace has begun — so a validated
+    /// place, the leading-whitespace stage, or the payload stage
+    /// once its trailing whitespace has begun, so a validated
     /// plain run of string bytes may be handed to it for run
     /// processing instead of being decoded character by character
     /// and pushed one at a time. Only the envelope check at those
@@ -112,7 +112,7 @@ pub(crate) trait CharSink {
     /// set, never a space-byte test), and the first
     /// non-whitespace character and every byte after it are left
     /// unconsumed, so the caller delivers them through the
-    /// per-character path exactly as before. No consumed
+    /// per-character path. No consumed
     /// character changes the sink's state at either stage, so the
     /// run form records nothing per character. Only called on a
     /// sink whose `takes_whitespace_run` holds. The run arrives
@@ -377,16 +377,16 @@ impl<R: Read> Scanner<R> {
         }
         let mut utf8 = Utf8Decoder::new();
         loop {
-            // A sink that discards its characters — an unwatched
-            // string, or a key matched against no name — need not see
+            // A sink that discards its characters, an unwatched
+            // string, or a key matched against no name, need not see
             // them one by one. When the decoder sits at a scalar
             // boundary, the maximal run of non-special bytes in the
             // current window (no quote, backslash or control byte) is
             // consumed whole if it is valid UTF-8 as it stands: a
             // valid run then ends at a boundary by construction, so
             // the decoder state is unchanged. A run the whole-run
-            // validation refuses — an invalid byte in it, or a scalar
-            // split by the window edge — falls back to the per-byte
+            // validation refuses, an invalid byte in it, or a scalar
+            // split by the window edge, falls back to the per-byte
             // path below without consuming anything, as do escapes,
             // control bytes and a decoder mid-scalar; the per-byte
             // path decides those exactly as it always has.
@@ -425,15 +425,15 @@ impl<R: Read> Scanner<R> {
             // takes the same validated run for run processing, on
             // the same terms as the forms above: the run is handed
             // over only when it validates as UTF-8 as it stands,
-            // and a run that validation refuses — an invalid byte
-            // in it, or a scalar split by the window edge — falls
+            // and a run that validation refuses, an invalid byte
+            // in it, or a scalar split by the window edge, falls
             // back to the per-byte path below without consuming
             // anything, so an invalid byte is rejected there
-            // exactly as before. The run form consumes only the
+            // by the same rule. The run form consumes only the
             // run's whitespace-free prefix; when it consumes
             // nothing (the run begins with a whitespace character)
-            // or less than the whole run, the unconsumed rest —
-            // beginning with that whitespace character — is
+            // or less than the whole run, the unconsumed rest,
+            // beginning with that whitespace character, is
             // delivered by the per-byte path below and by the
             // loop's later turns, unchanged.
             if sink.takes_payload_run() && utf8.complete() {
@@ -464,11 +464,11 @@ impl<R: Read> Scanner<R> {
             // processing, on the same terms as the payload form
             // above: the run is handed over only when it
             // validates as UTF-8 as it stands, and a run that
-            // validation refuses — an invalid byte in it, or a
-            // scalar split by the window edge — falls back to
+            // validation refuses, an invalid byte in it, or a
+            // scalar split by the window edge, falls back to
             // the per-byte path below without consuming
             // anything, so an invalid byte is rejected there
-            // exactly as before. The run form consumes only
+            // by the same rule. The run form consumes only
             // the run's digit-and-point prefix; when it consumes
             // nothing (the run begins with a byte that is
             // neither a digit nor the point) or less than the
@@ -505,16 +505,16 @@ impl<R: Read> Scanner<R> {
             // processing, on the same terms as the payload form
             // above: the run is handed over only when it
             // validates as UTF-8 as it stands, and a run that
-            // validation refuses — an invalid byte in it, or a
-            // scalar split by the window edge — falls back to
+            // validation refuses, an invalid byte in it, or a
+            // scalar split by the window edge, falls back to
             // the per-byte path below without consuming
             // anything, so an invalid byte is rejected there
-            // exactly as before. The run form consumes only
+            // by the same rule. The run form consumes only
             // the run's decoded-whitespace prefix; when it
             // consumes nothing (the run begins with a
             // non-whitespace character) or less than the whole
-            // run, the unconsumed rest — beginning with that
-            // character — is delivered by the per-byte path
+            // run, the unconsumed rest, beginning with that
+            // character, is delivered by the per-byte path
             // below and by the loop's later turns, unchanged.
             if sink.takes_whitespace_run() && utf8.complete() {
                 let consumed = {
@@ -579,7 +579,7 @@ impl<R: Read> Scanner<R> {
                     // produced nothing at all but a rejection: the
                     // encoding's first byte is an ASCII or lead
                     // byte, never the continuation byte the decoder
-                    // waits for, so its first feed already failed —
+                    // waits for, so its first feed already failed,
                     // the rejection the completeness test makes
                     // here directly.
                     if !utf8.complete() {
@@ -635,21 +635,21 @@ impl<R: Read> Scanner<R> {
             // `WholeDot`, and from `Exponent` or `ExponentSign`
             // respectively), so `any` already stands in all
             // three. The maximal ASCII digit prefix of the
-            // current window is therefore consumed whole —
+            // current window is therefore consumed whole,
             // digits are ASCII bytes that genuinely are the
-            // characters — refilling only when a whole window
+            // characters, refilling only when a whole window
             // was digits (`available` peeks and fills on the
             // same boundaries the per-byte loop peeked on). The
             // first byte that is not a digit is not consumed
             // here: when the prefix is short of the window, or
             // empty because the peeked byte is not a digit, the
             // per-byte path below classifies that byte with its
-            // transitions exactly as before.
+            // transitions.
             // In the dead shape every token byte is a self-loop:
             // the shape is absorbing (every transition out of it
             // lands back in it), so the maximal token-byte prefix
             // of the current window is consumed whole, on the same
-            // terms as the digit runs below — `available` peeks
+            // terms as the digit runs below, `available` peeks
             // (and fills) on the same boundaries the per-byte loop
             // peeked on, so the consumed prefix, the fills, the
             // budget spent and the end-of-input and failure states

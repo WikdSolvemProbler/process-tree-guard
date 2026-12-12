@@ -30,7 +30,7 @@
 //! `src/extend/log/audit.rs`, `src/extend/log/format.rs`,
 //! `src/hook/json.rs`, `src/hook/scanner.rs`.
 //! The environment builder calls the Windows backend to encode OS text.
-//! The earlier census pinned it as an exception before that boundary moved.
+//! That call is the one place the pure files above reach the backend.
 //!
 //! The full criterion stands on the wiki page
 //! `The-Seam-Criterion.md`.
@@ -248,7 +248,7 @@ impl fmt::Display for GuardError {
 impl std::error::Error for GuardError {}
 
 /// A shell the guard can run an encoded command line in. PowerShell and `cmd` are
-/// found as the `PATH` search for a command finds them, as in the earlier version.
+/// found as the `PATH` search for a command finds them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Shell {
