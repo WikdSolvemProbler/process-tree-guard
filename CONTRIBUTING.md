@@ -133,11 +133,12 @@ git commit -s
 
 ## Release assets
 
-After the Windows x64, Windows Arm64 and native Linux x64 jobs pass, the CI
+After the Windows x64 and Windows Arm64 jobs pass, the CI
 workflow stages their release assets in `process-tree-guard-windows-release-assets`.
-The existing artifact name is stable. It contains both versioned Windows ZIPs,
-the tested opt-in Linux tar.gz from the same run and their shared `SHA256SUMS`.
-The Windows installer uses the Windows entries. The packager reads the version
+The existing artifact name is stable. It contains both versioned Windows ZIPs
+and their shared `SHA256SUMS`. The tested opt-in Linux archives are not part of
+it; they stay in the `process-tree-guard-x86_64-unknown-linux-gnu` artifact of
+the same run. The packager reads the version
 from `Cargo.toml`, verifies each Windows executable's PE architecture and adds the
 release documents and an inner checksum manifest to each ZIP. CI uploads the
 assets to the workflow run. A maintainer publishes them through the existing
