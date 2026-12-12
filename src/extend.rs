@@ -165,6 +165,7 @@ const CLIENT_ACCESS: u32 = 0x0010_0183;
 
 /// A grant: how long the deadline was held, and until when (wall clock time).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Grant {
     /// The seconds granted, from the moment of the grant.
     pub seconds: f64,

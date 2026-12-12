@@ -5,3 +5,8 @@ install-linux-service = [
     "--bin", "process-tree-guard", "--bin", "ptg",
     "--bin", "process-tree-guard-client", "--bin", "process-tree-guard-root",
 ]
+
+# The Windows programs carry the C runtime, so they need no Visual C++
+# redistributable. An explicit RUSTFLAGS replaces this setting.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

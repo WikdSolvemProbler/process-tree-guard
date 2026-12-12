@@ -9,6 +9,8 @@
 
 ## Unreleased
 
+- Version 1.0.0. The command forms, the exit codes 0, 2, 124 and 125, the notices, the environment variables, the program names and their earlier aliases, and the install layout are fixed; a later 1.x release only adds to them. The library's entry points for the programs are hidden from its documentation and are not part of that surface, and `Grant` and `DiagnosticStream` are marked non-exhaustive.
+- The Windows programs link the C runtime statically and no longer need `VCRUNTIME140.dll`.
 - Windows 10 or later is the stated minimum for the Windows programs.
 - A command that exits by itself, leaving its Job proven empty without any termination, no longer has the launching consoles' input flushed after it. Input queued there, the user's type-ahead included, stays where it was. The flush remains after every run the guard ended or whose cleanup it could not confirm.
 - Ordinary runs no longer load `advapi32.dll`. Their security and registry calls are imported through the API set contracts `api-ms-win-security-base-l1-1-0`, `api-ms-win-core-processthreads-l1-1-0` and `api-ms-win-core-registry-l1-1-0`; the calls that remain in `advapi32.dll` load it on first use.

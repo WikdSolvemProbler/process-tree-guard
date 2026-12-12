@@ -60,9 +60,7 @@ At the deadline, the guard closes the job and Windows ends every process in it.
 
 ## Quick start
 
-The Windows 0.5.0 ZIPs require `VCRUNTIME140.dll`. If Windows reports it missing,
-install Microsoft's [Visual C++ v14 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)
-for the guard's architecture. On x64 you can also [build with the runtime included](#build-from-source).
+The Windows programs carry the C runtime and need no Visual C++ redistributable. They require Windows 10 or later.
 
 **1. Install.** The installer selects the native Windows build for x86-64 or Arm64. On Arm64 it uses an x64 ZIP only when the release lacks an Arm64 ZIP and Windows supports x64 emulation. It verifies the archive and its files, sets up automatic mode, and places its `bin` directory first on your User PATH. For supported install paths, it writes hook templates for detected coding agents under the installation’s `hooks` folder. Merge the desired template into your agent’s settings to enable it.
 
@@ -128,6 +126,8 @@ The shells are `powershell`, `bash` and `cmd`. `SECONDS` is a finite number grea
 | `124` | The deadline triggered a stop and the guard confirmed cleanup. |
 | `125` | Cleanup was unconfirmed, the owner exited first, approval failed, or another guard or parse error occurred. |
 | `2` | Hook forms only: a hook denial. A host reads code 2 as a block. |
+
+From 1.0.0 these codes are fixed, together with the command forms, the `PROCESS_TIMEOUT` and `PROCESS_OWNER_EXITED` notices, the environment variables, the program names and their earlier aliases, and the install layout. A later 1.x release only adds to them.
 
 A command can return `124` or `125` itself, so the exit code alone cannot identify the cause. On Windows the guard reports a deadline with `PROCESS_TIMEOUT` and an owner exit with `PROCESS_OWNER_EXITED` on standard error when it can write the notice. The command also inherits standard error. Outside hook mode a parse error returns `125`.
 
@@ -349,14 +349,11 @@ cargo build --release
 
 The four role executables and the short command `ptg.exe` are in `target\release\`. The build needs no crates and no resource compiler. [Building From Source](wiki/Building-From-Source.md) covers the version resource and the extra target checks.
 
-To include the C runtime in the Windows x64 programs, use the following
-command with no overriding Rust flags. The output goes to
-`target\static\x86_64-pc-windows-msvc\release\`. Rebuild with updated MSVC
-tools to pick up fixes to the included runtime.
-
-```powershell
-cargo --config "build.rustflags=['-C','target-feature=+crt-static']" build --locked --release --bins --target x86_64-pc-windows-msvc --target-dir target/static
-```
+The Windows programs include the C runtime: `.cargo/config.toml` sets
+`target-feature=+crt-static` for every MSVC target. An explicit `RUSTFLAGS`
+replaces that setting, so add `-C target-feature=+crt-static` to it when you
+set it. Rebuild with updated MSVC tools to pick up fixes to the included
+runtime.
 
 [↑ Back to Contents](#contents)
 

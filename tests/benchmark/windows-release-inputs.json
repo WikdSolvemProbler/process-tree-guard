@@ -1,6 +1,8 @@
 {
   "x64": {
     "timeout.exe": {
+      "url": "https://github.com/nuewframe/timeout/releases/download/v1.0.0/timeout-v1.0.0-x86_64-pc-windows-msvc.zip",
+      "archive_sha256": "f0c2058fa1f844511c2b2646ffcfe6cc7df34f463298d5fb7a8114a5ee3b14f4",
       "exe_sha256": "765a364afd529c10b58b7cfa1cd9f13cf955e7a053f1e4a2d467038f064d16e9"
     },
     "sysprims.exe": {
