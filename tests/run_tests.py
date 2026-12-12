@@ -207,7 +207,7 @@ def main(argv=None):
           f"{len(result.failures)} failures, {len(result.errors)} errors)")
     print(f"certificates: {len(result.certificate_records)} records "
           f"in certificates/ (run {run_id}; "
-          f"{'certified at tree SHA ' + tree_sha if tree_sha else 'UNCERTIFIED — no tree SHA supplied, records certify nothing'})")
+          f"{'certified at tree SHA ' + tree_sha if tree_sha else 'UNCERTIFIED; no tree SHA supplied, records certify nothing'})")
     return 0 if result.wasSuccessful() else 1
 
 

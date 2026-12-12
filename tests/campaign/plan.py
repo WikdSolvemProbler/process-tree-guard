@@ -111,7 +111,7 @@ MALFORMED_REPS = 3
 MALFORMED_WARMUP_REPS = 1
 
 # The designated arm of the plan: the software under
-# evaluation, whose documented behaviour — alone among the arms —
+# evaluation, whose documented behaviour, alone among the arms,
 # pins expectations the plan may hold it to. Competitors are
 # used unmodified; their answers are observations, never
 # expectations.
@@ -120,8 +120,8 @@ DESIGNATED_ARM = "guard"
 # The designated arm's pinned expectation per malformed shape: the
 # exit code the guard's own contract promises for a shape, or no entry where its contract pins none. The
 # guard's exit-code table (the README, "The exit code
-# contract") states 125 for a guard error — invalid arguments and
-# executable not found are its named cases — which pins the four
+# contract") states 125 for a guard error, invalid arguments and
+# executable not found are its named cases, which pins the four
 # refusal shapes: a nonexistent program (executable not found),
 # a malformed timeout, an out-of-range timeout and an empty
 # command (invalid arguments). A non-Unicode argument is pinned
@@ -149,7 +149,7 @@ def malformed_expected_exit(arm, variant):
     exists only for the DESIGNATED arm and only for a shape in
     MALFORMED_DESIGNATED_EXPECTED_EXITS. Every competitor slot,
     and the designated arm's over-long-argument slot, returns
-    None — its recorded code is an observation, and no rule
+    None, its recorded code is an observation, and no rule
     gated on a pinned expectation may fire for it."""
     if arm != DESIGNATED_ARM:
         return None
@@ -159,13 +159,13 @@ def malformed_expected_exit(arm, variant):
 def slot_variant(path, rep, kind):
     """The variant the PLAN encodes for one slot identity
     (path, rep, kind), total: variant_for's re-derivation, with
-    every failure of that derivation (an unusable rep — not a
-    non-bool integer — or a rep outside its kind's band for
+    every failure of that derivation (an unusable rep, not a
+    non-bool integer, or a rep outside its kind's band for
     the path, a negative rep included: variant_for checks the
     band before indexing, so a negative rep derives None,
     never another variant through negative indexing) resolving
     to None instead of raising.
-    This — the slot's identity in the plan — is the shape a
+    This, the slot's identity in the plan, is the shape a
     malformed or scale record is held to: a
     record's own carried variant is a claim ABOUT the slot,
     never the slot's identity itself."""
@@ -185,13 +185,13 @@ def malformed_pin_violation(arm, variant, exit_code):
     arms.expected_exit, which delegates to
     malformed_expected_exit with the SLOT's variant) and by the
     report checker alike (which calls this function with the
-    PLAN-DERIVED variant, slot_variant(path, rep, kind) — never
+    PLAN-DERIVED variant, slot_variant(path, rep, kind), never
     a record's self-carried label), over warmup and measured
     slots alike, exactly as plan.scale_count_matches is the one
     scale-count formulation the runner and the checker share. Returns the pinned expected exit
     code when this slot answers a contract-pinned shape with an
-    observed integer code other than the pinned one — a pin
-    violation — and None in every other case: a competitor arm,
+    observed integer code other than the pinned one, a pin
+    violation, and None in every other case: a competitor arm,
     an unpinned shape, a code that meets the pin, or a code not
     observed as an integer (a missing or untyped code carries
     no answer; the record holds name it in their own idiom)."""
@@ -204,7 +204,7 @@ def malformed_pin_violation(arm, variant, exit_code):
     return None
 
 # The scaling variants, in plan order:
-# (name, width, depth) — exactly one of width/depth is set; the
+# (name, width, depth), exactly one of width/depth is set; the
 # child machinery builds a tree of that width or that depth.
 SCALE_VARIANTS = (
     ("wide-8", 8, None),
@@ -221,7 +221,7 @@ def expected_descendants(variant):
     """The exact published descendant count a scale record of one
     variant must carry: a wide-N tree's root
     publishes N descendant PIDs (its ids file), and a deep-D
-    chain — started at level 1, the in-tree convention — has D
+    chain, started at level 1, the in-tree convention, has D
     levels, each publishing its PID into the record's
     descendant_pids. None for a name that is not a scale variant."""
     for name, width, depth in SCALE_VARIANTS:
@@ -231,12 +231,12 @@ def expected_descendants(variant):
 
 
 def scale_excluded_roots(variant, arm_pid, child_pid):
-    """The roots the scale count excludes, per variant: for a WIDE variant both roots — arm_pid (the arm process
+    """The roots the scale count excludes, per variant: for a WIDE variant both roots, arm_pid (the arm process
     itself) and child_pid (the scale tree's root, which the
     runner records separately from the wide child's child.pid
     file; the wide child's ids file carries the N descendants
     themselves, so the published list's raw length is the variant
-    count N); for a DEEP variant arm_pid alone — the published
+    count N); for a DEEP variant arm_pid alone, the published
     list carries the level-1 root itself (the per-level files,
     levels 1 through D, so the published list's raw length is
     the variant count D), and a root also named in child_pid
@@ -267,12 +267,12 @@ def scale_distinct_count(variant, published_pids, arm_pid, child_pid):
 def scale_count_matches(variant, published_pids, arm_pid, child_pid):
     """THE scale count rule: ONE predicate, computed
     identically by the runner's scale classification and by the
-    report checker's count hold — both call this function, so a
+    report checker's count hold, both call this function, so a
     runner-"ok" scale record is a record the checker accepts, by
     the same numbers. The rule, per variant, with owed =
     expected_descendants(variant):
 
-    - the published list's LENGTH equals owed — the variant's
+    - the published list's LENGTH equals owed, the variant's
       raw published count (wide: the ids file carries exactly
       the N descendants, the root recorded separately in
       child_pid and never part of the list; deep: the per-level
@@ -285,7 +285,7 @@ def scale_count_matches(variant, published_pids, arm_pid, child_pid):
     Excluded-root over-publication therefore fails BOTH terms'
     conjunction in both places: a wide list carrying the root
     beside the full tree has length owed+1, and a deep list
-    carrying arm_pid beside the full chain likewise — neither
+    carrying arm_pid beside the full chain likewise, neither
     classifies "ok" in the runner nor passes the checker.
     Non-root over-publication fails the distinct term in both
     places, as under- and repeated publication fail it too.
@@ -353,10 +353,10 @@ def variant_for(path, rep, kind):
     (see the module docstring). None for the fast and kill paths.
 
     The band is checked BEFORE any indexing: a
-    rep outside its kind's band for the path — above all a
+    rep outside its kind's band for the path, above all a
     NEGATIVE rep, which Python's negative indexing would
     silently resolve to another variant (rep -1 deriving the
-    last variant of the band) — raises IndexError here, so
+    last variant of the band), raises IndexError here, so
     slot_variant's total form derives None for it: a rep the
     plan holds no slot for derives no variant, never another
     variant."""
@@ -429,7 +429,7 @@ def build_plan(seed=DEFAULT_SEED):
 
 def check_plan(slots):
     """Raise ValueError unless the plan matches its own configured
-    decomposition — the counts derived above from the configured
+    decomposition, the counts derived above from the configured
     arm/path/context structure and rep constants. This validates
     construction against configuration (a dropped, duplicated or
     misplaced slot), not against an independent total mandate."""

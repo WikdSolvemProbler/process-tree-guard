@@ -104,17 +104,17 @@ GUARD_TIMEOUT_FLAG = "--timeout"
 # derivation read a spec value through the ONE
 # materialization in this module, keyed on one-shot-ness
 # of the VALUE, not on iterator type identity. A value
-# that can be consumed only once — a one-shot iterator (a
+# that can be consumed only once, a one-shot iterator (a
 # generator above all), a one-shot iterable whose
 # __iter__ hands back the same underlying iterator on
 # every call, a list (or other container) subclass whose
-# __iter__ yields from a one-shot payload — is
+# __iter__ yields from a one-shot payload, is
 # materialized ONCE, here on the suite's side, and its
 # materialized list is cached keyed by the value's
 # identity (the cache holds a reference to the value
 # itself, so its identity cannot be recycled while the
-# entry stands): every later read of that same value — at
-# either side of the mirror, in any order — sees the same
+# entry stands): every later read of that same value, at
+# either side of the mirror, in any order, sees the same
 # full list, whether or not the caller's mappings
 # accepted a write-back. A value that is provably
 # re-iterable (a list, string, bytes, tuple, dict, set,
@@ -126,7 +126,7 @@ GUARD_TIMEOUT_FLAG = "--timeout"
 # re-iterability cannot be shown (a custom iterable that
 # is neither an iterator in fact nor a provably
 # re-iterable container) is treated as one-shot for this
-# materialization — the conservative side, since a
+# materialization, the conservative side, since a
 # mistaken cache returns the same tokens a second honest
 # read would, while a mistaken local read returns an
 # exhausted value's empty remainder. There is ONE
@@ -140,8 +140,8 @@ GUARD_TIMEOUT_FLAG = "--timeout"
 #
 # Cache and write-back are keyed differently. The
 # conservative one-shot test keys the CACHE only.
-# WRITE-BACK — replacing the value in the caller's own
-# object — fires solely for a value PROVEN one-shot
+# WRITE-BACK: replacing the value in the caller's own
+# object, fires solely for a value PROVEN one-shot
 # (is_proven_one_shot_value, derived from the capture as
 # below). A merely unprovable value may in fact be
 # genuinely re-iterable (a custom iterable minting a
@@ -154,7 +154,7 @@ GUARD_TIMEOUT_FLAG = "--timeout"
 #
 # Proven, by construction only. The proven test's limbs
 # are confined to traversals that cannot restart BY
-# CONSTRUCTION — the traversal is a built-in one-way
+# CONSTRUCTION: the traversal is a built-in one-way
 # iterator (an exact built-in iterator type: a
 # generator, a container iterator, a zip/map/filter/
 # enumerate and their kin, none of which carries any
@@ -168,7 +168,7 @@ GUARD_TIMEOUT_FLAG = "--timeout"
 #
 # No speculative classification. No consumer classifies
 # a value by speculative iter() calls ahead of reading
-# it — the read path materializes the value with the ONE
+# it, the read path materializes the value with the ONE
 # iter() call an honest read makes
 # (materialized_list_proven) and derives the proven
 # classification from that materialization's own
@@ -182,11 +182,11 @@ GUARD_TIMEOUT_FLAG = "--timeout"
 # on the capture's own traversal (zero further calls).
 # Any other value whose capture traversal is not a
 # built-in one-way iterator is proven False on the
-# capture's evidence alone (zero further calls — the
+# capture's evidence alone (zero further calls, the
 # second limb cannot hold for it whatever a second call
-# returned). The one remaining class — a value that is
+# returned). The one remaining class, a value that is
 # not an iterator in fact whose capture traversal IS a
-# built-in one-way iterator — is identified by the
+# built-in one-way iterator, is identified by the
 # capture, and its proven limb (handing that same
 # iterator back on a second call) is a property of a
 # second call by definition: no evidence in one capture
@@ -198,7 +198,7 @@ GUARD_TIMEOUT_FLAG = "--timeout"
 # call may RAISE, not only spend: its failure is
 # absorbed as unproven for ANY exception, not only
 # TypeError, so a read the capture completed never fails
-# in classification — the tokens are served and the
+# in classification, the tokens are served and the
 # classification is forgone. (The absorption stands at
 # its own site, the classification call inside the
 # capture, which is not a decision site.)
@@ -207,7 +207,7 @@ GUARD_TIMEOUT_FLAG = "--timeout"
 # spec-slot cache in materialized_child_args holds a
 # factory mapping at the slot's unit for ANY Mapping
 # spec, not only a dict-carried one. A read of a non-dict
-# Mapping spec makes ONE access — the materialization
+# Mapping spec makes ONE access, the materialization
 # access itself, which is therefore also the read's
 # fingerprint (no access is made whose mint the flow
 # discards ahead of capture, so an eager mint, one that
@@ -223,18 +223,18 @@ GUARD_TIMEOUT_FLAG = "--timeout"
 # that traversal's source, however their identity within
 # any one read stands), and the capture's own proven
 # one-shot evidence. A capture that is not proven
-# one-shot and is not a drained plain list — a copying
+# one-shot and is not a drained plain list, a copying
 # store's copy above all, each copy yielding the stored
-# tokens in full — is storing evidence on its face and
+# tokens in full, is storing evidence on its face and
 # stands as the read's tokens: a storing mapping's
 # stated replacement is re-read exactly as a
 # dict-carried replacement is.
 #
 # Deferred verdicts; no confirmation access. Where a
 # fresh capture differs from the stored entry's tokens
-# and neither identity decides — a proven one-shot
+# and neither identity decides, a proven one-shot
 # capture whose traversal is new, or a plain-list
-# capture standing empty against a non-empty entry — the
+# capture standing empty against a non-empty entry, the
 # verdict is DEFERRED. No classification verdict rests
 # on ANY access beyond the reads' own captures, at any
 # depth: a confirmation access of the very mapping under
@@ -258,8 +258,8 @@ GUARD_TIMEOUT_FLAG = "--timeout"
 # (the drained mint's signature) settles MINTING (the
 # entry stands, and the slot holds the mint as
 # settled); an ambiguous capture admitted after a
-# settlement — over a settled minting exactly as over
-# any standing entry — serves its own tokens when they
+# settlement, over a settled minting exactly as over
+# any standing entry, serves its own tokens when they
 # are non-empty (the entry's tokens when they are
 # empty) and is admitted as a candidate on the same
 # deferred terms: no capture serves the entry at once
@@ -273,13 +273,13 @@ GUARD_TIMEOUT_FLAG = "--timeout"
 # same non-empty tokens twice; the reproducing capture
 # becomes the entry); a return of the candidate's very
 # object is no evidence either way for a non-empty
-# candidate — the interim serve stands and the verdict
+# candidate, the interim serve stands and the verdict
 # stays deferred; any other differing capture becomes
 # the new candidate on the same interim terms, and a
 # storing-face capture stands as the entry at once. A
 # raising access at any decision point classifies
 # UNDECIDABLE: there is no decision access left to
-# absorb one — a raise at a read's own capture access
+# absorb one, a raise at a read's own capture access
 # propagates exactly as one honest read propagates it,
 # no verdict is taken, and nothing is silently a minting
 # verdict. The decision spends no access at all: every
@@ -296,14 +296,14 @@ GUARD_TIMEOUT_FLAG = "--timeout"
 # rules are symmetric with the non-empty ones, with the
 # one qualification the memo rule below states: a
 # pending empty candidate's very object, returned again
-# on a following read — the object persisting in the
+# on a following read, the object persisting in the
 # mapping across reads, the storing signature a one-off
-# memo return does not carry — settles STORING and the
+# memo return does not carry, settles STORING and the
 # empty replacement becomes the entry and is served; and
 # a fresh value reproducing the candidate's empty tokens
 # settles MINTING only on the mint's own signature (a
 # proven one-shot capture, a drained mint over the
-# shared source) — an unproven fresh empty value (a
+# shared source), an unproven fresh empty value (a
 # stated plain-list assignment above all) is never
 # settled MINTING against itself: it stands as the new
 # pending candidate on the same interim terms, where its
@@ -313,8 +313,8 @@ GUARD_TIMEOUT_FLAG = "--timeout"
 # admits an ambiguous capture as a candidate again on
 # the same deferred terms (its interim serve, its
 # following-read settlement), exactly as a storing
-# settlement re-opens; and a storing-face entry change —
-# a capture standing as the new entry — retires the
+# settlement re-opens; and a storing-face entry change:
+# a capture standing as the new entry, retires the
 # settled flag with the entry it judged, so no
 # settlement governs a replacement of an entry it never
 # judged.
@@ -326,7 +326,7 @@ GUARD_TIMEOUT_FLAG = "--timeout"
 # identical to one honest read for every exception type.
 # A deferred verdict is settled by reads, never by
 # writes: while a candidate pends on a slot, the value
-# the slot serves is unproven for write-back purposes —
+# the slot serves is unproven for write-back purposes:
 # the proven-gated consumers (the derivation, the
 # runner's construction) gate their write-back ALSO on
 # no candidate pending (materialized_candidate_pending),
@@ -388,14 +388,14 @@ GUARD_TIMEOUT_FLAG = "--timeout"
 # The breadth: the kinds are a plain list minted over the one
 # shared source, a proven one-shot value minted over it,
 # and a wrapper handing back the one shared traversal,
-# beside every storing mapping — and one carrier stands
+# beside every storing mapping, and one carrier stands
 # outside that breadth: a
 # fresh-traversal mint, a factory whose every iter()
 # call recreates its traversal over the shared source so
 # no traversal object is ever handed back twice, is held
 # by neither statement; its captures are not proven
 # (each classification call hands back a fresh
-# traversal), so its reads stand on the storing face —
+# traversal), so its reads stand on the storing face:
 # the first capture in full, then the drained remainder
 # the source is left with.
 _MATERIALIZED_VALUES = {}
@@ -409,7 +409,7 @@ _REITERABLE_BASES = (str, bytes, bytearray, list, tuple,
 
 
 def is_one_shot_iterator(value):
-    """True when value is an iterator in fact — the one
+    """True when value is an iterator in fact, the one
     shape that a single read consumes out from under every
     later reader."""
     try:
@@ -474,9 +474,9 @@ _ONE_WAY_ITERATOR_TYPES = frozenset({
 def _is_one_way_iterator(iterator):
     """True when the iterator's traversal cannot restart
     BY CONSTRUCTION: its type is exactly one
-    of the built-in one-way iterator types — a generator,
+    of the built-in one-way iterator types, a generator,
     a built-in container's iterator, a zip/map/filter/
-    enumerate/reversed — whose traversal state only ever
+    enumerate/reversed, whose traversal state only ever
     advances and which carries no reset. A custom class
     is never one-way by this test, whatever its __iter__
     returns: a custom iterator may reset its traversal
@@ -490,7 +490,7 @@ def _is_one_way_iterator(iterator):
 def is_proven_one_shot_value(value):
     """True when value is PROVEN one-shot: proven only
     where a second traversal cannot
-    yield the full sequence again BY CONSTRUCTION — the
+    yield the full sequence again BY CONSTRUCTION, the
     value's traversal is a built-in one-way iterator
     (iter(value) is value and that iterator is one-way),
     or its __iter__ hands back the same built-in one-way
@@ -509,7 +509,7 @@ def is_proven_one_shot_value(value):
     WRITE-BACK into a caller's object. The test performs
     at most two iter() calls and no traversal; a value
     whose iter() itself has side effects spends them
-    here — which is why no consumer classifies on the
+    here, which is why no consumer classifies on the
     read path with this test: the read path classifies
     on materialized evidence (materialized_list_proven),
     and this predicate stands for direct classification
@@ -535,8 +535,8 @@ def materialized_list_proven(value):
     from the materialization's own evidence, never
     from speculative iter() calls ahead of the read.
     A provably re-iterable value is read through a
-    local list() — the honest read itself, one iter()
-    call — and is never proven and never cached. Any
+    local list(), the honest read itself, one iter()
+    call, and is never proven and never cached. Any
     other value is materialized by the one iter() call
     an honest read makes: the tokens that call renders
     are captured whole (for a value whose iter() spends
@@ -550,22 +550,22 @@ def materialized_list_proven(value):
     the read used is the value itself, its one-way
     type is the proof; where that traversal is a
     built-in one-way iterator but is not the value
-    itself, the remaining limb — a second call handing
-    that same iterator back — is a property of a
+    itself, the remaining limb, a second call handing
+    that same iterator back, is a property of a
     second call by definition (a re-iterable twin
     yielding through a fresh traversal of the same
     type is indistinguishable from it in one capture),
     so that class alone pays exactly one further
     iter() call, made AFTER the tokens are captured so
     its spending can never reach them. Every
-    other value — its capture traversal not one-way,
+    other value, its capture traversal not one-way,
     so the limb cannot hold for it whatever a second
-    call returned — is proven False on the capture's
+    call returned, is proven False on the capture's
     evidence alone, with no further call at all. A
     non-iterable value raises TypeError here exactly
     as the construction's own list() coercion raises
     it. That one post-capture call may
-    raise as well as spend — a member of the named
+    raise as well as spend, a member of the named
     class whose second iter() raises a non-TypeError
     (a RuntimeError above all) is absorbed as unproven,
     exactly as the TypeError-raising member is: the
@@ -588,7 +588,7 @@ class UnusableValueTypeError(TypeError):
     TypeError, exactly as the construction's own list()
     coercion raises, so every consumer's TypeError
     handling is unmoved. It is raised only
-    at the capture step — iter(value) failing — never
+    at the capture step, iter(value) failing, never
     for a TypeError raised during the traversal that
     capture obtained, which propagates as itself."""
 
@@ -603,22 +603,22 @@ class UnusableValueTypeError(TypeError):
 def _materialized_list_proven_traversal(value):
     """materialized_list_proven with the capture's own
     traversal object: (tokens, proven, traversal), where
-    traversal is the very iterator the capture read —
+    traversal is the very iterator the capture read:
     the observable the slot classification composes across reads (two
     values whose captures read the SAME traversal object
     are wrappers over that traversal's one source). A
     provably re-iterable value is read live and carries
     no traversal (None). The named class's
     one post-capture iter() call is absorbed as unproven
-    on ANY exception it raises, not only TypeError — the
+    on ANY exception it raises, not only TypeError, the
     call's failure costs the classification, never the
     read: the captured tokens stand and proven is False.
-    A TypeError the capture itself raises —
+    A TypeError the capture itself raises:
     the value is not iterable, or its traversal refuses
-    as one — is re-raised as UnusableValueTypeError,
+    as one, is re-raised as UnusableValueTypeError,
     naming the type of the value this read failed on,
     captured here at the failing read. The
-    translation is confined to the capture step — the
+    translation is confined to the capture step, the
     iter(value) call that obtains the traversal. A
     TypeError the traversal itself raises while it is
     consumed (list(first), after a successful capture)
@@ -659,11 +659,11 @@ def materialized_list(value):
     first read caches the materialized list under the
     value's identity and every later read of the same
     value returns a copy of that list. A provably
-    re-iterable value is read through a local list() —
+    re-iterable value is read through a local list():
     a non-iterable value raises TypeError here exactly
     as the construction's own list() coercion raises
     it. The read is materialized_list_proven
-    without its classification — the single iter() call
+    without its classification, the single iter() call
     an honest read makes, no speculative classification
     ahead of it."""
     return materialized_list_proven(value)[0]
@@ -875,7 +875,7 @@ def _materialized_child_args_proven_stated(spec):
     if entry is not None and entry[5] is value \
             and not _provably_reiterable(value):
         # Identity across reads: the mapping returns the
-        # stored entry's very value — the entry is served
+        # stored entry's very value, the entry is served
         # without a capture, as the dict-carried
         # fingerprint serve serves it.
         return list(entry[2]), entry[3], True
@@ -944,14 +944,14 @@ def _materialized_child_args_proven_stated(spec):
         return list(materialized), proven, True
     if cand is not _NO_CANDIDATE:
         # The following read: its own capture settles the
-        # deferred verdict, from evidence already held —
+        # deferred verdict, from evidence already held:
         # no access is taken at this decision point, and
         # a raise at this read's capture access above has
         # already propagated as one honest read (the
         # UNDECIDABLE face: no verdict is taken at all).
         if traversal is not None and cand[4] is traversal:
             # STORING settled: a fresh value reads the
-            # candidate's very traversal — the candidate
+            # candidate's very traversal, the candidate
             # is the stored object, viewed through a
             # fresh wrapper (the wrapper store). It
             # becomes the entry.
@@ -962,7 +962,7 @@ def _materialized_child_args_proven_stated(spec):
             return list(cand[1]), cand[2], True
         if traversal is not None and entry[4] is traversal:
             # MINTING settled: this capture reads the
-            # settled entry's very traversal — a fresh
+            # settled entry's very traversal, a fresh
             # wrapper over the entry's one shared source.
             _MATERIALIZED_PENDING[id(spec)] = (
                 spec, _NO_CANDIDATE, None, None, None,
@@ -986,7 +986,7 @@ def _materialized_child_args_proven_stated(spec):
             # traversal: successive mints over the one
             # drained source, standing at its drained
             # steady state (the memoizing factory's next
-            # mint). MINTING settled — the entry stands
+            # mint). MINTING settled, the entry stands
             # and is served.
             _MATERIALIZED_PENDING[id(spec)] = (
                 spec, _NO_CANDIDATE, None, None, None,
@@ -994,9 +994,9 @@ def _materialized_child_args_proven_stated(spec):
             return list(entry[2]), entry[3], True
         if materialized == cand[1] and cand[3]:
             # A fresh UNPROVEN value
-            # reproducing the empty candidate's tokens —
+            # reproducing the empty candidate's tokens:
             # a stated plain-list empty assignment above
-            # all — is never settled MINTING against
+            # all, is never settled MINTING against
             # itself: the mint's signature (a proven
             # one-shot capture over the drained source)
             # is absent, and the value may be the owner's
@@ -1007,7 +1007,7 @@ def _materialized_child_args_proven_stated(spec):
             # settle it STORING under the empty-object
             # rule above. The new candidate
             # inherits the displaced-settlement record of
-            # the candidacy it replaces — the settlement
+            # the candidacy it replaces, the settlement
             # that candidacy displaced stands displaced
             # for this one too, so a staged chain of empty
             # values cannot launder it away.
@@ -1024,7 +1024,7 @@ def _materialized_child_args_proven_stated(spec):
             # (an owner re-stating the same replacement).
             # Mints over one draining source yield
             # successive remainders, never the same
-            # non-empty tokens twice. STORING settled —
+            # non-empty tokens twice. STORING settled:
             # this capture, the live stated object,
             # becomes the entry.
             _MATERIALIZED_PENDING.pop(id(spec), None)
@@ -1033,7 +1033,7 @@ def _materialized_child_args_proven_stated(spec):
                 traversal, value)
             return list(materialized), proven, True
         # No settling evidence: this differing capture is
-        # judged on its own face, below — an ambiguous
+        # judged on its own face, below, an ambiguous
         # capture becomes the new candidate (the verdict
         # stays deferred, the prior entry retained), a
         # storing-face capture stands as the entry.
@@ -1051,7 +1051,7 @@ def _materialized_child_args_proven_stated(spec):
         # an undrained source, a live re-iterable read):
         # it stands, and the entry now keys on this
         # read's value. The entry's key
-        # changing hands is an entry change — a settled
+        # changing hands is an entry change, a settled
         # flag judged the previous key's source, so it
         # retires with the entry it judged.
         _MATERIALIZED_PENDING.pop(id(spec), None)
@@ -1061,7 +1061,7 @@ def _materialized_child_args_proven_stated(spec):
         return list(materialized), proven, True
     if traversal is not None and entry[4] is traversal:
         # Minting, at the read's unit: this capture read
-        # the stored capture's very traversal — a fresh
+        # the stored capture's very traversal, a fresh
         # wrapper over the one shared source, however the
         # within-read identity relation stood in either
         # read (the per-read minter; both relation flips).
@@ -1074,7 +1074,7 @@ def _materialized_child_args_proven_stated(spec):
         # one-shot replacement), or a plain list standing
         # empty against a non-empty entry (an eager mint's
         # drained remainder, or a stated empty). The
-        # verdict is DEFERRED — no further access
+        # verdict is DEFERRED, no further access
         # is taken. The interim serve is stated exactly:
         # an empty capture serves the entry (the mint's
         # face), a non-empty capture serves its own
@@ -1111,12 +1111,12 @@ def _materialized_child_args_proven_stated(spec):
             return list(entry[2]), entry[3], True
         return list(materialized), proven, True
     # Not proven one-shot and not a drained plain list:
-    # the capture is storing evidence on its face — a
+    # the capture is storing evidence on its face, a
     # copying store's copy above all, each copy yielding
     # the stored tokens in full, so its capture stands
     # and a stated replacement is re-read on the read
     # that states it. This is a storing-
-    # face ENTRY CHANGE — the settled flag, if one
+    # face ENTRY CHANGE, the settled flag, if one
     # stood, judged the previous entry's source and
     # retires with it here, so it can never govern this
     # entry's own replacements.
@@ -1128,7 +1128,7 @@ def _materialized_child_args_proven_stated(spec):
 
 
 def materialized_child_args_proven(spec):
-    """(tokens, proven) of the shared read —
+    """(tokens, proven) of the shared read:
     _materialized_child_args_proven_stated without its
     stated element."""
     tokens, proven, _stated = \
@@ -1139,9 +1139,9 @@ def materialized_child_args_proven(spec):
 def materialized_child_args_stated(spec):
     """(tokens, proven, stated) of the ONE shared read:
     stated is the read's own evidence
-    that the spec states an args value at all — the
+    that the spec states an args value at all, the
     read's one access found a value (for a dict-carried
-    spec, its storage-view fingerprint found one) —
+    spec, its storage-view fingerprint found one):
     judged from the very access the construction makes,
     never from a key set the construction does not
     consult. A consumer judging presence (the checker's
@@ -1262,7 +1262,7 @@ def resolve_template(arm, path, config):
 
 
 # Expected exit codes, checked by the runner for every slot. Fast
-# slots: the child's code, propagated — the shipped fast child
+# slots: the child's code, propagated, the shipped fast child
 # (testkit "relay 0", the output workload) and the stub fast
 # children exit 0, so the propagated code is 0. Kill slots: the arm's documented timeout code. The guard's
 # timeout code is 124. ProcessKit reserves 106 for the runner's
@@ -1293,7 +1293,7 @@ def expected_exit(arm, path, config=None, variant=None):
     The malformed path's expectation is per shape and
     designated-only: it is stated in plan.py
     (plan.malformed_expected_exit), the home of the shapes
-    themselves — the designated arm's documented refusal code
+    themselves, the designated arm's documented refusal code
     for the shapes its contract pins, and None for every
     competitor slot and for the designated arm's unpinned
     shape, whose recorded codes are observations. A caller

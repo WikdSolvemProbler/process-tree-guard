@@ -36,16 +36,16 @@ the other cases stand at BLOCKED-WINDOWS until their drivers run.
 Exit-code contract: 0 when
 the battery executed and no case is FAIL or BLOCKED-ERROR (PASS
 and BLOCKED-WINDOWS verdicts); EXIT_EXECUTION_FAILURE (2) when any
-case is BLOCKED-ERROR — the battery could not execute that case
+case is BLOCKED-ERROR, the battery could not execute that case
 (a missing driver, a driver error, withheld evidence), which
 takes precedence over FAIL; EXIT_FAIL_DECISION (3) when the
 battery executed, wrote its report, and at least one case verdict
-is FAIL with none BLOCKED-ERROR — FAIL is an adoption decision
+is FAIL with none BLOCKED-ERROR, FAIL is an adoption decision
 ("do not adopt"), a legitimate outcome of the run, never an
 execution failure. Any other exit (for example 1 from an
 unhandled crash) is not a verdict at all.
 
-Every case record — in the --json output and in battery.json —
+Every case record, in the --json output and in battery.json,
 names the tree it audited under "tree": the --tree value exactly
 as passed.
 
@@ -189,8 +189,8 @@ def _driver_payload_problem(payload):
     an object whose every value is an object carrying a status
     from DRIVER_STATUSES and a string detail; its records (when
     present) a list. A driver that reports no conditions object
-    at all is not malformed here — the per-condition lookup
-    names the missing verdicts — but every shape it does hand
+    at all is not malformed here, the per-condition lookup
+    names the missing verdicts, but every shape it does hand
     back must be one the case machinery can consume."""
     if not isinstance(payload, dict):
         return (f"its JSON payload is a {type(payload).__name__}, "
@@ -286,7 +286,7 @@ class Case:
         # The driver's exit code is part of its contract (0 = every
         # condition evidenced, 1 = a condition refuted, 2 =
         # blocked/error): verdicts printed by a driver that exited
-        # outside that contract — a crash after printing, say — are
+        # outside that contract, a crash after printing, say, are
         # not usable evidence, however clean the JSON looks.
         if proc.returncode not in (0, 1):
             return "error", (f"driver exited {proc.returncode}, "
@@ -298,10 +298,10 @@ class Case:
         # case machinery indexes it as an object of per-condition
         # objects carrying a status from the driver's own set
         # (evidenced / refuted / error) and a string detail, with
-        # records a list. A payload in any other shape — a JSON
+        # records a list. A payload in any other shape, a JSON
         # list or string, conditions as a list, a condition that
         # is a bare string or lacks its detail, a status outside
-        # the set — would crash the case run outright
+        # the set, would crash the case run outright
         # (item assignment on a list payload, KeyError on a
         # missing detail) or, for an unknown status, be silently
         # mapped to BLOCKED-WINDOWS, a tier verdict the driver
@@ -424,7 +424,7 @@ def case_a():
                 "stale")
 
     return Case("a", "job-handle signalled-when-empty teardown wait "
-                     "vs Sleep(10) poll — battery decides adoption",
+                     "vs Sleep(10) poll; battery decides adoption",
                 [("baseline poll located in source", "audit",
                   poll_present),
                  ("verdict equivalence + latency + budget", "driver",
@@ -436,8 +436,8 @@ def case_a():
                   "waits armed on it), the signalled wait's latency "
                   "to proof may exceed the poll's by at most one "
                   "poll tick (10 ms, the Sleep(10) granularity) per "
-                  "trial — a sub-tick difference is noise, not a "
-                  "latency loss — and the single 5,000 ms budget "
+                  "trial; a sub-tick difference is noise, not a "
+                  "latency loss; and the single 5,000 ms budget "
                   "must bind the wait exactly as it binds the poll"),
                  ("no lost wakeup at the emptying race", "driver",
                   "race runs: a job that empties between the "
@@ -471,7 +471,7 @@ def case_l():
     names = ", ".join(env_fixtures.fixture_names())
     differential_what = (
         "vars_os differential: for each fixture environment in the "
-        f"fixture set ({names} — the named shapes in "
+        f"fixture set ({names}; the named shapes in "
         "fixtures/env-fixtures.json plus the 500-entry case "
         "generated deterministically by battery/env_fixtures.py), "
         "the block built from GetEnvironmentStringsW and the block "
@@ -491,14 +491,14 @@ def case_l():
         "non-fixture entry is decidable; the one case matcher is "
         "the tree's eq_ignore_ascii_case semantics, implemented "
         "identically on both sides. Each fixture is judged in "
-        "two forms: as-is, and with the channel entry set — the "
+        "two forms: as-is, and with the channel entry set; the "
         "set operation actually performed on both sides, every "
         "existing case-variant of the channel name skipped and "
         "replaced; a fixture a real Windows environment cannot "
         "represent (duplicate case-folded names) is judged at "
         "the list level, never installed where it would collapse")
     return Case("l", "environment block via GetEnvironmentStringsW on "
-                     "extendable starts — vars_os differential",
+                     "extendable starts; vars_os differential",
                 [("vars_os baseline located in source", "audit",
                   current_form),
                  ("byte-level differential over the fixture set",
@@ -545,7 +545,7 @@ def _strip_line(text):
 def _consumer_indices(body_lines, needle):
     """Body-line indices (0-based) that consume the handle one
     fetch of needle produces: for a `let` binding, the later lines
-    that use the bound name or a name the value is moved into —
+    that use the bound name or a name the value is moved into:
     stopping the bound name's own tracking where a later `let`
     rebinds it to an unrelated value (the value moved into its
     alias is still tracked); for an inline fetch, the fetch line
@@ -575,7 +575,7 @@ def _consumer_indices(body_lines, needle):
             if uses:
                 indices.append(j)
                 # An alias is a name the value itself is moved
-                # into (possibly wrapped: Some(handle), &handle) —
+                # into (possibly wrapped: Some(handle), &handle):
                 # not a value merely derived from it by a call.
                 assign = re.search(
                     r"(?:\blet\s+(?:mut\s+)?)?([A-Za-z_]\w*)\s*=(?![=])",
@@ -677,7 +677,7 @@ def audit_case_m(ctx):
         for s in report)
     return ("evidenced",
             "per-site comparison audit: all four counted fetch "
-            "sites located inside their enclosing functions — "
+            "sites located inside their enclosing functions; "
             + sites
             + ". Each site's consumer set is enumerated above and "
               "must be re-read at adoption time: (HANDLE)-1 "
@@ -688,7 +688,7 @@ def audit_case_m(ctx):
 
 def case_m():
     return Case("m", "pseudo-handle constants at the four counted "
-                     "fetch sites — battery decides adoption; "
+                     "fetch sites; battery decides adoption; "
                      "per-site audit is part of the case",
                 [("per-site comparison audit (source)", "audit",
                   audit_case_m),
@@ -770,7 +770,7 @@ def case_n():
                 "and end in FreeConsole; "
                 "case is stale")
 
-    return Case("n", "lazy console verdicts — adoption gated on "
+    return Case("n", "lazy console verdicts; adoption gated on "
                      "before/after verdict equality across the "
                      "Console::finish cycle",
                 [("verdict surface located in source", "audit",
@@ -785,7 +785,7 @@ def case_n():
                   "values under lazy probing must equal those under "
                   "eager probing, across the whole Console::finish "
                   "FreeConsole/AttachConsole cycle. Role cells "
-                  "evidence this with verdict-shaped records — "
+                  "evidence this with verdict-shaped records; "
                   "each role's full decision output bytes plus "
                   "exit code plus the consulted verdict values, "
                   "paired across the pending dimension, never exit "
@@ -802,7 +802,7 @@ def case_n():
                   "never a pairing). Adoption is gated on full "
                   "equality; on any inequality the fallback is to "
                   "pin, before Console::finish, only the verdicts "
-                  "with pending post-finish output — the battery "
+                  "with pending post-finish output; the battery "
                   "must then evidence that the fallback preserves "
                   "equality on the failing cells")])
 
@@ -843,9 +843,9 @@ def case_o():
         ("fallback invariance",
          "association failure at each injectable point falls back to the "
          "current poll proof with identical verdicts, the two verdicts "
-         "being independent observations — the fallback behaviour with "
+         "being independent observations; the fallback behaviour with "
          "the port absent, and a separate poll run over a separately "
-         "created identical job state — never two readings of one "
+         "created identical job state; never two readings of one "
          "record"),
         ("port close / disassociation effects",
          "the port's CloseHandle is paid (minimum honest count is 5, not "
@@ -861,7 +861,7 @@ def case_o():
          "descendant: the checking child is spawned with handle "
          "inheritance enabled and the port handle offered through "
          "the inheritance path, the port itself created "
-         "non-inheritable — the record states the creation "
+         "non-inheritable; the record states the creation "
          "attributes used, and a deliberately inheritable control "
          "handle offered through the same spawn must be reported "
          "inherited, proving the trial can see inheritance"),
@@ -869,7 +869,7 @@ def case_o():
          "a packet forged or posted by a same-user foreign process must "
          "not fake the proof: the packet is wake-only, the verdict comes "
          "only from an authoritative job query at the decision instant, "
-         "and no reply field may influence the verdict — the case posts "
+         "and no reply field may influence the verdict; the case posts "
          "forged packets of every shape the port accepts and requires "
          "the verdict to track the job query, never the packet"),
     ]
@@ -877,7 +877,7 @@ def case_o():
                    extendable_port_present)]
     for name, what in burden:
         conditions.append((name, "driver", what))
-    return Case("o", "IOCP teardown proof — six-item burden plus the "
+    return Case("o", "IOCP teardown proof; six-item burden plus the "
                      "forged-packet case, under the binding conditions",
                 conditions)
 
@@ -887,7 +887,7 @@ CASES = [case_a(), case_l(), case_m(), case_n(), case_o()]
 
 def main(argv=None):
     suppress_windows_error_dialogs()
-    parser = argparse.ArgumentParser(description="theory-item battery")
+    parser = argparse.ArgumentParser(description="The Windows battery of five decision cases")
     parser.add_argument("--tree", default=DEFAULT_TREE)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--results-dir", default=None,

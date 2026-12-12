@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Peter Shiller
 """Driver for battery case (m): pseudo-handle constants at the
-four counted fetch sites — per-site A/B on Windows.
+four counted fetch sites, per-site A/B on Windows.
 
 For one site at a time this driver substitutes the constant for
 the fetch inside the site's enclosing function only
@@ -13,7 +13,7 @@ variant builds, the full test run is green with that site
 substituted, the audit's enumerated handle consumers for the
 site were checked, and no consumer treats the constant as an
 invalid handle (no consumer line tests the fetched value
-against INVALID_HANDLE_VALUE — the numeric collision the audit
+against INVALID_HANDLE_VALUE, the numeric collision the audit
 names).
 
 Deadline and build-tree discipline: the four sites share ONE
@@ -35,7 +35,7 @@ is not an A/B result: collect_windows records `timed_out` /
 records a timeout as exit_code None with the deadline stderr,
 and a spawn failure likewise), stops attempting further sites
 (recording them not_attempted), and decide returns "error"
-(BLOCKED-ERROR) for such sites — "refuted" is reserved for a
+(BLOCKED-ERROR) for such sites, "refuted" is reserved for a
 site whose build/test actually ran and failed. The charged
 site set (battery.PSEUDO_SITES) is likewise enforced before
 anything is evidenced, and the evidenced detail is computed
@@ -67,8 +67,8 @@ REQUIRED_WINDOWS_TIMEOUT_S = len(battery_mod.PSEUDO_SITES) \
 
 def consumers_checked_for(entry):
     """Whether the audit actually enumerated handle consumers
-    for one site. A site whose consumer list is empty — or whose
-    audit entry is missing — was not checked, whatever else is
+    for one site. A site whose consumer list is empty, or whose
+    audit entry is missing, was not checked, whatever else is
     known about the site; the site's existence (a located needle
     line) is not a consumer enumeration."""
     return bool(entry) and len(entry.get("consumers") or []) > 0
@@ -100,7 +100,7 @@ def site_execution_error(site):
     evaluated the variant: it timed out, it failed to spawn, or
     it was never attempted because an earlier command's
     execution failure stopped the run. Such a site is an
-    execution failure (BLOCKED-ERROR), never a refutation —
+    execution failure (BLOCKED-ERROR), never a refutation:
     a deadline expiry records exit_code None, which the old
     boolean collapse read as a completed failing run."""
     if site.get("timed_out") or site.get("spawn_failed") \
@@ -128,7 +128,7 @@ def decide(obs):
     sites = obs.get("sites") or []
     if not sites:
         return {COND_M: ("error",
-                         "no site observations — BLOCKED-ERROR, "
+                         "no site observations; BLOCKED-ERROR, "
                          "never evidenced")}
     # Charged coverage: the site names in the records are
     # checked against battery.PSEUDO_SITES. A truncated set is
@@ -145,7 +145,7 @@ def decide(obs):
                          f"the records: sites observed "
                          f"{observed_names}; charged sites "
                          f"{charged_names}; missing "
-                         f"{missing_names or 'none'} — a truncated "
+                         f"{missing_names or 'none'}; a truncated "
                          "observation set is BLOCKED-ERROR, never "
                          "evidenced")}
     error_sites = [s for s in sites if site_execution_error(s)]
@@ -157,7 +157,7 @@ def decide(obs):
                          "execution failure stopped the run: "
                          + ", ".join(str(s.get("name"))
                                      for s in error_sites)
-                         + " — the variant was never evaluated "
+                         + "; the variant was never evaluated "
                            "at those sites, so the outcome is an "
                            "execution failure (BLOCKED-ERROR), "
                            "never a refutation")}

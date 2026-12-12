@@ -488,7 +488,7 @@ fn g41_programs_under_test_come_from_cargo_and_no_test_names_the_build_folder() 
 // ------------------------------------------------- the shell host (G42)
 
 #[test]
-fn g42_the_shell_host_is_found_as_in_1x_by_the_path_search() {
+fn g42_the_shell_host_is_found_by_the_path_search() {
     let mut checks = Checks::new("shell hosts");
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
     let system = format!("{}\\System32", root);
@@ -519,9 +519,9 @@ fn g42_the_shell_host_is_found_as_in_1x_by_the_path_search() {
     let result = shell_in(&dir, "powershell", "Write-Output 'guard-ok'", &Env { path: Some(&only(host.path())), ..Env::default() });
     checks.check("G42", "powershell with an absolute PATH folder that holds pwsh.exe: that pwsh.exe is the host", result.code == 97, shown(&result));
     let result = shell_in(&dir, "powershell", "Write-Output 'guard-ok'", &Env { path: Some(&only(shim.path())), ..Env::default() });
-    checks.check("G42", "powershell with a PATH folder that holds powershell.exe and no pwsh.exe reachable: that powershell.exe is the host (as in the earlier version)", result.code == 97, shown(&result));
+    checks.check("G42", "powershell with a PATH folder that holds powershell.exe and no pwsh.exe reachable: that powershell.exe is the host", result.code == 97, shown(&result));
     let result = shell_in(&dir, "cmd", "echo guard-ok", &Env { path: Some(&only(shim.path())), comspec: Some(None), ..Env::default() });
-    checks.check("G42", "cmd without COMSPEC and with a PATH folder that holds cmd.exe: that cmd.exe is the host (as in the earlier version)", result.code == 97, shown(&result));
+    checks.check("G42", "cmd without COMSPEC and with a PATH folder that holds cmd.exe: that cmd.exe is the host", result.code == 97, shown(&result));
     let result = shell_in(&dir, "cmd", "echo guard-ok", &Env { path: Some(&system_only), comspec: Some(Some(&shim_path)), ..Env::default() });
     checks.check("G42", "cmd with COMSPEC set to a path: that program is the host", result.code == 97, shown(&result));
 
@@ -532,9 +532,9 @@ fn g42_the_shell_host_is_found_as_in_1x_by_the_path_search() {
         std::fs::copy(testkit(), planted.join(name)).expect("plant a decoy");
     }
     let result = shell_in(&planted, "powershell", "Write-Output 'guard-ok'", &Env { path: Some(&system_only), ..Env::default() });
-    checks.check("G42", "powershell with pwsh.exe in the current folder: that pwsh.exe is the host (as in the earlier version)", result.code == 97, shown(&result));
+    checks.check("G42", "powershell with pwsh.exe in the current folder: that pwsh.exe is the host", result.code == 97, shown(&result));
     let result = shell_in(&planted, "cmd", "echo guard-ok", &Env { path: Some(&system_only), comspec: Some(None), ..Env::default() });
-    checks.check("G42", "cmd without COMSPEC and with cmd.exe in the current folder: that cmd.exe is the host (as in the earlier version)", result.code == 97, shown(&result));
+    checks.check("G42", "cmd without COMSPEC and with cmd.exe in the current folder: that cmd.exe is the host", result.code == 97, shown(&result));
     let result = shell_in(&planted, "powershell", "Write-Output 'guard-ok'", &Env { path: Some(&system_only), no_default_current_folder: true, ..Env::default() });
     checks.check("G42", "powershell with pwsh.exe in the current folder and NoDefaultCurrentDirectoryInExePath set: the real shell runs", real(&result), shown(&result));
     let result = shell_in(&planted, "cmd", "echo guard-ok", &Env { path: Some(&system_only), comspec: Some(None), no_default_current_folder: true, ..Env::default() });

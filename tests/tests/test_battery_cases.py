@@ -38,8 +38,8 @@ class BatteryShapeTests(unittest.TestCase):
     def test_no_case_passes_without_windows_evidence(self):
         # No platform exemption: on any platform, a case may reach
         # PASS only from a driver run with its evidence records
-        # preserved. With evidence withheld — a simulated win32
-        # context in which no driver run is available — every case
+        # preserved. With evidence withheld, a simulated win32
+        # context in which no driver run is available, every case
         # must stay BLOCKED-ERROR, never PASS; this is the check
         # that catches a missing driver on a Windows run.
         ctx = {"tree": TREE, "platform": "win32", "evidence": "none"}
@@ -98,7 +98,7 @@ class CaseLTests(unittest.TestCase):
         # (src/engine/environment.rs): entries are sorted by their
         # upper-case name key with a stable sort, and entries whose
         # keys compare equal are ALL retained in the order vars_os
-        # yielded them — the builder deduplicates nothing; the only
+        # yielded them, the builder deduplicates nothing; the only
         # entries it drops are case-insensitive matches of the one
         # entry being set, which is then appended (and so sorts last
         # among equals). A model that kept one entry per folded name
@@ -275,7 +275,7 @@ class FunctionScopedAuditTests(unittest.TestCase):
         # Delete the counted owner fetch inside
         # watched_owner_handles; the other GetCurrentProcess()
         # sites in owners.rs are kept, so a file-level substring
-        # check would stay green — the function-scoped audit must
+        # check would stay green, the function-scoped audit must
         # turn refuted.
         def mutate(root):
             replace_in_function(root, "src/engine/owners.rs",
@@ -448,8 +448,8 @@ class DriverTierTests(unittest.TestCase):
         # The driver exit-code contract (driver_common): 0 when
         # every condition is evidenced, 1 when any is refuted, 2
         # when any is blocked/error. A variant whose charged
-        # condition lands "error" — an execution outcome, not a
-        # verdict — must exit 2, never 0: exit 0 claims every
+        # condition lands "error", an execution outcome, not a
+        # verdict, must exit 2, never 0: exit 0 claims every
         # condition evidenced, which an error condition refutes
         # by definition.
         import subprocess
@@ -970,7 +970,7 @@ class Round4ProbeTests(unittest.TestCase):
 class Round5ProbeTests(unittest.TestCase):
     """A deadline expiry or spawn failure
     is an execution failure (BLOCKED-ERROR), never an adoption
-    FAIL. Every decider enforces its charged coverage set —
+    FAIL. Every decider enforces its charged coverage set:
     a truncated observation set is BLOCKED-ERROR for the affected
     condition, never evidenced, in the style of the broken-*
     controls above."""
@@ -1006,7 +1006,7 @@ class Round5ProbeTests(unittest.TestCase):
             return {"sites": built}
 
         # Negative control: exit_code 0 build and a completed
-        # failing test run stays "refuted" — a real A/B failure
+        # failing test run stays "refuted", a real A/B failure
         # is not laundered into an execution error.
         status, _ = module.decide(sites(**{"1": {
             "tests_ok": False}}))[cond_name]
@@ -1113,7 +1113,7 @@ class ProbeWinLHandleTests(unittest.TestCase):
     """The anywhere-tier test of the probe in
     probe_win_l.py: every value assigned to a STARTUPINFO
     standard-handle field must be produced by
-    msvcrt.get_osfhandle — a CRT file descriptor is not a Win32
+    msvcrt.get_osfhandle, a CRT file descriptor is not a Win32
     HANDLE. Reverting any one assignment to the raw descriptor
     turns this test red."""
 

@@ -98,8 +98,8 @@ class PlanTests(unittest.TestCase):
         # Internal consistency: each count is derived from the
         # plan's own configured structure (floor/product arms x
         # paths x contexts x the rep constants), so a built plan
-        # is validated against its own decomposition — dropped,
-        # duplicated or misplaced slots — not against a mandate.
+        # is validated against its own decomposition, dropped,
+        # duplicated or misplaced slots, not against a mandate.
         derived = {
             "control": len(plan_mod.FLOOR_ARMS)
             * len(plan_mod.CONTEXTS) * plan_mod.CONTROL_REPS,
@@ -428,7 +428,7 @@ class _StubBatteryCase:
 class BatteryExitContractTests(unittest.TestCase):
     """battery.py's exit codes distinguish a FAIL decision from an
     execution failure: 3 for a decision, 2 for BLOCKED-ERROR, 0
-    otherwise — and never 1, the code a crash produces."""
+    otherwise, and never 1, the code a crash produces."""
 
     def main_with_verdicts(self, verdicts, *args):
         battery_mod = battery_module()

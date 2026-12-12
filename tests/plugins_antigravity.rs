@@ -700,7 +700,7 @@ fn a26_a28_name_families() {
 }
 
 #[test]
-fn a32_other_file_names_keep_the_1x_wrapper() {
+fn a32_other_file_names_keep_the_wrapper_of_the_earlier_name() {
     let mut checks = Checks::new("antigravity other file names");
     // A guard under a file name that is neither program name uses the wrapper of the earlier name, process-guard-auto.exe.
     let install = make_install_as("agn-pg-", "pg", false);

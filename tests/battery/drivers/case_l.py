@@ -21,18 +21,18 @@ differential exercises the real forms, not two models of them:
   helper also emits the vars_os entry list it enumerated;
 - the GetEnvironmentStringsW side is the helper's own
   unfiltered walk of GetEnvironmentStringsW in that same
-  process — every entry it yields, not only names a fixture
-  names — serialised by the reference model.
+  process, every entry it yields, not only names a fixture
+  names, serialised by the reference model.
 
 The decider compares the two enumerations themselves as well
 as the two blocks: an entry either enumeration yields that the
-other does not — a non-fixture entry included — is a named
+other does not, a non-fixture entry included, is a named
 difference for the losslessness judgement, decidable precisely
 because neither side is filtered. One case matcher is used
 everywhere a name is matched: the tree's eq_ignore_ascii_case
 semantics (ASCII A-Z fold; every other character compares as
 itself), implemented identically here, in the probe's model
-and in the stub records — Unicode upper()/casefold()
+and in the stub records, Unicode upper()/casefold()
 approximations are not used for matching (the sort key remains
 the builder's upper-case key, a separate question from the
 skip matcher). The duplicate-case fixture, which a real
@@ -115,7 +115,7 @@ def _differences(tree_entries, model_entries):
 def _enumeration_differences(fixture):
     """Named differences between the two recorded enumerations
     themselves (multiset comparison; enumeration order alone is
-    not a difference — the documented sort decides order)."""
+    not a difference, the documented sort decides order)."""
     vars_os = Counter(tuple(e) for e in fixture["vars_os_entries"])
     gesw = Counter(tuple(e) for e in fixture["gesw_entries"])
     diffs = []
@@ -133,10 +133,10 @@ def _enumeration_differences(fixture):
 def decide(obs):
     fixtures = obs.get("fixtures") or []
     if not fixtures:
-        return {COND: ("error", "no fixture observations — "
+        return {COND: ("error", "no fixture observations; "
                                 "BLOCKED-ERROR, never evidenced")}
     # Charged coverage: the fixture names in the records are
-    # compared against env_fixtures.fixture_names() — the named
+    # compared against env_fixtures.fixture_names(), the named
     # shapes plus the generated 500-entry case. A truncated set
     # (a probe that ran a fraction of the charged fixtures) is
     # BLOCKED-ERROR, never evidenced over the fixtures it ran.
@@ -150,7 +150,7 @@ def decide(obs):
                        "in the records: fixtures observed "
                        f"{observed_names}; charged fixtures "
                        f"{charged_names}; missing "
-                       f"{missing_names or 'none'} — a truncated "
+                       f"{missing_names or 'none'}; a truncated "
                        "observation set is BLOCKED-ERROR, never "
                        "evidenced")}
     generated = next(
@@ -165,7 +165,7 @@ def decide(obs):
                                "the generated 500-entry case "
                                f"records {len(entries)} entries "
                                f"in its {field}, not the charged "
-                               f"{env_fixtures.GENERATED_COUNT} — "
+                               f"{env_fixtures.GENERATED_COUNT}; "
                                "a truncated observation set is "
                                "BLOCKED-ERROR, never evidenced")}
     bad = []
@@ -177,7 +177,7 @@ def decide(obs):
                            "representable fixture was not run "
                            "through the executed builder route "
                            "(the tree's environment_block run in "
-                           "a process holding the fixture) — "
+                           "a process holding the fixture); "
                            "BLOCKED-ERROR, never evidenced")}
         if "vars_os_entries" not in fixture \
                 or "gesw_entries" not in fixture:
@@ -187,7 +187,7 @@ def decide(obs):
                            "enumeration nor the unfiltered "
                            "GetEnvironmentStringsW enumeration; "
                            "a divergence in an entry no fixture "
-                           "names would be undecidable — "
+                           "names would be undecidable; "
                            "BLOCKED-ERROR, never evidenced")}
         enum_diffs = _enumeration_differences(fixture)
         if enum_diffs:
@@ -202,8 +202,8 @@ def decide(obs):
                                f"fixture {fixture['name']}: the "
                                f"{form} form was not run (the "
                                "set-entry operation the case "
-                               "exists to judge is a charged step) "
-                               "— BLOCKED-ERROR, never evidenced")}
+                               "exists to judge is a charged step)"
+                               "; BLOCKED-ERROR, never evidenced")}
             tree_entries = _parse(record["tree_hex"])
             model_entries = _parse(record["model_hex"])
             if form == "with_set" and record.get("set_name"):

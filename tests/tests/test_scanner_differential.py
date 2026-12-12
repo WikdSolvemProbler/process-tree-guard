@@ -12,7 +12,7 @@ tree's documented envelope semantics. This family:
 - pins the reference to the documented verdicts on directed cases
   (anywhere tier);
 - generates the seeded corpus and reports its size as the family's
-  corpus size — each generated case is a comparison inside the
+  corpus size, each generated case is a comparison inside the
   differential tests below, never a test of its own (anywhere tier
   for generation and the reference side);
 - runs the negative controls: a deliberately misaligned reference
@@ -258,8 +258,8 @@ class NegativeControlTests(unittest.TestCase):
 
     def test_misaligned_reference_is_caught(self):
         # A reference that matches envelope paths without regard to
-        # letter case — the misalignment the section's controls use
-        # in kind — must diverge from the aligned reference somewhere
+        # letter case, the misalignment the section's controls use
+        # in kind, must diverge from the aligned reference somewhere
         # in the corpus (the corpus holds an upper-cased path case).
         divergences = compare(
             self._triples(),
