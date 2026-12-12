@@ -362,19 +362,40 @@ extern "system" {
     pub fn FreeLibrary(module: Handle) -> Bool;
 }
 
+// Calls outside an ordinary run. advapi32.dll is delay-loaded (build.rs), so
+// it is mapped only when one of these runs.
 #[link(name = "advapi32")]
 extern "system" {
-    pub fn GetAclInformation(acl: *const c_void, information: *mut c_void, length: u32, class: i32) -> Bool;
     pub fn GetSecurityInfo(handle: Handle, object_type: i32, security_info: u32, owner: *mut *mut c_void, group: *mut *mut c_void, dacl: *mut *mut c_void, sacl: *mut *mut c_void, descriptor: *mut *mut c_void) -> u32;
     #[cfg(test)]
     pub fn SetSecurityInfo(handle: Handle, object_type: i32, security_info: u32, owner: *mut c_void, group: *mut c_void, dacl: *mut c_void, sacl: *mut c_void) -> u32;
-    pub fn OpenProcessToken(process: Handle, access: u32, token: *mut Handle) -> Bool;
-    pub fn GetTokenInformation(token: Handle, class: u32, info: *mut c_void, length: u32, returned: *mut u32) -> Bool;
     pub fn ConvertSidToStringSidW(sid: *mut c_void, text: *mut *mut u16) -> Bool;
     pub fn ConvertStringSecurityDescriptorToSecurityDescriptorW(text: *const u16, revision: u32, descriptor: *mut *mut c_void, size: *mut u32) -> Bool;
+}
+
+// Every ordinary run uses these. Each block names the API set contract that
+// OneCore_apiset.lib in the Windows SDK assigns to its functions; all three
+// contracts are level 1 version 0 and resolve on Windows 10 and later, the
+// stated minimum.
+#[cfg_attr(target_arch = "x86", link(name = "api-ms-win-security-base-l1-1-0", kind = "raw-dylib", import_name_type = "undecorated"))]
+#[cfg_attr(not(target_arch = "x86"), link(name = "api-ms-win-security-base-l1-1-0", kind = "raw-dylib"))]
+extern "system" {
+    pub fn GetAclInformation(acl: *const c_void, information: *mut c_void, length: u32, class: i32) -> Bool;
+    pub fn GetTokenInformation(token: Handle, class: u32, info: *mut c_void, length: u32, returned: *mut u32) -> Bool;
     pub fn SetKernelObjectSecurity(object: Handle, information: u32, descriptor: *mut c_void) -> Bool;
     pub fn GetKernelObjectSecurity(object: Handle, information: u32, descriptor: *mut c_void, length: u32, needed: *mut u32) -> Bool;
     pub fn GetSecurityDescriptorDacl(descriptor: *mut c_void, present: *mut Bool, dacl: *mut *mut c_void, defaulted: *mut Bool) -> Bool;
+}
+
+#[cfg_attr(target_arch = "x86", link(name = "api-ms-win-core-processthreads-l1-1-0", kind = "raw-dylib", import_name_type = "undecorated"))]
+#[cfg_attr(not(target_arch = "x86"), link(name = "api-ms-win-core-processthreads-l1-1-0", kind = "raw-dylib"))]
+extern "system" {
+    pub fn OpenProcessToken(process: Handle, access: u32, token: *mut Handle) -> Bool;
+}
+
+#[cfg_attr(target_arch = "x86", link(name = "api-ms-win-core-registry-l1-1-0", kind = "raw-dylib", import_name_type = "undecorated"))]
+#[cfg_attr(not(target_arch = "x86"), link(name = "api-ms-win-core-registry-l1-1-0", kind = "raw-dylib"))]
+extern "system" {
     pub fn RegOpenKeyExW(key: Handle, subkey: *const u16, options: u32, access: u32, result: *mut Handle) -> i32;
     pub fn RegCreateKeyExW(key: Handle, subkey: *const u16, reserved: u32, class: *mut u16, options: u32, access: u32, attributes: *const SecurityAttributes, result: *mut Handle, disposition: *mut u32) -> i32;
     pub fn RegQueryValueExW(key: Handle, value: *const u16, reserved: *mut u32, kind: *mut u32, data: *mut u8, size: *mut u32) -> i32;

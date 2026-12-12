@@ -172,8 +172,8 @@ impl Console {
         Self { attached: false, input: std::ptr::null_mut(), exit_reclaim }
     }
 
-    /// Best effort, after Job cleanup only, and only for a real CLI invocation.
-    /// User type-ahead is deliberately discarded with child-injected input.
+    /// Best effort, real CLI only: after Job cleanup, when the guard ended the tree or could not
+    /// confirm cleanup. Queued input, the user's type-ahead included, is then discarded.
     pub(crate) fn finish(&self, first_owner: Option<(Handle, Option<u64>)>, levels: Option<&[crate::engine::ConsoleOwner]>, windows: Option<&str>) {
         if !active() { return; }
         unsafe {

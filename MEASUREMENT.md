@@ -147,9 +147,7 @@ Ordinary route, as counted: the command is named without a path, so
 `engine::which` searches for it; the child is a distinct process for each
 of the three standard handles, all present; a console is attached; the
 child exits by itself during the first plain wait pass, leaving no other
-process in the job; the process that launched the guard is a system
-boundary program at its verified path, so the console finish's walk
-breaks at the first level it examines; the timing instrumentation is off (neither
+process in the job, so no console call follows teardown; the timing instrumentation is off (neither
 the trace — `PROCESS_TREE_GUARD_TRACE`, falling back to
 `PROCESS_GUARD_TRACE` — with a timing nonce nor the trace alone changes any
 count below except as noted in section 4). Named native calls:
@@ -170,21 +168,19 @@ count below except as noted in section 4). Named native calls:
 | Wait, first plain pass, the child exits in it (`engine::wait_with_deadline_observed`) | `GetSystemTimeAsFileTime` 1, `GetTickCount64` 1, `CreateWaitableTimerExW` 1, `SetWaitableTimer` 1, `WaitForMultipleObjects` 1, `CloseHandle` 1 (the timer) | 6 |
 | Exit code (`run_job_core`) | `GetExitCodeProcess` 1 | 1 |
 | Teardown, the job already empty (`engine::terminate_and_wait` → `active_processes`) | `QueryInformationJobObject` 1 | 1 |
-| Console finish, fixed part (`cli_process::Console::finish`) | `GetSystemWindowsDirectoryW` 1; for an attached console `FlushConsoleInputBuffer` 1, `GetConsoleProcessList` 1, `FreeConsole` 1 | 4 |
-| Console finish, first walk level (`cli_process::Console::finish` → `boundary`, on the first owner; the walk examines at least this one level on every run that reaches the finish, and the ordinary route's first owner is a boundary, so it breaks there) | `QueryFullProcessImageNameW` 1 | 1 |
 | Process exit (`diagnostics::cli_exit`) | `GetCurrentProcess` 1, `TerminateProcess` 1 (the guard itself) | 2 |
-| **Total, fixed core** | | **48** |
+| **Total, fixed core** | | **43** |
 
-The subtotal from job setup to process exit is 39. The total above is
+The subtotal from job setup to process exit is 34. The total above is
 the entry-to-exit count, on the same boundary §2.1 uses for the hook
 route (which counts its entry hardening and its process exit). A
 contain-role run, whose entry makes no automatic-name check, totals
-47 on this boundary for its run core — but a contain run cannot start
+42 on this boundary for its run core — but a contain run cannot start
 at all without its mandatory enclosing-run request, which the core
 above does not include: before the job is set up it pays the client
 exchange of §2.3 (13 named calls when the request is granted on the
 first attempt), plus the one-time `CreateEventW` of its thread's
-first exchange, for an entry-to-exit total of 61 on an ordinary
+first exchange, for an entry-to-exit total of 56 on an ordinary
 successful contain run. A plain run started inside an extendable run
 pays the same request the same way; the ordinary route counted above
 is a top-level run, which pays none of it (its channel probe finds no
@@ -252,6 +248,14 @@ Dependences on this path:
   all inside the one 5,000 ms teardown budget. A child not already known
   to have exited is then waited on once (`WaitForSingleObject`) with what
   is left of that budget.
+- The console finish. The ordinary route counted above makes no console
+  call after teardown: a command that exits by itself, leaving its Job
+  proven empty without any termination, skips `Console::finish`. A run
+  the guard ended (deadline, owner exit, or survivors terminated at
+  teardown) or could not confirm adds its fixed part
+  (`GetSystemWindowsDirectoryW` 1; for an attached console
+  `FlushConsoleInputBuffer` 1, `GetConsoleProcessList` 1, `FreeConsole` 1)
+  and at least one walk level (`QueryFullProcessImageNameW` 1).
 - The console finish walk. After its fixed part, `Console::finish` walks
   the owners from the first owner up, at most 64 levels. The finish
   builds no expected-path strings: its boundary test is the engine's

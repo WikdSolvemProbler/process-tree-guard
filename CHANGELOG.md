@@ -4,7 +4,15 @@
 
 ## Contents
 
+- [Unreleased](#unreleased)
 - [0.5.0 (04NOV2026)](#050-04nov2026)
+
+## Unreleased
+
+- Windows 10 or later is the stated minimum for the Windows programs.
+- A command that exits by itself, leaving its Job proven empty without any termination, no longer has the launching consoles' input flushed after it. Input queued there, the user's type-ahead included, stays where it was. The flush remains after every run the guard ended or whose cleanup it could not confirm.
+- Ordinary runs no longer load `advapi32.dll`. Their security and registry calls are imported through the API set contracts `api-ms-win-security-base-l1-1-0`, `api-ms-win-core-processthreads-l1-1-0` and `api-ms-win-core-registry-l1-1-0`; the calls that remain in `advapi32.dll` load it on first use.
+- Process and thread descriptors are read and written through `GetKernelObjectSecurity` and `SetKernelObjectSecurity`, so self-hardening no longer loads `ntmarta.dll`. The extension's lease check still reads its section through `GetSecurityInfo`.
 
 ## 0.5.0 (04NOV2026)
 

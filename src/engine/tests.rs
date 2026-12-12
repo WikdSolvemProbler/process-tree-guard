@@ -1141,7 +1141,7 @@ fn deep_owner_expiry_after_extension_wake_keeps_rechecking() {
             assert_eq!(wait_extendable(&extension, &[original]), WAIT_TIMEOUT);
             assert!(began.elapsed() < Duration::from_secs(5));
             let deadline = Instant::now() + Duration::from_millis(u64::from(TEARDOWN_BUDGET_MS));
-            assert!(terminate_and_wait(job, None, EXIT_TIMEOUT as u32, deadline, &mut None, &mut None, &mut None));
+            assert!(terminate_and_wait(job, None, EXIT_TIMEOUT as u32, deadline, &mut None, &mut None, &mut None, &mut false));
             assert_eq!(WaitForSingleObject(original, 0), WAIT_OBJECT_0);
             drop(held_ledger);
             running.wait().expect("reap the command");
