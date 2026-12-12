@@ -44,6 +44,8 @@ The release rule is fixed before collection and is written into the summary of t
 
 A session off mains power is descriptive only and reports no verdict.
 
+A contingent rule for 1.x stands beside this rule. It was registered before the final set of 1.0.0 was collected, and section 7 of the [benchmark specification](../../SPEC_Benchmark.md) states it in full. The rule above stays the verdict of record. The contingent rule applies to a set only when a release session fails the budget against `timeout.exe`, and its verdict is printed beside the original one, never in its place. Against `timeout.exe` it keeps the median budget of 3.0 ms and accepts a 95th percentile lower bound of at most 10.0 ms, a stated backstop. It also requires that the guard pass the original rule against the shipping guard and against `sysprims` and `processkit` with no demonstrated slowdown at the 95th percentile, that the control pass, and that two complete release sessions agree.
+
 [↑ Back to Contents](#contents)
 
 ## Run one session
@@ -97,7 +99,7 @@ Every session starts suspended, is placed on the bench processors and then resum
 
 The record is written to `OUT/data-room`. It holds:
 
-- `README.md`, the index. For each session it states the folder, the arms, the blocks for each context and the warmups, whether the session is descriptive only, the subject commit and the controller commit, the power state, the processor affinity, the priority classes, whether fresh copies were used, whether the session is complete with its observed and scheduled rows, the number of forced drains after timing, and whether the replay reproduces the saved summary. It then states the release rule, the SHA-256 and size of every image, a table of the median and 95th percentile of the elapsed time, the wrapper time and the cycles for each context and arm, the paired elapsed intervals, and the paired cycle intervals, which are secondary and reported only.
+- `README.md`, the index. It opens with the verdicts of the set: the verdicts of every session under the release rule, which are the verdicts of record, the conditions of every session under the contingent rule for 1.x beside them, the contingent verdict of the set and, when that rule is applied, the difference between the guard and `timeout.exe` in the release sessions against both limits. For each session it then states the folder, the arms, the blocks for each context and the warmups, whether the session is descriptive only, the subject commit and the controller commit, the power state, the processor affinity, the priority classes, whether fresh copies were used, whether the session is complete with its observed and scheduled rows, the number of forced drains after timing, and whether the replay reproduces the saved summary. It then states the release rule and the session's conditions under the contingent rule, the SHA-256 and size of every image, a table of the median and 95th percentile of the elapsed time, the wrapper time and the cycles for each context and arm, the paired elapsed intervals, and the paired cycle intervals, which are secondary and reported only.
 - `manifest.json`, the SHA-256 of every file that the record covers, including its own index.
 - The folders of the sessions, each with `design.json`, `rows.jsonl` and `summary.json`.
 - `exploratory/`, a copy of each session given with `--include`. These are labelled exploratory, carry no verdict and are listed after the release sessions.

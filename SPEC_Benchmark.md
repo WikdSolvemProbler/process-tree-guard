@@ -222,6 +222,108 @@ both contexts and both quantiles; any other arm has no verdict. A
 in force at collection is recorded in each session's design, and a change to
 the rule is made in the code and in this document together.
 
+### Contingent rule for 1.x, registered before the final set
+
+This subsection was registered on Saturday, 12DEC2026, before any session of
+the final set of version 1.0.0 was collected, so that it cannot be fitted to
+that set. Its figures are `CONTINGENT_LINE` in
+`tests/benchmark/windows_release_speed.py`, beside `FINISH_LINE`, and both are
+copied into each session's saved design.
+
+**Standing of the two rules.** The rule above is the original rule, and its
+verdict is the verdict of record. It is computed first, on every session, and
+the contingent rule never recomputes, replaces or hides it. The contingent
+rule applies to a release set of the 1.x series only when the `nuewframe`
+verdict of the original rule is `fail` in at least one release session of that
+set. The review record then prints both verdicts side by side, the original
+first. When no release session fails the original Nuewframe budget, the record
+says that the contingent rule is not applied, and it has no effect. A release
+session here is a session that judges the candidate against Nuewframe and is
+not a control.
+
+**Purpose.** The guard gives three guarantees that the workload of section 2
+does not ask of the alternatives: confirmed cleanup of the whole Job, the
+console flush after a run that the guard ended, and self-hardening. The 1.x
+series keeps all three and does not trade any of them for a lower figure
+against Nuewframe. The contingent rule fixes in advance what overhead against
+Nuewframe is accepted with those guarantees in place, and what else must hold
+before that overhead is attributed to them.
+
+**Conditions.** Every interval condition must hold in both launch contexts, on
+the differences and the simultaneous intervals of section 6.
+
+| Subject | Condition | Change from the original rule |
+|---|---|---|
+| `nuewframe`, median | The upper bound of the median interval is at most 3.0 ms. | None. |
+| `nuewframe`, p95 | The lower bound of the p95 interval is at most 10.0 ms. | The limit moves from 5.0 ms to 10.0 ms. No other threshold moves. |
+| `baseline` | The original verdict is `pass`, and the lower bound of the p95 interval is at most 0.0 ms: no demonstrated slowdown against the shipping guard, at the median or at the tail. | The tail condition is added. |
+| `sysprims`, `processkit` | The original verdict is `pass`, and the lower bound of the p95 interval is at most 0.0 ms: the guard is faster outright at the median, and not demonstrably slower at the tail, than either alternative that accepts cleanup. | The tail condition is added. |
+| control | The original verdict is `pass`. | None. |
+| The set | The set holds at least two release sessions, one control and one rivals session, and each of them is complete and meets its conditions. | Added. |
+
+The contingent verdict belongs to the set. It is `pass` when every condition
+holds. It is `fail` when a condition is demonstrably not met. It is `void`,
+and the sessions named are run again, when a control fails, which voids the
+set as before, or when nothing fails but a `baseline` verdict is `void` or a
+required session is missing, incomplete or without a verdict. A descriptive
+session takes no part.
+
+**Reasons, fixed with the figures.**
+
+- The median budget does not move. On this workload the final build makes no
+  console call after the command exits and does not load `advapi32.dll`
+  ([MEASUREMENT.md](MEASUREMENT.md), sections 1 and 2.2), so it does less work
+  here than the builds that were measured before it. Nothing known before
+  collection supports a median cost of the guarantees above 3.0 ms. A median
+  overhead above that budget is therefore not attributed to the guarantees,
+  and it fails both rules.
+- The tail limit moves, and the new figure is a backstop. The guard creates
+  the command suspended inside the Job, makes its pre-resume check and only
+  then resumes it, and after the command exits it reads the Job's accounting
+  before it exits itself. Each of these steps is a point at which the guard
+  must run again before the slot can end, so the guarantees can lengthen the
+  slow slots by more than they lengthen the typical one. No session has priced
+  that effect, and 10.0 ms is not a measured cost of the guarantees: it is
+  twice the original limit, a ceiling above which no tail overhead is accepted
+  whatever its cause.
+- The like for like comparisons carry the judgment at the tail. The original
+  tail budget compares the guard with a program that does not do the guard's
+  work. The contingent rule adds the comparison with the programs that do: the
+  shipping guard, which gives the same guarantees, and SysPrims and ProcessKit,
+  which accept cleanup. If any of them is demonstrably faster at the tail, the
+  tail overhead is not the price of the guarantees, and the rule fails.
+- Two release sessions must agree, so that one session cannot carry the
+  verdict.
+
+**Attribution.** The overhead is attributed to the guarantees by the
+mechanisms below, each of which [MEASUREMENT.md](MEASUREMENT.md) counts in
+section 2.2. A count names a mechanism and does not price it, so the
+attribution is an inferred explanation in the sense of section 12 and is
+published as one.
+
+| Guarantee | Mechanism on this workload |
+|---|---|
+| Confirmed cleanup of the whole Job | The guard creates and configures a Job, creates the command suspended inside it through the creation attribute list, makes its pre-resume check, resumes the command and, after the command exits, reads the Job's accounting to prove the Job empty. |
+| Console flush after a run that the guard ended | The guard probes for an attached console before it starts the command, so that it can flush the launching consoles after a run that it ended or could not confirm. The command of this workload exits by itself and leaves the Job proven empty, so no console call follows the teardown. |
+| Self-hardening | At entry, before the Job exists, the guard reads and rewrites the security descriptors of its own process object and thread object. |
+
+**What the record states.** When the contingent rule is applied, the review
+record states, in this order: the original verdict, which stands; the guard
+minus Nuewframe median and p95 of every release session and context, with
+their intervals, against both limits; and the contingent verdict with, for
+`fail` or `void`, each condition behind it. A `pass` is reported as an
+overhead within the contingent rule that is attributed to the guarantees above
+by analysis. It is never reported as meeting the original budget, and never as
+a measured price of a guarantee. A `fail` is reported as an overhead that no
+rule registered before collection attributes to the guarantees. The phase
+diagnostic of section 9 and a diagnostic session may be added as descriptive
+evidence; they change neither verdict.
+
+**Changes.** A later change to either rule is made in the code and in this
+document together, with its date, and before the collection of any set that it
+judges. A rule written after a set was collected is a new rule, and the record
+labels it as written after the data.
+
 ## 8. Controls on the measuring system
 
 The measuring system is checked before its results are believed.
@@ -241,6 +343,10 @@ The measuring system is checked before its results are believed.
 - The tests in `tests/tests/test_campaign_logic.py` and
   `tests/tests/test_windows_slot_job.py` exercise the controller's logic and
   its Job handling.
+- The tests in `tests/tests/test_release_rule.py` hold the figures of both
+  rules of section 7 fixed, check that the contingent rule leaves the
+  original verdicts as they are, and check the verdicts that the review
+  record prints.
 
 ## 9. The phase diagnostic
 
@@ -271,7 +377,11 @@ nonzero when the session is incomplete.
 replays each session and states whether the replay reproduces the saved
 summary, and it writes an index (`README.md`) with every session's design,
 machine state, verdicts and interval tables, and a manifest with the SHA-256
-of every file it covers. Earlier sessions can be included for comparison;
+of every file it covers. The index opens with the verdicts of the set: every
+session's verdicts under the original rule and, beside them, its conditions
+under the contingent rule of section 7, then the contingent verdict of the
+set and, when that rule is applied, the guard minus Nuewframe intervals of
+the release sessions against both limits. Earlier sessions can be included for comparison;
 they are copied and labelled exploratory and carry no verdict.
 
 ## 11. Running it

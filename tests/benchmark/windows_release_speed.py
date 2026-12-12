@@ -61,6 +61,20 @@ FINISH_LINE = {"nuewframe": {"median_upper_at_most_ms": 3.0, "p95_lower_at_most_
                "control": {"median_interval_contains_ms": 0.0},
                "sysprims": {"median_upper_below_ms": 0.0},
                "processkit": {"median_upper_below_ms": 0.0}}
+# The contingent rule for 1.x (SPEC_Benchmark section 7), registered before the final set of
+# 1.0.0 was collected. It never replaces FINISH_LINE, whose verdict stays the verdict of
+# record. It applies to a set only when a release session fails the original Nuewframe budget,
+# and its verdict is printed beside the original one. Against Nuewframe the median budget is
+# unchanged and the tail limit is a stated backstop; the judgment at the tail is carried by
+# the programs that do the same work: no demonstrated slowdown against the shipping guard and
+# none against either rival that accepts cleanup, at p95, on top of their original verdicts.
+CONTINGENT_LINE = {"applies_when_original_nuewframe_is": "fail",
+                   "nuewframe": {"median_upper_at_most_ms": 3.0, "p95_lower_at_most_ms": 10.0},
+                   "baseline": {"original_verdict": "pass", "p95_lower_at_most_ms": 0.0},
+                   "control": {"original_verdict": "pass"},
+                   "sysprims": {"original_verdict": "pass", "p95_lower_at_most_ms": 0.0},
+                   "processkit": {"original_verdict": "pass", "p95_lower_at_most_ms": 0.0},
+                   "release_sessions_at_least": 2}
 
 
 
@@ -261,7 +275,7 @@ def prepare(args, arms=ARMS):
     design = {"arch": args.arch, "versions": versions, "images": identities,
                     "subject_commit": subject, "controller_commit": controller, "shipping_build_run": shipping_run,
                     "python": sys.version.split()[0], "python_machine": native.value,
-                    "machine": machine, "finish_line": FINISH_LINE,
+                    "machine": machine, "finish_line": FINISH_LINE, "contingent_line": CONTINGENT_LINE,
                     "descriptive": bool(args.descriptive or arms == DIAGNOSTIC_ARMS),
                     "control": ("baseline" in arms
                                 and identities["baseline"]["sha256"] == identities["guard"]["sha256"]),
@@ -508,6 +522,74 @@ def finish_line(contrasts, arms, control=False):
                 void = True
         verdicts[name] = "fail" if not all(checks) else "void" if void else "pass"
     return verdicts
+
+
+def contingent_line(contrasts, verdicts):
+    """The contingent 1.x conditions of one session, for each arm the original rule judged.
+    `verdicts` is that session's finish_line result, which stays the verdict of record."""
+    conditions = {}
+    for name, verdict in verdicts.items():
+        rule = CONTINGENT_LINE.get(name)
+        if not isinstance(rule, dict):
+            continue
+        rival = "baseline" if name == "control" else name
+        found = {(c["context"], c["quantile"]): c["simultaneous_95_ms"]
+                 for c in contrasts if c["rival"] == rival}
+        checks = []
+        for context in CONTEXTS:
+            if "median_upper_at_most_ms" in rule:
+                checks.append(found[context, "median"][1] <= rule["median_upper_at_most_ms"])
+            if "p95_lower_at_most_ms" in rule:
+                checks.append(found[context, "p95"][0] <= rule["p95_lower_at_most_ms"])
+        required = rule.get("original_verdict")
+        if not all(checks) or (required is not None and verdict not in (required, "void")):
+            conditions[name] = "fail"
+        else:
+            conditions[name] = "void" if required is not None and verdict == "void" else "pass"
+    return conditions
+
+
+def contingent_set(sessions):
+    """Judge one set under the contingent 1.x rule. Each session is a mapping with its name,
+    arms, control, descriptive and complete flags, and the finish_line and paired_intervals
+    of its replayed summary. The original verdicts are reported as they are and never changed."""
+    judged = [session for session in sessions if not session["descriptive"]]
+    if len({session["name"] for session in judged}) != len(judged):
+        raise ValueError("the sessions of a set need distinct names")
+    controls = [session for session in judged if session["control"]]
+    releases = [session for session in judged if "nuewframe" in session["arms"] and not session["control"]]
+    rivals = [session for session in judged if tuple(session["arms"]) == ARMS]
+    original = {session["name"]: session["finish_line"].get("nuewframe") for session in releases}
+    conditions = {session["name"]: contingent_line(session["paired_intervals"], session["finish_line"])
+                  for session in judged}
+    result = {"original_nuewframe": original, "conditions": conditions, "reasons": [],
+              "applied": CONTINGENT_LINE["applies_when_original_nuewframe_is"] in original.values()}
+    if not result["applied"]:
+        result["verdict"] = "not applied"
+        return result
+    failed, void, control_failed = [], [], False
+    for group, label, needed, at_least in (
+            (controls, "control", ("control",), 1),
+            (releases, "release", ("nuewframe", "baseline"), CONTINGENT_LINE["release_sessions_at_least"]),
+            (rivals, "rivals", ("sysprims", "processkit"), 1)):
+        if len(group) < at_least:
+            void.append(f"the set holds {len(group)} {label} sessions and the rule needs {at_least}")
+        for session in group:
+            if not session["complete"]:
+                void.append(f"{session['name']}: the session is incomplete")
+            for arm in needed:
+                state = conditions[session["name"]].get(arm)
+                if state == "fail" and arm == "control":
+                    control_failed = True
+                    void.append(f"{session['name']}: the control failed, which voids the set")
+                elif state == "fail":
+                    failed.append(f"{session['name']}: the {arm} conditions are not met")
+                elif state != "pass":
+                    void.append(f"{session['name']}: the {arm} conditions have no verdict" if state is None
+                                else f"{session['name']}: the {arm} verdict is void")
+    result["verdict"] = "void" if control_failed or (void and not failed) else "fail" if failed else "pass"
+    result["reasons"] = void + failed if result["verdict"] == "void" else failed + void
+    return result
 
 
 def summarize(rows, arms=ARMS, descriptive=False, control=False):

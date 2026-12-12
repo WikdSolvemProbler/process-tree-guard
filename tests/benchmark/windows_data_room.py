@@ -7,6 +7,10 @@ The record holds an index (README.md) with every session's design, machine state
 and interval tables, and a manifest with the SHA-256 of every file it covers. Earlier
 sessions can be included for comparison; they are copied and labelled exploratory.
 
+The index opens with the verdicts of the set. The registered release rule is the verdict of
+record. The contingent rule for 1.x (SPEC_Benchmark section 7) is printed beside it and is
+applied only when a release session fails the original Nuewframe budget.
+
     python -I tests/benchmark/windows_data_room.py --output ROOM SESSION... [--include DIR...]
 """
 
@@ -44,6 +48,83 @@ def _interval_table(rows, unit):
     return lines
 
 
+def _bound(rule, quantile):
+    if quantile == "median":
+        return f"upper bound at most {rule['median_upper_at_most_ms']:.1f}"
+    return f"lower bound at most {rule['p95_lower_at_most_ms']:.1f}"
+
+
+def _met(rule, quantile, interval):
+    if quantile == "median":
+        return "met" if interval[1] <= rule["median_upper_at_most_ms"] else "not met"
+    return "met" if interval[0] <= rule["p95_lower_at_most_ms"] else "not met"
+
+
+def _set_section(entries):
+    """Both verdicts of the set, side by side: the registered rule first, as the verdict of
+    record, and the contingent rule for 1.x beside it."""
+    verdict = speed.contingent_set(entries)
+    lines = ["## Verdicts of this set", "",
+             "The registered release rule is the verdict of record. The contingent rule for 1.x "
+             "(SPEC_Benchmark.md, section 7) was registered before the final set of 1.0.0 was collected. "
+             "It applies only when a release session fails the original Nuewframe budget, and it is "
+             "printed beside the original verdict, never in its place.", "",
+             "| Session | Arms | Registered rule (verdict of record) | Contingent rule for 1.x, session conditions |",
+             "|---|---|---|---|"]
+    for entry in entries:
+        if entry["descriptive"]:
+            original = conditions = "descriptive, no verdict"
+        else:
+            original = json.dumps(entry["finish_line"])
+            conditions = json.dumps(verdict["conditions"][entry["name"]])
+        arms = ", ".join(entry["arms"]) + (" (identical-build control)" if entry["control"] else "")
+        lines.append(f"| {entry['name']} | {arms} | {original} | {conditions} |")
+    states = verdict["original_nuewframe"]
+    failed = [name for name, state in states.items() if state == "fail"]
+    unjudged = [name for name, state in states.items() if state is None]
+    if failed:
+        budget = f"not met in {', '.join(failed)}"
+    elif not states:
+        budget = "no release session with a verdict in this set"
+    elif unjudged:
+        budget = f"no verdict in {', '.join(unjudged)}"
+    else:
+        budget = f"met in every release session ({', '.join(states)})"
+    lines += ["", f"- Nuewframe budget under the registered rule (verdict of record): {budget}."]
+    if not verdict["applied"]:
+        return lines + ["- Contingent rule for 1.x: not applied, because no release session fails the "
+                        "original Nuewframe budget.", ""]
+    lines.append(f"- Contingent rule for 1.x: {verdict['verdict']}.")
+    lines += [f"  - {reason}." for reason in verdict["reasons"]]
+    original_rule, contingent_rule = speed.FINISH_LINE["nuewframe"], speed.CONTINGENT_LINE["nuewframe"]
+    lines += ["", "Guard minus Nuewframe in the release sessions, against both limits (ms):", "",
+              "| Session | Context | Quantile | Guard minus Nuewframe | Simultaneous 95% | Original limit | "
+              "Original | 1.x limit | 1.x |",
+              "|---|---|---|---:|---|---|---|---|---|"]
+    for entry in entries:
+        if entry["name"] not in states:
+            continue
+        for row in entry["paired_intervals"]:
+            if row["rival"] != "nuewframe":
+                continue
+            interval, quantile = row["simultaneous_95_ms"], row["quantile"]
+            lines.append(f"| {entry['name']} | {row['context']} | {quantile} | "
+                         f"{_fmt(row['guard_minus_rival_ms'], 3)} | [{_fmt(interval[0], 3)}, {_fmt(interval[1], 3)}] | "
+                         f"{_bound(original_rule, quantile)} | {_met(original_rule, quantile, interval)} | "
+                         f"{_bound(contingent_rule, quantile)} | {_met(contingent_rule, quantile, interval)} |")
+    closing = {
+        "pass": "The guard does not meet the original Nuewframe budget, and that verdict stands. Its overhead is "
+                "within the contingent rule, which attributes it to the guarantees listed in SPEC_Benchmark.md, "
+                "section 7. That attribution is an analysis of the mechanisms named there: no session in this "
+                "record prices a guarantee.",
+        "fail": "The guard meets neither the original Nuewframe budget nor the contingent rule. No rule "
+                "registered before collection attributes its overhead to its guarantees.",
+        "void": "The guard does not meet the original Nuewframe budget, and that verdict stands. The contingent "
+                "rule cannot be judged on this set until the sessions named above are run again.",
+    }[verdict["verdict"]]
+    return lines + ["", closing, ""]
+
+
 def _session_section(name, directory, relative, label):
     design = speed.get_json(directory / "design.json")
     saved = speed.get_json(directory / "summary.json") if (directory / "summary.json").exists() else None
@@ -68,8 +149,17 @@ def _session_section(name, directory, relative, label):
              f"- Complete: {summary.get('complete')}; rows {summary.get('observed')}/{summary.get('scheduled')}; "
              f"forced drains after timing: {forced}",
              f"- Replay: {replay_note}",
-             f"- Release rule: {json.dumps(summary.get('finish_line'))}", "",
-             "Images (SHA-256):", ""]
+             f"- Release rule: {json.dumps(summary.get('finish_line'))}"]
+    entry = {"name": name, "arms": list(design.get("arms", speed.ARMS)),
+             "control": bool(design.get("control", False)),
+             "descriptive": bool(design.get("descriptive", False)),
+             "complete": summary.get("complete") is True,
+             "finish_line": summary.get("finish_line") or {},
+             "paired_intervals": summary.get("paired_intervals") or []}
+    if label == "registered design" and not entry["descriptive"]:
+        conditions = speed.contingent_line(entry["paired_intervals"], entry["finish_line"])
+        lines.append(f"- Contingent rule for 1.x, conditions of this session: {json.dumps(conditions)}")
+    lines += ["", "Images (SHA-256):", ""]
     for arm, image in sorted(design.get("images", {}).items()):
         lines.append(f"- {arm}: `{image['sha256']}` ({image['bytes']} bytes)")
     lines += ["", "| Context | Arm | n | Elapsed median (ms) | Elapsed p95 (ms) | Wrapper median (ms) | "
@@ -85,7 +175,7 @@ def _session_section(name, directory, relative, label):
     if summary.get("secondary_cycle_intervals"):
         lines += ["", "Paired processor cycle intervals (secondary, reported only):", "",
                   *_interval_table(summary["secondary_cycle_intervals"], "megacycles")]
-    return lines + [""]
+    return lines + [""], entry
 
 
 def build(output, sessions, include=(), notes=None):
@@ -102,15 +192,23 @@ def build(output, sessions, include=(), notes=None):
              "sessions under exploratory/ predate the registered design and carry no verdict.", ""]
     if notes:
         lines += [Path(notes).read_text(encoding="utf-8").rstrip(), ""]
-    covered = []
-    for directory in map(Path, sessions):
+    covered, sections, entries = [], [], []
+    sessions = list(map(Path, sessions))
+    names = [directory.name for directory in sessions]
+    for directory in sessions:
         relative = Path(__import__("os").path.relpath(directory, output)).as_posix()
-        lines += _session_section(directory.name, directory, relative, "registered design")
+        # Two sessions with one folder name are told apart by their paths.
+        name = directory.name if names.count(directory.name) == 1 else relative
+        section, entry = _session_section(name, directory, relative, "registered design")
+        sections += section
+        entries.append(entry)
         covered.append(directory)
     for directory in copied:
-        lines += _session_section(directory.name, directory, directory.relative_to(output).as_posix(),
-                                  "exploratory")
+        # Exploratory sessions carry no verdict and take no part in the verdicts of the set.
+        sections += _session_section(directory.name, directory, directory.relative_to(output).as_posix(),
+                                     "exploratory")[0]
         covered.append(directory)
+    lines += _set_section(entries) + sections
     (output / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     manifest = {}
     for directory in covered:
