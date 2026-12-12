@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Peter Shiller
-"""The Windows battery for the five theory items the earlier phases
-deferred. Each case is executable: it carries its recorded adoption
-conditions as its pass criteria, runs every part that can run on the
-present platform, and reports the rest as BLOCKED-WINDOWS with the
+"""The Windows battery of five decision cases. Each case is executable:
+it carries its recorded adoption conditions as its pass criteria,
+runs every part that can run on the present platform, and reports the rest as BLOCKED-WINDOWS with the
 exact missing capability named. A case never passes on the strength
 of its runnable parts alone: adoption requires every condition.
 
@@ -30,9 +29,9 @@ Outcomes: PASS (all conditions evidenced), FAIL (a condition was
 evidenced false), BLOCKED-WINDOWS (conditions remain that only a
 Windows run can evidence), BLOCKED-ERROR (a driver or its evidence
 is missing). Source audits also reject stale comparison targets on
-non-Windows hosts. Case A currently reports FAIL because its fixed
+non-Windows hosts. At this version case A reports FAIL because its fixed
 Sleep(10) probe does not model the production deadline-clamped poll;
-the other cases remain BLOCKED-WINDOWS until their drivers run.
+the other cases stand at BLOCKED-WINDOWS until their drivers run.
 
 Exit-code contract: 0 when
 the battery executed and no case is FAIL or BLOCKED-ERROR (PASS
@@ -302,9 +301,9 @@ class Case:
         # records a list. A payload in any other shape — a JSON
         # list or string, conditions as a list, a condition that
         # is a bare string or lacks its detail, a status outside
-        # the set — previously crashed the case run outright
+        # the set — would crash the case run outright
         # (item assignment on a list payload, KeyError on a
-        # missing detail) or, for an unknown status, was silently
+        # missing detail) or, for an unknown status, be silently
         # mapped to BLOCKED-WINDOWS, a tier verdict the driver
         # never returned. Malformed verdicts are driver error:
         # the case is BLOCKED-ERROR, and the defect is named.

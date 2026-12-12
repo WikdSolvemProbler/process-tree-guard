@@ -1,72 +1,67 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Peter Shiller
-"""The campaign plan, as configured: 36 controls + 224 warmups +
+"""The slot plan, as configured: 36 controls + 224 warmups +
 1,680 measured = 1,940 slots, in six arms, with the NO_WINDOW and
 DETACHED console contexts kept separate.
 
-This is the reference plan: its original decomposition is inherited
-from MEASUREMENT.md section 4 of the guard tree, and its size is set
-by the measurement argument, not by quota — 1,620 is the reference
-decomposition of the ORIGINAL plan shape (36 + 144 + 1,440, the
-fast/kill cells below), not a correctness requirement, a closure
-criterion or a defect trigger, and an argued resize re-derives the
-totals from the configured structure below. The round-26 resize is
-such an argued change, derived here in full:
+The size of the plan follows from its structure and is not a
+quota: the totals are derived from the configured arms, paths,
+contexts, shapes, scales and repetition counts below, so a change
+to any of them re-derives the totals, and the plan is never
+trimmed or padded to reach a number. The repetition counts are
+chosen values. The derivation:
 
-- Four product arms (the guard and the three competitors, as found)
-  are measured on both original paths (fast, kill) in both contexts:
+- Four product arms (the guard and the three competitors, each
+  used unmodified) are measured on both basic paths (fast, kill)
+  in both contexts:
   4 arms x 2 paths x 2 contexts x 90 repetitions = 1,440 measured.
 - The same sixteen cells are warmed first:
   4 arms x 2 paths x 2 contexts x 9 repetitions = 144 warmups.
 - Two floor arms (controls) run the fast path only, because a floor
   has no kill semantics to exercise:
   2 arms x 2 contexts x 9 repetitions = 36 controls.
-- Malformed-input cells (profile dimension (6), round-26 F1): the
-  six malformed shapes the dimension's own text names — a
+- Malformed-input cells: six malformed shapes, namely a
   nonexistent program, a malformed timeout, an out-of-range
   timeout, an empty command, an over-long argument and a
-  non-Unicode argument — are presented identically to every product
-  arm in both contexts. Each shape is a distinct failure mechanism
-  (SPEC_Benchmark section 5), so each shape is its own cell
-  dimension; 3 repetitions per cell is the smallest count that
-  separates a systematic refusal (3 of 3) from a one-off flake
-  without pricing the dimension at the latency cells' depth, whose
-  question (a median) is not this dimension's question (the arm's
-  recorded response to the shape):
+  non-Unicode argument, are presented identically to every product
+  arm in both contexts. Each shape is a distinct failure mechanism,
+  so each shape is its own cell dimension; 3 repetitions per cell
+  is the smallest count that separates a systematic refusal (3 of
+  3) from a one-off flake without pricing the cells at the latency
+  cells' depth, since the question here (the arm's recorded
+  response to the shape) is not the latency cells' question (a
+  median):
   6 shapes x 4 arms x 2 contexts x 3 repetitions = 144 measured,
   plus one warmup per cell (6 x 4 x 2 x 1 = 48 warmups) so a cold
   first presentation is never the recorded one.
-- Scaling cells (profile dimension (4), round-26 F4): tree width
-  and depth as plan parameters, driven through the campaign's
-  existing kill machinery (the slot is a kill slot whose child
-  builds a tree of the named size; the survivor probe judges it
-  exactly as on the kill path). The sizes are a geometric ladder
-  bracketing the two boundaries the guard's own failure tree
-  names: width 8 (below) and width 72 (above) the 64-member
-  teardown window boundary, and depth 4
-  (a shallow chain) and depth 40 (the in-tree deep chain's size).
-  The level conventions, stated exactly (round-27 F5): the
-  in-tree deep chain starts at level 1 — the tree's battery B35
-  runs testkit "deep 1 40" and asserts exactly 40 levels — and
-  the campaign's deep chain uses the same convention: its child
-  spec starts the chain at level 1 (the configuration's scale_deep
+- Scaling cells: tree width and depth as plan parameters, driven
+  through the existing kill machinery (the slot is a kill slot
+  whose child builds a tree of the named size; the survivor probe
+  judges it exactly as on the kill path). The sizes bracket the
+  two boundaries of the guard's teardown: width 8
+  (below) and width 72 (above) the 64-member teardown window
+  boundary, and depth 4 (a shallow chain) and depth 40 (the
+  in-tree deep chain's size). The level convention: the in-tree
+  deep chain starts at level 1 (the tree's battery B35 runs
+  testkit "deep 1 40" and asserts exactly 40 levels), and the
+  plan's deep chain uses the same convention: its child spec
+  starts the chain at level 1 (the configuration's scale_deep
   args, mirrored by the stub config in the tests), so deep-D
   builds levels 1 through D, D processes in all, each publishing
   its PID. A wide-N tree is one root publishing N descendant
   PIDs. The published count a scale record must carry is
   therefore exact (see expected_descendants): N for wide-N, D
   for deep-D; a record publishing fewer did not present the
-  named tree (round-27 F1).
+  named tree.
   4 scales x 4 arms x 2 contexts x 3 repetitions = 96 measured
   (3 repetitions, as for the malformed cells: the question is
   whether the tree dies, not a median), plus one warmup per cell
   (4 x 4 x 2 x 1 = 32 warmups).
 
-The new totals are what that argument yields — 36 controls,
-224 warmups (144 + 48 + 32), 1,680 measured (1,440 + 144 + 96),
-1,940 in all — never a quota, and no slot was trimmed or padded
-to reach a number. Once a run starts, that run's plan is frozen:
-its arms and slots are fixed for the run, with no mid-run drift.
+The totals are therefore 36 controls, 224 warmups (144 + 48 + 32),
+1,680 measured (1,440 + 144 + 96), 1,940 in all. Once a run
+starts, that run's plan is frozen: its arms and slots are fixed
+for the run, with no mid-run drift.
 
 Within a malformed or scaling cell, repetitions are numbered
 across the cell's variants in plan order (variant-major): rep r of
@@ -85,7 +80,7 @@ thermal or load gradient to the same arms in the same direction.
 The shuffle is deterministic per seed: the same seed always yields
 the same order, the seed and the full order are preserved in the
 run's run.json, and the run's configured per-cell totals are
-unchanged — shuffling permutes slots, it never adds, drops or
+unchanged; shuffling permutes slots, it never adds, drops or
 duplicates one.
 """
 
@@ -102,8 +97,7 @@ MEASURED_REPS = 90
 WARMUP_REPS = 9
 CONTROL_REPS = 9
 
-# The malformed-input shapes of profile dimension (6), in plan
-# order. Each is presentable to all four arms identically through
+# The malformed-input shapes, in plan order. Each is presentable to all four arms identically through
 # the arm templates (see runner.malformed_argv).
 MALFORMED_SHAPES = (
     "nonexistent-program",
@@ -116,18 +110,17 @@ MALFORMED_SHAPES = (
 MALFORMED_REPS = 3
 MALFORMED_WARMUP_REPS = 1
 
-# The designated arm of the campaign: the software under
+# The designated arm of the plan: the software under
 # evaluation, whose documented behaviour — alone among the arms —
-# pins expectations the campaign may hold it to. Competitors are
-# evaluated as found; their answers are observations, never
+# pins expectations the plan may hold it to. Competitors are
+# used unmodified; their answers are observations, never
 # expectations.
 DESIGNATED_ARM = "guard"
 
-# The designated arm's pinned expectation per malformed shape
-# (round-31 F2): the exit code the guard's own contract promises
-# for a shape, or no entry where its contract pins none. The
-# guard's exit-code table (the guard tree's README, "Exit
-# codes") states 125 for a guard error — invalid arguments and
+# The designated arm's pinned expectation per malformed shape: the
+# exit code the guard's own contract promises for a shape, or no entry where its contract pins none. The
+# guard's exit-code table (the README, "The exit code
+# contract") states 125 for a guard error — invalid arguments and
 # executable not found are its named cases — which pins the four
 # refusal shapes: a nonexistent program (executable not found),
 # a malformed timeout, an out-of-range timeout and an empty
@@ -173,7 +166,7 @@ def slot_variant(path, rep, kind):
     never another variant through negative indexing) resolving
     to None instead of raising.
     This — the slot's identity in the plan — is the shape a
-    malformed or scale record is held to (round-32 F2): a
+    malformed or scale record is held to: a
     record's own carried variant is a claim ABOUT the slot,
     never the slot's identity itself."""
     if path not in ("malformed", "scale"):
@@ -187,7 +180,7 @@ def slot_variant(path, rep, kind):
 
 
 def malformed_pin_violation(arm, variant, exit_code):
-    """THE designated malformed-pin formulation (round-32 F2):
+    """THE designated malformed-pin formulation:
     ONE predicate, read by the runner's classification (through
     arms.expected_exit, which delegates to
     malformed_expected_exit with the SLOT's variant) and by the
@@ -195,8 +188,7 @@ def malformed_pin_violation(arm, variant, exit_code):
     PLAN-DERIVED variant, slot_variant(path, rep, kind) — never
     a record's self-carried label), over warmup and measured
     slots alike, exactly as plan.scale_count_matches is the one
-    scale-count formulation the runner and the checker share
-    (round-30 F1's pattern). Returns the pinned expected exit
+    scale-count formulation the runner and the checker share. Returns the pinned expected exit
     code when this slot answers a contract-pinned shape with an
     observed integer code other than the pinned one — a pin
     violation — and None in every other case: a competitor arm,
@@ -211,7 +203,7 @@ def malformed_pin_violation(arm, variant, exit_code):
         return expected
     return None
 
-# The scaling variants of profile dimension (4), in plan order:
+# The scaling variants, in plan order:
 # (name, width, depth) — exactly one of width/depth is set; the
 # child machinery builds a tree of that width or that depth.
 SCALE_VARIANTS = (
@@ -227,7 +219,7 @@ SCALE_WARMUP_REPS = 1
 
 def expected_descendants(variant):
     """The exact published descendant count a scale record of one
-    variant must carry (round-27 F1/F5): a wide-N tree's root
+    variant must carry: a wide-N tree's root
     publishes N descendant PIDs (its ids file), and a deep-D
     chain — started at level 1, the in-tree convention — has D
     levels, each publishing its PID into the record's
@@ -239,8 +231,7 @@ def expected_descendants(variant):
 
 
 def scale_excluded_roots(variant, arm_pid, child_pid):
-    """The roots the scale count excludes, per variant (round-29
-    F4): for a WIDE variant both roots — arm_pid (the arm process
+    """The roots the scale count excludes, per variant: for a WIDE variant both roots — arm_pid (the arm process
     itself) and child_pid (the scale tree's root, which the
     runner records separately from the wide child's child.pid
     file; the wide child's ids file carries the N descendants
@@ -274,7 +265,7 @@ def scale_distinct_count(variant, published_pids, arm_pid, child_pid):
 
 
 def scale_count_matches(variant, published_pids, arm_pid, child_pid):
-    """THE scale count rule (round-30 F1): ONE predicate, computed
+    """THE scale count rule: ONE predicate, computed
     identically by the runner's scale classification and by the
     report checker's count hold — both call this function, so a
     runner-"ok" scale record is a record the checker accepts, by
@@ -309,9 +300,9 @@ def scale_count_matches(variant, published_pids, arm_pid, child_pid):
 # The expected counts are DERIVED from the configured structure
 # above, never independent literals: controls are the floor arms on
 # their one (fast) path, warmups and measured slots are the product
-# arms on both original paths, each in both contexts at its rep
+# arms on both basic paths, each in both contexts at its rep
 # constant, plus the malformed and scaling cells at theirs. An
-# argued resize of an arm set, a path/context set, a shape/scale
+# change to an arm set, a path/context set, a shape/scale
 # set or a rep constant therefore re-derives these counts with it.
 EXPECTED_CONTROLS = len(FLOOR_ARMS) * len(CONTEXTS) * CONTROL_REPS
 EXPECTED_WARMUPS = (
@@ -328,8 +319,8 @@ EXPECTED_MEASURED = (
     * SCALE_REPS)
 EXPECTED_TOTAL = EXPECTED_CONTROLS + EXPECTED_WARMUPS + EXPECTED_MEASURED
 
-# The campaign seed used when neither the configuration nor the
-# command line names one. A campaign's seed is recorded in its
+# The plan seed used when neither the configuration nor the
+# command line names one. A run's seed is recorded in its
 # run.json beside the shuffled order it produced.
 DEFAULT_SEED = 20261029
 
@@ -359,9 +350,9 @@ def slot_key(slot):
 def variant_for(path, rep, kind):
     """The variant a (path, rep, kind) triple names, re-derived
     from the configured structure: variant-major rep numbering
-    (see the module docstring). None for the original paths.
+    (see the module docstring). None for the fast and kill paths.
 
-    The band is checked BEFORE any indexing (round-34 F2): a
+    The band is checked BEFORE any indexing: a
     rep outside its kind's band for the path — above all a
     NEGATIVE rep, which Python's negative indexing would
     silently resolve to another variant (rep -1 deriving the
@@ -389,7 +380,7 @@ def variant_for(path, rep, kind):
 def build_plan(seed=DEFAULT_SEED):
     """Return the full ordered slot list for one seed. Controls come
     first in fixed order (they prove the harness, and a stopped
-    campaign is visibly incomplete); the warmup and measured blocks
+    run is visibly incomplete); the warmup and measured blocks
     are each shuffled under the seed, deterministically, so the
     order is reproducible from the recorded seed alone and a
     different seed yields a different order."""

@@ -5,14 +5,14 @@ seeded corpus the streaming-scanner differential runs over.
 
 The reference is written from the tree's documented envelope
 semantics — the module documentation and the whole-string forms in
-`tree/src/hook.rs`, `tree/src/hook/envelope.rs` (the whole-string
+`src/hook.rs`, `src/hook/envelope.rs` (the whole-string
 `valid_envelope` / `envelope_for` / `envelope_remainder`),
-`tree/src/hook/json.rs` (the parsed value tree), and
-`tree/src/base64.rs` (`command_text_is_valid`) — and imports no
+`src/hook/json.rs` (the parsed value tree), and
+`src/base64.rs` (`command_text_is_valid`) — and imports no
 guard logic: the guard side of the differential is the built
 binary, driven through its hook surfaces. The two sides therefore
-cross independent implementations, as the tree's own differential
-record intends (MEASUREMENT section 3: the streaming verdict
+cross independent implementations, as the differential inventory
+intends (MEASUREMENT section 3: the streaming verdict
 scanner against the parsed verdict, `parse_json` plus
 `valid_envelope`).
 

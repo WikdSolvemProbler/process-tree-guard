@@ -122,14 +122,11 @@ class PlanTests(unittest.TestCase):
                                   "warmup": plan_mod.EXPECTED_WARMUPS,
                                   "measured": plan_mod.EXPECTED_MEASURED})
         self.assertEqual(plan_mod.EXPECTED_TOTAL, sum(derived.values()))
-        # Current configuration, stated as the current
-        # configuration: 1,940 slots as configured (the round-26
-        # measurement-argument resize: 1,620 remains the reference
-        # decomposition of the original fast/kill plan shape; the
-        # malformed and scaling cells the argument yields bring
+        # The configured total: 1,940 slots (the fast and kill
+        # cells give 1,620; the malformed and scaling cells bring
         # the configured total to 1,940). This is a configuration
-        # pin, not a correctness requirement — an argued resize
-        # re-pins it as part of its change.
+        # pin, not a correctness requirement: a change to the
+        # configured structure re-pins it as part of that change.
         self.assertEqual(sum(counts.values()), 1940)
 
     def test_six_arms_and_two_contexts_kept_separate(self):

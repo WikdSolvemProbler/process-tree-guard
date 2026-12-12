@@ -454,7 +454,7 @@ class F4CliContractTests(unittest.TestCase):
             self.assertIn(b"usage:", out)
 
     def test_bat_program_is_refused_like_cmd(self):
-        """The .bat half of the .cmd/.bat refusal (round-26 F7):
+        """The .bat half of the .cmd/.bat refusal:
         constructed exactly like the in-tree .cmd case (G27 — a
         script file written into a fresh folder and named as the
         program), with the extension changed to .bat. The guard
@@ -463,7 +463,7 @@ class F4CliContractTests(unittest.TestCase):
         gated by needs_guard like its family, skips where the
         built package is absent (its skip is counted in the
         suite's skip census with that reason), and executes on
-        the ready-to-fly Windows run."""
+        a Windows run with the built package."""
         with tempfile.TemporaryDirectory() as tmp:
             script = os.path.join(tmp, "x.bat")
             with open(script, "w", encoding="utf-8") as handle:

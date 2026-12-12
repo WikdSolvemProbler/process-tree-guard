@@ -41,15 +41,15 @@ INPUT_NAMES = {"sysprims": "sysprims.exe", "processkit": "processkit-cli.exe", "
 RELAY = {"args": ["relay", "0"], "stdin": "ptg-output-stdout",
          "expected_stdout": "ptg-output-stdout\n", "expected_stderr": "error-stream\n"}
 BLOCKS, WARMUPS, DRAWS, LENGTH = 128, 6, 20000, 4
-# Sessions saved before the block count became a parameter carry no count and used 128.
-# The hosted protocol keeps its registered 128; the local release set asks for more.
+# A saved session that carries no block count is read as 128 (SPEC_Benchmark section 4).
+# The hosted protocol registers 128 blocks; the local release set asks for more.
 LEGACY_BLOCKS, DEFAULT_BLOCKS = 128, 128
 HIGH_PRIORITY_CLASS = 0x80
 ORDER_SEED, RESAMPLE_SEED = 947321, 916283
 QUANTILES = ("median", "p95")
-# Release finish line, fixed before collection. Differences are guard minus the other arm,
+# The registered release rule (SPEC_Benchmark section 7), fixed before collection. Differences are guard minus the other arm,
 # in ms, read from the simultaneous 95% intervals. Nuewframe, the fastest rival, carries a
-# stated overhead budget: it accepted no cleanup in the timeout record, so the guard's
+# stated overhead budget: it accepts no cleanup, so the guard's
 # post-exit work has no counterpart there. Against the previous shipping guard the session
 # fails only on a demonstrated regression (lower bound above zero) and is void, to be rerun,
 # when it could not have resolved a 1.5 ms regression. Rivals that accept cleanup must be

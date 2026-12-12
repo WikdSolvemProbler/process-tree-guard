@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Peter Shiller
-"""Coverage families for the hook and resolver branches the
-failure tree previously recorded as unimplemented:
+"""Coverage families for the hook and resolver branches:
 
   F7  the 16 MiB payload cap (hook surfaces)
   F8  the context vendors' policy output, and worked examples for
@@ -408,14 +407,14 @@ def run_raw_argv(argv, deadline_s=30.0):
         kernel32.CloseHandle(write)
     # Exactly-once ownership: this sweep owns every write end, and
     # the finally sweep below owns every read end — including
-    # pipes["in"][0], whose second, early close used to sit here
-    # and was then closed again by that sweep (a double close can
-    # land on a recycled, unrelated handle). The early close is
-    # not load-bearing: nothing between here and the finally reads
-    # or waits on that end — the child's stdin EOF follows the
-    # write end closed above, and the wait and the captures use
-    # the process handle and the out/err read ends — so its single
-    # close is the finally sweep's, still after the spawn.
+    # pipes["in"][0], which is closed once, by that sweep (a
+    # second close could land on a recycled, unrelated handle).
+    # An earlier close is not needed: nothing between here and
+    # the finally reads or waits on that end — the child's stdin
+    # EOF follows the write end closed above, and the wait and
+    # the captures use the process handle and the out/err read
+    # ends — so its single close is the finally sweep's, still
+    # after the spawn.
     try:
         wait = kernel32.WaitForSingleObject(
             info.process, int(deadline_s * 1000))

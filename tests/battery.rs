@@ -3,7 +3,7 @@
 
 #![cfg(windows)]
 
-//! Edge case and efficiency battery for the process guard (inventory B1 to B149):
+//! Edge case and efficiency battery for the process guard (checks B1 to B149):
 //! exit codes across the 32 bit range, timeout precision, wide and deep process
 //! trees, escape attempts, nested guards, missing standard handles, bulk output,
 //! argument and shell quoting, concurrency, launch overhead, hook mode attacks,
@@ -17,7 +17,6 @@
 //! thread count, and timing bounds are measured on an otherwise quiet guard.
 //! Bounds on time and load are asserted unless PROCESS_TREE_GUARD_TIMING (or its
 //! 1.x name PROCESS_GUARD_TIMING) is "info".
-//! The parity table is in tests/PARITY.md.
 
 mod common;
 
@@ -1014,7 +1013,7 @@ fn b129_the_full_command_keeps_the_rules_of_its_name_under_the_gates_file_name()
     let beside = text(&dir.join("process-tree-guard-deadline.exe"));
     let own = envelope_at(&exe);
     let other = envelope_at(&beside);
-    // Under a name that is neither of its own, the full command allows its own path alone, as in 1.x;
+    // Under a name that is neither of its own, the full command allows its own path alone;
     // the gate would allow the deadline role beside it and refuse itself.
     let ours = hook_as(&exe, "pretooluse", pre(&own).as_bytes());
     let theirs = hook_as(&exe, "pretooluse", pre(&other).as_bytes());
@@ -1050,7 +1049,7 @@ fn b130_library_run_by_a_caller_whose_parent_has_already_exited() {
     drop(starter);
 
     // Once nothing holds the record, Windows no longer knows the parent, and the call reports the
-    // Windows error 87 text, as the program did in 1.x.
+    // Windows error 87 text.
     let freed = dir.join("freed.txt");
     let mut starter = start(&freed, "freed");
     let exited = wait_limited(&mut starter, 20).is_some();
