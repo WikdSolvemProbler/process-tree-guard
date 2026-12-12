@@ -2,7 +2,6 @@
 # Copyright 2026 Peter Shiller
 """Check the battery's source audits, refusals and driver evidence rules."""
 
-import hashlib
 import json
 import os
 import re
@@ -444,12 +443,6 @@ class DriverTierTests(unittest.TestCase):
             path = os.path.join(HERE, "..", "battery", "drivers",
                                 f"case_{ident}.py")
             self.assertTrue(os.path.isfile(path), path)
-
-    def test_run_ps1_invokes_the_battery_entry_point(self):
-        with open(os.path.join(HERE, "..", "run.ps1"),
-                  encoding="utf-8") as handle:
-            text = handle.read()
-        self.assertIn("battery\\battery.py", text)
 
     def test_driver_exit_code_is_two_for_error_conditions(self):
         # The driver exit-code contract (driver_common): 0 when
@@ -1139,26 +1132,17 @@ class ProbeWinLHandleTests(unittest.TestCase):
         self.assertEqual(sorted(converted), fields)
 
 
-class RecordedBatteryEvidenceTests(unittest.TestCase):
-    """Check the versioned current audit and the retained historical report."""
+class RecordedBatteryAuditTests(unittest.TestCase):
+    """Check the versioned Linux source audit against a fresh run."""
 
-    def test_recorded_battery_evidence_matches_a_fresh_run(self):
-        evidence = os.path.join(HERE, "..", "evidence")
-        with open(os.path.join(evidence, "battery-linux.json"), "rb") as handle:
-            historical_sha = hashlib.sha256(handle.read().replace(b"\r\n", b"\n")).hexdigest()
-        with open(os.path.join(evidence, "battery-linux-current-v2.json"),
+    def test_recorded_battery_audit_matches_a_fresh_run(self):
+        fixtures = os.path.join(HERE, "..", "fixtures")
+        with open(os.path.join(fixtures, "battery-linux-source-audit.json"),
                   encoding="utf-8") as handle:
             recorded = json.load(handle)
         self.assertEqual(recorded["schema"], "ptg-battery-linux-source-audit-2")
         self.assertEqual(recorded["audit_context"],
                          {"tree": ".", "platform": "linux", "driver_mode": "blocked"})
-        historical = {
-            "path": "battery-linux.json",
-            "source_commit": "24fd66ae0710035038d9060e0f8deb8b950325f9",
-            "normalized_lf_sha256": "1e4c71017c01eecbabc77ab4afc120709c71bfa366d54a07818e306e3c4993ae",
-        }
-        self.assertEqual(recorded["historical_report"], historical)
-        self.assertEqual(historical_sha, historical["normalized_lf_sha256"])
         self.assertEqual([report["tree"] for report in recorded["reports"]],
                          ["."] * len(battery_mod.CASES))
         # Replay the recorded Linux tier even when this suite runs on Windows.

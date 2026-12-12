@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Peter Shiller
-"""The streaming-scanner differential (FAILURE-TREE section 3;
-MEASUREMENT section 3 assigns this suite the durable form).
+"""The streaming-scanner differential (MEASUREMENT section 3
+assigns this suite the durable form).
 
 The guard's hook surfaces decide verdicts with a streaming scanner
 over a 16 KiB window; the tree's reference form parses the whole
@@ -171,7 +171,7 @@ class CorpusTests(unittest.TestCase):
     def test_corpus_payload_hash_matches_the_summary(self):
         import hashlib
         import json as _json
-        with open(os.path.join(HERE, "..", "evidence",
+        with open(os.path.join(HERE, "..", "fixtures",
                                "scanner-corpus-summary.json"),
                   encoding="utf-8") as handle:
             summary = _json.load(handle)
@@ -194,7 +194,7 @@ class CorpusTests(unittest.TestCase):
         # (held to scanner_reference.CORPUS_SEED below).
         import json as _json
         from collections import Counter
-        with open(os.path.join(HERE, "..", "evidence",
+        with open(os.path.join(HERE, "..", "fixtures",
                                "scanner-corpus-summary.json"),
                   encoding="utf-8") as handle:
             summary = _json.load(handle)
