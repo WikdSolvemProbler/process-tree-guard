@@ -219,7 +219,7 @@ static int monitor(struct run *r, int gate) {
                 if ((event->fflags & NOTE_EXIT) && !exited) {
                     exited = 1;
                     /* A later seal cannot change this observation. */
-                    exit_observed_open = ptg_lease_check_launch(&r->lease) == 0;
+                    exit_observed_open = ptg_lease_exit_before_drain(&r->lease);
                 }
             } else if (event->filter == EVFILT_PROC && (event->fflags & NOTE_EXIT)) {
                 owner_gone = 1;

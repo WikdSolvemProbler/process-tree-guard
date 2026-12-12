@@ -33,7 +33,7 @@ typedef struct ptg_lease {
 
 /* Single-threaded root supervisor, valid stdio, normal SIGCHLD disposition.
  * Deadlines are absolute CLOCK_MONOTONIC nanoseconds. Failed open self-closes.
- * All int functions return zero or -1 with errno. */
+ * Status functions return zero or -1 with errno. */
 int ptg_lease_open(ptg_lease *lease, uint64_t until_ns);
 
 /* Trusted, forked payload stub only. Drop before processing any caller input.
@@ -42,6 +42,8 @@ int ptg_lease_drop(const ptg_lease *lease);
 /* The authorization check is monotone. The trusted stub alone consumes
  * its read-only mapping at the last gate and unmaps it before exec. */
 int ptg_lease_check_launch(const ptg_lease *lease);
+/* Boolean observation only. Never a launch or settlement permission. */
+int ptg_lease_exit_before_drain(const ptg_lease *lease);
 int ptg_lease_finish_gate(const ptg_lease *lease);
 /* While the direct child is blocked waiting for GO, bracket its UID charge. */
 int ptg_lease_confirm_stub(const ptg_lease *lease, pid_t child, uint64_t until_ns);

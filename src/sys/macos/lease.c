@@ -26,6 +26,7 @@
 #include <sys/mman.h>
 #include <string.h>
 #include <sys/acl.h>
+#include <sys/event.h>
 #include <sys/file.h>
 #include <sys/proc.h>
 #include <sys/proc_info.h>
@@ -63,6 +64,9 @@ _Static_assert(ATOMIC_INT_LOCK_FREE == 2, "verifier publication must be lock-fre
 struct ptg_settlement {
     atomic_ullong cutoff;
     atomic_uint sealed;
+    /* Published once by the direct parent while the child is gated. */
+    atomic_int primary_pid;
+    struct timeval primary_born;
 };
 _Static_assert(ATOMIC_LLONG_LOCK_FREE == 2, "cutoff must be lock-free");
 
@@ -71,8 +75,24 @@ static int fail(int err) {
     return -1;
 }
 
+enum { SEALED_FOR_DRAIN = 1, SEALED_AFTER_EXIT = 2 };
+
+static void seal_once(const ptg_lease *l, unsigned int reason) {
+    unsigned int open = 0;
+    (void)atomic_compare_exchange_strong_explicit(&l->settlement->sealed, &open, reason,
+                                                   memory_order_acq_rel, memory_order_acquire);
+}
+
 static void seal_launch(const ptg_lease *l) {
-    atomic_store_explicit(&l->settlement->sealed, 1, memory_order_release);
+    seal_once(l, SEALED_FOR_DRAIN);
+}
+
+/* Called only after the supervisor's own NOTE_EXIT. The custodian may
+ * have sealed on the same exit while this observer was descheduled. */
+int ptg_lease_exit_before_drain(const ptg_lease *l) {
+    if (!l || !l->settlement) return 0;
+    const unsigned int reason = atomic_load_explicit(&l->settlement->sealed, memory_order_acquire);
+    return !reason || reason == SEALED_AFTER_EXIT;
 }
 
 int ptg_lease_check_launch(const ptg_lease *l) {
@@ -133,11 +153,16 @@ static int bank_ready(const ptg_reserves *r) {
     return poll(gates, PTG_MAC_LIMIT + 1, 0) == 0 ? 0 : fail(EPIPE);
 }
 
-/* Return a byte, or -1 with a specific error. Only a zero-length receive
- * is EOF (ENODATA). Neither EOF nor a failed read authorizes a receipt. */
+/* A local wakeup outside the byte range, never a drain receipt. */
+enum { CUSTODY_WAKE = 256 };
+
+/* Return a byte, CUSTODY_WAKE or -1 with a specific error. Only a
+ * zero-length receive is EOF. A failed read never authorizes a receipt. */
 static int receive_watched(int fd, uint64_t end, const ptg_lease *l,
-                           const ptg_reserves *bank, pid_t parent, pid_t child) {
+                           const ptg_reserves *bank, pid_t parent, pid_t child,
+                           int primary_queue) {
     struct pollfd p = {fd, POLLIN, 0};
+    int wake = 0; /* Retain a consumed NOTE_EXIT across EINTR or EAGAIN. */
     for (;;) {
         uint64_t now = now_ns();
         if (now == UINT64_MAX) return fail(EIO);
@@ -148,8 +173,34 @@ static int receive_watched(int fd, uint64_t end, const ptg_lease *l,
         if (parent && (getppid() != parent || root_live(parent, 0))) return fail(ECHILD);
         if (child && root_live(child, getpid())) return -1;
         if (bank && bank_ready(bank)) return -1;
+        /* Only the custodian's control loop watches both parent and bank.
+         * A stopped supervisor may have sealed and shortened the cutoff
+         * before sending D. Prefer a queued command, EOF or socket error,
+         * but do not spend the remaining sweep budget waiting for D. */
+        wake |= parent && bank && l &&
+            atomic_load_explicit(&l->settlement->sealed, memory_order_acquire);
+        if (primary_queue >= 0 && !wake) {
+            /* This queue has one registration on the original gated child.
+             * Missing evidence never establishes exit. A matching NOTE_EXIT
+             * starts cleanup even if the supervisor is stopped before seal. */
+            struct kevent event;
+            const struct timespec zero = {0, 0};
+            int seen = kevent(primary_queue, NULL, 0, &event, 1, &zero);
+            if (seen < 0 && errno == EINTR) continue;
+            if (seen < 0) return -1;
+            if (seen) {
+                if ((event.flags & EV_ERROR) || event.filter != EVFILT_PROC ||
+                    event.ident != (uintptr_t)atomic_load_explicit(
+                        &l->settlement->primary_pid, memory_order_acquire) ||
+                    event.fflags != NOTE_EXIT) return fail(EPROTO);
+                seal_once(l, SEALED_AFTER_EXIT);
+                wake = 1;
+            }
+        }
         uint64_t ms = (end - now) / NS_PER_MS;
-        int n = poll(&p, 1, ms >= 100 ? 100 : (int)ms + 1);
+        int wait_ms = ms >= 100 ? 100 : (int)ms + 1;
+        int n = poll(&p, 1, wake ? 0 : wait_ms);
+        if (n == 0 && wake) return before(end) == 0 ? CUSTODY_WAKE : -1;
         if (n == 0 || (n < 0 && errno == EINTR)) continue;
         if (n < 0) return -1;
         if (p.revents & POLLNVAL) return fail(EBADF);
@@ -167,7 +218,7 @@ static int receive_watched(int fd, uint64_t end, const ptg_lease *l,
 }
 
 static int receive_command(int fd, uint64_t end) {
-    return receive_watched(fd, end, NULL, NULL, 0, 0);
+    return receive_watched(fd, end, NULL, NULL, 0, 0, -1);
 }
 
 static int channel(int pair[2]) {
@@ -278,34 +329,46 @@ static int directory_check(const ptg_lease *l) {
  * Never use a snapshot, even this privileged one, as a drain receipt. */
 static int initial_census(const ptg_lease *l, uint64_t end) {
     int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0};
-    while (before(end) == 0) {
-        size_t size = 0;
-        if (sysctl(mib, 4, NULL, &size, NULL, 0) != 0) return -1;
-        if (size == 0 || size > 64 * 1024 * 1024) return fail(EOVERFLOW);
-        struct kinfo_proc *ps = malloc(size);
+    /* A growing process list can invalidate a size hint. Repeated failure
+     * must not hold the enrollment lock for the entire command budget. */
+    enum { attempts = 3, check_interval = 256 };
+    int err = 0;
+    for (int attempt = 0; attempt < attempts; ++attempt) {
+        size_t capacity = 0;
+        if (before(end) || sysctl(mib, 4, NULL, &capacity, NULL, 0) != 0) return -1;
+        if (!capacity || capacity > 64 * 1024 * 1024) return fail(EOVERFLOW);
+        if (before(end)) return -1;
+        struct kinfo_proc *ps = malloc(capacity);
         if (!ps) return -1;
-        if (sysctl(mib, 4, ps, &size, NULL, 0) != 0) {
-            int err = errno;
+        size_t size = capacity;
+        if (before(end) || sysctl(mib, 4, ps, &size, NULL, 0) != 0) {
+            err = errno;
             free(ps);
             if (err == ENOMEM || err == EINTR) continue;
             return fail(err);
         }
-        int err = size == 0 || size % sizeof *ps ? EPROTO : 0;
+        err = !size || size > capacity || size % sizeof *ps ? EPROTO : 0;
         for (size_t i = 0; !err && i < size / sizeof *ps; ++i) {
+            if (i % check_interval == 0 && before(end)) {
+                err = errno;
+                break;
+            }
             if (ps[i].kp_eproc.e_pcred.p_ruid == l->uid ||
                 ps[i].kp_eproc.e_pcred.p_svuid == l->uid ||
                 ps[i].kp_eproc.e_ucred.cr_uid == l->uid ||
                 ps[i].kp_eproc.e_pcred.p_rgid == l->gid ||
                 ps[i].kp_eproc.e_pcred.p_svgid == l->gid) err = EBUSY;
             int n = ps[i].kp_eproc.e_ucred.cr_ngroups;
-            if (n < 0 || n > NGROUPS) err = EPROTO;
+            const size_t groups = sizeof ps[i].kp_eproc.e_ucred.cr_groups /
+                                  sizeof ps[i].kp_eproc.e_ucred.cr_groups[0];
+            if (n < 0 || n > NGROUPS || (size_t)n > groups) err = EPROTO;
             for (int j = 0; !err && j < n; ++j)
                 if (ps[i].kp_eproc.e_ucred.cr_groups[j] == l->gid) err = EBUSY;
         }
         free(ps);
         return err ? fail(err) : before(end);
     }
-    return -1;
+    return fail(err);
 }
 
 static int take_claim(ptg_lease *l) {
@@ -691,8 +754,14 @@ int ptg_lease_confirm_stub(const ptg_lease *l, pid_t child, uint64_t end) {
     /* A periodic health check can miss a reserve lost during the count
      * probe. Require a fresh check from the other holder before GO. */
     if (gated_child(l, child, &a) || count_check(l, end, 1) ||
-        ptg_lease_healthy(l) || before(end) || send_byte(l->trigger, 'Q') ||
-        receive_watched(l->trigger, end, l, &l->backup, 0, l->custodian) != 'A' ||
+        ptg_lease_healthy(l) || before(end)) return fail(EIO);
+    if (a.kp_proc.p_starttime.tv_sec <= 0 ||
+        atomic_load_explicit(&l->settlement->primary_pid, memory_order_acquire))
+        return fail(ESTALE);
+    l->settlement->primary_born = a.kp_proc.p_starttime;
+    atomic_store_explicit(&l->settlement->primary_pid, child, memory_order_release);
+    if (send_byte(l->trigger, 'Q') ||
+        receive_watched(l->trigger, end, l, &l->backup, 0, l->custodian, -1) != 'A' ||
         gated_child(l, child, &b) || confirm_verifiers(l)) return fail(EIO);
     if (a.kp_proc.p_starttime.tv_sec != b.kp_proc.p_starttime.tv_sec ||
         a.kp_proc.p_starttime.tv_usec != b.kp_proc.p_starttime.tv_usec)
@@ -710,7 +779,7 @@ static void empty_bank(ptg_reserves *r) {
 static int parked(const ptg_lease *l, int fd, int verifier, int slot, uint64_t hard_end) {
     if (isolate(fd, hard_end) != 0 || (verifier && register_verifier(l, slot)) ||
         send_byte(fd, 'R') != 0) return -1;
-    int cmd = receive_watched(fd, hard_end, l, NULL, 0, 0);
+    int cmd = receive_watched(fd, hard_end, l, NULL, 0, 0, -1);
     if (close(fd) != 0) return -1;
     if (cmd != 'D' && !(verifier && cmd == 'E')) return cmd == 'C' ? 0 : -1;
     uint64_t stop = cutoff(l);
@@ -735,7 +804,7 @@ static int stage(ptg_reserves *r, const ptg_lease *l, int slot, uint64_t deadlin
         r->gate[i] = pair[0];
         if (p < 0) return -1;
         r->child[i] = p;
-        if (receive_watched(pair[0], deadline, l, NULL, supervisor, p) != 'R')
+        if (receive_watched(pair[0], deadline, l, NULL, supervisor, p, -1) != 'R')
             return fail(EIO);
     }
     return 0;
@@ -817,6 +886,24 @@ static uint64_t drain_end(uint64_t deadline, uint64_t start) {
     return (start < deadline ? start : deadline) + CLEANUP_NS;
 }
 
+/* Install a private observation before acknowledging Q. The supervisor
+ * owns the unreaped child and checks it again after A. No gate, enrollment
+ * or payload descriptor is transferred. No lookup follows a running exec. */
+static int watch_primary(const ptg_lease *l, int queue, pid_t supervisor) {
+    pid_t pid = atomic_load_explicit(&l->settlement->primary_pid, memory_order_acquire);
+    if (pid <= 1 || queue < 0) return fail(EINVAL);
+    struct kevent change;
+    EV_SET(&change, (uintptr_t)pid, EVFILT_PROC, EV_ADD | EV_CLEAR, NOTE_EXIT, 0, NULL);
+    if (kevent(queue, &change, 1, NULL, 0, NULL)) return -1;
+    struct kinfo_proc p;
+    if (one_process(pid, &p) != 1 || !ids_match(l, &p) || leaving(&p) ||
+        p.kp_proc.p_stat == SSTOP || p.kp_eproc.e_ppid != supervisor ||
+        p.kp_proc.p_starttime.tv_sec != l->settlement->primary_born.tv_sec ||
+        p.kp_proc.p_starttime.tv_usec != l->settlement->primary_born.tv_usec)
+        return fail(ESTALE);
+    return 0;
+}
+
 /* The independent custodian remains root, performs no signaling, and
  * never owns a payload descriptor. EOF from the supervisor or loss of the
  * wall-clock budget triggers the same action as an explicit request. */
@@ -829,34 +916,52 @@ static int custody(const ptg_lease *l, int fd, uint64_t deadline, pid_t supervis
         (void)retire(&r, drain_end(deadline, now_ns()));
         return -1;
     }
-    int cmd = receive_watched(fd, deadline, l, &r, supervisor, 0);
+    int cmd = receive_watched(fd, deadline, l, &r, supervisor, 0, -1);
+    int queue = -1;
     if (cmd == 'Q') {
-        if (getppid() != supervisor || root_live(supervisor, 0) || bank_ready(&r) ||
+        queue = kqueue();
+        if (watch_primary(l, queue, supervisor) || getppid() != supervisor ||
+            root_live(supervisor, 0) || bank_ready(&r) ||
             before(deadline) || send_byte(fd, 'A')) {
             cmd = fail(EIO);
         } else {
-            cmd = receive_watched(fd, deadline, l, &r, supervisor, 0);
+            cmd = receive_watched(fd, deadline, l, &r, supervisor, 0, queue);
         }
     }
     /* Revoke even if the clock or the trouble notification fails. A
      * previous A cannot authorize GO after a cleanup decision. */
     seal_launch(l);
     int error = cmd < 0 ? errno : 0;
+    if (queue >= 0 && close(queue)) {
+        cmd = -1;
+        error = EIO;
+    }
     uint64_t now = now_ns();
     int expired = error == ETIMEDOUT && now != UINT64_MAX && now >= deadline;
     int authorized = now != UINT64_MAX && (cmd == 'D' || expired);
+    int pending = now != UINT64_MAX && cmd == CUSTODY_WAKE;
     uint64_t end = drain_end(deadline, now);
     if (end) end = shorten(l, end);
-    if (arm_until(end)) authorized = 0;
+    if (arm_until(end)) {
+        authorized = 0;
+        pending = 0;
+    }
     if (cmd == 'C') {
         (void)retire(&r, end);
         return -1; /* Cancel is never a completed drain. */
     }
-    /* D can arrive at the timer boundary. If receive_command observed
+    /* D can arrive at the timer boundary. If the control poll observed
      * expiry, a second clock read must independently establish it.
      * EOF still drives the full sweep but cannot certify the result. */
-    if (!authorized) (void)send_byte(fd, '!');
+    if (!authorized && !pending) (void)send_byte(fd, '!');
     int rc = activate(&r, end, NULL, NULL, fd);
+    /* Neither a seal nor NOTE_EXIT stands in for D. Require the real
+     * command from the original live supervisor after a successful sweep.
+     * No bank argument here: a seal cannot wake this second read. */
+    if (pending && rc == 0) {
+        authorized = receive_watched(fd, end, l, NULL, supervisor, 0, -1) == 'D' &&
+            getppid() == supervisor && !root_live(supervisor, 0) && !before(cutoff(l));
+    }
     return authorized ? rc : -1;
 }
 
@@ -870,7 +975,7 @@ static int spawn_custodian(ptg_lease *l, uint64_t deadline) {
     l->trigger = pair[0];
     if (p < 0) return -1;
     l->custodian = p;
-    if (receive_watched(l->trigger, deadline, l, NULL, 0, p) != 'R') return fail(EIO);
+    if (receive_watched(l->trigger, deadline, l, NULL, 0, p, -1) != 'R') return fail(EIO);
     return 0;
 }
 
@@ -922,6 +1027,7 @@ int ptg_lease_open(ptg_lease *l, uint64_t end) {
     l->settlement = map;
     atomic_init(&l->settlement->cutoff, end + CLEANUP_NS);
     atomic_init(&l->settlement->sealed, 0);
+    atomic_init(&l->settlement->primary_pid, 0);
     for (int i = 0; i < 2; ++i) atomic_init(&l->verifiers[i].ready, 0);
 
     /* Verify exclusive identity before any helper can sweep. Only a gated
