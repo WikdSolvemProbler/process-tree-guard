@@ -75,7 +75,7 @@ static int fail(int err) {
     return -1;
 }
 
-enum { SEALED_FOR_DRAIN = 1, SEALED_AFTER_EXIT = 2 };
+enum { SEALED_FOR_DRAIN = 1, SEALED_AFTER_EXIT = 2, SEALED_FOR_OWNER = 3 };
 
 static void seal_once(const ptg_lease *l, unsigned int reason) {
     unsigned int open = 0;
@@ -100,6 +100,11 @@ int ptg_lease_check_launch(const ptg_lease *l) {
         atomic_load_explicit(&l->settlement->sealed, memory_order_acquire))
         return fail(ECANCELED);
     return 0;
+}
+
+int ptg_lease_owner_wake(const ptg_lease *l) {
+    return l && l->settlement &&
+        atomic_load_explicit(&l->settlement->sealed, memory_order_acquire) == SEALED_FOR_OWNER;
 }
 
 static uint64_t shorten(const ptg_lease *l, uint64_t end) {
@@ -160,7 +165,7 @@ enum { CUSTODY_WAKE = 256 };
  * zero-length receive is EOF. A failed read never authorizes a receipt. */
 static int receive_watched(int fd, uint64_t end, const ptg_lease *l,
                            const ptg_reserves *bank, pid_t parent, pid_t child,
-                           int primary_queue) {
+                           int exit_queue) {
     struct pollfd p = {fd, POLLIN, 0};
     int wake = 0; /* Retain a consumed NOTE_EXIT across EINTR or EAGAIN. */
     for (;;) {
@@ -179,21 +184,32 @@ static int receive_watched(int fd, uint64_t end, const ptg_lease *l,
          * but do not spend the remaining sweep budget waiting for D. */
         wake |= parent && bank && l &&
             atomic_load_explicit(&l->settlement->sealed, memory_order_acquire);
-        if (primary_queue >= 0 && !wake) {
-            /* This queue has one registration on the original gated child.
-             * Missing evidence never establishes exit. A matching NOTE_EXIT
-             * starts cleanup even if the supervisor is stopped before seal. */
-            struct kevent event;
+        if (exit_queue >= 0 && !wake) {
+            /* Each subscription was bound before permission to execute.
+             * A wake initiates physical cleanup only. The supervisor must
+             * independently corroborate any owner-loss classification. */
+            struct kevent events[PTG_MAC_MAX_OWNERS + 1];
             const struct timespec zero = {0, 0};
-            int seen = kevent(primary_queue, NULL, 0, &event, 1, &zero);
+            const int slots = 1 + (int)l->owner_count;
+            int seen = kevent(exit_queue, NULL, 0, events, slots, &zero);
             if (seen < 0 && errno == EINTR) continue;
             if (seen < 0) return -1;
+            if (seen > slots) return fail(EPROTO);
             if (seen) {
-                if ((event.flags & EV_ERROR) || event.filter != EVFILT_PROC ||
-                    event.ident != (uintptr_t)atomic_load_explicit(
-                        &l->settlement->primary_pid, memory_order_acquire) ||
-                    event.fflags != NOTE_EXIT) return fail(EPROTO);
-                seal_once(l, SEALED_AFTER_EXIT);
+                uintptr_t primary = (uintptr_t)atomic_load_explicit(
+                    &l->settlement->primary_pid, memory_order_acquire);
+                unsigned int reason = SEALED_AFTER_EXIT;
+                for (int n = 0; n < seen; ++n) {
+                    const struct kevent *e = &events[n];
+                    if ((e->flags & EV_ERROR) || e->filter != EVFILT_PROC ||
+                        e->fflags != NOTE_EXIT) return fail(EPROTO);
+                    if (e->ident == primary) continue;
+                    size_t i = 0;
+                    while (i < l->owner_count && e->ident != (uintptr_t)l->owners[i].pid) ++i;
+                    if (i == l->owner_count) return fail(EPROTO);
+                    reason = SEALED_FOR_OWNER;
+                }
+                seal_once(l, reason);
                 wake = 1;
             }
         }
@@ -889,7 +905,7 @@ static uint64_t drain_end(uint64_t deadline, uint64_t start) {
 /* Install a private observation before acknowledging Q. The supervisor
  * owns the unreaped child and checks it again after A. No gate, enrollment
  * or payload descriptor is transferred. No lookup follows a running exec. */
-static int watch_primary(const ptg_lease *l, int queue, pid_t supervisor) {
+static int watch_scope(const ptg_lease *l, int queue, pid_t supervisor, uint64_t deadline) {
     pid_t pid = atomic_load_explicit(&l->settlement->primary_pid, memory_order_acquire);
     if (pid <= 1 || queue < 0) return fail(EINVAL);
     struct kevent change;
@@ -901,7 +917,7 @@ static int watch_primary(const ptg_lease *l, int queue, pid_t supervisor) {
         p.kp_proc.p_starttime.tv_sec != l->settlement->primary_born.tv_sec ||
         p.kp_proc.p_starttime.tv_usec != l->settlement->primary_born.tv_usec)
         return fail(ESTALE);
-    return 0;
+    return ptg_arm_custody_owners(l, queue, supervisor, pid, deadline);
 }
 
 /* The independent custodian remains root, performs no signaling, and
@@ -920,7 +936,7 @@ static int custody(const ptg_lease *l, int fd, uint64_t deadline, pid_t supervis
     int queue = -1;
     if (cmd == 'Q') {
         queue = kqueue();
-        if (watch_primary(l, queue, supervisor) || getppid() != supervisor ||
+        if (watch_scope(l, queue, supervisor, deadline) || getppid() != supervisor ||
             root_live(supervisor, 0) || bank_ready(&r) ||
             before(deadline) || send_byte(fd, 'A')) {
             cmd = fail(EIO);
@@ -1001,9 +1017,11 @@ void ptg_lease_close(ptg_lease *l) {
     empty_bank(&l->backup);
 }
 
-int ptg_lease_open(ptg_lease *l, uint64_t end) {
-    if (!l) return fail(EINVAL);
+int ptg_lease_open(ptg_lease *l, uint64_t end, const struct ptg_mac_owner *owners, size_t count) {
+    if (!l || !owners || !count || count > PTG_MAC_MAX_OWNERS) return fail(EINVAL);
     memset(l, 0, sizeof *l);
+    l->owners = owners;
+    l->owner_count = count;
     l->dirfd = l->lockfd = l->claimfd = l->trigger = -1;
     empty_bank(&l->backup);
     struct sigaction sa;

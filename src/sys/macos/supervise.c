@@ -19,19 +19,13 @@
 #include <unistd.h>
 
 #define NS UINT64_C(1000000000)
-#define MAX_OWNERS 248
 enum outcome {
     UNCONFIRMED = 0, EXITED, SIGNALED, TIMED_OUT, OWNER_ENDED, EXEC_REFUSED, NOT_STARTED,
     PENDING_EXIT, PENDING_REFUSAL, PENDING_AT_EXPIRY
 };
 
-struct owner {
-    pid_t pid, parent;
-    uint64_t sec, usec;
-};
-
 struct run {
-    struct owner owners[MAX_OWNERS];
+    struct ptg_mac_owner owners[PTG_MAC_MAX_OWNERS];
     size_t count;
     int queue;
     uint64_t deadline;
@@ -46,11 +40,11 @@ static uint64_t now_ns(void) {
     return (uint64_t)ts.tv_sec * NS + (uint64_t)ts.tv_nsec;
 }
 
-static int identity(pid_t pid, struct owner *owner) {
+static int identity(pid_t pid, struct ptg_mac_owner *owner) {
     struct proc_bsdinfo info;
     if (pid < 1 || proc_pidinfo(pid, PROC_PIDTBSDINFO, 1, &info, sizeof info) != sizeof info ||
         info.pbi_pid != (uint32_t)pid || (info.pbi_flags & PROC_FLAG_TRACED)) return -1;
-    *owner = (struct owner){pid, (pid_t)info.pbi_ppid, info.pbi_start_tvsec, info.pbi_start_tvusec};
+    *owner = (struct ptg_mac_owner){pid, (pid_t)info.pbi_ppid, info.pbi_start_tvsec, info.pbi_start_tvusec};
     return info.pbi_status == SZOMB || (info.pbi_flags & PROC_FLAG_INEXIT);
 }
 
@@ -68,8 +62,8 @@ static enum owner_state check_owners(const struct run *r) {
     if (!r->count) return OWNER_UNKNOWN;
     int changed = getppid() != r->owners[0].pid;
     for (size_t i = 0; i < r->count; ++i) {
-        struct owner cur;
-        const struct owner *was = &r->owners[i];
+        struct ptg_mac_owner cur;
+        const struct ptg_mac_owner *was = &r->owners[i];
         int exiting = identity(was->pid, &cur);
         if (exiting < 0 || cur.sec != was->sec || cur.usec != was->usec)
             return OWNER_UNKNOWN;
@@ -88,10 +82,10 @@ static int owners_intact(const struct run *r) {
 static int arm(struct run *r, int automatic) {
     pid_t pid = getppid();
     if (pid <= 1) return -1; /* possible reparenting before entry */
-    while (r->count < MAX_OWNERS && now_ns() < r->deadline) {
+    while (r->count < PTG_MAC_MAX_OWNERS && now_ns() < r->deadline) {
         for (size_t i = 0; i < r->count; ++i)
             if (r->owners[i].pid == pid) return -1;
-        struct owner *here = &r->owners[r->count];
+        struct ptg_mac_owner *here = &r->owners[r->count];
         if (identity(pid, here) || watch(r->queue, pid, EVFILT_PROC, NOTE_EXIT)) return -1;
         ++r->count;
         if (!automatic || pid == 1) return owners_intact(r) ? 0 : -1;
@@ -104,6 +98,30 @@ static int idle(int queue) {
     struct kevent ev;
     const struct timespec zero = {0, 0};
     return kevent(queue, NULL, 0, &ev, 1, &zero) == 0;
+}
+
+/* The custodian has a different parent. Validate the first link through
+ * the original supervisor, then recheck exactly the captured edges after
+ * installing all registrations. Manual stops at its direct owner. */
+int ptg_arm_custody_owners(const ptg_lease *l, int queue, pid_t supervisor,
+                           pid_t primary, uint64_t until) {
+    if (!l->owners || !l->owner_count || l->owner_count > PTG_MAC_MAX_OWNERS ||
+        getppid() != supervisor) return -1;
+    for (size_t i = 0; i < l->owner_count; ++i) {
+        pid_t pid = l->owners[i].pid;
+        if (pid < 1 || pid == supervisor || pid == primary || pid == getpid() ||
+            now_ns() >= until || watch(queue, pid, EVFILT_PROC, NOTE_EXIT)) return -1;
+    }
+    struct ptg_mac_owner current;
+    if (identity(supervisor, &current) || current.parent != l->owners[0].pid) return -1;
+    for (size_t i = 0; i < l->owner_count; ++i) {
+        const struct ptg_mac_owner *was = &l->owners[i];
+        if (now_ns() >= until || identity(was->pid, &current) ||
+            current.sec != was->sec || current.usec != was->usec) return -1;
+        if (i + 1 < l->owner_count &&
+            (current.parent != was->parent || current.parent != l->owners[i + 1].pid)) return -1;
+    }
+    return getppid() == supervisor && idle(queue) && now_ns() < until ? 0 : -1;
 }
 
 /* Only this trusted stub runs before GO. It has already lost the privileged
@@ -163,6 +181,7 @@ static int terminal(struct run *r, int gate, int executed) {
 }
 
 static int after_drain(struct run *r, int cause) {
+    if (ptg_lease_owner_wake(&r->lease) && cause != OWNER_ENDED) return UNCONFIRMED;
     if (cause == PENDING_REFUSAL)
         return WIFEXITED(r->status) && WEXITSTATUS(r->status) == 125
             ? EXEC_REFUSED : UNCONFIRMED;
@@ -198,8 +217,8 @@ static int monitor(struct run *r, int gate) {
         /* Recheck identities even when NOTE_EXIT delivery is delayed. */
         if (left > NS / 10) left = NS / 10;
         struct timespec timeout = {(time_t)(left / NS), (long)(left % NS)};
-        struct kevent events[MAX_OWNERS + 3];
-        int n = kevent(r->queue, NULL, 0, events, MAX_OWNERS + 3, &timeout);
+        struct kevent events[PTG_MAC_MAX_OWNERS + 3];
+        int n = kevent(r->queue, NULL, 0, events, PTG_MAC_MAX_OWNERS + 3, &timeout);
         if (n < 0) {
             if (errno == EINTR && now_ns() < until) continue;
             return UNCONFIRMED;
@@ -303,7 +322,7 @@ int ptg_macos_supervise(char *const argv[], uint64_t budget, int automatic, int 
         *value = ESRCH;
         return NOT_STARTED;
     }
-    if (ptg_lease_open(&r.lease, r.deadline)) {
+    if (ptg_lease_open(&r.lease, r.deadline, r.owners, r.count)) {
         *value = errno;
         close(r.queue);
         return NOT_STARTED;

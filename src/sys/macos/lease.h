@@ -11,6 +11,12 @@
 /* Research only. Requires an exclusive, externally credential-confined
  * account namespace. This cap changes workload behavior. */
 #define PTG_MAC_LIMIT 8
+#define PTG_MAC_MAX_OWNERS 248
+
+struct ptg_mac_owner {
+    pid_t pid, parent;
+    uint64_t sec, usec;
+};
 
 typedef struct ptg_reserves {
     pid_t child[PTG_MAC_LIMIT + 1];
@@ -27,6 +33,9 @@ typedef struct ptg_lease {
     int trigger;
     int claimed;
     ptg_reserves backup;
+    /* Immutable snapshot in the supervisor and its private fork copy. */
+    const struct ptg_mac_owner *owners;
+    size_t owner_count;
     struct ptg_verifier *verifiers;
     struct ptg_settlement *settlement;
 } ptg_lease;
@@ -34,7 +43,10 @@ typedef struct ptg_lease {
 /* Single-threaded root supervisor, valid stdio, normal SIGCHLD disposition.
  * Deadlines are absolute CLOCK_MONOTONIC nanoseconds. Failed open self-closes.
  * Status functions return zero or -1 with errno. */
-int ptg_lease_open(ptg_lease *lease, uint64_t until_ns);
+int ptg_lease_open(ptg_lease *lease, uint64_t until_ns,
+                   const struct ptg_mac_owner *owners, size_t count);
+int ptg_arm_custody_owners(const ptg_lease *lease, int queue, pid_t supervisor,
+                           pid_t primary, uint64_t until_ns);
 
 /* Trusted, forked payload stub only. Drop before processing any caller input.
  * Closes internal lease descriptors, sets both NPROC limits and changes IDs. */
@@ -44,6 +56,8 @@ int ptg_lease_drop(const ptg_lease *lease);
 int ptg_lease_check_launch(const ptg_lease *lease);
 /* Boolean observation only. Never a launch or settlement permission. */
 int ptg_lease_exit_before_drain(const ptg_lease *lease);
+/* A custodian owner wake vetoes any conflicting supervisor result. */
+int ptg_lease_owner_wake(const ptg_lease *lease);
 int ptg_lease_finish_gate(const ptg_lease *lease);
 /* While the direct child is blocked waiting for GO, bracket its UID charge. */
 int ptg_lease_confirm_stub(const ptg_lease *lease, pid_t child, uint64_t until_ns);
