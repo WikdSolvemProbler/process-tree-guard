@@ -226,10 +226,13 @@ fn ordinary_tool_output(tool: &std::path::Path, arg: &str) -> String {
 fn build_linux_ordinary() {
     let target = env::var("TARGET").expect("TARGET");
     let host = env::var("HOST").expect("HOST");
-    assert_eq!(target, "x86_64-unknown-linux-gnu",
-        "linux-ordinary-library requires an x86_64-unknown-linux-gnu Cargo target");
+    let (machine, abi) = match target.as_str() {
+        "x86_64-unknown-linux-gnu" => ("x86_64-linux-gnu", "-m64"),
+        "aarch64-unknown-linux-gnu" => ("aarch64-linux-gnu", "-mabi=lp64"),
+        _ => panic!("linux-ordinary-library requires an x86_64 or aarch64 GNU Linux Cargo target"),
+    };
     let cross = host != target;
-    assert!(!cross || host == "aarch64-unknown-linux-gnu",
+    assert!(matches!(host.as_str(), "x86_64-unknown-linux-gnu" | "aarch64-unknown-linux-gnu"),
         "linux-ordinary-library requires a native x86_64 or aarch64 GNU Linux Cargo host");
     let manifest = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     let source = manifest.join(ORDINARY_SOURCE);
@@ -251,8 +254,8 @@ fn build_linux_ordinary() {
         (Some(cc), Some(ar)) => (explicit_tool(CC, cc), explicit_tool(AR, ar)),
         _ => panic!("{CC} and {AR} must both be set for an explicit or cross toolchain"),
     };
-    assert_eq!(ordinary_tool_output(&gcc, "-dumpmachine").trim(), "x86_64-linux-gnu",
-        "linux-ordinary-library requires GCC targeting x86-64 GNU Linux");
+    assert_eq!(ordinary_tool_output(&gcc, "-dumpmachine").trim(), machine,
+        "linux-ordinary-library requires GCC targeting {machine}");
     assert_eq!(ordinary_tool_output(&gcc, "-dumpfullversion").trim(), "13.3.0",
         "linux-ordinary-library requires the scoped GCC 13.3.0 toolchain");
     assert!(ordinary_tool_output(&ar, "--version").starts_with("GNU ar "),
@@ -289,7 +292,7 @@ fn build_linux_ordinary() {
         let object = objects.join(format!("{name}.o"));
         let mut compile = std::process::Command::new(&gcc);
         compile.arg(&debug_prefix);
-        compile.args(["-m64", "-std=c11", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-fno-lto"]);
+        compile.args([abi, "-std=c11", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-fno-lto"]);
         if name == "bootstrap_raw" {
             compile.args(["-ffreestanding", "-fno-stack-protector", "-fno-tree-loop-distribute-patterns", "-fstack-usage"]);
         } else {
@@ -312,7 +315,7 @@ fn build_linux_ordinary() {
     assert!(status.success(), "ordinary Linux caller archive failed: {status}");
     let helper_path = out.join("ordinary-linux-helper");
     let status = std::process::Command::new(&gcc)
-        .args(["-m64", "-static", "-no-pie", "-fno-lto", "-fno-use-linker-plugin", "-Wl,--fatal-warnings"])
+        .args([abi, "-static", "-no-pie", "-fno-lto", "-fno-use-linker-plugin", "-Wl,--fatal-warnings"])
         .args(&helper).arg("-o").arg(&helper_path)
         .status().expect("link independent ordinary Linux helper");
     assert!(status.success(), "ordinary Linux helper link failed: {status}");

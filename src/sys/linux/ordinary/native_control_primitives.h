@@ -18,15 +18,15 @@
 #include <sys/wait.h>
 #include <time.h>
 
-_Static_assert(sizeof(siginfo_t) == 128 && _Alignof(siginfo_t) == 8, "x86-64 siginfo ABI");
+_Static_assert(sizeof(siginfo_t) == 128 && _Alignof(siginfo_t) == 8, "Linux LP64 siginfo ABI");
 _Static_assert(offsetof(siginfo_t, si_signo) == 0 && offsetof(siginfo_t, si_errno) == 4 &&
                offsetof(siginfo_t, si_code) == 8 && offsetof(siginfo_t, si_pid) == 16 &&
                offsetof(siginfo_t, si_uid) == 20 && offsetof(siginfo_t, si_status) == 24,
-               "x86-64 sigchld fields");
+               "Linux LP64 sigchld fields");
 _Static_assert(sizeof(struct sigevent) == 64 && offsetof(struct sigevent, sigev_signo) == 8 &&
-               offsetof(struct sigevent, sigev_notify) == 12, "x86-64 sigevent ABI");
+               offsetof(struct sigevent, sigev_notify) == 12, "Linux LP64 sigevent ABI");
 _Static_assert(sizeof(struct timespec) == 16 && sizeof(struct itimerspec) == 32,
-               "x86-64 timer ABI");
+               "Linux LP64 timer ABI");
 
 /* Linux 6.8 ktime_set saturates at the first ns of KTIME_SEC_MAX. */
 static const uint64_t first_saturating_cutoff = UINT64_C(9223372036000000000);

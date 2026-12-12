@@ -98,6 +98,13 @@ static int read_exact_at(int fd, void *bytes, size_t length, off_t offset) {
 }
 
 static int fixed_static_elf(int fd, const struct stat *metadata) {
+#if defined(__aarch64__)
+    const Elf64_Half machine = EM_AARCH64;
+#elif defined(__x86_64__)
+    const Elf64_Half machine = EM_X86_64;
+#else
+#error "No ordinary Linux helper image for this architecture"
+#endif
     if ((metadata->st_mode & 07777) != 04755 || metadata->st_size < (off_t)sizeof(Elf64_Ehdr)) {
         return -EPERM;
     }
@@ -106,7 +113,7 @@ static int fixed_static_elf(int fd, const struct stat *metadata) {
     if (result < 0) return result;
     if (memcmp(elf.e_ident, ELFMAG, SELFMAG) != 0 || elf.e_ident[EI_CLASS] != ELFCLASS64 ||
         elf.e_ident[EI_DATA] != ELFDATA2LSB || elf.e_ident[EI_VERSION] != EV_CURRENT ||
-        elf.e_machine != EM_X86_64 || (elf.e_type != ET_EXEC && elf.e_type != ET_DYN) ||
+        elf.e_machine != machine || (elf.e_type != ET_EXEC && elf.e_type != ET_DYN) ||
         elf.e_version != EV_CURRENT || elf.e_ehsize != sizeof(Elf64_Ehdr) ||
         elf.e_phentsize != sizeof(Elf64_Phdr) || elf.e_phnum == 0 || elf.e_phnum == PN_XNUM ||
         elf.e_phoff > (uint64_t)metadata->st_size ||

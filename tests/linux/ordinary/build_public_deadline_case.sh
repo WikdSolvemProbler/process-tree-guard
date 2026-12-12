@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Build the existing public API consumers and helper inside the caller's finite build scope.
+# Build native public consumers and test the raw bootstrap in the caller's finite build scope.
 set -euo pipefail
 export LC_ALL=C
 
@@ -9,7 +9,13 @@ out=${1:?An absolute, absent artifact directory is required}
 mkdir -- "$out"
 out=$(realpath -e -- "$out")
 
-target=x86_64-unknown-linux-gnu
+arch=$(uname -m)
+case "$arch" in
+    x86_64) machine='Advanced Micro Devices X86-64' ;;
+    aarch64) machine='AArch64' ;;
+    *) printf 'Unsupported native architecture: %s\n' "$arch" >&2; exit 1 ;;
+esac
+target="$arch-unknown-linux-gnu"
 consumer=tests/linux/ordinary/public_deadline_case.rs
 extra_cases=(
     tests/linux/ordinary/public_owner_ended_case.rs
@@ -25,8 +31,7 @@ cc=$(realpath -e -- "${PTG_ORDINARY_CC:?Set PTG_ORDINARY_CC}")
 ar=$(realpath -e -- "${PTG_ORDINARY_AR:?Set PTG_ORDINARY_AR}")
 rustc=$(rustup which rustc)
 cargo=$(rustup which cargo)
-[[ $(uname -m) = x86_64 ]]
-[[ $("$cc" -dumpmachine) = x86_64-linux-gnu && $("$cc" -dumpfullversion) = 13.3.0 ]]
+[[ $("$cc" -dumpmachine) = "$arch-linux-gnu" && $("$cc" -dumpfullversion) = 13.3.0 ]]
 [[ $("$rustc" --version) = 'rustc 1.88.0 '* ]]
 [[ $("$cargo" --version) = 'cargo 1.88.0 '* ]]
 ar_version=$("$ar" --version)
@@ -51,7 +56,12 @@ done
 rust_flags=(-C target-feature=+crt-static -C relocation-model=static -C embed-bitcode=yes)
 release_target="$out/cargo-target"
 export CARGO_TARGET_DIR="$release_target" CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_STRIP=none
-export RUSTC="$rustc" CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$cc"
+export RUSTC="$rustc"
+if [[ $arch = x86_64 ]]; then
+    export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$cc"
+else
+    export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="$cc"
+fi
 export PTG_ORDINARY_CC="$cc" PTG_ORDINARY_AR="$ar"
 unset CARGO_ENCODED_RUSTFLAGS
 export RUSTFLAGS="${rust_flags[*]}"
@@ -80,6 +90,19 @@ native=$(realpath -e -- "${selected[1]}")
 [[ $native = "$release_target/$target/release/build/"*/out && -d $native ]]
 [[ -f "$native/libptg_ordinary_caller.a" && -f "$native/ordinary-linux-helper" ]]
 
+# Exercise the exact freestanding object used in the caller and helper.
+# No libc or compiler runtime call may leak into this pre-exec entry.
+bootstrap="$native/ptg-ordinary-objects/bootstrap_raw.o"
+undefined=$(/usr/bin/nm -u -- "$bootstrap")
+if [[ -n $undefined ]]; then
+    printf 'Unexpected native bootstrap dependencies:\n%s\n' "$undefined" >&2
+    exit 1
+fi
+probe=tests/linux/ordinary/check_native_bootstrap.c
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -Isrc/sys/linux -Isrc/sys/linux/ordinary \
+    "$probe" "$bootstrap" -o "$release_target/check-native-bootstrap"
+"$release_target/check-native-bootstrap"
+
 link_flags=(-C linker="$cc" -C lto=fat -C codegen-units=1 -C opt-level=2 -C panic=abort
     -C link-arg=-static -C link-arg=-no-pie -C link-arg=-Wl,--fatal-warnings -C link-arg=-Wl,--start-group)
 for archive in "${static_archives[@]}"; do
@@ -106,7 +129,7 @@ for image in "$out/ordinary-fixture.elf" "$out/ordinary-linux-helper.elf" "${ext
     grep -Eq '^[[:space:]]*Class:[[:space:]]+ELF64$' <<< "$headers"
     grep -Eq '^[[:space:]]*Data:.*little endian$' <<< "$headers"
     grep -Eq '^[[:space:]]*Type:[[:space:]]+EXEC ' <<< "$headers"
-    grep -Eq '^[[:space:]]*Machine:[[:space:]]+Advanced Micro Devices X86-64$' <<< "$headers"
+    grep -Eq "^[[:space:]]*Machine:[[:space:]]+$machine$" <<< "$headers"
     segments=$(/usr/bin/readelf -lW -- "$image")
     if grep -Eq '^[[:space:]]*INTERP([[:space:]]|$)' <<< "$segments"; then
         printf 'Unexpected dynamic loader in %s\n' "$image" >&2
@@ -128,7 +151,7 @@ done
     printf '%q ' "${rust_flags[@]}" "${link_flags[@]}"
     printf '\n'
     sha256sum -- "$rustc" "$cargo" "$cc" "$cc1" "$ar" "$ld" "${static_archives[@]}" \
-        Cargo.toml Cargo.lock build.rs "$consumer" src/sys/linux/ordinary/caller.c \
+        Cargo.toml Cargo.lock build.rs "$consumer" "$probe" "$bootstrap" src/sys/linux/ordinary/caller.c \
         "$rlib" "$native/libptg_ordinary_caller.a" "${extra_cases[@]}"
 } > "$out/BUILD-RECEIPT.txt"
 (

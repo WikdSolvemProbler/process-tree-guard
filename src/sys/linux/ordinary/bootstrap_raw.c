@@ -45,12 +45,46 @@ static int exec_fixed_helper(int held_image, int control) {
 long ptg220_raw_clone_h(const struct clone_args *args, size_t size,
                         const struct ptg220_bootstrap_child *child, uintptr_t stack_top);
 
-/* On x86-64 clone3 the child returns with RAX=0 and its new stack. The
-   kernel preserves RDX, so the child can pass the copied context to the
-   ordinary System V C entry without touching the application's stack.
-   A fabricated zero return on the original stack must take the error path. */
 #define PTG220_ASM_TEXT1(value) #value
 #define PTG220_ASM_TEXT(value) PTG220_ASM_TEXT1(value)
+
+/* Enter C only on the supplied stack. A synthetic zero syscall return on
+   the original stack must reach the caller as -EPROTO on both targets. */
+#if defined(__aarch64__)
+/* Linux arm64 copy_thread preserves x2 (context) and x3 (expected SP),
+   sets x0 = 0 and installs the new stack. Its top is 16-byte aligned.
+   The parent keeps its link register. Start a new frame chain in H. */
+__asm__(
+    ".pushsection .text\n"
+    ".p2align 2\n"
+    ".globl ptg220_raw_clone_h\n"
+    ".hidden ptg220_raw_clone_h\n"
+    ".type ptg220_raw_clone_h, %function\n"
+    "ptg220_raw_clone_h:\n"
+    ".cfi_startproc\n"
+    "hint #34\n"  /* BTI c */
+    "mov x8, #" PTG220_ASM_TEXT(SYS_clone3) "\n"
+    "svc #0\n"
+    "cbnz x0, 1f\n"
+    "mov x9, sp\n"
+    "cmp x9, x3\n"
+    "b.eq 2f\n"
+    "mov x0, #-" PTG220_ASM_TEXT(EPROTO) "\n"
+    "1: ret\n"
+    "2:\n"
+    ".cfi_undefined 30\n"
+    "mov x29, xzr\n"
+    "mov x0, x2\n"
+    "bl ptg220_raw_h_child\n"
+    "brk #0\n"
+    ".cfi_endproc\n"
+    ".size ptg220_raw_clone_h, .-ptg220_raw_clone_h\n"
+    ".popsection\n"
+);
+#else
+/* On x86-64 clone3 the child returns with RAX=0 and its new stack. The
+   kernel preserves RDX, so the child can pass the copied context to the
+   ordinary System V C entry without touching the application's stack. */
 __asm__(
     ".pushsection .text\n"
     ".macro ptg220_clone_branch name, child\n"
@@ -83,6 +117,7 @@ __asm__(
     ".purgem ptg220_clone_branch\n"
     ".popsection\n"
 );
+#endif
 
 __attribute__((used, noinline))
 static _Noreturn void ptg220_raw_h_child(const struct ptg220_bootstrap_child *child) {
