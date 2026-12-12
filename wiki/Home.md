@@ -19,7 +19,9 @@ This page is the door to the process-tree-guard wiki. The guard runs one command
 
 The guard is a universal process-tree guard. A process tree is a process and every process that starts from it. The guard holds one run inside one job object on the proven backend. The job object ends every process in the tree when the job closes.
 
-The guard is a library and four programs. The current version is 0.5.0. The guard has no third-party dependencies. The license is the Apache License, Version 2.0.
+The guard is a library and four role programs: full, deadline, gate and contain. The short name `ptg` is the full program under a shorter file name. The current version is 1.0.0. The guard has no third-party dependencies. The license is the Apache License, Version 2.0.
+
+From version 1.0.0 the command forms, the exit codes 0, 2, 124 and 125, the notices `PROCESS_TIMEOUT` and `PROCESS_OWNER_EXITED`, the environment variables, the program names with their earlier aliases, and the install layout are fixed. A later 1.x release only adds to them.
 
 [↑ Back to Contents](#contents)
 
@@ -49,9 +51,9 @@ One word, tier, names the evidence level of a claim. This table states every bac
 
 | Backend | Tier |
 |---|---|
-| Windows | Proven backend. The guard builds and runs on Windows. Execution evidence for the final version comes from the release test run. |
-| Linux | Theory. No Linux backend exists. A build for a Linux target is refused. The test harness logic has Linux proof. That proof is not backend proof. |
-| macOS | Theory. No macOS backend exists. A build for a macOS target is refused. No Mac execution path exists today. |
+| Windows | Proven backend. The programs are tested on Windows 11 and built for Windows 10 and later, for x64 and Arm64. The release ZIPs link the C runtime statically. |
+| Linux | Opt-in execution. A default build for a Linux target is refused. Two opt-in components exist, an ordinary library for x64 and a separate service for x64 and Arm64. Neither is a default backend. |
+| macOS | Theory. No macOS backend exists. A build for a macOS target is refused. |
 
 [Platform Support](Platform-Support.md) owns the full tier discipline.
 
@@ -75,7 +77,7 @@ One word, tier, names the evidence level of a claim. This table states every bac
 | Understand | [The Seam Criterion](The-Seam-Criterion.md) | Which files reach the platform, and why? |
 | Understand | [Decision Records](Decision-Records.md) | Why is each design choice the way it is? |
 | Understand | [Glossary](Glossary.md) | What does each term mean? |
-| Prove | [Testing and Benchmark](Testing-and-Benchmark.md) | How do I run the suite and read a result? |
+| Prove | [Testing and Benchmark](Testing-and-Benchmark.md) | How do I run the suites and read a result? |
 | Prove | [Measurement](Measurement.md) | What does each path cost, in counted calls? |
 | Build | [Building From Source](Building-From-Source.md) | How do I build and check the programs? |
 
@@ -103,6 +105,6 @@ process-tree-guard was built at the Meta Global AI Developer Hackathon, sponsore
 
 ## Link colors
 
-Internal links go to a section on the same page. External links go to a different page or file. The convention states internal links in red and external links in blue. The rule is `a[href^="#"] { color: #C0392B; }` for internal links. The rule is `a:not([href^="#"]) { color: #1A5276; }` for external links. GitHub removes inline styles on its pages. The convention therefore does not apply on github.com today. The set states the convention honestly and does not fake it.
+Internal links go to a section on the same page. External links go to a different page or file. The convention states internal links in red and external links in blue. The rule is `a[href^="#"] { color: #C0392B; }` for internal links. The rule is `a:not([href^="#"]) { color: #1A5276; }` for external links. The specification stands in [link-colors.css](link-colors.css). GitHub removes inline styles on its pages. The convention therefore does not apply on github.com today. The set states the convention honestly and does not fake it.
 
 [↑ Back to Contents](#contents)

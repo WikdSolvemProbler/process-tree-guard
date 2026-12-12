@@ -2,9 +2,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-Sections 2 and 3 record source-level operation counts and differential checks.
-For measured Windows command latency, cleanup, memory and CPU, use the
-versioned [benchmark report and replay data](tests/benchmark/README.md#windows-comparison-1-december-2026-utc).
+This document inventories what each run of process-tree-guard costs, as
+counted from the source of version 1.0.0, and records how the faster
+streaming forms of the hook scanner are held equal to their reference
+forms. Section 2 counts operations; section 3 inventories the equivalence
+evidence. Measured Windows command latency, cleanup, memory and processor
+use are produced by the tools in [tests/benchmark](tests/benchmark/README.md),
+which [SPEC_Benchmark.md](SPEC_Benchmark.md) specifies. No measured figure is
+recorded in this document.
 
 ## Contents
 
@@ -21,15 +26,13 @@ versioned [benchmark report and replay data](tests/benchmark/README.md#windows-c
 ## 1. The method
 
 The census counts native calls, heap allocations that scale with input or
-environment size, threads created and processes spawned. The Windows
-campaign measures elapsed time independently. Each run identifies the
-executable, workload, launch context and observation endpoints.
+environment size, threads created and processes spawned. The benchmark
+measures elapsed time independently; each benchmark session identifies the
+executables, workload, launch context and observation endpoints.
 
-The yardstick is the reference design's counted win: a spawn-and-die guard
-at about 14 external operations, with zero standing surface and one spawn
-per call. A path of this guard is held against that shape: a small constant
-number of operations on the ordinary route, nothing standing between
-calls, and no spawn but the command's own.
+The yardstick is a shape, not a figure: a small constant number of
+operations on the ordinary route, nothing standing between calls, and no
+spawn but the command's own.
 
 What a count is, and what it is not:
 
@@ -40,17 +43,24 @@ What a count is, and what it is not:
   operation prices and attribution of startup costs require their own
   measurements.
 - A count therefore settles "what does each path cost, counted". It does
-  not settle "who is faster". Only a measured campaign settles that, and
+  not settle "who is faster". Only a completed benchmark session settles that, and
   no speed verdict in this tree rests on a count.
 
-The census counts named native calls — the `extern` calls declared in
-`src/sys.rs` — one by one, with the file and function each was counted
-from. Standard-library operations that reach the operating system (a file
+The census counts named native calls (the `extern` calls declared in
+`src/sys/windows.rs`) one by one, with the function each was counted from.
+Ordinary runs import their security and registry calls through the application programming interface (API) set
+contracts `api-ms-win-security-base-l1-1-0`,
+`api-ms-win-core-processthreads-l1-1-0` and `api-ms-win-core-registry-l1-1-0`.
+The few calls that remain in `advapi32.dll` are made only outside an
+ordinary run, and that library is delay-loaded, so it is mapped only when
+one of them runs. Self-hardening reads and writes descriptors with
+`GetKernelObjectSecurity` and `SetKernelObjectSecurity`, which are counted
+below. Standard-library operations that reach the operating system (a file
 probe, an environment read, a file write through `std::fs`) are listed
 separately as standard operations, not folded into the native tally:
 folding them in would price a standard call as if its cost were known to
 equal one declared call, which is exactly the assumption the count refuses
-to make. Allocations are counted only where they scale — with the number
+to make. Allocations are counted only where they scale: with the number
 of arguments, the length of `PATH`, the size of the environment, the
 membership of the job, or the size of a payload or a line. A fixed small
 allocation that every call of a path pays alike is named where it occurs
@@ -67,9 +77,10 @@ gives the dependence instead of a constant.
 ### 2.1 The hook verdict path
 
 The route: `diagnostics::cli_exit` calls `cli_process::enter`, the entry
-dispatches to `hook::main` for a verdict vendor (`pretooluse` or
-`cursor`), `hook::scan_verdict` streams the payload from standard input,
-and one decision line is written with `cli_process::write_stdout_line`.
+dispatches to `plugins::main` for a verdict vendor (`pretooluse` or
+`cursor`), `plugins::verdict::check` calls `hook::scan_verdict`, which
+streams the payload from standard input, and one decision line is written
+with `cli_process::write_stdout_line`.
 
 Ordinary route, as counted: the allow decision; the payload arrives on a
 pipe or file (standard input is not a console, so it is read through its
@@ -81,9 +92,9 @@ line. Named native calls:
 |---|---|---|
 | Hardening (`cli_process::enter` → `harden_self` → `deny_acl`, for the process object and the thread object) | `GetCurrentProcess` 1, `GetCurrentThread` 1, `GetKernelObjectSecurity` 2, `GetSecurityDescriptorDacl` 2, `SetKernelObjectSecurity` 2 | 8 |
 | Console probes of the standard handles (`cli_process::probed_handle`, once per handle per invocation: each handle is probed at its own first use and kept in its own slot) | `GetStdHandle` 2, `GetConsoleMode` 2 (standard input and standard output; standard error is not used on this route) | 4 |
-| The executable's own spelling (`hook::stack_self_path`) | `GetModuleFileNameW` 1 | 1 |
-| Standard input handle (`cli_process::standard_input`; the handle and the console verdict are the ones its slot cached, so neither a second fetch nor a second probe) | — | 0 |
-| Payload reads (`hook::Scanner` over the raw standard input) | `ReadFile` per window fill | 2 at this size (see below) |
+| The executable's own spelling (`hook::paths::stack_self_path`, resolved on first demand by `hook::LazyPaths`) | `GetModuleFileNameW` 1 | 1 |
+| Standard input handle (`cli_process::standard_input`; the handle and the console verdict are the ones its slot cached, so neither a second fetch nor a second probe) | none | 0 |
+| Payload reads (`hook::scanner::Scanner` over the raw standard input) | `ReadFile` per window fill | 2 at this size (see below) |
 | The decision line (`cli_process::write_stdout_line`, byte form; its handle is the cached one above) | `WriteFile` 1 | 1 |
 | Process exit (`diagnostics::cli_exit`) | `GetCurrentProcess` 1, `TerminateProcess` 1 (the guard itself) | 2 |
 | **Total, allow** | | **18** |
@@ -99,22 +110,22 @@ spelled from the executable's two folder splits inside that format,
 not built as a string of its own first).
 
 Standard operations, not in the tally: one or two standard
-environment reads, paid once per process and cached for the process —
+environment reads, paid once per process and cached for the process:
 the trace name, read new-first as `PROCESS_TREE_GUARD_TRACE`,
 falling back to `PROCESS_GUARD_TRACE`, by `trace_enabled_live`
 behind the entry's `trace("start")` call and held in its `OnceLock`
 slot thereafter: one probe when the new name is set, two when it is
-not — so this is a once-per-process cached read, not a per-call
+not, so this is a once-per-process cached read, not a per-call
 count, and no per-call total above moves for it.
 
 Dependences on this path:
 
-- Payload reads. The scanner holds a 16 KiB window (`hook::Scanner`) and
+- Payload reads. The scanner holds a 16 kibibyte (KiB) window (`hook::Scanner`) and
   fills it with one `ReadFile` per fill. A payload of `L > 0` bytes takes
   the fills that carry it plus one final fill that reports the end of the
   input: `ceil(L / 16384) + 1` reads when every read returns all it was
   asked for. A pipe that returns short reads adds a fill per short return.
-  The payload cap is 16 MiB (`hook::MAX_INPUT`); the count above is the
+  The payload cap is 16 mebibytes (MiB) (`hook::MAX_INPUT`); the count above is the
   one-window case.
 - The scan itself allocates nothing on the heap: the window is stack
   storage, and the envelope checker (`hook::EnvelopeCheck`, with its
@@ -151,18 +162,18 @@ Ordinary route, as counted: the command is named without a path, so
 of the three standard handles, all present; a console is attached; the
 child exits by itself during the first plain wait pass, leaving no other
 process in the job, so no console call follows teardown; the timing instrumentation is off (neither
-the trace — `PROCESS_TREE_GUARD_TRACE`, falling back to
-`PROCESS_GUARD_TRACE` — with a timing nonce nor the trace alone changes any
+the trace (`PROCESS_TREE_GUARD_TRACE`, falling back to
+`PROCESS_GUARD_TRACE`) with a timing nonce nor the trace alone changes any
 count below except as noted in section 4). Named native calls:
 
 | Step (source) | Calls | Count |
 |---|---|---|
 | Entry hardening (`diagnostics::cli_exit` → `cli_process::enter` → `harden_self` → `deny_acl`, for the process object and the thread object; the same row §2.1 counts for the hook route) | `GetCurrentProcess` 1, `GetCurrentThread` 1, `GetKernelObjectSecurity` 2, `GetSecurityDescriptorDacl` 2, `SetKernelObjectSecurity` 2 | 8 |
-| Automatic-name check (`lib::entry_full` / `lib::entry_deadline` → `auto_by_name`, the stack form; the contain and gate entries make no such check) | `GetModuleFileNameW` 1 | 1 |
+| Automatic-name check (`dispatch::entry_full` / `dispatch::entry_deadline` → `auto_by_name`, the stack form; the contain and gate entries make no such check) | `GetModuleFileNameW` 1 | 1 |
 | Job setup (`engine::run_job_core`) | `CreateJobObjectW` 1, `SetInformationJobObject` 1 | 2 |
 | Standard handles (the handle loop in `run_job_core`. A process-owning invocation captures each raw handle once. It reads the console mode of standard output and standard error before cleanup. Passing stdin through needs only its handle. Only returning library calls duplicate the handles.) | `GetStdHandle` 3, `GetConsoleMode` 2 (standard output and standard error), `SetHandleInformation` 3 (one per distinct handle) | 8 |
 | Owner, the parent only (`engine::watched_owner_handles` and `engine::parent_process_id_on` in `src/engine/owners.rs`; the one pseudo-handle fetch serves both the creation-time read of this process and the parent query through it) | `GetCurrentProcess` 1, `GetProcessTimes` 2, `NtQueryInformationProcess` 1, `OpenProcess` 1 | 5 |
-| Console probe (`cli_process::Console::probe`) | `CreateFileW` 1 (the `CONIN$` device opens; 2 when `CONIN$` fails — whether `CONOUT$` then opens, so the probe succeeds with input missing, or neither console device opens) | 1 |
+| Console probe (`cli_process::Console::probe`) | `CreateFileW` 1 (the `CONIN$` device opens; 2 when `CONIN$` fails: whether `CONOUT$` then opens, so the probe succeeds with input missing, or neither console device opens) | 1 |
 | Creation attributes (`engine::JobAttributeList::new`, stack storage) | `InitializeProcThreadAttributeList` 1, `UpdateProcThreadAttribute` 2 (the job list and the handle list) | 3 |
 | Deadline anchor (`engine::fixed_deadline`) | `GetTickCount64` 1 | 1 |
 | Spawn (`run_job_core`) | `CreateProcessW` 1 | 1 |
@@ -178,14 +189,12 @@ The subtotal from job setup to process exit is 34. The total above is
 the entry-to-exit count, on the same boundary §2.1 uses for the hook
 route (which counts its entry hardening and its process exit). A
 contain-role run, whose entry makes no automatic-name check, totals
-42 on this boundary for its run core — but a contain run cannot start
+42 on this boundary for its run core, but a contain run cannot start
 at all without its mandatory enclosing-run request, which the core
 above does not include: before the job is set up it pays the client
-exchange of §2.3 (13 named calls when the request is granted on the
-first attempt), plus the one-time `CreateEventW` of its thread's
-first exchange, for an entry-to-exit total of 56 on an ordinary
-successful contain run. A plain run started inside an extendable run
-pays the same request the same way; the ordinary route counted above
+exchange of §2.3, whose named calls are listed there and not totalled,
+so no entry-to-exit total is given for a contain run. A plain run
+started inside an extendable run pays the same request the same way; the ordinary route counted above
 is a top-level run, which pays none of it (its channel probe finds no
 channel and makes no pipe call).
 
@@ -210,7 +219,7 @@ Resolution is not in the native tally because `engine::which`
 
 Standard operations, not in the tally: five standard environment
 reads, or six when the trace name is read at its fallback spelling,
-each paid once per process and cached for the process — the trace
+each paid once per process and cached for the process: the trace
 name, read new-first as `PROCESS_TREE_GUARD_TRACE`, falling back to
 `PROCESS_GUARD_TRACE` (read by `trace_enabled_live` behind the
 entry's `trace("start")` call and held in its `OnceLock` slot),
@@ -219,12 +228,12 @@ whose channel probe the prose above mentions, read through the
 channel name's `OnceLock` cache in `extend::client`), and the
 resolver's three, `PATHEXT`, `PATH` and
 `NoDefaultCurrentDirectoryInExePath` (each read once and held in the
-resolver's `OnceLock` caches on a process-owning invocation —
+resolver's `OnceLock` caches on a process-owning invocation:
 `PATHEXT` in its parsed list, `PATH` and
 `NoDefaultCurrentDirectoryInExePath` together in its search
-directories — while a returning library call reads them live per
-call, as the resolution prose above states for the lists themselves)
-— so these are once-per-process cached reads, not per-call counts,
+directories, while a returning library call reads them live per
+call, as the resolution prose above states for the lists themselves),
+so these are once-per-process cached reads, not per-call counts,
 and no per-call total above moves for them.
 
 Dependences on this path:
@@ -240,15 +249,22 @@ Dependences on this path:
   at 250 ms each; later fixed passes are capped at 10,000 ms, always also
   bounded by time remaining. An already-expired deadline instead takes
   the final zero-time child/owner poll without creating or arming a timer.
-  These are named-call counts, not a latency or CPU-cost measurement.
+  These are named-call counts, not a latency or central processing unit (CPU) cost measurement.
 - Teardown with the job not empty. When `active_processes` does not
   report zero, `terminate_and_wait` adds: one `QueryInformationJobObject`
   for the member list (repeated only while the list outgrows the scratch
   buffer), one `OpenProcess` per member (`M` members), `TerminateJobObject`
   1, one `WaitForMultipleObjects` per window of at most 64 members, one
-  `CloseHandle` per member, and the empty-wait's polls — one
-  `QueryInformationJobObject` per poll with `Sleep` 10 ms between polls —
-  all inside the one 5,000 ms teardown budget. A child not already known
+  `CloseHandle` per member, and the empty-wait's polls (one
+  `QueryInformationJobObject` per poll with `Sleep` 10 ms between polls),
+  all inside the one 5,000 ms teardown budget. When a command has exited
+  by itself and the list counts more assigned processes than it names,
+  the list is first read again for at most 250 ms
+  (`INCOMPLETE_LIST_SETTLE_MS`), before any termination, and is accepted
+  only when the Job's accounting then reports no active process, or when
+  a complete list names exactly the active count; otherwise cleanup is
+  unconfirmed and the run exits with 125. A run the guard ends is
+  terminated at once, without that wait. A child not already known
   to have exited is then waited on once (`WaitForSingleObject`) with what
   is left of that budget.
 - The console finish. The ordinary route counted above makes no console
@@ -271,8 +287,8 @@ Dependences on this path:
   to that level's console succeeds, `AttachConsole` 1 with the flush it
   drives (`CreateFileW` 1, `FlushConsoleInputBuffer` 1, `CloseHandle` 1,
   `GetConsoleProcessList` 1, `FreeConsole` 1). Creation times are read
-  once per retained handle — `levels + 1` `GetProcessTimes` over the
-  whole walk, because each parent's time is carried to the next level —
+  once per retained handle (`levels + 1` `GetProcessTimes` over the
+  whole walk, because each parent's time is carried to the next level),
   and each superseded parent handle is closed once, the last one at the
   end. The walk's cost therefore scales with the number of ancestors
   above the process that launched the guard, up to its 64-level bound.
@@ -281,15 +297,15 @@ Dependences on this path:
   the system's processes instead: `GetCurrentProcessId` 1 (the
   identifier it scans the snapshot for), `CreateToolhelp32Snapshot` 1,
   `Process32FirstW` 1, `Process32NextW` once per process on the system,
-  and `CloseHandle` 1 — a cost that scales with the system's process
+  and `CloseHandle` 1, a cost that scales with the system's process
   count, on a route the ordinary run does not take.
 - Allocations that scale: one string per command-line argument (the
   argument vector and the child vector); the resolution allocations
   above; the wide application and command lines, which are stack storage
-  up to 260 and 1,024 UTF-16 units respectively and spill to one heap
+  up to 260 and 1,024 16-bit Unicode Transformation Format (UTF-16) units respectively and spill to one heap
   vector each past those lengths; in the console finish, one image
   string per level walked, and the flushed-process list, which grows
-  with the console's process list — the folder units the finish
+  with the console's process list; the folder units the finish
   compares against are stack-held on both routes into it (queried
   into its own buffer, or encoded from the handed-in string into
   stack storage, spilling to a heap vector only for a handed-in
@@ -316,7 +332,24 @@ regular file; the run is not enclosed in another run.
 
 Extension start (inside `run_job_core`, after the job is set up):
 
-The extension-start operation rows below retain an earlier lazy-worker inventory. They do not give a current startup total. The owning CLI now prepares four servers, its monitor and pending audit writers before payload launch, using Rust channels instead of native event gates. Thread creation, channel wakeups and the additional worker hardening must be included in any new cost inventory; the earlier total of 43 is not a current measurement. See the worker repair evidence.
+Two start forms exist, and the tables below count only the first. In the
+lazy form, used by a returning library call, `Extension::start` creates one
+serve thread and the job monitor, and each further serve thread starts when
+the previous one takes its first connection (`spawn_next`). In the
+process-owning command-line interface (CLI), `Extension::start` prepares everything before the payload
+is created: the four serve threads (one for each pipe instance), the job
+monitor (`extension-monitor`), the accounting worker for due notices
+(`extension-accounting`, `active_notices`), and the audit writers
+(`Log::prepare_workers`). Every one of those threads is held at a start gate
+that is a Rust channel, not a native event, and is hardened with
+`cli_process::harden_worker` before it is released.
+
+The extension-start rows below describe the lazy form. The start gates of
+the started threads are channels and make no native call, so they have no
+row. The rows have not otherwise been recounted for 1.0.0. The
+process-owning CLI adds the thread creations, the channel wakeups and the
+worker hardening of the threads listed above, so no total in this section is
+a count for that form.
 
 | Step (source) | Calls | Count |
 |---|---|---|
@@ -327,20 +360,19 @@ The extension-start operation rows below retain an earlier lazy-worker inventory
 | The pipe instances (`extend::create_pipes`, including `current_user_sid`) | `GetCurrentProcess` 1, `OpenProcessToken` 1, `GetTokenInformation` 1, `ConvertSidToStringSidW` 1, `LocalFree` 1, `CloseHandle` 1 (the token), `ConvertStringSecurityDescriptorToSecurityDescriptorW` 2, `CreateNamedPipeW` 4, `SetKernelObjectSecurity` 4, `LocalFree` 2 | 18 |
 | The completion port (`Extension::start`) | `CreateIoCompletionPort` 1, `SetInformationJobObject` 1 | 2 |
 | Hardening the two threads started here (`cli_process::harden_worker` → `harden_thread`, once per thread) | `GetKernelObjectSecurity` 2, `GetSecurityDescriptorDacl` 2, `SetKernelObjectSecurity` 2 | 6 |
-| The gates the two threads wait on before they run (`extend::spawn_gated`, one per thread: the starter creates the event and sets it at the release; the thread waits on it and closes it) | `CreateEventW` 2, `SetEvent` 2, `WaitForSingleObject` 2, `CloseHandle` 2 | 8 |
 | The first serve thread's own operation event (`extend::serve`, created as the thread starts and closed as it ends) | `CreateEventW` 1 | 1 |
-| **Total, extension start** | | **43** |
+| **Subtotal of the rows above, lazy form** | | **35** |
 
-Threads created at the start: 2 (one serve thread for the first pipe
-instance, and the job monitor thread). Each of those two threads is
-started under a name built as one `String` — `"extension-server"` for
+Threads created at the start of the lazy form: 2 (one serve thread for the
+first pipe instance, and the job monitor thread). Each of those two threads is
+started under a name built as one `String`: `"extension-server"` for
 the serve thread and `"extension-monitor"` for the monitor thread
 (the starter's `name.into()` in `Extension::start`): two fixed
 allocations at the start, one per thread, neither scaling with any
-input — and none for the thread bodies themselves, which the
+input, and none for the thread bodies themselves, which the
 starter takes as the closures they are rather than boxed trait
 objects. The log's sink names are built the same way when the log is
-made: one String per sink (`Sink::start_with`'s `name.into()` — two
+made: one String per sink (`Sink::start_with`'s `name.into()`: two
 sinks with an audit file, one without), fixed allocations of the same
 kind, though no sink thread is started there. Two more fixed
 allocations of the passage are named here so the passage's account
@@ -360,14 +392,14 @@ the tracked size. Without `--extension-log`,
 error is not a console. The first two are standard error's one slot
 probe, paid here because this ask comes first: the handle loop of
 §2.2 reads that slot back, so an extendable run without a log file
-pays the pair once in all, at this ask — the pair §2.2 counts at the
+pays the pair once in all, at this ask; the pair §2.2 counts at the
 handle loop is the same pair, not a second one.
 
 The child's environment block (`engine::environment_block`) allocates in
 proportion to the environment it copies: the entries are held as
 `vars_os` yielded them (no per-entry encoding is built to hold them),
 one upper-case string for each variable whose name is not already
-upper-case ASCII text its entry holds (a name that already is borrows
+upper-case American Standard Code for Information Interchange (ASCII) text its entry holds (a name that already is borrows
 its entry's text, building nothing), one sort-key row and one sort
 index per variable, and the block itself, reserved to a byte-length
 upper bound on its unit size and written with each entry encoded once,
@@ -406,99 +438,99 @@ wait set):
   event (`SetEvent` 1) for each job-exit packet it receives. It is the
   run's second standing thread, beside the supervisor itself.
 
-One grant, steady state — not the run's first connection and not its
-first log line, whose one-time costs follow the table. The asking side
-is a process in the job asking for its own deadline (`Target::Caller`),
-and the grant stands.
+One grant, steady state: not the run's first connection and not its first
+log line, whose one-time costs follow. The asking side is a process in the
+job asking for its own deadline (`Target::Caller`), and the grant stands.
+No per-grant total is given. Every overlapped phase of the exchange waits
+through `engine::wait_with_deadline`, the suspend-inclusive timer wait whose
+per-pass calls are counted under "Wait passes" in §2.2, so the number of
+named calls depends on how many passes the peer's answer takes. What each
+side does, with the native calls each step makes:
 
-| Side (source) | Calls | Count |
-|---|---|---|
-| Server: accept (`extend::accept`, the overlapped connect completes pending) | `ResetEvent` 1 (the connect's event, reset before the connect is posted), `ConnectNamedPipe` 1, `GetLastError` 1, `WaitForMultipleObjects` 1, `GetSystemTimePreciseAsFileTime` 1, `GetOverlappedResult` 1 | 6 |
-| Server: who the client is (`extend::handle_client`, `extend::arrive`, `Process::open`) | `GetNamedPipeClientProcessId` 1, `OpenProcess` 1, `GetProcessTimes` 1, `QueryFullProcessImageNameW` 1, `IsProcessInJob` 1, `GetTickCount64` 1 (the rate admission's clock) | 6 |
-| Server: the request (`Io::read` in `src/extend/serve.rs`, finished by `finish_io`) | `ResetEvent` 1, `ReadFile` 1, `GetLastError` 1 (the pending finish reads the error state before it waits), `WaitForMultipleObjects` 1, `GetOverlappedResult` 1 | 5 |
-| Server: the decision (`extend::client_gone`, `extend::evaluate`) | `PeekNamedPipe` 1, `WaitForSingleObject` 1 (the aliveness poll of `started_before`), `GetTickCount64` 1 (the grant's clock), `SetEvent` 1 (the wake) | 4 |
-| Server: the reply (`Io::write`, finished by `finish_io`) and the disconnect (`extend::serve`) | `ResetEvent` 1, `WriteFile` 1, `GetLastError` 1 (the pending finish, as in the request), `WaitForMultipleObjects` 1, `GetOverlappedResult` 1, `DisconnectNamedPipe` 1 | 6 |
-| **Server total per grant** | | **27** |
-| Client: connect and exchange (`extend::connect`, `extend::exchange` in `src/extend/client.rs`, finished by `finish_io`) | `CreateFileW` 1, `SetNamedPipeHandleState` 1, `WriteFile` 1, `ReadFile` 1, `ResetEvent` 2 (the exchange event is thread-local: created once per thread and reset before each phase, not created and closed per exchange), `GetLastError` 2 (the pending finish of each phase, before its wait), `WaitForMultipleObjects` 2 (one per overlapped finish), `GetOverlappedResult` 2, `CloseHandle` 1 (the pipe) | 13 |
+- Server, accept (`ServerRequest::accept` in `src/extend/serve.rs`, when
+  the overlapped connect completes pending): `ResetEvent` 1,
+  `ConnectNamedPipe` 1, `GetLastError` 1, `WaitForMultipleObjects` 1
+  (infinite, with the stop event), `GetSystemTimePreciseAsFileTime` 1 and
+  `GetOverlappedResult` 1: 6 named calls. The time taken is the instant the
+  serving thread learned of the connection.
+- Server, who the client is (`handle_client_ranked`, `arrive` in
+  `src/extend/serve/decide.rs`, `Process::open` in
+  `src/extend/state/process.rs`): `GetNamedPipeClientProcessId`,
+  `OpenProcess`, `GetProcessTimes`, `QueryFullProcessImageNameW`,
+  `IsProcessInJob` and the tick of the rate admission (`GetTickCount64`).
+  This is settled before a byte of the request is waited for.
+- Server, the request (`Io::read`, `ServerRequest::start_read` and
+  `finish`): `ResetEvent`, `ReadFile`, `GetLastError` when the read is
+  pending, the bounded wait, then `GetOverlappedResult`.
+- Server, the decision (`client_gone`, `evaluate`): `PeekNamedPipe` (the
+  client's end must still be open), a zero-timeout `WaitForSingleObject`
+  (the aliveness poll of `started_before`), the grant's tick and `SetEvent`
+  on the wake event.
+- Server, the reply (`Io::write`) and the disconnect: `ResetEvent`,
+  `WriteFile`, `GetLastError` when the write is pending, the bounded wait,
+  `GetOverlappedResult`, then `DisconnectNamedPipe`.
+- Client (`extend::client::connect` and `ask`, `lease_exchange::legacy_exchange`
+  for the request of the `extend` program or a nested guard's start):
+  `CreateFileW`, `SetNamedPipeHandleState`, one `CreateEventW` for the
+  exchange, then per phase (write, then read) `ResetEvent`, the I/O call,
+  `GetLastError` when it is pending, the bounded wait, a zero-timeout
+  `WaitForSingleObject` and `GetOverlappedResult`; the event and the pipe
+  are closed when the exchange ends.
 
-Standard operations, not in the tally: one wall-clock query through
-the standard clock (`SystemTime::now`) per grant, kept refusal or release
-on the server side, for the log line's time and, on a grant, the
-reply's deadline.
+A call that completes synchronously instead of pending skips its wait and
+its reap. A busy channel makes the client's connect retry (`WaitNamedPipeW`
+once per retry, inside its 5,000 ms bound in `CONNECT_MS`).
 
-Dependence on the holds already standing: the server total above is
-exact when no hold stands when the request arrives (the run's first
-grant). The client's process handle is not closed on that grant:
-`State::grant` moves the opened `Process` into the hold it creates,
-and the handle is closed only when the hold is later reaped, dropped
-or cleared at shutdown. `arrive` and `State::grant` each settle the deadline first
-(`State::ended` → `State::expire` → `State::release`), and with `H`
-holds standing each of those two passes pays the release's job
-process-list query (`QueryInformationJobObject` 1) and one aliveness
-poll per hold whose time has not run out and which the list still
-names (`WaitForSingleObject` with a zero timeout, up to `H`): a grant taken while holds stand therefore
-pays 2 more named calls plus up to `2H`
-polls on the server side, beyond the 27 above — unless the two
-settles share a tick. `State::release` keeps a stamp, the tick of
-its last completed reap, and a settle called with that same tick
-skips the job-list query and the aliveness polls and stands on that
-reap's answers (the deadline is still folded on every settle, as
-before): per grant or renewal whose `arrive` and grant settles
-share a tick, one `QueryInformationJobObject` and up to `H`
-aliveness polls are saved, so such a grant pays 1 more named call
-plus up to `H` polls beyond the 27 above. A renewal — a grant
-whose (process, token) already stands — pays one more besides: the
-newly opened client `Process` is not moved into a hold (the standing
-hold keeps its own handle), so it is dropped as `State::grant`
-returns, for one `CloseHandle`. (The supervisor's
-passes pay the same release once per pass, as counted under
-"Supervisor passes" above; a refusal decided before `State::grant`
-is reached pays only `arrive`'s pass.)
+Standard operations, not in the tally: one wall-clock query through the
+standard clock (`SystemTime::now`) per grant, refusal or release on the
+server side, for the log line's time and, on a grant, the reply's deadline.
 
-A call that completes synchronously instead of pending skips its wait,
-its error-state read and its reap: one `WaitForMultipleObjects`, one
-`GetLastError` and one `GetOverlappedResult` fewer on whichever side
-completed at once (`finish_io` returns the count the initiating call
-itself wrote into its caller's out-variable).
-A busy channel makes the client's connect retry (`WaitNamedPipeW` once
-per retry, inside its 5,000 ms bound in `CONNECT_MS`).
+Dependence on the holds already standing. The client's process handle is
+not closed on a grant: `State::grant` moves the opened `Process` into the
+hold it creates, and the handle is closed only when the hold is later
+reaped, dropped or cleared at shutdown. `arrive` and `State::grant` each
+settle the deadline first (`State::ended` → `State::expire` →
+`State::release`). With `H` holds standing, each reap pays the job's
+process-list query (`QueryInformationJobObject` 1) and one zero-timeout
+aliveness poll (`WaitForSingleObject`, up to `H`) per hold whose time has
+not run out and which the list still names; a hold the list no longer names
+is dropped on the in-place membership search alone, with no poll. With no
+holds a reap does nothing. `State::release` keeps a stamp, the tick of its
+last completed reap, and a settle called with that same tick skips the
+list query and the polls and stands on that reap's answers; the deadline is
+still folded on every settle. A renewal, a grant whose (process, token)
+already stands, does not move the newly opened client `Process` into a
+hold, so it is dropped as `State::grant` returns, for one `CloseHandle`.
+The supervisor's passes pay the same reap once per pass, as counted under
+"Supervisor passes" above; a refusal decided before `State::grant` is
+reached pays only `arrive`'s pass.
 
 One-time costs around the grant:
 
-- The first connection a serve thread takes starts the serve thread of
-  the next pipe instance (`extend::spawn_next`): `CreateEventW` 1 (its
-  gate), one thread creation, its hardening (`GetKernelObjectSecurity` 1,
-  `GetSecurityDescriptorDacl` 1, `SetKernelObjectSecurity` 1), `SetEvent` 1 (the gate), and in
-  the new thread `WaitForSingleObject` 1 and `CloseHandle` 1 (the gate
-  again), plus the new thread's own operation event (`CreateEventW` 1,
-  as in the extension start above) — 8 named calls and 1 thread, and
-  one String for the new thread's name, built as at the start. The fleet grows by one thread per
-  concurrent connection up to the pipe's instance count, 4 (`INSTANCES`
-  in `src/extend.rs`), and no further.
+- In the lazy form, the first connection a serve thread takes starts the
+  serve thread of the next pipe instance (`spawn_next`): one thread
+  creation, its hardening (`GetKernelObjectSecurity` 1,
+  `GetSecurityDescriptorDacl` 1, `SetKernelObjectSecurity` 1), the thread's
+  own operation event (`CreateEventW` 1) and one String for its name,
+  built as at the start. The thread waits at a channel gate, which makes no
+  native call. The fleet grows by one thread per concurrent connection up
+  to the pipe's instance count, 4 (`INSTANCES` in `src/extend.rs`), and no
+  further. The process-owning CLI has made all four before the payload.
 - The first line queued for the log starts that sink's thread
-  (`Sink::ensure_started` in `src/extend/log.rs`): one thread creation
-  and its hardening (3 named calls) and the gate the thread waits on
-  before it takes a line (`CreateEventW` 1 and `SetEvent` 1 in the
-  starter, `WaitForSingleObject` 1 and `CloseHandle` 1 in the thread)
-  per sink — two sinks with an audit file (standard error and the
-  file), one without.
-- The client's first exchange on its thread creates that thread's
-  exchange event (`extend::exchange_event` in `src/extend/client.rs`):
-  `CreateEventW` 1, closed when the thread ends. The client total of
-  13 above is a thread that has exchanged before; a one-shot asking
-  process (the `extend` program, a nested guard's start) makes its
-  only exchange on a fresh thread and pays this call on it, as the
-  contain total in §2.2 already counts for its route.
-- The grant's log line itself: the serve thread builds one line string
-  and queues that one build for every sink (shared storage; a second
-  sink queues a reference, not a copy). The writing is the sink
-  threads' work: the standard-error sink writes through the counted
-  line writer (`WriteFile` or `WriteConsoleW` 1 in steady state — the
-  sink thread resolved its handle and console verdict once, on its
-  first line, through one `GetStdHandle` and one `GetConsoleMode`,
-  because the cached verdict of `cli_process::enter` is a property of
-  the entering thread), and the file sink
-  makes one file write through `std::fs` per line. With no audit file a
+  (`Sink::ensure_started` in `src/extend/log.rs`): one thread creation, its
+  hardening (3 named calls) and a channel gate that makes no native call,
+  per sink: two sinks with an audit file (standard error and the file), one
+  without. In the process-owning CLI the sink threads are made before the
+  payload by `Log::prepare_workers`.
+- The grant's log line itself: the serve thread builds one line string and
+  queues that one build for every sink (shared storage; a second sink queues
+  a reference, not a copy). The writing is the sink threads' work: the
+  standard-error sink writes through the counted line writer (`WriteFile`
+  or `WriteConsoleW` 1 in steady state; the sink thread resolved its handle
+  and console verdict once, on its first line, through one `GetStdHandle`
+  and one `GetConsoleMode`, because the cached verdict of
+  `cli_process::enter` is a property of the entering thread), and the file
+  sink makes one file write through `std::fs` per line. With no audit file a
   grant stands only once its line has been written to standard error
   (`Log::record`, waited for at most 500 ms); with a file, the line is
   queued and not waited for.
@@ -520,16 +552,17 @@ gone) adds `SetEvent` 1, `CancelIoEx` 4 (one per pipe instance),
 final notices are sampled at) and `CloseHandle` 7 (the four instances,
 the stop event, the port and the wake event): 14 named calls in
 `shutdown` itself, and the joins of the threads it started. Accepts
-are charged by one attribution rule: each accept is charged to the
+are charged by one attribution rule (the counts of this paragraph are
+those of the lazy form, with one serve thread): each accept is charged to the
 connection it serves, and the final dangling accept of each serve
-thread — the one no client ever completes — is charged to shutdown.
+thread (the one no client ever completes) is charged to shutdown.
 On the never-asked run this census quantifies, that dangling accept
 is guaranteed to have been posted pending, so its issue is charged
 here: `ResetEvent` 1, `ConnectNamedPipe` 1, `GetLastError` 1 and
 `WaitForMultipleObjects` 1 (infinite), 4 named calls; and its
 completion during the joins is charged here too: `GetOverlappedResult`
 1 and the close of its own operation event (`CloseHandle` 1 per serve
-thread, one on such a run), 2 named calls — for 20 named calls in all
+thread, one on such a run), 2 named calls, for 20 named calls in all
 on such a run (14 + issue 4 + completion 2), 21 when that serve
 thread's own cancellation also fires. `shutdown` runs once: it is called
 explicitly at the end of the run and again by the extension's
@@ -540,856 +573,281 @@ second return at once, paying none of the above again.
 
 ## 3. The differential-proof inventory
 
-Places in this tree replace a whole-value computation with a streaming
-or segment form that must give the same answers. What the tree records
-about each is stated here as it stands in the tests and comments,
-together with the differential evidence executed during development and
-recorded in the development record outside the tree; where neither the
-tree nor that record has a comparison count, none is claimed. An
-executed count's provenance is stated the same way for each item below:
-the harness was executed during development; the harness itself is not
-preserved as an in-tree test; durable in-tree differential tests are the
-test suite's deliverable.
+Several places in this tree replace a whole-value computation with a
+streaming or segment form that must give the same answers. This section
+states, for each, the form as it now stands, the property that makes it
+equal to its reference, and the evidence the tree holds. Where the tree has
+no test that compares a form directly with its reference, the entry says so.
 
-**The streaming verdict scanner against the parsed verdict** —
-`hook::scan_verdict` against the whole-string form. The reference is
-kept in the tree: `parse_json` builds the value tree and
-`hook::valid_envelope` checks it with `envelope_for`, and the test
-helper `dom_verdict` (`src/hook.rs`, tests) computes the parsed verdict
-for comparison. Evidence: in-tree unit tests.
+**Reference forms.** The whole-string forms are kept in the tree.
+`parse_json` (`src/hook/json.rs`) builds the value tree. `valid_envelope`
+and `envelope_for` (`src/hook/envelope.rs`) check a whole command string.
+The test helper `dom_verdict` in the tests of `src/plugins.rs` computes the
+parsed verdict for comparison. `tests/tests/scanner_reference.py` is a
+second, independent implementation of the parsed form, written from the
+documented envelope semantics and importing no guard logic.
 
-- `streaming_verdict_matches_the_parsed_verdict` asserts scan equals
-  parsed verdict for every payload in its list — envelope spellings in
-  `command` and in `cmd`, repeated keys with the last value winning in
-  both positions, non-string values, nested unwatched values, malformed
-  numbers, bad and good surrogate escapes, and escaped key spellings —
-  each under four executable spellings (the full command's two names,
-  the gate, and the empty path) and both cursor settings, and asserts
-  that two invalid-UTF-8 inputs are denied.
-- `streaming_verdict_keeps_the_payload_cap` covers the 16 MiB cap: a
-  valid payload padded with spaces past the cap is allowed as its first
-  16 MiB decide, an unterminated payload past the cap is denied, and a
-  watched string standing after a 100,000-byte unwatched string decides
-  as the parsed verdict decides.
-- `streaming_verdict_timeout_tokens_short_and_long` holds 12 listed
-  timeout tokens (among them `86400`, `86401`, `.5`, `5.`, `1e3`, and
-  tokens of 100 to 400 digits settled from counters) to the same answer
-  from the scan and from the parsed verdict.
+**Evidence held in the tree.**
 
-Executed differential, beyond the in-tree tests above: about 1.3 million
-comparisons (mutated, generated and targeted cases, including half-ULP
-and subnormal timeout edges, depth, cap and window-crossing cases)
-against the old parsed-verdict form, with zero divergences. The harness
-was executed during development; the harness itself is not preserved as
-an in-tree test; durable in-tree differential tests are the test suite's
-deliverable.
+- `streaming_verdict_matches_the_parsed_verdict` (`src/plugins.rs`) asserts
+  that the scan equals the parsed verdict for every payload in its list:
+  envelope spellings in `command` and in `cmd`, repeated keys with the last
+  value winning in both positions, non-string values, nested unwatched
+  values, malformed numbers, bad and good surrogate escapes and escaped key
+  spellings, each under four executable spellings (the full command's two
+  names, the gate, and the empty path) and both cursor settings. It also
+  asserts that two invalid-UTF-8 inputs are denied.
+- `streaming_verdict_keeps_the_payload_cap` covers the 16 MiB cap: a valid
+  payload padded with spaces past the cap is allowed as its first 16 MiB
+  decide, an unterminated payload past the cap is denied, and a watched
+  string standing after a 100,000-byte unwatched string decides as the
+  parsed verdict decides.
+- `streaming_verdict_with_multibyte_paths_and_window_edges` holds to the
+  parsed verdict multibyte scalars straddling the 16 KiB fill edges,
+  escapes at the edges and long plain runs (16,380, 40,000 and 16,383 bytes
+  in its filler), in watched strings and in keys, and denies six listed
+  invalid byte sequences.
+- `streaming_verdict_timeout_tokens_short_and_long` holds 12 listed timeout
+  tokens (among them `86400`, `86401`, `.5`, `5.`, `1e3`, and tokens of 100
+  to 400 digits settled from counters) to the same answer from the scan and
+  from the parsed verdict.
+- `tests/tests/test_scanner_differential.py` drives the built programs (the
+  full and gate roles, the `pretooluse` and `cursor` vendors) over a seeded,
+  deterministic corpus generated against the staged install layout, and
+  compares every verdict with the independent reference. The corpus covers
+  segment walks, prefix forms, wrapper shapes, window edges, timeout tokens
+  at both rounding bounds, mutations and fuzz. Two negative controls must be
+  caught by the comparison: a deliberately misaligned reference and a stub
+  guard side that always allows. The family is skipped, and reported as
+  skipped, where the built programs are absent. `F7PayloadCapTests` in
+  `tests/tests/test_coverage_families.py` holds the 16 MiB cap shapes.
+- `antigravity_decision_rewrites_allows_and_denies` (`src/plugins.rs`)
+  asserts the Antigravity decision for its listed payloads: a plain command
+  is rewritten and the original is recoverable from the rewrite's Base64
+  exactly; the wrapped form fed back passes unchanged; other tools are
+  allowed untouched; listed malformed and ambiguous payloads (repeated keys,
+  keys that match only in another letter case) are denied; and the length
+  boundary is the one computed from `MAX_REWRITTEN_LINE`. The 42 checks
+  A1 to A42 of `tests/plugins_antigravity.rs` run the built programs end to
+  end.
+- The automatic-mode checks of `tests/auto.rs` (U18, that the PowerShell
+  hook rewrites and the rewrite runs under each program name; U21, that the
+  deadline role's rewrite names its own automatic copy) exercise the
+  PowerShell hook on the built programs.
+- `base64_round_trip_and_strictness` (`src/base64.rs`) and
+  `base64_encoder_round_trips_through_the_decoder` (`src/plugins.rs`) hold
+  the Base64 forms.
+- The reap's order and its same-tick stamp are held by
+  `a_settle_at_the_tick_of_the_last_reap_skips_it_and_the_next_tick_reaps_in_full`
+  and `a_release_at_the_reaps_own_tick_polls_nobody_and_a_later_tick_polls_again`
+  (`src/extend/tests.rs`). The string renderer of a command line is held by
+  `direct_wide_renderer_matches_prior_utf8_then_wide_for_quotes_unicode_and_spill`
+  (`src/engine/tests.rs`).
 
-**The bulk-run scanner change** — inside `Scanner::string`, a sink that
-discards its characters (`Skip`, and a `KeyProbe` with no names) may
-consume a maximal plain run of a string whole when the run is valid
-UTF-8 as it stands; a run the whole-run validation refuses — an invalid
-byte in it, or a scalar split by the window edge — falls back to the
-per-byte path without consuming anything. The collecting sink of the
-Antigravity scan (`Capture`, which holds the one `CommandLine` a
-rewrite needs) takes the same validated run as one slice of text: a
-valid run starts and ends at a scalar boundary, so the collected text
-is byte-for-byte the text the per-character delivery produced.
-Evidence: in-tree, and
-indirect. There is no test function of its own — that is a stated
-gap, not an omission — and the in-tree coverage is indirect. It is
-covered by
-`streaming_verdict_with_multibyte_paths_and_window_edges`, whose stated
-subject includes unwatched strings bulk-consuming plain runs per window
-fill: multibyte scalars straddling the 16 KiB fill edges, escapes at the
-edges, and long plain runs (16,380, 40,000 and 16,383 bytes in its
-filler) are all held to the parsed verdict, in watched strings and in
-keys as well, and six listed invalid byte sequences are denied.
+**Not compared directly.** The tree holds no test that compares the
+Antigravity streaming decision with a parsed reference decision, none that
+compares the PowerShell span walk with a whole-payload parse of the same
+input, and none that names the bulk, dead-sink and run forms below as its
+own subject; those forms are covered through the verdict comparisons above.
+These are stated gaps, not claims of coverage.
 
-Executed differential: 72,514 comparisons (seeds, mutations, generated
-structures, escape-heavy strings, window-boundary and chunked reads, cap
-behaviour, and full Antigravity decisions) against the pre-change
-scanner, with zero divergences. The harness was executed during
-development; the harness itself is not preserved as an in-tree test;
-durable in-tree differential tests are the test suite's deliverable.
+The forms, as they now stand:
 
-**The dead-sink bulk path** — a sink that can no longer change its
-answer (`EnvelopeCheck` once dead, `KeyProbe` once every named slot is
-dead, `WatchKey` once every slot is dead under both spellings,
-`MatchSink` once not alive) reports `takes_bulk` on that state, so the
-rest of its string is validated whole like a discarding sink's instead
-of being decoded character by character into an answer that cannot
-change. Each such sink's readers read only its live state (`matched`,
-`exact`, `case_insensitive`, `finish` all consult the flags the bulk
-path leaves untouched), and `push_char` on a dead sink changes nothing a
-reader can see. Executed differential: 240,000 comparisons (generated
-and mutated verdict payloads under both vendors, both roles and seven
-chunk sizes, Antigravity scans and decisions, and PowerShell facts)
-against the pre-change scanner, with zero divergences; 71,246 of the
-verdict payloads were also held against the parsed verdict, with zero
-mismatches in both forms; and a negative control (the envelope check
-claiming the bulk path while still live) produced 11,925 parsed-verdict
-mismatches, so the harness was not vacuous. The harness was executed
-during development; the harness itself is not preserved as an in-tree
-test; durable in-tree differential tests are the test suite's
-deliverable.
+**The bulk run of a discarding sink.** In `Scanner::string`
+(`src/hook/scanner.rs`), a sink that discards its characters (`Skip`, and
+`KeyProbe` with no names) consumes the maximal plain run of the current
+window whole when the run is valid 8-bit Unicode Transformation Format (UTF-8) as it stands. A run that the
+whole-run validation refuses, because of an invalid byte or a scalar split
+by the window edge, falls back to the per-byte path without consuming
+anything, so invalid input is rejected exactly where the per-byte path
+rejects it. The collecting sink of the Antigravity scan (`Capture`, which
+holds the one `CommandLine` a rewrite needs) takes the same validated run as
+one slice: a valid run starts and ends at a scalar boundary, so the
+collected text is the text that per-character delivery produces.
 
-**The payload run form** — inside `Scanner::string`, a sink at the
-payload stage of a live envelope check (`EnvelopeCheck` with `stage ==
-Payload`, no payload whitespace seen, and not dead) takes a plain run of
-the current window for run processing when the run validates as UTF-8 as
-it stands, on the same terms as the bulk and capture forms above; a run
-that validation refuses falls back to the per-byte path without
-consuming anything, so an invalid byte is rejected there exactly as
-before. `PayloadCheck`'s run form processes only the run's
-whitespace-free prefix — split at the first decoded whitespace character
-by `char::is_whitespace`, the full Unicode set — in quartets taken
-straight from the run's bytes, carrying its group, grouped, padding,
-body and total state across window edges; `total` counts the prefix's
-delivered characters only, whitespace is never delivered to it, and
-every other prefix character goes through `push_char` itself, so
-non-alphabet intrusions, padding placement and the after-padding rule
-are that form's by construction. At the first whitespace character the
-run form stops unconsumed, and the rest of the string goes through the
-per-character path unchanged. The split is found inside the processing
-loop itself, not in a pre-pass over the run: a quartet step holds no
-whitespace byte, so it can never cross the split, and every other
-character is tested with `char::is_whitespace` at its own position
-before it is delivered — the prefix delivered, the state carried and the
-length reported are the pre-pass form's, with the pre-pass's full decode
-of the run removed. Executed differential for this fused form:
-13,670,768 comparisons (every Unicode scalar embedded in quartets and
-standing alone, generated and mutated payload runs under eight chunk
-sizes, long runs crossing window edges with padding and whitespace
-inserted, and invalid-UTF-8 runs) against both the pre-pass form and the
-pure per-character form, with zero divergences in both; and a negative
-control — the fused form testing only the space character in place of
-`char::is_whitespace` — diverged 100,241 times over the same corpus, so
-the harness was not vacuous. The harness was executed during
-development; the harness itself is not preserved as an in-tree test. The
-run is validated once, in the scanner: the validated text is handed to
-`PayloadCheck` as text, as the collecting form's validated text is
-handed to its sink, and `PayloadCheck`'s run form repeats no validation
-of its own — a second whole-run validation of every payload run stood in
-it before, recovering the text the scanner's validation had already
-produced and discarded. Executed differential for this single-validation
-form: 22,979,548 comparisons (every Unicode scalar standing alone and
-embedded in quartets and padding contexts, generated and mutated payload
-runs chunked at character boundaries, long runs crossing window edges
-under six chunk sizes, and invalid-UTF-8 runs, which both forms refuse
-without consuming or changing state) against both the double-validation
-form and the pure per-character form, with zero divergences; and a
-negative control — a run form that delivers whitespace to the checker
-instead of stopping before it — diverged 94,226 times in 100,000
-comparisons, so the harness was not vacuous. The harness was executed
-during development; the harness itself is not preserved as an in-tree
-test. Executed differential: 1,050,000 comparisons (generated and
-mutated payload-bearing inputs under both verdict vendors and nine chunk
-sizes, with window-edge variation, padding at edges and split across
-edges, every Unicode whitespace class at prefix-end and inside tails,
-whitespace-then-non-whitespace tails, multi-byte non-whitespace
-intrusions in the prefix, and invalid-UTF-8 runs on the fallback path)
-against the pre-change per-character form, with zero divergences and an
-identical result hash; 346,653 of the inputs were also held against the
-parsed verdict (`parse_json` + `valid_envelope`), with zero mismatches
-in both forms; and a negative control — the run form splitting its
-prefix at the first space byte alone, so multi-byte whitespace inside a
-plain run is counted as payload — diverged 10,422 times over the same
-corpus, so the harness was not vacuous. The harness was executed during
-development; the harness itself is not preserved as an in-tree test;
-durable in-tree differential tests are the test suite's deliverable.
+**The dead-sink bulk path.** A sink that can no longer change its answer
+(`EnvelopeCheck` once dead, `KeyProbe` once every named slot is dead,
+`WatchKey` once every slot is dead under both spellings, `MatchSink` once not
+alive) reports `takes_bulk` in that state, so the rest of its string is
+validated whole instead of being decoded into an answer that cannot change.
+Each such sink's readers consult only its live state, and `push_char` on a
+dead sink changes nothing a reader can see.
 
-**The Antigravity streaming decision** — `hook::antigravity_scan`
-streams the payload and `hook::antigravity_decision` decides from the
-scan alone; the payload is never materialised and the only string held
-is the one `CommandLine` a rewrite needs. Evidence: in-tree unit and
-integration tests of behaviour, not a scan-against-parsed differential
-in the tree; the executed scan-against-parsed differential is stated
-below with its provenance. The unit test
-`antigravity_decision_rewrites_allows_and_denies` feeds its listed
-payloads through the scan (the test helper runs `antigravity_scan` with
-the payload's own length as its budget) and asserts the decision for
-each: a plain command is rewritten and the original is recoverable from
-the rewrite's Base64 exactly; the wrapped form fed back passes
-unchanged; other tools are allowed untouched; the listed malformed and
-ambiguous payloads (repeated keys, keys that match only in another
-letter case) are denied; and the length boundary is the one computed
-from `MAX_REWRITTEN_LINE` in the source. The integration checks of
-`tests/antigravity.rs` (the A series of `tests/PARITY.md`, 42
-Antigravity checks in its table) run the built programs end to end. No
-test in the tree compares the streaming decision against a parsed
-reference decision — that is a stated gap, not an omission. Executed
-differential, outside the tree: two independent complete runs against
-the pre-change form, of 442,884 comparisons and of 40,149,018
-comparisons (282,492 verdict cases and 39,866,526 envelope cases in the
-second run), with zero divergences in both. The harnesses were executed
-during development; the harnesses themselves are not preserved as
-in-tree tests; durable in-tree differential tests are the test suite's
-deliverable.
+**The envelope run forms.** A live `EnvelopeCheck` takes a validated plain
+run for run processing at three stages, on the same terms as the bulk run:
+the payload stage (`PayloadCheck::push_payload_run`), the timeout stage
+(`EnvelopeCheck::push_timeout_run`) and the two whitespace stages
+(`push_whitespace_run`). Each consumes only the prefix that its stage
+treats uniformly and leaves the first character that is not part of it, and
+every byte after it, to the per-character path. The payload form processes
+the whitespace-free prefix in quartets taken from the run's bytes, split at
+the first decoded whitespace character by `char::is_whitespace` (the full
+Unicode set, never a space-byte test), and carries its group, padding and
+total state across window edges. The timeout form feeds the ASCII
+digit-and-point prefix through the same `TimeoutCheck::push_char` that the
+per-character path feeds. The whitespace form reports the maximal
+decoded-whitespace prefix, testing each character with `char::is_whitespace`
+at its own position. Each run is validated once, in the scanner, and the
+validated text is handed to the check, which repeats no validation. Each
+form stops at the step that settles the check, and the unconsumed rest goes
+through the bulk path.
 
-**The PowerShell span parse** — `hook::powershell_payload_facts` walks
-the payload with the streaming scanner and records two facts: the byte
-span of the last `tool_input` value, and whether the last
-`permission_mode` value is `bypassPermissions`. Only that span is then
-parsed into a value tree (`parse_json` on `input.get(span)`), because
-the rewrite refills its command slot. The function's comment states the
-equivalence it is built to: every other value is skipped by shape, a
-repeated watched key replaces the earlier one as the last value won in
-the whole-payload tree, and the rejections are the ones the
-whole-payload parse gave. Evidence in the tree is end-to-end behaviour,
-not a unit differential: the automatic-mode checks of `tests/auto.rs`
-(U09, that the PowerShell hook rewrites and the rewrite runs; U18, the
-same under both program names; U21, that the gate rewrites to the
-deadline wrapper beside it) exercise the built programs, and no test in
-`src/hook.rs` compares the span walk against a whole-payload parse of
-the same input — that is a stated gap, not an omission. Executed
-differential, outside the tree: 203,424 comparisons against the
-pre-change form, with zero divergences, and a negative control (a
-deliberately broken probe name) producing 1,503 divergences, so the
-harness was not vacuous. The harness was executed during development;
-the harness itself is not preserved as an in-tree test; durable in-tree
-differential tests are the test suite's deliverable.
+**Settling from the sub-checkers.** `TimeoutCheck::settled_false` and
+`PayloadCheck::settled_false` name the states that are final under every
+continuation: for the timeout, a bad character, a whole part past the cap by
+a whole unit, the 86400 boundary with its fraction already past the rounding
+bound, and a zero whole part whose fraction is already below the smallest
+subnormal's half; for the payload, a non-alphabet byte, a byte after
+padding, a third `=`, a decoded byte the UTF-8 decoder refused, and a
+decoded NUL (null) character. The envelope check sets its dead flag from these predicates at
+every feed site, so the rest of such a string is validated whole instead of
+fed through the sub-checker to the end of a string that may run to the input
+cap. `envelope_remainder`, the whole-string tail that the segment forms
+share, returns false at the feed on which `settled_false` first stands.
 
-**The streaming PowerShell capture** — `powershell_auto` streams with a
-capturing reader. Executed differential: 46,933 comparisons, with zero
-divergences, and a negative control producing 6 divergences in 289
-comparisons, so the harness was not vacuous. The harness was executed
-during development; the harness itself is not preserved as an in-tree
-test; durable in-tree differential tests are the test suite's
-deliverable.
+**The timeout check's bulk step.** `TimeoutCheck::push_run` takes the rest
+of a run in three states of a live, unsettled check past its kept prefix:
+in the fraction phase with both rounding comparisons already decided, the
+maximal ASCII digit run; in the whole phase with no significant digit yet,
+the maximal zero run; and in the fraction phase at or past place 341, the
+maximal zero run. Each step adds the run's length to the byte count and to
+the phase's one digit count and changes nothing else.
 
-**The `Scanner::arm_capture` seeding** — `Scanner::arm_capture` seeds
-the PowerShell capture from the window, deleting the whole-payload side
-copy. Executed differential: 96,807 comparisons, with zero divergences,
-and a negative control producing 1,004 divergences in 2,571 comparisons
-on the deliberately broken variant. The harness was executed during
-development; the harness itself is not preserved as an in-tree test;
-durable in-tree differential tests are the test suite's deliverable.
+**The structural whitespace skip and the number runs.** `Scanner::ws`
+consumes each window's maximal prefix of the grammar's four whitespace bytes
+(space, tab, line feed, carriage return) and refills only when a whole
+window was whitespace. `Scanner::number` consumes the maximal digit prefix
+of the window in the three shapes where a digit is a self-loop (`Whole`,
+`Fraction`, `ExponentDigits`), and the maximal token-byte prefix once the
+shape is `Dead`; every other byte takes the per-byte transition. In each
+case the offset left behind, the fills, the budget spent and the end-of-input
+and failure states are those of the per-byte walk. The whole-string parser
+(`Parser::ws` and the number token in `src/hook/json.rs`) consumes the same
+runs with a slice scan for the first byte outside the run's set.
 
-**The envelope segment walks** — the rewriting vendors' envelope paths
-are matched as segment walks (`PathSet` carrying the borrowed envelope
-paths, with a segment-prefix `envelope_for`). Executed differential:
-1,665,284 comparisons, with zero divergences, and two negative controls
-producing 864 and 28,936 divergences. The harness was executed during
-development; the harness itself is not preserved as an in-tree test;
-durable in-tree differential tests are the test suite's deliverable.
+**The escape delivery.** A `\u` escape's decoded character is delivered
+itself when the UTF-8 decoder stands at a scalar boundary, and the string is
+rejected at once when the decoder stands mid-scalar. This equals encoding
+the character and feeding its bytes through the decoder: at a boundary that
+produces exactly the character and leaves the decoder at a boundary, and
+mid-scalar the first byte of an encoding is never the continuation byte the
+decoder waits for, so the first feed already fails.
 
-**The base64 validator** — `command_text_is_valid` in `base64.rs`, an
-independent byte-at-a-time UTF-8 state machine that materialises no
-decoded text, in place of the decode check for the already-enveloped
-checks. Equivalence assertions were added inside the existing base64
-test. Executed differential: 81,411 inputs, with zero divergences
-against both the live decode check and a frozen pre-edit reference, and
-four negative controls (dropping the NUL, whitespace, UTF-8 or shape
-checks) all diverging. The harness was executed during development; the
-harness itself is not preserved as an in-tree test; durable in-tree
-differential tests are the test suite's deliverable.
+**The Base64 forms.** `base64_decode` and `command_text_is_valid`
+(`src/base64.rs`) take whole quartets with `as_chunks::<4>()`, shifting the
+four values into one group and emitting its three bytes at once; the partial
+group that a length in whole quartets allows is accumulated exactly as a
+per-byte walk accumulates it. The encoders emit a full group's four
+characters without testing the position per character. Trailing `=` padding
+is counted only up to 3, because the only facts read from it are 0, 1, 2 and
+more than 2. `command_text_is_valid` returns false at the quartet that sets
+a refused UTF-8 byte or a NUL, since both flags are sticky and either
+settles the answer.
 
-**The wrapper segment form** — wrapper comparisons in borrowed segment
-form (`WrapperSpec` in segment form, with `first_wrapper` the only built
-string). Executed differential: 1,159,174 comparisons, with zero
-divergences, and a negative control producing 42 divergences. The
-harness was executed during development; the harness itself is not
-preserved as an in-tree test; durable in-tree differential tests are the
-test suite's deliverable.
+**The fused command acceptance.** `nonempty_without_nul` settles both halves
+of a command's acceptance, a non-whitespace character and no NUL, in one
+pass: it returns at the first non-whitespace character after making the one
+remaining test as a byte scan for NUL. A NUL is the single byte 0x00 and no
+multi-byte character contains such a byte. The separator test of
+`engine::which` is fused the same way: one byte pass for `/` or `\`, both
+ASCII.
 
-**The fused command acceptance** — the nonempty-and-no-NUL test of a
-command text (`nonempty_without_nul` in `base64.rs`) settles both halves
-in one character pass — a non-whitespace character seen (the trim strips
-exactly the `char::is_whitespace` characters) and no NUL — where
-`decode_command`'s fused form was the only site and `auto_slice` and the
-two Antigravity command tests still spelled it as two walks
-(`trim().is_empty()` beside `contains('\0')`). All four sites now call
-the one helper. The separator test of `engine::which` is fused the same
-way: one byte pass for `/` or `\`, which are ASCII and never occur
-inside a multi-byte character. Executed differential: 6,448,264
-comparisons (every Unicode scalar alone, flanked by a solid character
-and by whitespace, and doubled; 2,000,000 generated strings over an
-alphabet holding every whitespace scalar, NUL, both separators and
-multi-byte solids; and long whitespace, NUL and separator runs) against
-both pre-change two-scan forms, with zero divergences; and a negative
-control — the fused acceptance testing only the ASCII whitespace
-characters in place of `char::is_whitespace` — diverged 150,248 times
-over the same corpus, so the harness was not vacuous. The harness was
-executed during development; the harness itself is not preserved as an
-in-tree test; durable in-tree differential tests are the test suite's
-deliverable.
+**The segment forms.** The rewriting vendors' envelope paths are matched as
+segment walks over borrowed text (`PathSet` carrying the envelope paths, with
+a segment-prefix `envelope_for`), and wrapper comparisons are made on
+borrowed segments (`WrapperSpec`, with `first_wrapper` the only built
+string).
 
-**The reap's test order** — `State::release` tests a hold's membership
-in the job's process list (the in-place binary search over the list the
-reap's one query already fetched) before its aliveness poll, where the
-poll came first: a hold the list no longer names is dropped on the
-search alone and pays no `WaitForSingleObject`. The retained set is
-unchanged — the tests are a conjunction of queries the tree already
-short-circuits (the poll is skipped for a hold whose time has run out,
-and in `started_before`) — so their order decides only which calls are
-made. The list-unreadable fallback keeps its order (poll, then the
-per-hold job query). Executed differential: 32,288 comparisons
-(exhaustive three-hold states over expiry, aliveness, listing and job
-membership, in both list modes and with no list, plus 20,000 generated
-tables of up to 40 holds) against the pre-change order, with identical
-retained sets in all of them, 209,770 polls before and 152,928 after;
-and a negative control — the membership test alone, with the poll
-dropped — diverged 18,614 times, so the harness was not vacuous. The
-harness was executed during development; the harness itself is not
-preserved as an in-tree test; durable in-tree differential tests are the
-test suite's deliverable.
+**The Antigravity and PowerShell streams.** `antigravity_scan`
+(`src/plugins/antigravity.rs`) streams the payload and `antigravity_decision`
+decides from the scan alone; the
+payload is never materialised and the only string held is the one
+`CommandLine` a rewrite needs. `powershell_payload_facts`
+(`src/plugins/powershell_auto.rs`) walks the payload with the streaming
+scanner through a capturing reader and records two facts: the bytes of the
+last `tool_input` value, and whether the last `permission_mode` is
+`bypassPermissions`. Only that value is then parsed into a tree, because the
+rewrite refills its command slot. `arm_capture` seeds the capture from the
+unread part of the scanner's window, which is exactly the span's
+already-fetched prefix, so no whole-payload side copy is kept. Every other
+value is skipped by shape, and a repeated or differently spelled watched key
+is rejected so that the host and the hook cannot select different values.
 
-**The capped padding count** — `base64_decode` and
-`command_text_is_valid` count a value's trailing `=` padding only up to
-3, where the count ran over the whole run: the only facts read from it
-are 0, 1, 2 and more-than-2 (the refusal, and the body slice and tail
-handling on a count of at most 2), so a capped count decides every input
-exactly as the full count did, and a trailing run of any length is
-refused after three steps instead of after a walk of the whole run.
-Executed differential: 187,277 comparisons (exhaustive strings up to
-length 8 over an alphabet holding `=`, an alphabet byte and an invalid
-byte; valid encodings of generated byte strings and their mutations;
-generated soup over the full alphabet; and trailing `=` runs of up to
-20,000 under nine heads) against both pre-change forms, with zero
-divergences; and a negative control — the count capped at 1 — diverged
-10,107 times, so the harness was not vacuous. The harness was executed
-during development; the harness itself is not preserved as an in-tree
-test; durable in-tree differential tests are the test suite's
-deliverable.
+**The reap's test order.** `State::release` (`src/extend/state.rs`) tests a
+hold's membership in the job's process list, by an in-place binary search
+over the list that the reap's one query fetched, before its zero-timeout
+aliveness poll. A hold that the list no longer names is dropped on the
+search alone, with no `WaitForSingleObject`. The retained set is unchanged,
+because the tests are a conjunction of queries that are already
+short-circuited (the poll is skipped for a hold whose time has run out, and
+in `started_before`), so their order decides only which calls are made. When
+the list is unreadable, the order is the poll first, then the per-hold job
+query.
 
-**The envelope check settling from its sub-checkers** — the dead-sink
-bulk path above settled the stages the envelope check walks itself, but
-its two sub-checkers could be settled false with the check itself still
-live: a timeout token carrying a character that is neither a digit nor
-its one point (the sticky `bad` its `finish` refuses on), and a payload
-carrying a non-alphabet byte after padding, a third `=`, a decoded byte
-the UTF-8 decoder refused, or a decoded NUL (the sticky states
-`PayloadCheck::finish` refuses on, and a padding count that only grows).
-The check now sets its own dead flag from `settled_false` at every feed
-site — the timeout and payload arms and the payload run form — so the
-rest of such a string is validated whole like a settled stage's, instead
-of being fed through the sub-checker to the string's end (a payload may
-run to the input cap). The sub-checkers' later state is read by no one
-once the check is dead: `finish` is dead-gated, and the run and bulk
-predicates read the flag. Executed differential: the extracted scanner
-and envelope sections, old form against new form driven through the
-scanner's own string dispatch, 200,090 comparisons (100,045 cases under
-both roles: directed envelopes — settling bytes at every stage,
-window-boundary placements of the settling byte, scanner hazards after
-the settling point, payloads past 100,000 characters — and generated
-envelope-shaped and raw-byte fuzz), with zero divergences in scan
-outcome and verdict; and a negative control — settling at the first `=`
-— diverged 8 times, so the harness was not vacuous. The harness was
-executed during development; the harness itself is not preserved as an
-in-tree test.
-
-**The command validator returning at the settling quartet** —
-`command_text_is_valid` fed every decoded byte of a value to its check
-to the end of the body, where the sibling acceptance in the same file
-(`nonempty_without_nul`) returns at the NUL that settles it and the
-alphabet test in the same loop already returned at once. A decoded byte
-the UTF-8 decoder refused, or a NUL byte, settles the answer false for
-the whole value: both flags are set once and never cleared, the result
-is their negation among its conjuncts, and the check has no other
-effect. The walk now returns false at the quartet that sets either.
-Executed differential: 422,052 comparisons (exhaustive short forms over
-an alphabet holding alphabet bytes, `=`, an invalid byte and a
-non-alphabet byte; encodings of byte strings with the settling bytes at
-every offset up to 200 and long tails behind them; encodings of random
-bytes; a 1,000,000-byte value settled at its first quartet), with zero
-divergences; and a negative control — also settling on the positive
-`solid` flag — diverged 195 times, so the harness was not vacuous. The
-harness was executed during development; the harness itself is not
-preserved as an in-tree test.
-
-**The timeout check settling from its counter states** —
-`TimeoutCheck::settled_false` read only its sticky `bad` flag, where the
-check's other states settle the answer false by the arithmetic of its
-own `finish`: a whole part past the cap by a whole unit (six significant
-digits, or a five-digit value above 86400) under every continuation, the
-86400 boundary with its fraction already past the rounding bound
-(`fraction_mid` 1, a final state), and a zero whole part whose fraction
-is already below the smallest subnormal's half (`fraction_sub` -1,
-likewise final). The check now reports those states settled too, so the
-rest of such a token takes the bulk path like a bad token's, instead of
-being fed digit by digit to the string's end (a timeout token may run to
-the input cap). Executed differential: 106,014 settled states reached by
-directed and generated tokens were each continued exhaustively (to depth
-4 over digits, point, a bad character and the deciding space) and at
-random (to length 40), 103,999,734 continuations in all, against the
-pre-change form, with zero continuations in which the pre-change form
-could still succeed; and a negative control — settling also at a whole
-value of exactly 86400 — was caught succeeding, so the harness was not
-vacuous. The harness was executed during development; the harness itself
-is not preserved as an in-tree test.
-
-**The envelope tail's one-pass token and capped padding** —
-`envelope_remainder`, the whole-string envelope tail the segment forms
-share, settled its timeout token with digit walks over both token parts
-followed by a full `f64` parse of the token, and counted the payload's
-trailing `=` padding with `trim_end_matches`, a walk of the whole
-trailing run the capped counts of `base64_decode` and
-`command_text_is_valid` had already refused to make. The tail now feeds
-the token once through `TimeoutCheck` — the streaming checker's counter
-form, whose `finish` states the whole-string token rules and parses only
-a short token's kept prefix — and counts the padding capped at 3, as the
-base64 forms do. Executed differential: 320,421 token comparisons
-(exhaustive short tokens over digit, point, exponent, sign,
-bad-character and multi-byte alphabets; directed 86400-boundary and
-subnormal-boundary constructions; 300,000 generated long tokens) between
-the pre-change digit-and-parse logic and `TimeoutCheck::finish`, with
-zero divergences, and a negative control (a form that also accepts a
-trailing point) diverging; and 79,524 padding comparisons (exhaustive
-strings to length 9 over an alphabet holding `=`, trailing `=` runs to
-20,000) between the `trim_end_matches` count and the capped count, with
-zero divergences, and a negative control (a count capped at 1) diverging
-1,094 times. The harnesses were executed during development; the
-harnesses themselves are not preserved as in-tree tests.
-
-**The environment key test in one pass** — `already_upper_ascii`, the
-test that decides whether an environment entry's name needs an owned
-upper-case sort key, ran `is_ascii` over the name and then a second scan
-for a lower-case byte. The fused form refuses on the first byte that is
-at or past 0x80 or is ASCII lower-case, one pass deciding both halves by
-De Morgan's law on the per-byte tests. Executed differential: 1,412,064
-comparisons (every Unicode scalar standing alone, and generated names
-over ASCII, multi-byte and mixed alphabets) against the pre-change
-two-scan form, with zero divergences; and a negative control — the fused
-form without its 0x80 half — diverged 1,111,936 times, so the harness
-was not vacuous. The harness was executed during development; the
-harness itself is not preserved as an in-tree test.
-
-**The timeout run form** — inside `Scanner::string`, a sink at the
-timeout stage of a live envelope check (`EnvelopeCheck` with `stage ==
-Timeout` and not dead) takes a plain run of the current window for run
-processing when the run validates as UTF-8 as it stands, on the same
-terms as the payload run form above; a run that validation refuses falls
-back to the per-byte path without consuming anything, so an invalid byte
-is rejected there exactly as before. `EnvelopeCheck`'s run form feeds
-only the run's ASCII digit-and-point prefix through the same
-`TimeoutCheck::push_char` the per-character path feeds: digits and the
-point are ASCII, so each byte of the prefix is the character it names
-and a multi-byte character's lead byte (at or past 0x80) ends the prefix
-on that character's boundary, leaving the character itself to the
-per-character path. After each feed the run form tests `settled_false`,
-and on the feed that settles the check it sets the check's dead flag and
-stops, exactly as the per-character feed does, so the bulk path takes
-the rest of the string; the terminating space and every other character
-are never consumed by the run. Only the delivery overhead changes: every
-consumed character is delivered through the identical `push_char`, in
-order. Executed differential: the extracted scanner and envelope
-sections, old form against new form driven through the scanner's own
-string dispatch, 1,062,038 comparisons (generated and mutated verdict
-payloads under both roles and seven chunk sizes, timeout tokens crossing
-the 16 KiB window edges, tokens settled mid-run at each settled state —
-six significant digits, a whole part past the cap, the 86400 fraction
-bound and the subnormal fraction bound — spaces and bad characters at
-run boundaries, multi-byte characters at prefix ends, the Unicode
-whitespace set inside and around the token, and invalid-UTF-8 runs on
-the fallback path), with zero divergences in scan outcome, verdict and
-final offset; 44,038 of the comparisons were also held against expected
-verdicts computed from the envelope's component rules, with zero
-mismatches in both forms; and a negative control — a run form that also
-consumes the terminating space — diverged 22,875 times, so the harness
-was not vacuous. The harness was executed during development; the
-harness itself is not preserved as an in-tree test; durable in-tree
-differential tests are the test suite's deliverable.
-
-**The scanner's structural whitespace skip** — `Scanner::ws` skipped the
-grammar's four whitespace bytes (space, tab, line feed, carriage return)
-one `peek` at a time, between every pair of tokens of the payload,
-however long the run between them (a payload may pad to the 16 MiB cap).
-The skip now consumes each window's maximal prefix of those bytes whole
-and refills only when a whole window was whitespace. The set is exactly
-the per-byte form's — the JSON grammar's whitespace, all ASCII, so a
-byte test is exact — and `available` peeks (and fills) on the same
-boundaries the per-byte loop peeked on, so the consumed prefix, the
-fills, the budget spent and the end-of-input and failure states left
-behind are the per-byte form's. Executed differential: the extracted
-scanner sections, old form against new form, 120,000 comparisons
-(whitespace runs to 40,000 bytes crossing the 16 KiB window edges under
-eight read chunk sizes, mixed token bytes, empty inputs, budgets of 0,
-1, 10 and the window edges, and failing readers), comparing the offset,
-the end-of-input and failure flags, the budget and fetched counts and
-the next byte after the skip, with zero divergences; and a negative
-control — a skip form that also consumes the vertical tab — diverged
-23,682 times in 24,000 comparisons, so the harness was not vacuous. The
-harness was executed during development; the harness itself is not
-preserved as an in-tree test; durable in-tree differential tests are the
-test suite's deliverable.
-
-**The envelope whitespace run form** — inside `Scanner::string`, a sink
-at one of the envelope check's two whitespace stages of a live check
-takes a plain run of the current window for run processing when the run
-validates as UTF-8 as it stands, on the same terms as the payload and
-timeout run forms above; a run that validation refuses falls back to the
-per-byte path without consuming anything, so an invalid byte is rejected
-there exactly as before. The two stages are the leading stage
-(`EnvelopeCheck` with `stage == Lead` and not dead), where a whitespace
-character returns from `push_char` at once, and the payload stage once
-its trailing whitespace has begun (`stage == Payload` with `payload_ws`
-standing and not dead), where a whitespace character leaves `payload_ws`
-standing and moves nothing else. No consumed character changes state in
-either stage, so `EnvelopeCheck`'s run form records nothing per
-character: it reports only the maximal decoded-whitespace prefix of the
-run, each character of the prefix tested with `char::is_whitespace` at
-its own position (the full Unicode set, never a space-byte test), and
-the first non-whitespace character and every byte after it are left
-unconsumed for the per-character path, which settles them exactly as
-before (the leading stage dispatches on it; the payload stage kills the
-check on it). Executed differential: the extracted scanner and envelope
-sections, old form against new form driven through the scanner's own
-string dispatch, 356,164 comparisons (generated and mutated verdict
-payloads under both roles and seven chunk sizes, every Unicode
-whitespace scalar opening a command string and closing a payload, raw
-and escaped, long whitespace runs crossing the 16 KiB window edges,
-whitespace-then-content tails, escapes at run boundaries, and
-invalid-UTF-8 runs on the fallback path), with zero divergences in scan
-outcome, verdict and final offset; and a negative control — a run form
-splitting the run at the space byte alone and consuming everything
-before it as whitespace — diverged 13,562 times over the same corpus, so
-the harness was not vacuous. The harness was executed during
-development; the harness itself is not preserved as an in-tree test;
-durable in-tree differential tests are the test suite's deliverable.
-
-**The number digit run form** — `Scanner::number`, the skip path for
-every unwatched number value, walked its ten-state shape machine one
-`peek` per byte. In three of its shapes a digit is a self-loop —
-`Whole`, `Fraction` and `ExponentDigits` step to themselves on a digit —
-and each of the three is reached only by consuming a digit (from `Start`
-or `Sign`, from `Dot` or `WholeDot`, and from `Exponent` or
-`ExponentSign` respectively), so `any` already stands in all three.
-Inside `number`, when the current shape is one of the three, the maximal
-ASCII digit prefix of the current window is now consumed whole via
-`available()`, refilling only when a whole window was digits, and `any`
-is set as the per-byte form sets it. Digits here are ASCII bytes that
-genuinely are the characters. Every other byte keeps the per-byte path
-and its transitions exactly, including the first byte that is not a
-digit, which the per-byte path then classifies as before. Only the
-delivery overhead changes. Executed differential: the extracted scanner
-sections, old form against new form driven through `Scanner::number`
-itself, 171,486 comparisons (generated number tokens, valid and
-malformed shapes, digit runs to 40,000 bytes crossing the 16 KiB window
-edges under several chunk sizes and budgets, digits at every shape
-boundary, a point or an exponent letter at a run's end, and failing
-readers), comparing acceptance and the offset left behind (and the
-end-of-input and failure flags, the budget and the fetched count), with
-zero divergences; and a negative control — a run form that also consumes
-digits in the `Exponent` shape, skipping its sign/digit transition
-accounting — diverged 11,226 times over the same corpus, so the harness
-was not vacuous. The harness was executed during development; the
-harness itself is not preserved as an in-tree test; durable in-tree
-differential tests are the test suite's deliverable.
-
-**The base64 quartet forms** — `base64_decode` and
-`command_text_is_valid` in `base64.rs` walked their bodies one byte at a
-time, shifting each value into an accumulator and testing the position
-modulo four on every byte to find each quartet's end, where the
-streaming payload checker (`PayloadCheck::push_payload_run` in
-`hook/envelope.rs`) already decoded a quartet as one group. Both walks now take
-whole quartets through `as_chunks::<4>()`: the four values shift into one
-group in order and its three bytes are emitted at once; the partial
-group the quartets leave (three bytes when the padding is one, two when
-it is two, none when there is none — the only shapes a length in whole
-quartets allows) is accumulated and shifted exactly as the per-byte form
-accumulated and shifted it, and the validator's settled-answer test runs
-after each whole quartet's emitted bytes, at the same points as the
-per-byte form's, and never inside a quartet. A byte outside the alphabet
-fails the whole value in either form, and neither walk keeps any other
-state a quartet's internal order could decide. The encoders take the
-same step for a full group: `append_group` and `base64_encode` emit its
-four alphabet characters without testing the position against the group
-length per character, a test that stands only on a partial group's tail.
-Executed differential: the pre-change forms against the changed forms,
-1,319,605 comparisons (exhaustive strings to length 7 over an alphabet
-holding alphabet bytes, `=` and an invalid byte; valid encodings of
-generated byte strings and their mutations; encodings of whitespace, NUL
-and invalid-UTF-8 payloads; trailing `=` runs to 20,000 under eight
-heads; one 100,003-byte value and its mutation), with zero divergences
-in both the decode and the validator, and 40,000 encoder comparisons
-(generated byte strings and generated UTF-16LE texts), with zero
-divergences; and a negative control — a quartet form assembling its four
-values in reverse order — diverged 116,854 times in 1,080,800
-comparisons, so the harness was not vacuous. The harness was executed
-during development; the harness itself is not preserved as an in-tree
-test; durable in-tree differential tests are the test suite's
-deliverable.
-
-**The string command-line renderer's counted backslash run** —
-`command_line` in `engine/resolve.rs` held each argument's pending
-backslash run in an auxiliary string built per argument and built a
-`repeat` temporary for the doubled run at every embedded quote, where
-the wide renderer (`append_wide_arg`, same file) counts the run and
-writes it straight into the result. The string renderer now counts it
-the same way: each held character was one backslash, so the held length
-was the count, and every write the counted form makes is the write the
-string form made — 2n+1 backslashes before an embedded quote, the run
-itself before any other character, and the run doubled ahead of the
-closing quote when the argument is quoted. Its one production caller
-renders the command text an exception prompt shows (`list2cmdline` in
-`cli::plan`); no counted route changes. Executed differential: the
-pre-change form against the changed form, 243,867 comparisons
-(exhaustive single arguments to length 6 and exhaustive pairs to length
-3 per side over the deciding alphabet — a plain byte, backslash, quote,
-space, tab — and 200,000 generated argument lists of up to five
-arguments built from backslash runs, quotes, spaces, tabs, plain runs
-and multi-byte characters), with zero divergences; and a negative
-control — a counted form writing 2n backslashes before an embedded quote
-instead of 2n+1 — diverged 156,610 times in the same 243,867
-comparisons, so the harness was not vacuous. The harness was executed
-during development; the harness itself is not preserved as an in-tree
-test; durable in-tree differential tests are the test suite's
-deliverable.
-
-**The whole-string envelope tail settling at its token** —
-`envelope_remainder`, the whole-string envelope tail the segment forms
-share, fed its timeout token through `TimeoutCheck` to the token's end,
-where every streaming feed of the same checker stops at the character
-that settles it: the tail now returns false at the feed on which
-`settled_false` first stands. The states that predicate names are final
-under every continuation — that is the predicate's own statement, the
-streaming checker's dead gate already rests on it, and its counter
-states were held to it in the timeout-settling entry above — so a token
-settled partway (a whole part past the cap, a bad character, the 86400
-fraction bound, the subnormal fraction bound) refuses at that character
-however the token continues, and the rest of a token that may run to the
-input cap is not fed. The shell and payload steps after the token are
-reached exactly as before for every token that never settles. Executed
-differential: the extracted `TimeoutCheck` and `envelope_remainder`
-sections, old form against new form, 489,512 comparisons (exhaustive
-tokens to length 6 over digit, point, exponent, sign, bad-character and
-multi-byte alphabets; directed 86400-boundary fractions at every place
-of the rounding bound with each last digit stepped either way;
-subnormal-boundary fractions at places 300 to 345; digit runs to
-100,000; and generated tokens to 5,000 characters, each under seven
-shell and payload tails), with zero divergences; and a negative control
-— a form that also settles at a whole value of exactly 86400 — diverged
-25 times, so the harness was not vacuous. The harness was executed
-during development; the harness itself is not preserved as an in-tree
-test; durable in-tree differential tests are the test suite's
-deliverable.
-
-**The number walk's dead-shape run** — `Scanner::number`, the skip path
-for every unwatched number value, consumed a token that had already
-failed its shape machine one `peek` at a time to the token's end: in the
-dead shape every token byte is a self-loop (the shape is absorbing, and
-the function's answer is already settled `None`), so the per-byte walk
-decided nothing per byte. The maximal token-byte prefix of the current
-window is now consumed whole in that shape, via `available()`, on the
-same terms as the digit runs of the digit-stable shapes: refilling only
-when a whole window was token bytes, and leaving the first byte that is
-not a token byte unconsumed. The consumed prefix, the fills, the budget
-spent and the end-of-input and failure states left behind are the
-per-byte form's, and acceptance is unchanged — a dead token is refused
-at the same end, having been consumed to the same offset. Executed
-differential: the extracted scanner sections, old form against new form
-driven through `Scanner::number` itself, 132,751 comparisons (exhaustive
-tokens to length 5 over a shape-deciding alphabet; directed digit and
-dead runs to 100,000 bytes crossing the 16 KiB window edges under three
-read chunk sizes and failing readers; and generated token soup to 20,000
-bytes), comparing acceptance, the offset left behind, the end-of-input
-and failure flags, the budget and the fetched count, with zero
-divergences; and a negative control — a dead run that also consumes the
-byte `x` — diverged 503 times, so the harness was not vacuous. The
-harness was executed during development; the harness itself is not
-preserved as an in-tree test; durable in-tree differential tests are the
-test suite's deliverable.
-
-**The payload run form stopping at its settling step** —
-`PayloadCheck::push_payload_run`, the quartet run form of the streaming
-payload checker, fed every quartet and character of a window's run to
-the end of the run, where the per-character feed of the same checker
-stops at the character that settles it, the timeout run form stops at
-its settling feed, and the base64 validator returns at its settling
-quartet: a step that sets one of the `settled_false` states (a
-non-alphabet byte, a byte after padding, a third `=`, a decoded byte the
-UTF-8 decoder refused, or a decoded NUL) decided the rest of the run for
-no reader — the envelope check sets its dead flag from the same
-predicate when the run returns, its `finish` is dead-gated, and the
-scanner's bulk path takes the rest of the string from there. The run
-form now tests `settled_false` at the head of its loop and ends at the
-step that settled it; the unconsumed rest of the run goes through the
-bulk path exactly as the rest of the string after a per-character
-settling feed does. Executed differential: the extracted scanner and
-envelope sections, old form against new form driven through the
-scanner's own string dispatch, 422,337 comparisons (directed envelopes —
-settling quartets and characters at offsets from the first quartet to
-offset 40,000, window-edge placements under seven read chunk sizes,
-escapes inside the payload, whitespace tails and multi-byte intrusions —
-and generated payload-shaped soup and long generated payloads crossing
-the 16 KiB window edges), comparing the scan outcome, the verdict, the
-final offset and the fetched and failure states, with zero divergences;
-and a negative control — a run form that also settles at the positive
-`solid` flag — diverged 163 times, so the harness was not vacuous. The
-harness was executed during development; the harness itself is not
-preserved as an in-tree test; durable in-tree differential tests are the
-test suite's deliverable.
-
-**The whole-string parser's whitespace and number-token runs** —
-`Parser::ws` and the number token of `Parser::value` in `hook/json.rs`, the
-whole-string parser the PowerShell span parse and the reference verdicts
-run on a captured value (which may pad to the payload cap), walked their
-runs one byte at a time: the whitespace skip advanced `pos` per byte
-between every pair of tokens, and the number token advanced it per token
-byte. The streaming scanner's forms of both walks were settled long
-before (the structural whitespace skip, and the number digit and
-dead-shape runs), but the whole-string parser kept the per-byte forms.
-Both runs are now consumed whole with a slice scan for the first byte
-outside the run's set: the whitespace set is the grammar's four ASCII
-bytes, and the token set is the parser's own byte set, so the position
-each walk leaves — and therefore every slice and parse that follows — is
-the per-byte form's. Executed differential: the extracted parser
-sections, old form against new form, 120,019 comparisons (directed
-tokens and whitespace placements, generated objects, arrays, strings and
-number soup, whitespace runs to 40,000 bytes, digit runs to 100,000
-bytes, mutations of a seed payload, and `\x0b`/`\x0c` bytes between
-tokens), comparing the parsed value in full, with zero divergences; and
-a negative control — the new whitespace form with the vertical tab added
-to its set — diverged 5,980 times over the same corpus, so the harness
-was not vacuous. The harness was executed during development; the
-harness itself is not preserved as an in-tree test; durable in-tree
-differential tests are the test suite's deliverable.
-
-**The command acceptance returning at its first solid character** —
-`nonempty_without_nul` in `base64.rs` walked the whole text character by
-character after its answer's emptiness half had already settled: once a
-non-whitespace character stands, no later character can unset it, and
-the only fact the rest of the text decides is whether a NUL stands in it
-(a NUL before that point already returned, as it still does). The walk
-now returns at that character with that one remaining test made as a
-byte scan of the rest: a NUL is the single byte 0x00, and no multi-byte
-character contains a 0x00 byte (its bytes are all at least 0x80), so the
-byte scan decides exactly what the per-character walk's remaining NUL
-tests decided, where the walk re-decoded every character of a command
-that may run to the payload cap and re-tested its whitespace for a
-settled answer. Executed differential: 8,672,414 comparisons (every
-Unicode scalar standing alone, doubled, flanked by a solid character and
-by whitespace, and followed by a NUL; 2,000,000 generated strings over
-an alphabet holding every whitespace scalar, NUL, solids and multi-byte
-characters; and whitespace, solid and NUL-tailed runs to 1,000,000
-characters) against the pre-change form, with zero divergences; and a
-negative control — a form that returns true at the first solid character
-without the remaining NUL scan — diverged 2,569,598 times, so the
-harness was not vacuous. The harness was executed during development;
-the harness itself is not preserved as an in-tree test; durable in-tree
-differential tests are the test suite's deliverable.
-
-**The scanner's escape delivery** — inside `Scanner::string`, a `\u`
-escape's decoded character was encoded back to UTF-8 and fed byte by
-byte through the string's `Utf8Decoder`, which re-derived the same
-character for the sink: up to four decoder steps and an encode per
-escape, on a string that may consist of escapes to the input cap. The
-character is now delivered itself when the decoder stands at a scalar
-boundary — a character's own encoding fed there produces exactly that
-character and leaves the decoder at a boundary — and the string is
-rejected at once when the decoder stands mid-scalar, which is the
-encode-feed's own outcome there: the encoding's first byte is an ASCII
-or lead byte, never the continuation byte a mid-scalar decoder waits
-for, so its first feed already failed. The whole-string parser's string
-form never re-derived its escapes (it encodes the character straight
-into its output); the streaming form now matches it. Executed
-differential: the extracted scanner sections, old form against new form
-driven through `Scanner::string` with a collecting sink, 960,320
-comparisons (directed escapes — surrogate pairs and halves, bad and
-`+`-signed hex, NUL and control escapes — escapes at and straddling the
-16 KiB window edges, escape runs of 9,000 escapes crossing several
-windows, an incomplete scalar standing immediately before an escape,
-invalid raw bytes, unterminated strings, failing readers, and generated
-escape-and-raw soup under eight read chunk sizes), comparing the scan
-outcome, the collected text, the final offset and the fetched and
-failure states, with zero divergences; and a negative control —
-delivering the character with no completeness test — diverged 89,712
-times, so the harness was not vacuous. The harness was executed during
-development; the harness itself is not preserved as an in-tree test;
-durable in-tree differential tests are the test suite's deliverable.
-
-**The timeout check's bulk step** — both remaining feeds of
-`TimeoutCheck` in `hook/envelope.rs` delivered digit by digit even in states
-where a digit changes nothing but two counters: `envelope_remainder`'s
-token loop and `EnvelopeCheck::push_timeout_run`. `TimeoutCheck` now
-carries a bulk step (`push_run`) both feeds offer the rest of their run
-to first, taken only on a live, unsettled check past the kept prefix
-(`bytes` above 32, where a per-character step writes no kept byte and
-`finish` reads `bytes` only against that bound), and only in three
-states: in the fraction phase with both rounding comparisons already
-decided (`fraction_mid` and `fraction_sub` both nonzero — a digit step
-there consults neither comparison), the maximal ASCII digit run is
-consumed whole; in the whole phase with no significant digit yet
-(`whole_significant` zero), the maximal zero run is consumed whole; and
-in the fraction phase at or past place 341 — past the midpoint bound's
-37 places and the subnormal bound's last place, 340, so both bounds a
-zero step consults are zero and a zero digit equals them — the maximal
-zero run is consumed whole. Each step adds the run's length to `bytes`
-and to the phase's one digit count and nothing else, and no state above
-can settle or be settled mid-run, so both feeds' existing stop
-conditions stand untouched. The runs are scanned as bytes: the digits
-the per-character feed steps on are the characters `'0'..='9'`, which
-are ASCII, so a digit byte is the character it names and a multi-byte
-character's bytes, all at or past 0x80, end a run on that character's
-own boundary. Executed differential: the extracted `TimeoutCheck` and
-both feed sites, old form against new form, 232,409 comparisons
-(exhaustive short tokens over digit, point, bad-character and multi-byte
-alphabets, and over a digit/point/space alphabet; directed tokens
-matching the `TIMEOUT_MID` and `ZERO_MID` prefixes with the last digit
-stepped either way at every place and zero tails of 100,000 digits;
-tokens entering and leaving each bulk state mid-run; generated tokens;
-and the streaming form under chunk sizes 2, 3, 7, 4096, 16383 and 16384
-with runs crossing the 16 KiB window edge), comparing the check's full
-counter state, its settled state and its `finish` verdict at every step,
-with zero divergences; and two negative controls — the digit-run state
-taken without its mid/sub precondition, which diverged 348 times, and
-the past-the-bounds zero state entered at place 300 instead of 341,
-which diverged 33 times — so the harness was not vacuous. The harness
-was executed during development; the harness itself is not preserved as
-an in-tree test; durable in-tree differential tests are the test suite's
-deliverable.
+**The command-line renderer and the environment key test.** `command_line`
+(`src/engine/resolve.rs`) counts each argument's pending backslash run and
+writes it straight into the result, as `append_wide_arg` does: 2n+1
+backslashes before an embedded quote, the run itself before any other
+character, and the run doubled ahead of the closing quote when the argument
+is quoted. `already_upper_ascii` (`src/engine/environment.rs`) decides in one
+pass whether an environment entry's name needs an owned upper-case sort key,
+refusing on the first byte that is at or past 0x80 or is ASCII lower-case.
 
 [↑ Back to Contents](#contents)
 
 ## 4. Evidence tiers, and what is not measured
 
-**Source and build evidence.** The original 0.5.0 Windows x64 release log recorded
-437 tests, with 433 passes and four failures (G62, G72, G80 and G83).
-The Linux-hosted cross-target checks in that record compiled the code.
-The current Windows CI has native build and test jobs for both x64 and Arm64.
-[Original release and test log](https://github.com/WikdSolvemProbler/process-tree-guard/releases/tag/v0.5.0) · [Current CI definition](.github/workflows/ci.yml)
+**Counted from source.** Section 2 is a count of the named native calls and
+of the allocations that scale, read from the source of the version it
+documents. A reader can recount any row from the function it names.
 
-**Measured Windows performance.** The first 0.5.0 capture stopped after 922 of
-1,940 slots. The 6 November capture recorded all 1,940 and retained its
-incomplete verdict. The 1 December comparison measured the feature-free x64
-release from `a26ddbf` against ProcessKit 0.3.4, SysPrims 0.5.1 and Nuewframe
-1.0.0. All 420 measured guard workloads met their expected outcome. Fast
-launch rankings depended on the competitor, console context and percentile.
-The controller stopped elapsed timing before its independent Job drainage.
-[Earlier capture](tests/benchmark/README.md#windows-capture-6-november-2026) · [Current comparison, method and data](tests/benchmark/README.md#windows-comparison-1-december-2026-utc)
+**Tested in the tree.** The behaviour that the counts and the equivalence
+arguments rest on is held by the suites that
+[CONTRIBUTING.md](CONTRIBUTING.md#build-and-test) describes. The Windows
+build has native build and test jobs for x64 and Arm64 in
+[the continuous integration (CI) definition](.github/workflows/ci.yml).
 
-**Attribution.** The same-clock controller stages locate time within individual
-launches. A guard wait can include payload execution and time until the
-controller thread is scheduled again. The controlled DETACHED follow-up did
-not reproduce the earlier p95 gap. The records do not price each operation
-in the census or locate the historical tail in a particular function.
-[DETACHED timeline and limitations](tests/benchmark/README.md#detached-short-command-timing)
+**Measured.** Elapsed time, cleanup, memory and processor use are measured by
+the benchmark in [tests/benchmark](tests/benchmark/README.md), specified in
+[SPEC_Benchmark.md](SPEC_Benchmark.md). The figures for 1.0.0 are not
+recorded in this document. Each measured figure belongs to the revision,
+launch context and workload that produced it. The benchmark's whole-slot
+timing ends before the controller's independent Job drainage, which follows
+it.
+
+**Attribution.** A count does not price an operation, and the benchmark does
+not price the operations of the census one by one. Neither locates a
+difference between two programs in a particular function. Time is attributed
+to a stage only from intervals taken on the same clock within the same
+launch.
 
 **Optional self-measurement.** With tracing enabled and a valid timing nonce,
 `src/timing.rs` can emit a `PROCESS_GUARD_NATIVE_TIMING_V1` record for a
-fixed run. Its timestamps come from the instrumented guard. The published
-benchmark identifies the external controller and timing bracket used for
-comparisons. [Timing code](src/timing.rs)
+fixed run. Its timestamps come from the instrumented guard, so they are not
+the controller's.
 
 [↑ Back to Contents](#contents)
 
 ## 5. The claims discipline
 
-Report correctness, latency, cleanup and resource use separately for the
+Report correctness, latency, cleanup and resource use separately, for the
 revision and launch context that were measured. Keep incomplete runs and
 failed controls visible. Compare intervals within the same launch before
-attributing time to a stage. The overall Windows speed claim remains open.
-[Acceptance issue](https://github.com/WikdSolvemProbler/process-tree-guard/issues/7)
+attributing time to a stage. A count settles what a path costs, counted; it
+never settles which program is faster. A speed claim rests on a completed
+benchmark session that meets the registered rule of
+[SPEC_Benchmark.md](SPEC_Benchmark.md), and on nothing else.
 
 [↑ Back to Contents](#contents)
 
 ## 6. Verification of this document
 
-The census began with the 0.5.0 source. Its rows identify the functions to
-recount. The stdin and wait-path counts received later revisions, so use the
-source corresponding to the row when comparing historical numbers.
-For a numerical replay of the Windows results, use the ordered observations,
-executable hashes and replay commands published with the run.
-[Census revision history](https://github.com/WikdSolvemProbler/process-tree-guard/commits/main/MEASUREMENT.md) · [Reproduce the Windows tables](tests/benchmark/README.md#reproduce-the-follow-up-tables)
+Each row of section 2 names the function it was counted from, and the
+function names and file paths in this document are checked against the
+source: a name that the source no longer holds is a defect of this document.
+Section 2.3 states which of its counts are not current. For a numerical
+replay of a benchmark session, use the ordered observations, executable
+hashes and replay command that the session's record holds
+(`windows_release_speed.py --replay DIRECTORY`).
 
 [↑ Back to Contents](#contents)

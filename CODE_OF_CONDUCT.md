@@ -25,8 +25,8 @@ This code applies in every space of this project, and wherever a person represen
 
 ## Reporting
 
-Report conduct that breaks this code to the maintainer through a private security advisory on this repository, marked as a conduct report.
-Every report is read, and the reporter's identity is kept private.
+Report conduct that breaks this code to the maintainer through GitHub's private vulnerability reporting: open the repository's Security tab, choose Report a vulnerability, and mark the report as a conduct report.
+The project has one maintainer, who reads every report. The reporter's identity is kept private, and reports are acknowledged within seven days, as [SECURITY.md](SECURITY.md) states for vulnerability reports.
 
 [↑ Back to Contents](#contents)
 

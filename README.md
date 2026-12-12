@@ -21,7 +21,7 @@ https://github.com/user-attachments/assets/97ea5b4e-de99-4103-be05-85c0119a12b1
 
 **Every command ends on time, and nothing it started is left behind.**
 
-process-tree-guard (ptg for short) runs one command under one finite, stated deadline on Windows. At the deadline, it ends the command and every process the command started. It is written in Rust, uses no third-party crates, and is licensed under Apache 2.0. Version 0.5.0 is the first public release.
+process-tree-guard (ptg for short) runs one command under one finite, stated deadline on Windows. At the deadline, it ends the command and every process the command started. It is written in Rust, uses no third-party crates, and is licensed under Apache 2.0. Version 1.0.0 is the first stable release; it follows the first public release, 0.5.0. From 1.0.0 the command forms, the exit codes, the notices, the environment variables, the program names and their aliases, and the install layout are fixed for all 1.x releases (see [The exit code contract](#the-exit-code-contract)).
 
 ```powershell
 process-tree-guard --timeout 60 -- npm test
@@ -31,6 +31,7 @@ process-tree-guard --timeout 60 -- npm test
 
 - [The problem](#the-problem)
 - [Quick start](#quick-start)
+  - [Verifying a release](#verifying-a-release)
 - [The exit code contract](#the-exit-code-contract)
 - [Why a job object and not a plain timeout](#why-a-job-object-and-not-a-plain-timeout)
 - [The four programs](#the-four-programs)
@@ -60,7 +61,7 @@ At the deadline, the guard closes the job and Windows ends every process in it.
 
 ## Quick start
 
-The Windows programs in the release ZIPs carry the C runtime and need no Visual C++ redistributable. They are tested on Windows 11 and built for Windows 10 and later.
+The Windows programs in the release ZIPs link the C runtime statically. They need no Visual C++ redistributable and do not load `VCRUNTIME140.dll`. They are tested on Windows 11 and built for Windows 10 and later, for x86-64 and Arm64.
 
 **1. Install.** The installer selects the native Windows build for x86-64 or Arm64. On Arm64 it uses an x64 ZIP only when the release lacks an Arm64 ZIP and Windows supports x64 emulation. It verifies the archive and its files, sets up automatic mode, and places its `bin` directory first on your User PATH. For supported install paths, it writes hook templates for detected coding agents under the installation’s `hooks` folder. Merge the desired template into your agent’s settings to enable it.
 
@@ -81,7 +82,7 @@ irm https://raw.githubusercontent.com/WikdSolvemProbler/process-tree-guard/main/
 
 On Windows, with Rust installed, `cargo install process-tree-guard` installs the executables from [crates.io](https://crates.io/crates/process-tree-guard) for direct deadline commands such as `ptg --timeout 30 -- ping 127.0.0.1`. That build does not read this repository's Cargo configuration, so it links the C runtime dynamically and needs `VCRUNTIME140.dll` unless `RUSTFLAGS` carries `-C target-feature=+crt-static`. Use the release installer above to set up automatic aliases, install `POLICY.md`, and generate hook templates.
 
-For a manual install, download the Windows ZIP for your machine and the release’s separate `SHA256SUMS` file. Run `Get-FileHash -Algorithm SHA256` on the ZIP and compare the result with its filename’s entry before extracting. The extracted folder contains a second `SHA256SUMS` for the individual files. For example, obtain the full command’s hash with
+For a manual install, download the Windows ZIP for your machine and the release’s separate `SHA256SUMS` file; [Verifying a release](#verifying-a-release) lists every check. Run `Get-FileHash -Algorithm SHA256` on the ZIP and compare the result with its filename’s entry before extracting. The extracted folder contains a second `SHA256SUMS` for the individual files. For example, obtain the full command’s hash with
 
 ```powershell
 (Get-FileHash .\process-tree-guard.exe -Algorithm SHA256).Hash
@@ -115,6 +116,28 @@ process-tree-guard --timeout 600 --shell powershell --command-b64 $b64
 ```
 
 The shells are `powershell`, `bash` and `cmd`. `SECONDS` is a finite number greater than zero and at most 86400. The [Command Reference](wiki/Command-Reference.md) lists every form and option.
+
+### Verifying a release
+
+A release of version 1.0.0 carries two ZIPs, `process-tree-guard-1.0.0-x86_64-pc-windows-msvc.zip` and `process-tree-guard-1.0.0-aarch64-pc-windows-msvc.zip`, and one `SHA256SUMS` file. Each ZIP holds the five programs, `LICENSE`, `NOTICE`, `POLICY.md`, `README.md` and a `SHA256SUMS` of its own files. Three independent checks are available.
+
+1. **Checksums.** The release's `SHA256SUMS` lists the Secure Hash Algorithm 256 (SHA-256) hash of each ZIP and, as `FOLDER/NAME`, of each file inside it. Compare the hash of your download with its entry before extracting:
+
+   ```powershell
+   (Get-FileHash .\process-tree-guard-1.0.0-x86_64-pc-windows-msvc.zip -Algorithm SHA256).Hash
+   ```
+
+   The `SHA256SUMS` inside the extracted folder covers the individual files, so each program can be checked on its own after extraction. The release installer makes both checks before it installs anything.
+
+2. **Build provenance.** Every released file carries a build provenance attestation, which records the commit and the workflow run that produced it. With the GitHub command-line interface (CLI), verify a file against the repository:
+
+   ```powershell
+   gh attestation verify .\process-tree-guard-1.0.0-x86_64-pc-windows-msvc.zip --repo WikdSolvemProbler/process-tree-guard
+   ```
+
+   The same command verifies `SHA256SUMS`, `signing-record.json` and each extracted program.
+
+3. **Signature and signing record.** A release may be signed with Authenticode. A signed release also carries `signing-record.json`, which lists each program's SHA-256 hash before and after signing, its signer and the tag and the continuous integration run it was built from. The checksums and the attestations cover the signed files. Read a signature with `Get-AuthenticodeSignature .\process-tree-guard.exe`; an unsigned release has no signature and no signing record, and the first two checks still apply.
 
 [↑ Back to Contents](#contents)
 
@@ -172,11 +195,10 @@ A plain timeout ends only `npm test`; the red processes keep running. Under proc
 | Walk the tree and kill it, as `taskkill /T` does | The walk follows parent links at kill time. A process whose parent already exited has no link to follow, so it survives. A process can also start during the walk. |
 | process-tree-guard | The command is created suspended, placed in the job at creation with `PROC_THREAD_ATTRIBUTE_JOB_LIST`, then resumed. Every descendant inherits the job. The job refuses breakaway. The job carries kill on close, so closing it ends every process in it. |
 
-**Windows termination timing remains open.** When a complete, timely Job list contains only the original child, the guard waits on the handle it has held since atomic placement. Windows preserves the [process identifier](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/ns-processthreadsapi-process_information) for the held object and the [Job association](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects). Other active trees can still require member discovery and handle acquisition before termination. This work can delay the first stop request. An incomplete list still prevents a successful result. [Earlier extension fixes](https://github.com/WikdSolvemProbler/process-tree-guard/blob/67d3296f5168df1fc91c1667735b7ff6ec3149ce/README.md?plain=1#L175)
-
+**Windows termination timing remains open.** When a complete, timely Job list contains only the original child, the guard waits on the handle it has held since atomic placement. Windows preserves the [process identifier](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/ns-processthreadsapi-process_information) for the held object and the [Job association](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects). Other active trees can still require member discovery and handle acquisition before termination. This work can delay the first stop request. An incomplete list still prevents a successful result.
 A process-owning Windows CLI with `--extendable` starts and hardens four pipe workers, a Job monitor, and a worker for due extension notices before payload launch. With both audit destinations enabled, the two audit writers bring the prelaunch total to eight. Fixed Manual starts no extension workers.
 
-No gap stands between creation and placement. No descendant can leave the job by asking. The guard then uses one bounded 5-second budget to confirm Job emptiness, retained descendant waits, and the original child's exit. If required cleanup cannot be confirmed, it reports a guard error (125) instead of preserving a successful child result. [Guarantees and Limits](wiki/Guarantees-and-Limits.md) states each guarantee with its tier.
+No gap stands between creation and placement. No descendant can leave the job by asking. The guard then uses one bounded 5-second budget to confirm Job emptiness, retained descendant waits, and the original child's exit. If required cleanup cannot be confirmed, it reports a guard error (125) instead of preserving a successful child result. A command that exits by itself, with the Job proven empty, gets no flush of the launching consoles' input, so the user's type-ahead stays where it was. The flush remains after every run the guard ended and after every run whose cleanup it could not confirm. [Guarantees and Limits](wiki/Guarantees-and-Limits.md) states each guarantee with its tier.
 
 [↑ Back to Contents](#contents)
 
@@ -321,21 +343,21 @@ This section states, in full, what the guard does not promise and what it record
 
 ## Platform support
 
-The Windows programs are tested on Windows 11 and built for Windows 10 and later, on x86-64 or Arm64. No test has run on Windows 10. They import their security and registry calls through API set contracts, and Windows resolves those contracts at load time.
+The Windows programs are tested on Windows 11 and built for Windows 10 and later, on x86-64 or Arm64. No test has run on Windows 10. They import their security and registry calls through Application Programming Interface (API) set contracts, and Windows resolves those contracts at load time. An ordinary run therefore does not load `advapi32.dll`; the few calls that remain there load it on first use. The programs link the C runtime statically (see [Build from source](#build-from-source)).
 
 Each platform claim carries its evidence tier. Proven means execution evidence. Type-and-borrow means the code checks as types and borrows, with no execution. Theory means an argument and no check. [Platform Support](wiki/Platform-Support.md) defines each tier.
 
 | Target | Tier | State |
 |---|---|---|
-| Windows x86-64, Microsoft Visual C++ (MSVC) | Proven backend | [Published release](https://github.com/WikdSolvemProbler/process-tree-guard/releases/tag/v0.5.0) · [Windows test and benchmark results](#results) |
-| Windows Arm64, MSVC | Release and native execution | [Windows test results](#results) · [Published release](https://github.com/WikdSolvemProbler/process-tree-guard/releases/tag/v0.5.0) |
+| Windows x86-64, Microsoft Visual C++ (MSVC) | Proven backend | [Release 1.0.0](https://github.com/WikdSolvemProbler/process-tree-guard/releases/tag/v1.0.0) · [Windows tests](#results) |
+| Windows Arm64, MSVC | Release and native execution | [Windows tests](#results) · [Release 1.0.0](https://github.com/WikdSolvemProbler/process-tree-guard/releases/tag/v1.0.0) |
 | Windows i686, MSVC | Type-and-borrow | `cargo check` passes with zero warnings. Not a release target. |
 | Windows x86-64, GNU toolchain | Type-and-borrow | `cargo check` passes with zero warnings. The build carries no version resource. Not a release target. |
-| Linux x86-64, GNU | Opt-in execution | The enrolled caller can run Manual or Auto with a per-invocation helper. The separate-service client requires explicit acknowledgment. [Ordinary library](#opt-in-linux-ordinary-component) · [Runtime evidence](src/sys/linux/README.md#current-x86-64-runtime-evidence) |
-| Linux ARM64, GNU | Opt-in execution | The separate-service client and service have native execution results. [Runtime evidence](src/sys/linux/README.md#normal-exit-on-arm64) |
+| Linux x86-64, GNU | Opt-in execution | The enrolled caller can run Manual or Auto with a per-invocation helper. The separate-service client requires explicit acknowledgment. [Ordinary library](#opt-in-linux-ordinary-component) · [Linux components](src/sys/linux/README.md) |
+| Linux ARM64, GNU | Opt-in execution | The separate-service client and service run natively. The ordinary library requires x86-64. [Linux components](src/sys/linux/README.md) |
 | macOS | Theory | No backend exists. A build for a macOS target is refused. |
 
-The four Windows checks pass in debug and release profiles, run from Linux aarch64 and macOS arm64 hosts. A default Linux or macOS build stops with the compile error `this build has no proven backend for its target`. The refusal is by design: a Unix process group gives no placement at creation and no refusal of breakaway, so it cannot keep the promise.
+Continuous integration checks the four Windows targets above in the debug and release profiles, from a Linux host, with warnings denied. It also checks the declared minimum Rust version, 1.88. A default Linux or macOS build stops with the compile error `this build has no proven backend for its target`. The refusal is by design: a Unix process group gives no placement at creation and no refusal of breakaway, so it cannot keep the promise.
 
 [↑ Back to Contents](#contents)
 
@@ -518,151 +540,50 @@ After `Outcome::Unconfirmed(errno)`, keep the surrounding finite supervision
 until independent observation confirms that descendants and helpers have
 retired and that the caller has recovered exclusive child-wait custody.
 
-The Cargo build
-covers compilation, downstream linkage, emitted-code inspection and package
-contents. A separate extracted-package build
-used the published source. It packaged with `--no-verify`, then verified the
-archive contents, rebuilt the extracted library offline with the lockfile, and
-linked a public API consumer.
+The Cargo build covers compilation, downstream linkage, emitted-code inspection
+and package contents. Continuous integration builds the ordinary library, the
+four Manual consumers and the helper with the pinned native toolchain. It also
+builds and runs a check of descriptor capture and a check of how a stop is
+matched to its result record, and it packages the library's source crate with
+the matching helper.
 
-Each case used a fresh offline x86-64 Linux VM with an enrolled caller.
-The four [Manual consumers](tests/linux/ordinary) came from
-[CI at `bc3c4df`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46933321616).
-Their helper SHA-256 was `f52623b1fa30bd8c62fef6cbb498155b19b64870d81fe4e49b786eccf83f976e`.
-The data package records each consumer’s hash, outcome, original pidfd polls and retirement time in `short/release-cases.json`.
-The [short-command timings](tests/benchmark/README.md#short-command-p95-on-the-revised-helper)
-used a separate cross-build of that revision. The Auto cases below used earlier
-cross-builds. The library returns typed outcomes. Consumers choose the exit codes.
+The four [Manual consumers](tests/linux/ordinary) call the public API with a
+12-second deadline. Each needs an enrolled caller and a payload at a fixed path,
+so continuous integration builds them and does not run them.
 
-| Case | Library outcome | Consumer exit code | Original pidfds signaling exit on first poll |
-| --- | --- | ---: | ---: |
-| Manual, 12-second deadline | `TimedOut` | 124 | 7 of 7 |
-| Manual, parent exits | `OwnerEnded` | 126 | 7 of 7 |
-| Manual, command returns 124 | `Exited(124)` | 124 | 7 of 7 |
-| Manual, executable missing | `ExecRefused(2)` | 125 | 1 of 1 (caller) |
-| Auto, inherited execution context | `Exited(7)` | 7 | 7 of 7 |
-| Auto, higher ancestor exits | `OwnerEnded` | 126 | 7 of 7 |
-| Auto, payload ends on SIGTERM | `Signaled(15)` | 143 | 7 of 7 |
+| Consumer source | Library outcome | Consumer exit code |
+| --- | --- | ---: |
+| `public_deadline_case.rs`, deadline | `TimedOut` | 124 |
+| `public_owner_ended_case.rs`, parent exits | `OwnerEnded` | 126 |
+| `public_natural_exit_case.rs`, command returns 124 | `Exited(124)` | 124 |
+| `public_exec_refused_case.rs`, executable missing | `ExecRefused(ENOENT)` | 125 |
 
-The observer checked each consumer's chosen exit code and the library outcome
-it printed. The library distinguishes timeout
-from a natural exit of 124. The deadline case also ran with the public subreaper setup
-from [`a7e3889`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/47195282232).
-In that fresh x64 VM the observer joined the caller at 12.003 seconds,
-found all seven original pidfds signaled on its first poll, and recorded
-retirement at 12.006 seconds. [Earlier Manual build](https://github.com/WikdSolvemProbler/process-tree-guard/blob/ef8a46e98ce7d9dcac2fcf8249f975255435d28a/README.md#opt-in-linux-ordinary-component).
-Auto preserved three empty arguments, a non-UTF-8 argument,
-18 input bytes followed by EOF, and both output streams byte for byte.
-In the ancestor-loss case the immediate parent stayed alive through cleanup.
-Every cgroup and VM retired without fallback cleanup. Broader runtime
-contexts, general helper installation, default Linux dispatch and comparative
-performance remain unqualified.
-
-An enrolled Manual caller at `e9aaf5f` distinguished a command's own exit 125
-from a missing executable (ENOENT) and a permission refusal (EACCES). It also
-received exit 7 and SIGTERM. After each call it found no children left to wait
-for. Separate VMs returned `TimedOut` and `OwnerEnded`. In each, the observer
-found all seven original process handles signaled on its first poll after joining
-the caller. The archive includes the consumer source, binary hashes and seven
-outcomes in `short/exec-classification-e9aaf5f.{json,rs}`. It also records one
-prelaunch refusal and one incomplete boot. [Repair](https://github.com/WikdSolvemProbler/process-tree-guard/commit/e9aaf5fe7362fe7fa9213594f177db0798603390)
-
-One separate enrolled Manual check used a temporary [missing-command consumer](tests/linux/ordinary/public_exec_refused_case.rs)
-variant against `9c295ea`. It duplicated stdout to fd 96 and lowered the soft
-open-file limit to 96. With fd 96 inheritable, the API returned
-`NotStarted(ENOTSUP)`. Setting close-on-exec gave `ExecRefused(ENOENT)` for the
-same command. The consumer checked both limits, the descriptor flag and
-`waitid` returning `ECHILD` after each call. The observer joined the original
-caller and found the protected parent cgroup empty. It did not track transient
-children. The consumer SHA-256 was `56afe3d6d7f69de68c9859e8124cbe4ba1993b495de2e0bd5faf6d8cef0b3c17`.
-Its helper matched the Auto helper below.
-
-A temporary Auto caller at `8aed22a` checked the same sealed result twice.
-The genuine claim `Exited(7)` passed. For the second check, only the caller’s
-expected cause and value changed to a timeout and zero. The unchanged Rust API
-returned `Unconfirmed(EPROTO)`. The caller checked `ECHILD` and chose exit 125.
-All seven original pidfds signaled and the cgroup retired without assistance.
-The helper, payload and transmitted result were unchanged. This checks one
-simulated contradiction. Other unconfirmed outcomes still require independent
-supervision.
-
-<details>
-<summary>Auto build and observation details</summary>
-
-The three private consumers used Rust 1.88 with a 12-second deadline.
-After moving the 33 sources into `src`, the rebuilt context pair also passed
-the byte and exit checks with all seven original pidfds signaled. The helper’s
-debug paths and build ID changed. Keep the matching build pair together.
-The context run used the candidate adapter later committed byte for byte.
-The signal and ancestor runs used the pushed revision. The context payload checked its working
-directory, umask 027, soft open-file limit of 768, unchanged hard limit,
-empty and non-UTF-8 environment values, and binary data at offset 3 in
-inherited descriptor 64.
-The observer held the caller, intake, boundary, watchdog, reaper, payload
-and detached descendant by pidfd. In the ancestor-loss case, it joined the
-caller 1.651 ms after joining the higher ancestor and recorded retirement
-4.381 ms after that ancestor join on the guest boot clock. These intervals are between observations
-in one run. The exact process exit times are unknown. Raw VM logs stay
-private. [Previous build results](https://github.com/WikdSolvemProbler/process-tree-guard/blob/ba550eb0582ffe7add17a82ed1a54ff94669e12d/README.md#opt-in-linux-ordinary-component)
-
-The host rejected the first signal transcript when a login banner interrupted
-a record. Removing the banner from a copy recovered the guest’s recorded
-length and SHA-256. The table uses a second VM with an eight-second delay
-before the fixture started. The same binaries and validators passed without
-transcript correction. The first attempt remains recorded as unverified.
-
-| Auto executable | SHA-256 |
-| --- | --- |
-| Stream and argument consumer | `e2ed369f09899162acbb6a8961e7ad88ae95b06c8317ba96c300d2ed9bf1ca2c` |
-| Ancestor-loss consumer | `d0028f057f017c24173ed7c9a9db65bd6bdd01a5fc4642ae14e07b568b2d3b02` |
-| Signal consumer | `0ea5538c4ad7f948b463d9c12845474113f5a10dc112a80980ed1f98c549c320` |
-| Shared helper | `fdacf4616403e3ea948bcff1329af3d9d86dc51dbb851355eb10d2f96eac745e` |
-| Context consumer after source move | `88883ea99a08575858926defc61a45ebf06e4f1727af643e50117fc51ba330a3` |
-| Matching helper after source move | `f81f5ac7f973366a467d99fa1432849ab2fd2b634dbce6389c32bed8b5457e55` |
-
-</details>
-
-Earlier builds have separate records for timeout, owner loss, natural exit 124 and exec refusal.
+The library returns typed outcomes. Consumers choose the exit codes. The library
+distinguishes a timeout from a natural exit of 124. In the missing-executable
+consumer, a `waitid` call after the return must report `ECHILD`, which shows
+that no child is left to wait for. The repository holds no consumer for Auto.
+Broader runtime contexts, general helper installation, default Linux dispatch
+and comparative performance remain unqualified.
 
 ## Results
 
-On the short Windows relay, the staged `0c3ef99` guard had lower sample medians and p95s than SysPrims and ProcessKit in both launch contexts on x64 and ARM64. Adjusted intervals favored the guard in 14 of the 16 comparisons. Both ARM64 p95 differences against SysPrims remained unresolved. In a separate hosted x64 comparison using the staged `0c3ef99` guard, Nuewframe 1.0.0 was faster at both median and p95 in both launch contexts. The guard’s p95 was 1.24 ms slower in DETACHED and 2.85 ms slower in NO_WINDOW. [Native Windows results](tests/benchmark/README.md#native-windows-release-comparison-4-december-2026-utc) · [Nuewframe results and uncertainty](tests/benchmark/README.md#windows-x64-release-comparison-with-nuewframe)
+The test suites below run in [continuous integration](https://github.com/WikdSolvemProbler/process-tree-guard/actions/workflows/ci.yml) on every push to `main` and on every pull request. A release is published only from a commit on `main` whose continuous integration run passed. The suites state their own counts in each run's log. [Tests](tests/README.md) describes the layout, and [Testing and Benchmark](wiki/Testing-and-Benchmark.md) says how to run the suites and read a result.
 
-Windows x64 and Arm64 have each recorded a G38 case where the command exited 0 and the guard returned 125. The guard’s Job reported one assigned process but returned no PID. On Arm64, preceding accounting recorded one lifetime assignment. The missing process’s identity remains unknown, so the guard reports unconfirmed cleanup. [G38 findings and replay](tests/benchmark/README.md#windows-cleanup-diagnostic-at-5ea5bf9)
-
-On [Windows 11 Arm64 at `6ff995d`](https://github.com/WikdSolvemProbler/process-tree-guard/actions/runs/46920015905/job/143598545396), all 329 library and 178 integration tests passed, including owner loss, slow descendant cleanup and all four G38 groups. Six integration cases also passed without the test feature. The installer selected the native archive and the x64 fallback as expected. Interactive desktop checks were outside this run. B76 skipped its optional comparison with a previous binary.
-
-The guard passed all 627 [Windows tree trials](tests/benchmark/README.md#matched-windows-scale-comparison). With 72 children and no window, its p95 was 325 ms lower than ProcessKit’s. The SysPrims comparison was inconclusive. Only two of nine sessions passed every operator check. [Short-command rankings](tests/benchmark/README.md#windows-p95-rankings) varied across sessions.
-
-On [enrolled x64 Linux](tests/benchmark/README.md#short-command-p95-on-the-revised-helper), the guard returned all 512 expected short-command exits. GNU timeout was faster at p95. The difference between Manual and Auto remained inconclusive.
-
-The following results and logs belong to the v0.5.0 release of 4 November 2026.
-
-| Run | Where | Result |
+| Suite | Where it runs | What it covers |
 |---|---|---|
-| In-tree tests, `cargo test --release --no-fail-fast` | Windows 11, x86-64, Microsoft Visual C++ (MSVC) toolchain | 437 tests: 433 passed, 4 failed, 0 ignored |
-| Library unit tests | same run | 264 of 264 passed |
-| Automatic mode tests (`tests/auto.rs`) | same run | 21 of 21 passed |
-| Hook program tests (`tests/plugins_antigravity.rs`) | same run | 21 of 21 passed |
-| Battery (`tests/battery.rs`) | same run | 49 of 49 passed |
-| Guard tests (`tests/guard.rs`) | same run | 78 of 82 passed |
-| Harness logic, `python3 tests/run_tests.py` | Ubuntu 24.04, aarch64 | 647 tests: 592 passed, 54 skipped, 1 failed (a timing gate defined for a sampler-verified quiet host; it varies on a virtual machine) |
-| Type and borrow check, debug and release, zero warnings | Linux aarch64 and macOS arm64 hosts | x86-64, aarch64 and i686 Windows MSVC, and x86-64 Windows GNU: all pass |
-| Check with the declared minimum Rust, 1.88 | Linux aarch64 host | passes |
+| Library unit tests, `cargo test --release --lib` | Windows x86-64 and Windows 11 Arm64, natively | The library's internal logic on each architecture. |
+| Rust integration targets `tests/guard.rs`, `tests/auto.rs`, `tests/battery.rs` and `tests/plugins_antigravity.rs`, with the `testkit` feature, one test thread | Windows x86-64 and Windows 11 Arm64, natively | The guard programs against real process trees, automatic mode, the source and document audit battery, and the hook programs. |
+| Python suite, `tests/run_tests.py` | Windows x86-64, with one certificate written for each test | Every test family in `tests/`; a test that cannot run on its host is reported as skipped, never as passed. |
+| Arm64 native checks, `.github/scripts/test-windows-arm64.ps1` | Windows 11 Arm64, natively | That the guard test program is an Arm64 executable, six core guard cases (timeout, streams, exit code, quoting and descendant cleanup), and the installer's choice of the native Arm64 ZIP. |
+| Type and borrow check, debug and release, warnings denied | Linux host, for Windows x86-64 MSVC, Windows Arm64 MSVC, Windows i686 MSVC and Windows x86-64 GNU | Every target compiles as types and borrows; no program runs. |
+| Check with the declared minimum Rust, 1.88 | Linux host | The minimum toolchain still builds the Windows x86-64 target, and a Linux build still stops with the unsupported-backend error. |
+| Opt-in Linux checks | Linux x86-64 host | The Linux client's tests, the refusals of its entry points before activation, and the build of the ordinary library, its consumers and its helper. |
 
-Open at this version, each a test that needs redesign rather than a product change: G62, G72, G80 and G83 suspend the guard through a new handle to it, which the guard denies by design (see [SECURITY.md](SECURITY.md)); they can pass only for an elevated caller. One library test, `engine::tests::deep_owner_expiry_after_existing_timer_preserves_native_last_error`, is timing dependent: it failed in one of three full runs on the final tree, when the whole suite ran in parallel, and passed in five of five runs on its own.
+The interactive prompt checks are not part of these suites; [CONTRIBUTING.md](CONTRIBUTING.md) describes the manual check.
 
-The benchmark campaign did not complete for this version: run-20261104T230944Z-s20261029 recorded 922 of 1,940 slots and was stopped. It is not a speed result, and this release makes no speed claim.
+[FINAL SET: summary and link to the release speed record]
 
-A separate Windows DLL-binding diagnostic completed 64 relay runs. The candidate reduced peak working set by a paired median of 520 KiB, but latency reversed with run order: 16 pairs favored each build. It did not establish a speed improvement, and the production binding remains unchanged.
-
-A separate C runtime linkage comparison used unchanged guard source, passed 324 library tests and eight selected checks, and completed a 768-run counterbalanced confirmation after its pilot. It did not pass the preregistered speed screen. The production linkage remains unchanged.
-
-The extension-worker hardening repair creates and protects its authority and audit workers before payload launch. The old control failed the new seven-worker check; the repaired source passed 324 library tests and eight targeted checks. Two 64-run diagnostics leave performance acceptance open, including a +0.340 ms paired median with extensions enabled but unused.
-
-The optional diagnostic writer repair supplies its protected thread DACL at creation, retaining the original output targets and one 500 ms grace. It passed 324 library tests, the 50-test Windows battery, the existing unread-pipe deadline case and quiet console output checks. Empty optional output starts no writer. The 64-run Manual diagnostic remains sensitive to run order and does not establish speed parity or improvement.
-
-The test suite and the campaign record stand under [tests/](tests/README.md). [Testing and Benchmark](wiki/Testing-and-Benchmark.md) says how to run the suite and read a result. [Measurement](wiki/Measurement.md) states the cost of each path as counted native calls above a floor.
+[Measurement](wiki/Measurement.md) states the cost of each path as counted native calls above a floor.
 
 [↑ Back to Contents](#contents)
 

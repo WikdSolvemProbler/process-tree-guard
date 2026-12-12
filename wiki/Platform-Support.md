@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-The v1 release targets are Windows x64 and Arm64 with MSVC. Linux is available as an opt-in preview on the targets below. macOS remains a theory tier. The tables describe the execution evidence for each platform.
+The 1.0.0 release targets are Windows x64 and Arm64 with Microsoft Visual C++ (MSVC). The Windows programs are tested on Windows 11 and built for Windows 10 and later. No test has run on Windows 10. Linux is available as opt-in execution on the targets below. macOS remains a theory tier. The tables describe the evidence for each platform.
 
 ## Contents
 
@@ -17,13 +17,13 @@ The v1 release targets are Windows x64 and Arm64 with MSVC. Linux is available a
 | Backend | Tier | State |
 |---|---|---|
 | Windows | Proven backend | One declaration module stands at `src/sys/windows.rs`. The crate refuses a build with no proven backend. |
-| Linux x86-64, GNU | Opt-in execution | The ordinary library runs in an enrolled caller's context with a helper for each invocation. The separate service has resource-cap and refusal evidence on Linux 6.8 and normal and deadline exits on the tested Linux 5.14 configuration. [Ordinary library](../README.md#opt-in-linux-ordinary-component) · [Runtime evidence](../src/sys/linux/README.md#current-x86-64-runtime-evidence) |
-| Linux ARM64, GNU | Opt-in execution | Separate-service normal exit, ancestor loss, deadline expiry, and overlapping invocations on the tested ARM64 configuration. [Runtime evidence](../src/sys/linux/README.md#normal-exit-on-arm64) |
+| Linux x64, GNU | Opt-in execution | The ordinary library runs in an enrolled caller's context with a helper for each invocation. The separate service has resource-cap and refusal evidence and normal and deadline exits on the recorded guest configurations. Each result applies to its named build and kernel. [Ordinary library](../README.md#opt-in-linux-ordinary-component) · [Runtime evidence](../src/sys/linux/README.md#current-x86-64-runtime-evidence) |
+| Linux Arm64, GNU | Opt-in execution | Separate-service normal exit, ancestor loss, deadline expiry, and overlapping invocations on the tested Arm64 configuration. [Runtime evidence](../src/sys/linux/README.md#arm64) |
 | macOS | Theory | No backend exists. A named place stands at `src/sys/macos/`. |
 
-At [`9858e1e`](https://github.com/WikdSolvemProbler/process-tree-guard/commit/9858e1ef6671785fe9df10c46bde0a580d1ef60e), GNU/Linux ARM64 passed all 12 release-mode separate-service client tests. All three client entry points returned 125 with the expected diagnostics for missing acknowledgment and missing program. The C test of the ordinary component's result reader and writer also passed on ARM64. Enrolled ordinary execution requires x86-64. [Client checks](../.github/workflows/ci.yml) · [Result-record check](../tests/linux/ordinary/check_exec_result.c)
+The GNU/Linux Arm64 separate-service client passes its release-mode client tests natively, and all three client entry points return 125 with the expected diagnostics for a missing acknowledgment and a missing program. The C test of the result reader and writer of the ordinary component also passes on Arm64. Enrolled ordinary execution requires x64. [Client checks](../.github/workflows/ci.yml) · [Result-record check](../tests/linux/ordinary/check_exec_result.c)
 
-On native ARM64 macOS, the same source passed all 143 tests discovered by the existing portable Python selectors. The default Rust library check exited 101 with the single intended backend-refusal diagnostic. [Backend selection](../src/sys/mod.rs)
+On native Arm64 macOS, a Cargo check returns the expected unsupported-target diagnostic and produces no product artifact. [Backend selection](../src/sys/mod.rs)
 
 [↑ Back to Contents](#contents)
 
@@ -31,12 +31,12 @@ On native ARM64 macOS, the same source passed all 143 tests discovered by the ex
 
 | Architecture | Tier |
 |---|---|
-| x86-64, Windows Microsoft Visual C++ (MSVC) | Release target. [Windows test results and coverage](../README.md#results) |
-| Arm64, Windows MSVC | Release target. The library and all four Rust integration targets run on native Windows 11 Arm64. [Results and coverage](../README.md#results) · [v0.5.0 ZIP and checksums](https://github.com/WikdSolvemProbler/process-tree-guard/releases/tag/v0.5.0) |
+| x64, Windows MSVC | Release target. The library tests, the four Rust integration targets and the Python suite run natively on Windows x64. [Test suites and coverage](../README.md#results) |
+| Arm64, Windows MSVC | Release target. The library and all four Rust integration targets run on native Windows 11 Arm64. [Test suites and coverage](../README.md#results) · [Release 1.0.0 ZIPs and checksums](https://github.com/WikdSolvemProbler/process-tree-guard/releases/tag/v1.0.0) |
 | i686, Windows MSVC | Type-and-borrow tier only. No execution evidence stands. This target is not a release target. |
 | x86-64, Windows GNU toolchain | Type-and-borrow tier only. The build carries no version resource. This target is not a release target. |
 
-`cargo check` passes with zero warnings for `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`, `i686-pc-windows-msvc`, and `x86_64-pc-windows-gnu`. The check passes in the debug profile and in the release profile. The check ran from a Linux aarch64 host and from a macOS arm64 host. A check is type-and-borrow evidence only.
+`cargo check` passes with zero warnings for `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`, `i686-pc-windows-msvc`, and `x86_64-pc-windows-gnu`. Continuous Integration (CI) runs it from a Linux host in the debug profile and in the release profile. A check is type-and-borrow evidence only.
 
 [↑ Back to Contents](#contents)
 
@@ -50,7 +50,7 @@ The guard therefore refuses a build for a target with no proven backend. The ref
 this build has no proven backend for its target; the proven backend at this version is Windows
 ```
 
-Default Linux builds and macOS builds stop with that compile error. The opt-in Linux components and their target architectures are listed in the backend table above.
+Default Linux builds and macOS builds stop with that compile error. The opt-in Linux components build only with an explicit Cargo feature on a native GNU Linux host. The opt-in Linux components and their target architectures are listed in the backend table above.
 
 [↑ Back to Contents](#contents)
 

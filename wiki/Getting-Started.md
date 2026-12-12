@@ -2,12 +2,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-This page guides a new user who is getting started with process-tree-guard to a first guarded run. The instructions use the Windows backend. Windows is the proven tier for these instructions.
+This page guides a new user who is getting started with process-tree-guard to a first guarded run. The instructions use the Windows backend. Windows is the proven tier for these instructions. The programs are tested on Windows 11 and built for Windows 10 and later, for x64 and Arm64. They link the C runtime statically and need no Visual C++ redistributable.
 
 ## Contents
 
 - [Get the programs](#get-the-programs)
-- [Verify the checksum](#verify-the-checksum)
+- [Verify the release](#verify-the-release)
 - [Place the programs](#place-the-programs)
 - [Run a first command](#run-a-first-command)
 - [Watch the deadline end a tree](#watch-the-deadline-end-a-tree)
@@ -18,21 +18,29 @@ This page guides a new user who is getting started with process-tree-guard to a 
 
 ## Get the programs
 
-Get a release for x86-64 Windows. A release holds four programs and one `SHA256SUMS` file. The four programs are `process-tree-guard.exe`, `process-tree-guard-deadline.exe`, `process-tree-guard-gate.exe`, and `process-tree-guard-contain.exe`. The release also holds `process-guard.exe`. That file is a copy of `process-tree-guard.exe` under the earlier name. A release also holds `LICENSE`, `NOTICE`, `README.md`, and `POLICY.md`.
+Get a release for your machine. A release carries two ZIPs, `process-tree-guard-1.0.0-x86_64-pc-windows-msvc.zip` for x64 and `process-tree-guard-1.0.0-aarch64-pc-windows-msvc.zip` for Arm64, and one `SHA256SUMS` file. Each ZIP holds five programs: `process-tree-guard.exe`, `process-tree-guard-deadline.exe`, `process-tree-guard-gate.exe`, `process-tree-guard-contain.exe`, and `ptg.exe`. The last is the short name of the full program. Each ZIP also holds `LICENSE`, `NOTICE`, `README.md`, `POLICY.md`, and a `SHA256SUMS` of its own files.
+
+The installer script `install.ps1` in the repository selects the native build, verifies the archive and its files, and places the programs in the install layout. [README.md](../README.md#quick-start) states its steps and options.
 
 Or build the programs from source. [Building From Source](Building-From-Source.md) gives the source build.
 
 [↑ Back to Contents](#contents)
 
-## Verify the checksum
+## Verify the release
 
-Verify each program before you use it. Run this command in PowerShell:
+Verify each download before you use it. Compare the Secure Hash Algorithm 256 (SHA-256) hash of the ZIP with its line in the release `SHA256SUMS`. Run this command in PowerShell:
+
+```powershell
+(Get-FileHash .\process-tree-guard-1.0.0-x86_64-pc-windows-msvc.zip -Algorithm SHA256).Hash
+```
+
+After extraction, compare each program with its line in the `SHA256SUMS` inside the folder:
 
 ```powershell
 (Get-FileHash .\process-tree-guard.exe -Algorithm SHA256).Hash
 ```
 
-Compare the result with the line for that file in `SHA256SUMS`. Do not use a program whose hash differs.
+Do not use a file whose hash differs. Every released file also carries a build provenance attestation. With the GitHub command-line interface, `gh attestation verify FILE --repo WikdSolvemProbler/process-tree-guard` checks a file against the repository. A release may also be signed with Authenticode. A signed release carries `signing-record.json`, which lists the hash of each program before and after signing. `Get-AuthenticodeSignature .\process-tree-guard.exe` reads a signature. An unsigned release has no signature and no signing record, and the checksum and attestation checks still apply. [README.md](../README.md#verifying-a-release) states all three checks.
 
 [↑ Back to Contents](#contents)
 

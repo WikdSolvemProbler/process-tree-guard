@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-This page teaches the measurement method of process-tree-guard in summary. The full record stands in the repository file [MEASUREMENT.md](../MEASUREMENT.md). Speed in this set is a distance above a floor, not a race claim.
+This page teaches the measurement method of process-tree-guard in summary. The full record stands in the repository file [MEASUREMENT.md](../MEASUREMENT.md), counted from the source of version 1.0.0. Speed in this set is a distance above a floor, not a race claim.
 
 ## Contents
 
@@ -32,7 +32,11 @@ Each principal path stands in its own context. The hook allow path streams the p
 
 ## Results
 
-The results stand in summary here. The final numbers stand here after the final measurement step: The counted totals of the three principal paths stand here. The hook verdict path costs 18 native calls for the allow decision. The same path costs 21 native calls for the deny decision. The plain run path costs 45 native calls in its fixed core. The extendable run path costs 43 native calls at extension start. Each total is a count of named calls from the source. No total here is a wall-clock result. The campaign on Windows that gives a speed verdict is still owed.
+The counted totals of the principal paths stand here, as counted from the source of version 1.0.0. The hook verdict path costs 18 native calls for the allow decision. The same path costs 21 native calls for the deny decision. The plain run path costs 43 native calls in its fixed core, from entry to process exit, with no thread created and one process spawned, the command itself. The first rows of the extendable path, its extension start in the form that a returning library call uses, cost 35 native calls. The start of the process-owning program also creates its worker threads before the command starts, so no total for that form stands here. Each total is a count of named calls from the source. No total here is a wall-clock result.
+
+The measured speed results of version 1.0.0 stand in the release speed record:
+
+[FINAL SET: figures and link]
 
 Open the dropdown for the full results tables.
 
@@ -45,9 +49,9 @@ The hook verdict path table stands first.
 |---|---|---|
 | Hardening (`cli_process::enter` → `harden_self` → `deny_acl`, for the process object and the thread object) | `GetCurrentProcess` 1, `GetCurrentThread` 1, `GetKernelObjectSecurity` 2, `GetSecurityDescriptorDacl` 2, `SetKernelObjectSecurity` 2 | 8 |
 | Console probes of the standard handles (`cli_process::probed_handle`, once per handle per invocation: each handle is probed at its own first use and kept in its own slot) | `GetStdHandle` 2, `GetConsoleMode` 2 (standard input and standard output; standard error is not used on this route) | 4 |
-| The executable's own spelling (`hook::stack_self_path`) | `GetModuleFileNameW` 1 | 1 |
-| Standard input handle (`cli_process::standard_input`; the handle and the console verdict are the ones its slot cached, so neither a second fetch nor a second probe) | — | 0 |
-| Payload reads (`hook::Scanner` over the raw standard input) | `ReadFile` per window fill | 2 at this size (see below) |
+| The executable's own spelling (`hook::paths::stack_self_path`) | `GetModuleFileNameW` 1 | 1 |
+| Standard input handle (`cli_process::standard_input`; the handle and the console verdict are the ones its slot cached, so neither a second fetch nor a second probe) | none | 0 |
+| Payload reads (`hook::scanner::Scanner` over the raw standard input) | `ReadFile` per window fill | 2 at this size (see below) |
 | The decision line (`cli_process::write_stdout_line`, byte form; its handle is the cached one above) | `WriteFile` 1 | 1 |
 | Process exit (`diagnostics::cli_exit`) | `GetCurrentProcess` 1, `TerminateProcess` 1 (the guard itself) | 2 |
 | **Total, allow** | | **18** |
@@ -56,8 +60,8 @@ The plain run path table stands second.
 
 | Step (source) | Calls | Count |
 |---|---|---|
-| Entry hardening (`diagnostics::cli_exit` → `cli_process::enter` → `harden_self` → `deny_acl`, for the process object and the thread object; the same row §2.1 counts for the hook route) | `GetCurrentProcess` 1, `GetCurrentThread` 1, `GetKernelObjectSecurity` 2, `GetSecurityDescriptorDacl` 2, `SetKernelObjectSecurity` 2 | 8 |
-| Automatic-name check (`lib::entry_full` / `lib::entry_deadline` → `auto_by_name`, the stack form; the contain and gate entries make no such check) | `GetModuleFileNameW` 1 | 1 |
+| Entry hardening (`diagnostics::cli_exit` → `cli_process::enter` → `harden_self` → `deny_acl`, for the process object and the thread object; the same row the hook table counts) | `GetCurrentProcess` 1, `GetCurrentThread` 1, `GetKernelObjectSecurity` 2, `GetSecurityDescriptorDacl` 2, `SetKernelObjectSecurity` 2 | 8 |
+| Automatic-name check (`dispatch::entry_full` / `dispatch::entry_deadline` → `auto_by_name`, the stack form; the contain and gate entries make no such check) | `GetModuleFileNameW` 1 | 1 |
 | Job setup (`engine::run_job_core`) | `CreateJobObjectW` 1, `SetInformationJobObject` 1 | 2 |
 | Standard handles (the handle loop in `run_job_core`. A process-owning invocation captures each raw handle once. It reads the console mode of standard output and standard error before cleanup. Passing stdin through needs only its handle. Only returning library calls duplicate the handles.) | `GetStdHandle` 3, `GetConsoleMode` 2 (standard output and standard error), `SetHandleInformation` 3 (one per distinct handle) | 8 |
 | Owner, the parent only (`engine::watched_owner_handles` and `engine::parent_process_id_on` in `src/engine/owners.rs`; the one pseudo-handle fetch serves both the creation-time read of this process and the parent query through it) | `GetCurrentProcess` 1, `GetProcessTimes` 2, `NtQueryInformationProcess` 1, `OpenProcess` 1 | 5 |
@@ -75,7 +79,7 @@ The plain run path table stands second.
 
 The extendable run path table stands third.
 
-The extension-start operation rows below retain an earlier lazy-worker inventory. They do not give a current startup total. The owning CLI now prepares four servers, its monitor and pending audit writers before payload launch, using Rust channels instead of native event gates. Thread creation, channel wakeups and the additional worker hardening must be included in any new cost inventory; the earlier total of 43 is not a current measurement. See the worker repair evidence.
+The extension-start rows below describe the lazy form, which a returning library call uses: one serve thread and the job monitor start with the extension, and each further serve thread starts when the previous one takes its first connection. The start gates of the started threads are Rust channels and make no native call, so they have no row. The process-owning program instead prepares its four serve threads, its monitor, its accounting worker and its audit writers before the command is created, and hardens each of them. Its thread creations, channel wakeups and worker hardening are not in these rows, so no total here is a count for that form. The rows have not otherwise been recounted for 1.0.0.
 
 | Step (source) | Calls | Count |
 |---|---|---|
@@ -86,9 +90,8 @@ The extension-start operation rows below retain an earlier lazy-worker inventory
 | The pipe instances (`extend::create_pipes`, including `current_user_sid`) | `GetCurrentProcess` 1, `OpenProcessToken` 1, `GetTokenInformation` 1, `ConvertSidToStringSidW` 1, `LocalFree` 1, `CloseHandle` 1 (the token), `ConvertStringSecurityDescriptorToSecurityDescriptorW` 2, `CreateNamedPipeW` 4, `SetKernelObjectSecurity` 4, `LocalFree` 2 | 18 |
 | The completion port (`Extension::start`) | `CreateIoCompletionPort` 1, `SetInformationJobObject` 1 | 2 |
 | Hardening the two threads started here (`cli_process::harden_worker` → `harden_thread`, once per thread) | `GetKernelObjectSecurity` 2, `GetSecurityDescriptorDacl` 2, `SetKernelObjectSecurity` 2 | 6 |
-| The gates the two threads wait on before they run (`extend::spawn_gated`, one per thread: the starter creates the event and sets it at the release; the thread waits on it and closes it) | `CreateEventW` 2, `SetEvent` 2, `WaitForSingleObject` 2, `CloseHandle` 2 | 8 |
 | The first serve thread's own operation event (`extend::serve`, created as the thread starts and closed as it ends) | `CreateEventW` 1 | 1 |
-| **Total, extension start** | | **43** |
+| **Subtotal of the rows above, lazy form** | | **35** |
 | Side (source) | Calls | Count |
 |---|---|---|
 | Server: accept (`extend::accept`, the overlapped connect completes pending) | `ResetEvent` 1 (the connect's event, reset before the connect is posted), `ConnectNamedPipe` 1, `GetLastError` 1, `WaitForMultipleObjects` 1, `GetSystemTimePreciseAsFileTime` 1, `GetOverlappedResult` 1 | 6 |
@@ -105,6 +108,6 @@ The extension-start operation rows below retain an earlier lazy-worker inventory
 
 ## Tiers of the results
 
-A counted result is a source count, not a platform run. A Linux result proves harness logic only. A Windows result at the final version waits for a local MSVC run. No page in this set states a Windows execution number as proven before that run.
+A counted result is a source count, not a platform run, and no count is a speed result. Measured speed comes only from the benchmark tools of [Testing and Benchmark](Testing-and-Benchmark.md), and each measured result carries the tier of the platform that ran it. The Windows programs are tested on Windows 11 and built for Windows 10 and later; no page in this set states an execution number for a platform that did not run it.
 
 [↑ Back to Contents](#contents)
