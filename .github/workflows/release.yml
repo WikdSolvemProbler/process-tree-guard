@@ -1,9 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Peter Shiller
+#
 # Publishes a draft release from one CI push run on a tagged commit of main,
 # with build provenance attestations for every released file.
 #
-# Run it from the Actions tab with the tag and the run ID of the CI push run
-# for the tagged commit. Every job runs in the `release` environment, which can
-# require approval.
+# Run it from the Actions tab. Under "Use workflow from", select the release
+# tag, then enter the same tag and the run ID of the CI push run for the tagged
+# commit. The workflow must run at the tagged commit, because the attestations
+# name the commit that the workflow runs at. Every job runs in the `release`
+# environment, which can require approval.
 #
 # Signing is optional. When the repository variables AZURE_CLIENT_ID,
 # AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, ARTIFACT_SIGNING_ENDPOINT,
@@ -11,7 +16,8 @@
 # programs are signed with Azure Artifact Signing and then packaged again, so
 # SHA256SUMS and the attestations cover the signed files, and a signing record
 # lists each program's hash before and after signing. Without them, the release
-# carries the CI run's staged files unchanged.
+# carries the CI run's staged files unchanged. When only some of the six are
+# set, the workflow fails and publishes nothing.
 name: release
 
 on:
@@ -20,11 +26,18 @@ on:
       tag:
         description: Release tag that already exists, for example v1.0.0
         required: true
+        type: string
       run_id:
         description: ID of the CI push run on the tagged commit
         required: true
+        type: string
 
 permissions: {}
+
+# One release run for each tag at a time. A second run waits for the first.
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
 
 jobs:
   check:
@@ -48,10 +61,16 @@ jobs:
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag must look like v1.2.3"; exit 1; }
           [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "run_id must be numeric"; exit 1; }
-          tag_sha=$(timeout 30 gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
-          read -r run_sha event branch conclusion < <(timeout 30 gh api "repos/$GH_REPO/actions/runs/$RUN_ID" \
-            --jq '[.head_sha, .event, .head_branch, .conclusion] | @tsv')
-          echo "tag $TAG at $tag_sha; run $RUN_ID: $event on $branch at $run_sha, $conclusion"
+          # tags/NAME names the tag only, never a branch of the same name.
+          tag_sha=$(timeout 30 gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)
+          # The attestations name the commit this workflow runs at, and the
+          # sign job packages from it, so it must be the tagged commit.
+          [ "$GITHUB_SHA" = "$tag_sha" ] || {
+            echo "this workflow runs at $GITHUB_SHA, but $TAG is at $tag_sha; start it again with $TAG selected under Use workflow from"; exit 1; }
+          read -r run_sha event branch workflow conclusion < <(timeout 30 gh api "repos/$GH_REPO/actions/runs/$RUN_ID" \
+            --jq '[.head_sha, .event, .head_branch // "none", .path, .conclusion // "none"] | @tsv')
+          echo "tag $TAG at $tag_sha; run $RUN_ID of $workflow: $event on $branch at $run_sha, $conclusion"
+          [ "$workflow" = .github/workflows/ci.yml ] || { echo "the run is not a run of the ci workflow"; exit 1; }
           [ "$run_sha" = "$tag_sha" ] || { echo "the run did not build the tagged commit"; exit 1; }
           [ "$event" = push ] && [ "$branch" = main ] || { echo "the run is not a push run on main"; exit 1; }
           [ "$conclusion" = success ] || { echo "the run did not pass"; exit 1; }
@@ -59,10 +78,18 @@ jobs:
       - name: Decide whether to sign
         id: signing
         env:
-          SET: ${{ vars.AZURE_CLIENT_ID != '' && vars.AZURE_TENANT_ID != '' && vars.AZURE_SUBSCRIPTION_ID != '' && vars.ARTIFACT_SIGNING_ENDPOINT != '' && vars.ARTIFACT_SIGNING_ACCOUNT != '' && vars.ARTIFACT_SIGNING_PROFILE != '' }}
+          ALL_SET: ${{ vars.AZURE_CLIENT_ID != '' && vars.AZURE_TENANT_ID != '' && vars.AZURE_SUBSCRIPTION_ID != '' && vars.ARTIFACT_SIGNING_ENDPOINT != '' && vars.ARTIFACT_SIGNING_ACCOUNT != '' && vars.ARTIFACT_SIGNING_PROFILE != '' }}
+          ANY_SET: ${{ vars.AZURE_CLIENT_ID != '' || vars.AZURE_TENANT_ID != '' || vars.AZURE_SUBSCRIPTION_ID != '' || vars.ARTIFACT_SIGNING_ENDPOINT != '' || vars.ARTIFACT_SIGNING_ACCOUNT != '' || vars.ARTIFACT_SIGNING_PROFILE != '' }}
         run: |
-          if [ "$SET" = true ]; then echo "sign=true" >> "$GITHUB_OUTPUT"; echo "The programs will be signed.";
-          else echo "sign=false" >> "$GITHUB_OUTPUT"; echo "Signing is not configured; the release carries unsigned programs."; fi
+          set -euo pipefail
+          if [ "$ALL_SET" = true ]; then
+            echo "sign=true" >> "$GITHUB_OUTPUT"; echo "The programs will be signed."
+          elif [ "$ANY_SET" = true ]; then
+            # A missing or misspelled variable must not release unsigned programs unnoticed.
+            echo "Only some of the six signing variables are set. Set all six to sign, or none to release unsigned programs."; exit 1
+          else
+            echo "sign=false" >> "$GITHUB_OUTPUT"; echo "Signing is not configured; the release carries unsigned programs."
+          fi
 
   sign:
     name: Sign the programs and package them again
@@ -76,10 +103,11 @@ jobs:
       contents: read
       id-token: write
     steps:
+      # The check job has shown that this commit is the tagged commit.
       - name: Check out the tagged commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Download the two Windows program artifacts of the run
@@ -108,6 +136,9 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
+      # The action signs through the Azure CLI session of the step above. It
+      # restores nothing from the Actions cache: a cache entry is not the
+      # pinned download, and this step holds the signing identity.
       - name: Sign the programs
         uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
         with:
@@ -122,9 +153,14 @@ jobs:
           timestamp-digest: SHA256
           description: process-tree-guard
           description-url: https://github.com/${{ github.repository }}
+          exclude-environment-credential: true
+          cache-dependencies: false
 
       - name: Check every signature and write the signing record
         shell: pwsh
+        env:
+          TAG: ${{ inputs.tag }}
+          RUN_ID: ${{ inputs.run_id }}
         run: |
           $ErrorActionPreference = 'Stop'
           $inputs = Join-Path $env:RUNNER_TEMP 'ptg-windows-inputs'
@@ -141,7 +177,7 @@ jobs:
               signer = $signature.SignerCertificate.Subject
             }
           }
-          [ordered]@{ tag = '${{ inputs.tag }}'; ci_run = '${{ inputs.run_id }}'; programs = @($record) } |
+          [ordered]@{ tag = $env:TAG; ci_run = $env:RUN_ID; programs = @($record) } |
             ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'signing-record.json')
 
       - name: Package the signed programs
@@ -165,7 +201,7 @@ jobs:
   publish:
     name: Draft the release with attestations
     needs: [check, sign]
-    if: always() && needs.check.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped')
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: release
@@ -214,6 +250,10 @@ jobs:
           set -euo pipefail
           ls -l
           test -s SHA256SUMS
+          # The installer looks for the ZIPs under the version of the tag.
+          for target in x86_64 aarch64; do
+            test -f "process-tree-guard-${TAG#v}-$target-pc-windows-msvc.zip" || { echo "no $target ZIP for $TAG; the tag does not match the version in Cargo.toml"; exit 1; }
+          done
           touch "$RUNNER_TEMP/unlisted"
           check="$RUNNER_TEMP/check"
           mkdir "$check"
@@ -225,11 +265,19 @@ jobs:
           listed=$(awk '{print $2}' SHA256SUMS | sort)
           present=$(find . -type f ! -name SHA256SUMS -printf '%P\n' | sort)
           [ "$listed" = "$present" ] || { echo "SHA256SUMS does not list exactly the released files"; exit 1; }
+          # The attestation subjects are every listed file, then SHA256SUMS
+          # itself and each released file that it does not list.
+          cd "$RUNNER_TEMP/assets"
+          {
+            cat SHA256SUMS
+            sha256sum SHA256SUMS
+            while read -r name; do if [ -n "$name" ]; then sha256sum -- "$name"; fi; done < "$RUNNER_TEMP/unlisted"
+          } > "$RUNNER_TEMP/subjects"
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-checksums: ${{ runner.temp }}/assets/SHA256SUMS
+          subject-checksums: ${{ runner.temp }}/subjects
 
       - name: Create the draft release
         working-directory: ${{ runner.temp }}/assets
