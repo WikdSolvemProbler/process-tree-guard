@@ -15,7 +15,7 @@ Issues and pull requests are welcome.
 
 ## Requirements
 
-- Windows 10 or 11, 64-bit.
+- Windows 11, 64-bit, where the suites are tested.
 - A stable Rust toolchain for the Microsoft Visual C++ (MSVC) target, with the Visual Studio Build Tools. Make it the default toolchain of the machine that runs the tests. The version resources of the programs are linked only for that target. On a GNU's Not Unix (GNU) toolchain the check G39 cannot run. It prints a `NOTICE` line to standard error when it is skipped. That line shows on a plain `cargo test`. It fails instead when `CI` or `PROCESS_TREE_GUARD_REQUIRE_RESOURCES` is set. Set the second one on your machine. The suite then covers the resources.
 - Git Bash, Windows PowerShell and `cmd.exe`, which the tests use.
 
@@ -141,8 +141,21 @@ it; they stay in the `process-tree-guard-x86_64-unknown-linux-gnu` artifact of
 the same run. The packager reads the version
 from `Cargo.toml`, verifies each Windows executable's PE architecture and adds the
 release documents and an inner checksum manifest to each ZIP. CI uploads the
-assets to the workflow run. A maintainer publishes them through the existing
-release process.
+assets to the workflow run.
+
+A maintainer publishes them with the `release` workflow. Start it from the
+release tag, with the tag and the ID of the CI push run on the tagged commit.
+The workflow checks that the run passed and built that commit on `main`. It
+verifies every file that `SHA256SUMS` lists, the files inside the ZIPs
+included. It attests build provenance for every released file and creates a
+draft release.
+
+When all six signing variables are set in the repository, the workflow first
+signs the ten programs with Azure Artifact Signing and packages them again.
+`SHA256SUMS` and the attestations then cover the signed programs. A signed
+program does not have the hash of the program that the CI run tested. The
+release therefore also carries `signing-record.json`, which lists the SHA-256
+of each program before and after signing.
 
 ## Opt-in Linux service archive
 
