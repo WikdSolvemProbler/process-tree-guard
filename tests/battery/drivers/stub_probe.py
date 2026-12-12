@@ -4,11 +4,11 @@
 the observation record its Windows probe would emit, in the same
 schema. The "good" variant satisfies the case's adoption
 conditions; each broken variant violates exactly one charged
-condition, in the raw observations the decider computes from —
+condition, in the raw observations the decider computes from:
 never in a summary field the decider would have to trust:
 
 - (a) broken: both strategies' measured latencies on the
-  never-dies trial are 10,000 ms — a doubled budget, seen in the
+  never-dies trial are 10,000 ms, a doubled budget, seen in the
   latencies themselves. broken-remainder: the wait's remainder
   disagrees with the poll's on one trial. broken-early: the
   never-dies wait returns after 1,000 ms with 4,000 ms of budget
@@ -17,12 +17,12 @@ never in a summary field the decider would have to trust:
   broken-latency-2x: the wait is systematically twice the poll's
   latency on every dying trial. noisy (a good variant): the wait
   exceeds the poll by 0.02 ms on the size-0 trial and by 5 ms on
-  one dying trial — inside one poll tick, so it must NOT refute.
+  one dying trial, inside one poll tick, so it must NOT refute.
   broken-truncated: only the size-0 dying trial and the
-  never-dies trial are recorded — the charged sizes are absent
+  never-dies trial are recorded, the charged sizes are absent
   (the decider must block, never evidence).
   broken-no-never-dies: all five dying sizes, but no never-dies
-  trial at all — the budget clause would be vacuous (the decider
+  trial at all, the budget clause would be vacuous (the decider
   must block, never evidence).
 - (l) broken: the duplicate-case fixture's tree-side block drops
   the second case-duplicate entry. broken-stale: the set-entry
@@ -31,12 +31,12 @@ never in a summary field the decider would have to trust:
   decider must block, never evidence). broken-nonfixture: the
   unfiltered GetEnvironmentStringsW enumeration carries an entry
   the vars_os enumeration does not (a name no fixture names),
-  while both serialised blocks omit it — decidable only because
+  while both serialised blocks omit it, decidable only because
   the enumerations themselves are recorded unfiltered.
   broken-matcher: the model side's set operation skips a
   non-ASCII case-variant entry the tree's ASCII-exact matcher
   keeps, so the with-set blocks differ.
-  broken-truncated: only the first fixture is recorded — the
+  broken-truncated: only the first fixture is recorded, the
   charged fixture set is absent (the decider must block, never
   evidence).
 - (m) broken: one substituted site's test run is red.
@@ -46,14 +46,14 @@ never in a summary field the decider would have to trust:
   block as an execution failure, never refute).
   broken-spawn: one site's build failed to spawn and the site
   after it was never attempted (likewise BLOCKED-ERROR).
-  broken-truncated: only one site is recorded — the charged
+  broken-truncated: only one site is recorded, the charged
   site set is absent (the decider must block, never evidence).
   Every site record carries timed_out / spawn_failed /
   not_attempted beside the booleans, as collect_windows
   records them.
 - (n) broken: one cell's lazy verdicts differ and the fallback's
   pinned re-run still differs on an unpinned handle.
-  broken-pending: the pending cells produced no held output —
+  broken-pending: the pending cells produced no held output:
   the pending dimension was never actually varied.
   broken-pinned-copy: the fallback record restates eager values
   with no re-measured lazy verdicts (the decider must block).
@@ -63,7 +63,7 @@ never in a summary field the decider would have to trust:
   pairing's consulted verdict values differ across the pending
   pairing while its exit codes stay equal.
   broken-truncated: one role pairing (full/pipe, both pending
-  sides) and zero API cells — the charged matrix is absent
+  sides) and zero API cells, the charged matrix is absent
   (the decider must block, never evidence).
 - (o) broken: a forged packet's claim flips the verdict (the
   verdict tracks the packet, not the job query). broken-zero:
@@ -80,16 +80,16 @@ never in a summary field the decider would have to trust:
   claims port_inherited false without the inheritance-enabled
   spawn record (the decider must block, never evidence).
   broken-fallback-shared: every fallback point's two verdicts
-  carry the same observation id — two readings of one record
+  carry the same observation id, two readings of one record
   (the decider must block, never evidence).
   broken-truncated-zero: the zero trials all carry phase
-  "before" — the charged before/at/after phases are absent
+  "before", the charged before/at/after phases are absent
   (the decider must block, never evidence). broken-zero-empty:
   one zero trial's job did not query empty at return (refuted).
   broken-cycles: the port-close record ran 1 cycle, below the
   charged 10,000 (the decider must block, never evidence).
   broken-forged-truncated: only three forged trials are
-  recorded — the charged packet-shape x phase set is absent
+  recorded, the charged packet-shape x phase set is absent
   (the decider must block, never evidence). The good variant's
   forged record carries the full charged set: the six packet
   shapes probe_win_o.py posts, in both phases (alive, empty).
@@ -146,7 +146,7 @@ def case_a(variant):
         trials[2]["wait_remainder_ms"] = 4983.0
     elif variant == "broken-latency-2x":
         # A systematic 2x latency on every dying trial: 24 ms
-        # against the poll's 12 ms — beyond one poll tick.
+        # against the poll's 12 ms, beyond one poll tick.
         for trial in trials:
             if not trial["never_dies"]:
                 trial["wait_latency_ms"] = 24.0
@@ -386,7 +386,7 @@ def case_n(variant):
 def case_o(variant):
     # The full charged forged set: the six packet shapes
     # probe_win_o.py posts (FORGE_SHAPES there), each in both
-    # phases — posted while a member lives (query_active 1) and
+    # phases, posted while a member lives (query_active 1) and
     # after the job has emptied (query_active 0). Every verdict
     # tracks the job query, never the packet's claim.
     forge_shapes = [(4, 0, 0), (0, 7, 4096), (7, 0, 0),

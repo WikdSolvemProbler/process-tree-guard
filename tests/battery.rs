@@ -3,7 +3,7 @@
 
 #![cfg(windows)]
 
-//! Edge case and efficiency battery for the process guard (inventory B1 to B149):
+//! Edge case and efficiency battery for the process guard (checks B1 to B149):
 //! exit codes across the 32 bit range, timeout precision, wide and deep process
 //! trees, escape attempts, nested guards, missing standard handles, bulk output,
 //! argument and shell quoting, concurrency, launch overhead, hook mode attacks,
@@ -16,8 +16,7 @@
 //! Every test takes one lock, so the checks run one at a time whatever the test
 //! thread count, and timing bounds are measured on an otherwise quiet guard.
 //! Bounds on time and load are asserted unless PROCESS_TREE_GUARD_TIMING (or its
-//! 1.x name PROCESS_GUARD_TIMING) is "info".
-//! The parity table is in tests/PARITY.md.
+//! earlier name PROCESS_GUARD_TIMING) is "info".
 
 mod common;
 
@@ -627,16 +626,16 @@ fn b119_hook_denies_other_paths_and_lookalikes() {
         let attacks: Vec<(&str, String)> = vec![
             ("either name in another folder", envelope_at(&stray_other)),
             ("the same name in another folder", envelope_at(&text(&stray_dir.join(&format!("{}.exe", name))))),
-            ("the automatic copy of the 2.0 name", envelope_at(&text(&dir.join("process-tree-guard-auto.exe")))),
-            ("the automatic copy of the 1.x name", envelope_at(&text(&dir.join("process-guard-auto.exe")))),
+            ("the automatic copy of the current name", envelope_at(&text(&dir.join("process-tree-guard-auto.exe")))),
+            ("the automatic copy of the earlier name", envelope_at(&text(&dir.join("process-guard-auto.exe")))),
             ("the automatic copy of the short name", envelope_at(&text(&dir.join("ptg-auto.exe")))),
             ("the short name in capitals", envelope_at(&text(&dir.join("PTG.EXE")))),
             ("a name that only starts like the short name", envelope_at(&text(&dir.join("ptg2.exe")))),
             ("a name that only ends like the short name", envelope_at(&text(&dir.join("xptg.exe")))),
-            ("the 1.x name in capitals", envelope_at(&text(&dir.join("PROCESS-GUARD.EXE")))),
-            ("the 2.0 name in capitals", envelope_at(&text(&dir.join("PROCESS-TREE-GUARD.EXE")))),
-            ("a name that only starts like the 2.0 name", envelope_at(&text(&dir.join("process-tree-guard2.exe")))),
-            ("a name that only ends like the 1.x name", envelope_at(&text(&dir.join("xprocess-guard.exe")))),
+            ("the earlier name in capitals", envelope_at(&text(&dir.join("PROCESS-GUARD.EXE")))),
+            ("the current name in capitals", envelope_at(&text(&dir.join("PROCESS-TREE-GUARD.EXE")))),
+            ("a name that only starts like the current name", envelope_at(&text(&dir.join("process-tree-guard2.exe")))),
+            ("a name that only ends like the earlier name", envelope_at(&text(&dir.join("xprocess-guard.exe")))),
             ("the other name with a suffix", format!("{}.bak --timeout 60 --shell powershell --command-b64 {}", posix(&text(&dir.join("process-guard.exe"))), base64(b"echo OK"))),
         ];
         for (label, attack) in &attacks {
@@ -675,7 +674,7 @@ fn b122_denial_text_is_unchanged_under_both_names() {
         let (_dir, exe) = named_install(name);
         let one = hook_as(&exe, "pretooluse", pre("x").as_bytes());
         let two = hook_as(&exe, "cursor", b"{\"command\":\"x\"}");
-        checks.check("B122", &format!("{}: pretooluse and cursor denials keep the 1.x sentence on standard error and in the JSON reason", name),
+        checks.check("B122", &format!("{}: pretooluse and cursor denials keep the fixed denial sentence on standard error and in the JSON reason", name),
             one.code == 2 && two.code == 2 && one.err().contains(SENTENCE) && two.err().contains(SENTENCE) && one.out().contains(SENTENCE) && two.out().contains(SENTENCE),
             format!("pretooluse {:?} {:?} cursor {:?} {:?}", one.err(), one.out(), two.err(), two.out()));
     }
@@ -708,8 +707,8 @@ fn b123_gate_allows_envelopes_of_the_programs_that_enforce_a_deadline() {
         let allowed = [
             ("the deadline role", tree.exe(ROLES[1])),
             ("the full command", tree.exe(ROLES[0])),
-            ("the 1.x name beside the full command", text(&tree.bin.join("process-guard.exe"))),
-            ("the 1.x name beside the gate", text(&tree.libexec.join("process-guard.exe"))),
+            ("the earlier name beside the full command", text(&tree.bin.join("process-guard.exe"))),
+            ("the earlier name beside the gate", text(&tree.libexec.join("process-guard.exe"))),
             ("the short name beside the full command", text(&tree.bin.join("ptg.exe"))),
             ("the short name beside the gate", text(&tree.libexec.join("ptg.exe"))),
             ("the full command beside the gate", text(&tree.libexec.join("process-tree-guard.exe"))),
@@ -734,7 +733,7 @@ fn b123_gate_allows_envelopes_of_the_programs_that_enforce_a_deadline() {
         let gate = text(&tree.root.join(folder).join("process-tree-guard-gate.exe"));
         let allowed = [
             ("the full command in bin", text(&tree.bin.join("process-tree-guard.exe"))),
-            ("the 1.x name in bin", text(&tree.bin.join("process-guard.exe"))),
+            ("the earlier name in bin", text(&tree.bin.join("process-guard.exe"))),
             ("the short name in bin", text(&tree.bin.join("ptg.exe"))),
             ("the deadline role in bin", text(&tree.bin.join("process-tree-guard-deadline.exe"))),
             ("the deadline role beside it", text(&tree.root.join(folder).join("process-tree-guard-deadline.exe"))),
@@ -882,7 +881,7 @@ fn b126_gate_denial_text_exit_code_and_never_running_a_command() {
         let policy = format!("{}/POLICY.md", posix(&text(&tree.root)));
         let one = gate_as(&gate, Some("pretooluse"), pre("x").as_bytes());
         let two = gate_as(&gate, Some("cursor"), b"{\"command\":\"x\"}");
-        checks.check("B126", &format!("gate in the {}: the denials keep the 1.x sentence and name the policy file one folder up", layout.name()),
+        checks.check("B126", &format!("gate in the {}: the denials keep the fixed denial sentence and name the policy file one folder up", layout.name()),
             one.code == 2 && two.code == 2
                 && [&one, &two].iter().all(|out| out.err().contains(SENTENCE) && out.out().contains(SENTENCE) && out.err().contains(&policy)),
             format!("{:?} {:?}", one.err(), two.err()));
@@ -1014,7 +1013,7 @@ fn b129_the_full_command_keeps_the_rules_of_its_name_under_the_gates_file_name()
     let beside = text(&dir.join("process-tree-guard-deadline.exe"));
     let own = envelope_at(&exe);
     let other = envelope_at(&beside);
-    // Under a name that is neither of its own, the full command allows its own path alone, as in 1.x;
+    // Under a name that is neither of its own, the full command allows its own path alone;
     // the gate would allow the deadline role beside it and refuse itself.
     let ours = hook_as(&exe, "pretooluse", pre(&own).as_bytes());
     let theirs = hook_as(&exe, "pretooluse", pre(&other).as_bytes());
@@ -1050,7 +1049,7 @@ fn b130_library_run_by_a_caller_whose_parent_has_already_exited() {
     drop(starter);
 
     // Once nothing holds the record, Windows no longer knows the parent, and the call reports the
-    // Windows error 87 text, as the program did in 1.x.
+    // Windows error 87 text.
     let freed = dir.join("freed.txt");
     let mut starter = start(&freed, "freed");
     let exited = wait_limited(&mut starter, 20).is_some();
@@ -1528,7 +1527,7 @@ fn b147_the_documents_say_standard_error_is_the_only_record_without_an_audit_fil
     }
     for name in ["README.md", "CHANGELOG.md", "src/lib.rs"] {
         let body = std::fs::read_to_string(root.join(name)).unwrap_or_default();
-        checks.check("B147", &format!("{} does not give a count of differences from an earlier version (0.5.0 is the first release, so there is none to count)", name),
+        checks.check("B147", &format!("{} does not give a count of differences from an earlier version", name),
             !body.contains("Three things differ") && !body.contains("three things differ"), name);
     }
     let readme = std::fs::read_to_string(root.join("README.md")).unwrap_or_default();

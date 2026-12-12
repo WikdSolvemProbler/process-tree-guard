@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-This page states the guarantees and limits of process-tree-guard. It states the guarantees at full strength. It states the limits at the same strength. Every guarantee names its backend tier. The proven tier in this page is the Windows backend tier.
+This page states the guarantees and limits of process-tree-guard version 1.0.0. It states the guarantees at full strength. It states the limits at the same strength. Every guarantee names its backend tier. The proven tier in this page is the Windows backend tier.
 
 ## Contents
 
@@ -10,6 +10,7 @@ This page states the guarantees and limits of process-tree-guard. It states the 
 - [Born into containment](#born-into-containment)
 - [Kill on close and no breakaway](#kill-on-close-and-no-breakaway)
 - [Pass through](#pass-through)
+- [Console input](#console-input)
 - [Time only, no resource caps](#time-only-no-resource-caps)
 - [Same user boundary](#same-user-boundary)
 - [Remote and container boundary](#remote-and-container-boundary)
@@ -17,7 +18,7 @@ This page states the guarantees and limits of process-tree-guard. It states the 
 
 ## The promise
 
-The guard runs one command under a finite deadline. The guard ends the whole process tree at the deadline. A successful result requires confirmed cleanup; uncertainty is reported as a guard error, not a successful run. Tier: Windows, proven backend. Execution evidence for the final version comes from the release test run.
+The guard runs one command under a finite deadline. The guard ends the whole process tree at the deadline. A successful result requires confirmed cleanup; uncertainty is reported as a guard error, not a successful run. Tier: Windows, proven backend.
 
 [↑ Back to Contents](#contents)
 
@@ -35,11 +36,19 @@ The job object carries the kill on close flag. The close of the last job handle 
 
 During Windows cleanup, the guard has one five-second budget to confirm that its Job is empty, the original child has exited and every retained member handle has signaled. If the pre-termination member list remains incomplete after any permitted buffer growth, the guard requests termination and returns 125. A later zero count cannot clear that fault, a failed capture, a failed termination request or an unconfirmed wait. Kill on close remains the fallback. Pending I/O can delay process exit, so a cleanup error gives no assurance that every process exited.
 
+After a command exits by itself, a Job process list that counts more members than it names is observed again for at most 250 milliseconds before termination. The list is accepted only when the Job then reads empty, or when a complete list names exactly the active members. Otherwise cleanup stays unconfirmed and the run exits with 125. A run that the guard ends is terminated at once, without this wait.
+
 [↑ Back to Contents](#contents)
 
 ## Pass through
 
 The command inherits standard input, standard output and standard error. On normal completion, the guard returns the command’s exit code after confirming cleanup. A deadline stop with confirmed cleanup returns 124. Owner loss or unconfirmed cleanup returns 125. These guarantees apply to the Windows backend.
+
+[↑ Back to Contents](#contents)
+
+## Console input
+
+A command that exits by itself, with its Job proven empty and without any termination, leaves the input of the launching consoles alone. Input that is queued there, including the type-ahead of the user, stays where it was. The guard flushes the console input after every run that the guard ended, and after every run whose cleanup it could not confirm. Tier: Windows, proven backend.
 
 [↑ Back to Contents](#contents)
 

@@ -11,12 +11,12 @@ This page teaches the architecture of process-tree-guard: the shape of its sourc
 - [The core](#the-core)
 - [The platform axis](#the-platform-axis)
 - [The integrations axis](#the-integrations-axis)
-- [File existence rules](#file-existence-rules)
-- [The tools fence and the proportion](#the-tools-fence-and-the-proportion)
+- [Rules for a new file](#rules-for-a-new-file)
+- [Tests and development tools](#tests-and-development-tools)
 
 ## The three axes
 
-The core holds the logic that varies with no platform and no host. The platform axis holds the declarations of one operating system. The integrations axis holds one adapter per vendor family. A file belongs to exactly one axis. A file earns its axis by the variance test in the next section.
+The core holds the logic that varies with no platform and no host. The platform axis holds the declarations of one operating system, and the opt-in components of another. The integrations axis holds one adapter per vendor family. A file belongs to exactly one axis. A file earns its axis by the variance test in the next section.
 
 [↑ Back to Contents](#contents)
 
@@ -28,7 +28,19 @@ Change one value of an axis. Ask one question. Does the change move code to a di
 
 ## The core
 
-The core holds the engine, the command line, extendable runs, the hook scan, and the approval surface. One file states one subject. The pure set stands in the core and in the integrations axis. The pure set is the set of files with no platform reach. [The Seam Criterion](The-Seam-Criterion.md) defines reach.
+The core holds the engine, the command line, extendable runs, the hook scan, and the approval surface. One file states one subject. These folders and files make up the core:
+
+| Part | Subject |
+|---|---|
+| `src/engine.rs` and `src/engine/` | The run: the job, the creation of the command, the wait, the owners and the cleanup. |
+| `src/cli.rs`, `src/cli/` and `src/cli_process.rs`, `src/cli_process/` | The command line and the policy of a program that owns its process: arguments, automatic mode, help texts, hardening and the standard streams. |
+| `src/dispatch.rs` | The role dispatch: the one place that knows all four roles. |
+| `src/extend.rs` and `src/extend/` | Extendable runs: the channel, the holds, the rate limit, the audit log and the client. |
+| `src/auth.rs` and `src/auth/` | The approval of a cap over the default: Windows Hello, the credential dialog, the console prompt and the password budget. |
+| `src/hook.rs` and `src/hook/` | The hook mechanism: the streaming scanner, the envelope check and the policy paths. |
+| `src/diagnostics.rs`, `src/timing.rs`, `src/base64.rs`, `src/deadline.rs` | Notices and diagnostics, opt-in self-measurement, Base64 decoding and the deadline limits. |
+
+The pure set stands in the core and in the integrations axis. The pure set is the set of files with no platform reach. [The Seam Criterion](The-Seam-Criterion.md) defines reach and names the set.
 
 The generated map of the tree stands in [Dependency Graph](Dependency-Graph.md). That map gives the line count of each file.
 
@@ -36,7 +48,9 @@ The generated map of the tree stands in [Dependency Graph](Dependency-Graph.md).
 
 ## The platform axis
 
-`src/sys/` holds one folder level for the operating system. `src/sys/mod.rs` selects the backend and refuses other targets. That module declares nothing else. `src/sys/windows.rs` is the one declaration module. `src/sys/windows/rng.rs` holds the one logic file of that leaf. [src/sys/linux/](../src/sys/linux/README.md) and [src/sys/macos/](../src/sys/macos/README.md) are named places with one README each.
+`src/sys/` holds one folder level for the operating system. `src/sys/mod.rs` selects the backend and refuses other targets. That module declares nothing else. `src/sys/windows.rs` is the one declaration module of the proven backend. `src/sys/windows/` holds its logic files: `rng.rs` for the system random generator and `encoding.rs` for the encoding of operating system text.
+
+`src/sys/linux/` holds the opt-in Linux components: the ordinary library and the separate service, with their native helpers and deployment files. Neither is a default backend, and a default Linux build is refused at compile time. [src/sys/macos/](../src/sys/macos/README.md) is a named place with one README and no code.
 
 No silicon level stands in the tree. No architecture level stands in the tree. Width changes no file placement today, so width fails the variance test.
 
@@ -44,21 +58,21 @@ No silicon level stands in the tree. No architecture level stands in the tree. W
 
 ## The integrations axis
 
-`src/plugins/` is flat by vendor family. Three family files stand today. `verdict.rs` serves `pretooluse`, `cursor`, and `cursor-context`. `antigravity.rs` serves `antigravity` and `antigravity-context`. `powershell_auto.rs` serves `powershell-auto`. No host-kind level stands in the tree. Host kind predicts no code fact. Protocol kind predicts the code shape.
+`src/plugins/` is flat by vendor family. Three family files stand beside the shared entry in `src/plugins.rs`. `verdict.rs` serves `pretooluse`, `cursor`, and `cursor-context`. `antigravity.rs` serves `antigravity` and `antigravity-context`. `powershell_auto.rs` serves `powershell-auto`. No host-kind level stands in the tree. Host kind predicts no code fact. Protocol kind predicts the code shape.
 
 Wiring examples stand outside the source, at [integrations/](../integrations/README.md). Each vendor folder holds `hooks.json`, `hooks-gate.json`, and a README.
 
 [↑ Back to Contents](#contents)
 
-## File existence rules
+## Rules for a new file
 
-A new file must pass these rules. F-R1: one file states one subject in one sentence with no "and". F-R2: the file name states that subject. F-R3: a file over the review line carries a one-subject defence. F-R4: no file carries a banned name. F-R5: no empty or whitespace-only source file stands. F-R6: a pure claim for a new file needs the revival run of [The Seam Criterion](The-Seam-Criterion.md). F-R7: a test stands with the code that the test covers, under the placement rule of the tree.
+A new file follows these rules. One file states one subject in one sentence with no "and". The file name states that subject. No empty or whitespace-only source file stands. A test stands with the code that the test covers: a `tests.rs` file beside its module for a unit test, and a file under `tests/` for a program test. A claim that a new file is pure needs the seam check of [The Seam Criterion](The-Seam-Criterion.md).
 
 [↑ Back to Contents](#contents)
 
-## The tools fence and the proportion
+## Tests and development tools
 
-Product code stands in the tree. Development tools stand outside the product claim. The development tools do not ship in this product. [The Seam Criterion](The-Seam-Criterion.md) states how the recorded seam pin is checked again.
+Product code stands under `src/`. The test code stands under `tests/`, outside the product claim. The test programs `testkit` and `testkit-headless` stand at `tests/support/` and build only with the `testkit` feature, so a normal build and `cargo install` do not build them. [Testing and Benchmark](Testing-and-Benchmark.md) states how to run the suites.
 
 The generated map stands in [Dependency Graph](Dependency-Graph.md). That map shows each module and each edge.
 

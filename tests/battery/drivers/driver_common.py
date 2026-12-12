@@ -122,8 +122,8 @@ def main(case_ident, decide, collect_windows, collect_stub):
     statuses = [c["status"] for c in payload["conditions"].values()]
     if "blocked" in payload or not statuses:
         return 2
-    # Any status that is neither "evidenced" nor "refuted" — an
-    # "error" above all — is an execution outcome, not a verdict:
+    # Any status that is neither "evidenced" nor "refuted", an
+    # "error" above all, is an execution outcome, not a verdict:
     # the exit code must say 2 for it (the contract above), never
     # fall through to 0, which claims every condition evidenced.
     if any(s not in ("evidenced", "refuted") for s in statuses):

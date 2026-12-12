@@ -1,9 +1,0 @@
-index,context,image,pair_order,paired_slot,native_exit,job_before,job_forced,job_after,stdout_exact,stderr_exact,cpu_ms,peak_working_set_bytes,qpc_status,filetime_status,broad_elapsed_ns,before_launch_interval_ns,launch_through_wait_ns,after_wait_interval_ns,filetime_lifetime_ns,descriptive_cross_clock_residual_ns,b_minus_a_broad_elapsed_ns_on_b,b_minus_a_before_launch_interval_ns_on_b,b_minus_a_launch_through_wait_ns_on_b,b_minus_a_after_wait_interval_ns_on_b,b_minus_a_filetime_lifetime_ns_on_b,b_minus_a_descriptive_cross_clock_residual_ns_on_b
-0,NO_WINDOW,A,AB,1,0,0,false,0,true,true,31.25,5959680,observed,supplemental,126439800,16579700,101411300,8448800,72403200,29008100,,,,,,
-1,NO_WINDOW,B,AB,0,0,1,true,0,true,true,0.0,5472256,observed,supplemental,87722400,2647700,79794100,5280600,49079000,30715100,-38717400,-13932000,-21617200,-3168200,-23324200,1707000
-2,NO_WINDOW,B,BA,3,0,1,true,0,true,true,31.25,5468160,observed,supplemental,52407700,2348100,47291600,2768000,45261800,2029800,-22890900,2700,-22510800,-382800,-22943400,432600
-3,NO_WINDOW,A,BA,2,0,0,false,0,true,true,31.25,5484544,observed,supplemental,75298600,2345400,69802400,3150800,68205200,1597200,,,,,,
-4,DETACHED,A,AB,5,0,0,false,0,true,true,0.0,5488640,observed,supplemental,90839500,2624900,85134300,3080300,83323300,1811000,,,,,,
-5,DETACHED,B,AB,4,0,0,false,0,true,true,31.25,5472256,observed,supplemental,66269900,2270500,61341900,2657500,59771900,1570000,-24569600,-354400,-23792400,-422800,-23551400,-241000
-6,DETACHED,B,BA,7,0,0,false,0,true,true,15.625,5476352,observed,supplemental,62116600,2694600,56788700,2633300,55207500,1581200,-17503800,-8000,-17530100,34300,-17438600,-91500
-7,DETACHED,A,BA,6,0,0,false,0,true,true,31.25,5488640,observed,supplemental,79620400,2702600,74318800,2599000,72646100,1672700,,,,,,

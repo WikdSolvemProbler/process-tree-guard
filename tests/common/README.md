@@ -7,7 +7,7 @@
 
 - [tests/common](#testscommon)
 
-This folder holds the shared module of the integration tests. Test files load this module for the facts they share.
+This folder holds the shared module of the integration tests. Each integration target includes `mod.rs` for the facts they share: the location of the built guard and of the helper program, the runner that runs a command under a hard limit with full output capture, the small readers and writers of JavaScript Object Notation (JSON) values, and the named checks that let one run report every failure of a group.
 
 **Belongs here:** The one shared test module.
 

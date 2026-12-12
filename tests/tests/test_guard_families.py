@@ -5,7 +5,7 @@ surfaces. These run on Windows against the built package; here they
 are skipped when the binaries are absent, and the negative-control
 family below proves the absence is detected for the right reason.
 
-Families (see FAILURE-TREE.md for the branch each covers):
+Families:
   F1 fast path        F4 CLI and error contract
   F2 kill path        F5 extendable runs
   F3 hook verdicts    F6 automatic mode and roles
@@ -115,9 +115,9 @@ def output_passthrough_fixture():
     stdout, writes its fixed `error-stream` line to stderr, and
     exits with the code it is named (`relay 0` here). The driver
     feeds the guard the fixture's stdin bytes and the guard
-    passes its standard input to the child — the same relay
+    passes its standard input to the child, the same relay
     shape the campaign's fast child uses and the tree's own
-    stream check drives — so the child's streams are known by
+    stream check drives, so the child's streams are known by
     construction: feeding it two ordered lines with no final
     newline makes its stdout exactly those two lines, each
     newline-terminated, in that order, and its stderr exactly
@@ -139,7 +139,7 @@ def assert_output_exact(case, out, err, fixture=None):
     and the anywhere-tier exercise below: the guard's captured
     stdout must equal the child's expected stdout bytes exactly
     and its captured stderr the child's expected stderr bytes
-    exactly — byte for byte, both streams, in order. A capture
+    exactly, byte for byte, both streams, in order. A capture
     with stderr suppressed, the stdout lines reversed, a line
     truncated, or any byte added or altered fails one of the
     two equalities by construction."""
@@ -279,11 +279,11 @@ class F1FastPathTests(unittest.TestCase):
         it emits those two lines in order on stdout and its one
         fixed line on stderr (see `output_passthrough_fixture`).
         The guard's captured stdout and stderr must equal the
-        child's bytes exactly — order and stderr included, not
+        child's bytes exactly, order and stderr included, not
         a substring of either. A variant guard (or wrapper)
         that suppresses stderr, or that emits the stdout lines
         in reverse order, must fail this test; that variant
-        failure is a Windows-run exercise — this test is
+        failure is a Windows-run exercise, this test is
         Windows-tier and skips where the guard is not built,
         while the assertion logic it applies is exercised
         anywhere against fabricated captures by
@@ -454,8 +454,8 @@ class F4CliContractTests(unittest.TestCase):
             self.assertIn(b"usage:", out)
 
     def test_bat_program_is_refused_like_cmd(self):
-        """The .bat half of the .cmd/.bat refusal (round-26 F7):
-        constructed exactly like the in-tree .cmd case (G27 — a
+        """The .bat half of the .cmd/.bat refusal:
+        constructed exactly like the in-tree .cmd case (G27, a
         script file written into a fresh folder and named as the
         program), with the extension changed to .bat. The guard
         must refuse it at 125 with the message naming .cmd/.bat,
@@ -463,8 +463,7 @@ class F4CliContractTests(unittest.TestCase):
         gated by needs_guard like its family, skips where the
         built package is absent (its skip is counted in the
         suite's skip census with that reason), and executes on
-        the ready-to-fly Windows run — the revival path
-        FAILURE-TREE.md section 4 names for this branch."""
+        a Windows run with the built package."""
         with tempfile.TemporaryDirectory() as tmp:
             script = os.path.join(tmp, "x.bat")
             with open(script, "w", encoding="utf-8") as handle:

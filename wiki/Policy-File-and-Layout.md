@@ -27,6 +27,8 @@ In the install layout, the full program stands in `bin`. The roles stand in `lib
 ```text
 <root>/bin/process-tree-guard.exe
 <root>/bin/process-tree-guard-auto.exe
+<root>/bin/ptg.exe
+<root>/bin/ptg-auto.exe
 <root>/libexec/process-tree-guard-deadline.exe
 <root>/libexec/process-tree-guard-deadline-auto.exe
 <root>/libexec/process-tree-guard-gate.exe
@@ -34,7 +36,7 @@ In the install layout, the full program stands in `bin`. The roles stand in `lib
 <root>/POLICY.md
 ```
 
-In the flat layout, every program stands in one folder. `POLICY.md` stands one folder above that folder. Both layouts work. Tests cover both layouts.
+The short names `ptg.exe` and `ptg-auto.exe` stand beside the full program when the release carries `ptg.exe`. In the flat layout, every program stands in one folder. `POLICY.md` stands one folder above that folder. Both layouts work, and the layout stays fixed for the 1.x releases. Tests cover both layouts. The installer `install.ps1` builds the install layout and the automatic copies.
 
 [↑ Back to Contents](#contents)
 

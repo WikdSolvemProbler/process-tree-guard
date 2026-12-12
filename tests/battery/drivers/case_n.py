@@ -3,9 +3,9 @@
 """Driver for battery case (n): lazy console verdicts, gated on
 before/after verdict equality across the Console::finish cycle.
 
-Windows tier: probe_win_n.py is charged with the matrix — standard
+Windows tier: probe_win_n.py is charged with the matrix, standard
 handles (console / pipe / file / closed) x every role program x
-runs with and without post-finish output pending — plus the
+runs with and without post-finish output pending, plus the
 API-level verdict cells (the three standard handles' console
 verdicts recorded eagerly, the FreeConsole/AttachConsole cycle
 Console::finish performs, the verdicts recorded lazily after).
@@ -17,14 +17,14 @@ a delay; that delay does not prove the guard has finished. Role cells
 record verdict-shaped evidence, not
 exit codes alone: each cell carries the role's full decision
 output bytes and the consulted verdict values (for the gate,
-the decision its named-vendor payload produced — a guarded
+the decision its named-vendor payload produced, a guarded
 payload whose verdict can vary; for the run roles, the standard
 handles' console verdicts the workload child measured on the
 handles the role arranged; the contain role runs inside a real
 enclosing extendable run, never as a bare refusal). Adoption is
 gated on full equality; on any inequality the fallback is to
 pin, before Console::finish, only the verdicts with pending
-post-finish output — the probe then re-runs the failing cells
+post-finish output, the probe then re-runs the failing cells
 with those verdicts pinned and records the re-measured lazy
 verdicts alongside the pinned set.
 Stub tier: the same decision logic over stub_probe.py's records.
@@ -33,19 +33,19 @@ Every decided field is computed from the observations: the
 pending dimension is evidenced only where the recorded held
 byte counts differ observably between the pending and
 non-pending cells, and every role cell's held count must equal
-the pending-pattern bytes actually measured for that cell —
+the pending-pattern bytes actually measured for that cell:
 in the drained stream, or in the producer's write record where
-no drain exists — so a label-assigned held count refutes;
+no drain exists, so a label-assigned held count refutes;
 role-cell equality is computed by pairing each role program's
 cells across the pending dimension and comparing the exit code,
 the decision output bytes and the consulted verdict values
 together; and the fallback's effective verdicts are computed
-here from the pinned set and the re-measured lazy verdicts — a
+here from the pinned set and the re-measured lazy verdicts, a
 fallback record that merely restates eager values is
 BLOCKED-ERROR, never evidenced. A role cell recorded as unable
 to run in its shape (blocked_error) makes the condition
 BLOCKED-ERROR, never a pairing. The charged matrix itself is
-counted from the records before anything is evidenced — every
+counted from the records before anything is evidenced, every
 handle configuration x every role program x pending and
 non-pending, and every API cell: a truncated matrix is
 BLOCKED-ERROR, never evidenced, and the evidenced detail
@@ -85,20 +85,20 @@ def decide(obs):
         return {COND: ("error",
                        "the matrix record carries no per-cell "
                        "held-output observation; the pending "
-                       "dimension cannot be evidenced — "
+                       "dimension cannot be evidenced; "
                        "BLOCKED-ERROR, never evidenced")}
     if any(c["kind"] == "role"
            and c.get("role_present") is False for c in cells):
         return {COND: ("error",
                        "a charged role program was not present "
                        "in the build folder; its cells ran "
-                       "nothing — BLOCKED-ERROR, never evidenced")}
+                       "nothing; BLOCKED-ERROR, never evidenced")}
     role_cells = [c for c in cells if c["kind"] == "role"]
     if any(c.get("blocked_error") for c in cells):
         return {COND: ("error",
                        "a charged role or API cell could not run in its "
                        "actual standard-handle shape; DEVNULL cannot "
-                       "evidence console or closed handles — "
+                       "evidence console or closed handles; "
                        "BLOCKED-ERROR, never paired as equality")}
     if any(any(field not in c for field in ROLE_FIELDS)
            for c in role_cells):
@@ -106,7 +106,7 @@ def decide(obs):
                        "a role cell carries no decision output, "
                        "consulted verdict values, or measured "
                        "pending-pattern count; exit codes alone "
-                       "cannot evidence verdict equality — "
+                       "cannot evidence verdict equality; "
                        "BLOCKED-ERROR, never evidenced")}
     api_cells_all = [c for c in cells if c["kind"] == "api"]
     expected_role = {(h, r, p) for h in MATRIX_HANDLES
@@ -138,7 +138,7 @@ def decide(obs):
                        f"{len(expected_api)} API cells; missing "
                        f"role cells: {missing_role or 'none'}; "
                        f"missing API cells: "
-                       f"{missing_api or 'none'} — a truncated "
+                       f"{missing_api or 'none'}; a truncated "
                        "observation set is BLOCKED-ERROR, never "
                        "evidenced")}
     pending_varied = all(
@@ -166,7 +166,7 @@ def decide(obs):
                        "stream or counted in the producer's "
                        "write record): the held count was "
                        "assigned from the pending label, not "
-                       "measured — " + ", ".join(label_assigned))}
+                       "measured; " + ", ".join(label_assigned))}
     def decision_of(cell):
         return (cell["exit_code"], cell["decision_output_hex"],
                 json.dumps(cell["decision_verdict"],
@@ -179,7 +179,7 @@ def decide(obs):
     if any(set(pair) != {False, True} for pair in role_pairs.values()):
         return {COND: ("error",
                        "a role-program cell is missing one side "
-                       "of the pending pairing — BLOCKED-ERROR, "
+                       "of the pending pairing; BLOCKED-ERROR, "
                        "never evidenced")}
     role_unequal = [f"{h}/{r}" for (h, r), pair in role_pairs.items()
                     if pair[False] != pair[True]]
@@ -191,7 +191,7 @@ def decide(obs):
                        "configuration x pending-output API cells "
                        f"and {len(role_cells)} role cells forming "
                        f"all {len(role_pairs)} role-program "
-                       "pairings — the full charged matrix, "
+                       "pairings; the full charged matrix, "
                        "counted from the records (console / pipe "
                        "/ file / closed x every role program x "
                        "pending and non-pending, the pending "
@@ -212,7 +212,7 @@ def decide(obs):
                        "the fallback record restates a conclusion "
                        "without the pinned re-run's re-measured "
                        "lazy verdicts and pinned set; effective "
-                       "verdicts cannot be computed from it — "
+                       "verdicts cannot be computed from it; "
                        "BLOCKED-ERROR, never evidenced")}
     preserved = bool(fb_cells) and all(
         _effective(fb) == fb["eager"] for fb in fb_cells)
@@ -224,9 +224,9 @@ def decide(obs):
     if preserved:
         return {COND: ("evidenced",
                        f"{len(unequal)} API cells unequal under "
-                       "lazy probing; the fallback — pin, before "
+                       "lazy probing; the fallback; pin, before "
                        "Console::finish, only the verdicts with "
-                       "pending post-finish output — preserves "
+                       "pending post-finish output; preserves "
                        "equality on the failing cells, its "
                        "effective verdicts computed from the "
                        "pinned set and the re-measured lazy "
@@ -239,9 +239,9 @@ def decide(obs):
                        f"{c['handles']}/pending="
                        f"{c['pending_output']}" for c in unequal)
                    + f"); role pairings unequal: {role_unequal}; "
-                     "the fallback — pin, before "
+                     "the fallback; pin, before "
                      "Console::finish, only the verdicts with "
-                     "pending post-finish output — preserves "
+                     "pending post-finish output; preserves "
                      f"equality on the failing cells: {preserved}")}
 
 

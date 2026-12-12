@@ -5,8 +5,8 @@ other platform it prints nothing and exits 3 (the --child mode is
 the sacrificial per-fixture worker and has the same gate).
 
 For each fixture from battery/env_fixtures.py the differential
-runs in two forms: as-is, and with a designated set entry — the
-channel name — whose existing case-variants must all be skipped
+runs in two forms: as-is, and with a designated set entry, the
+channel name, whose existing case-variants must all be skipped
 and replaced. Both forms PERFORM that set operation on both
 sides; neither side merely re-serialises a list it was handed.
 
@@ -16,12 +16,12 @@ that includes the tree's own src/engine/environment.rs, so the
 helper's environment_block IS the tree's builder, not a copy of
 its rule. For each representable fixture the helper is created
 through a CreateProcessW environment block built directly from
-the fixture's entries — the mechanism that preserves what a
-process environment can hold — and, inside that one process,
+the fixture's entries, the mechanism that preserves what a
+process environment can hold, and, inside that one process,
 the helper emits three things: (i) the entry list vars_os
 yields, (ii) the entry list its own direct
-GetEnvironmentStringsW walk yields, UNFILTERED — every entry,
-not only names the fixture names — and (iii) the blocks the
+GetEnvironmentStringsW walk yields, UNFILTERED, every entry,
+not only names the fixture names, and (iii) the blocks the
 real environment_block builds: with the channel entry set, and
 with a sentinel entry set (the as-is form: the probe removes
 the sentinel entry from that block, and the remaining block is
@@ -32,19 +32,19 @@ the helper's unfiltered GetEnvironmentStringsW entries under
 the builder rule as the reference model states it.
 
 One case matcher everywhere a name is matched: the tree's
-eq_ignore_ascii_case semantics — ASCII A-Z fold to a-z, every
-other character compares as itself — implemented identically
+eq_ignore_ascii_case semantics, ASCII A-Z fold to a-z, every
+other character compares as itself, implemented identically
 in ascii_eq below, in the reference model, and (in the driver)
 in the decider. Unicode upper()/casefold() approximations are
 not used for matching; the sort key remains the builder's
 upper-case key, as the builder computes it (a name already its
 own upper case in ASCII takes itself as key; every other name
-takes its upper case — the model's key, the name's upper case,
+takes its upper case, the model's key, the name's upper case,
 is the same text in both cases).
 
-A fixture a real Windows environment cannot represent — the
+A fixture a real Windows environment cannot represent, the
 duplicate-case fixture, whose two case-folded names a process
-environment holds as one — is never installed; it is judged at
+environment holds as one, is never installed; it is judged at
 the list level, both sides computed over the fixture's entry
 list by the builder rule, and the record says so
 (representable: false, route: list-level).
@@ -135,7 +135,7 @@ def builder_rule_block(entries, set_name, set_value):
     for the model side (over the unfiltered
     GetEnvironmentStringsW entries) and for the list-level
     judgement of the fixture a process environment cannot
-    represent — never for a representable fixture's tree side,
+    represent, never for a representable fixture's tree side,
     which the compiled helper produces by executing the tree's
     own environment_block."""
     kept = []
@@ -332,7 +332,7 @@ def spawn_helper_with_block(helper, entries, set_name, set_value,
         # converted with msvcrt.get_osfhandle, the child-side
         # ends (the stdin read end and the output write end)
         # are marked inheritable, and hStdError gets a real
-        # handle too — the write end of the output pipe.
+        # handle too, the write end of the output pipe.
         os.set_inheritable(read_r, True)
         os.set_inheritable(write_w, True)
         startup.hStdOutput = ctypes.c_void_p(
@@ -443,7 +443,7 @@ def main():
             continue
         gesw_entries = [tuple(e) for e in report["gesw"]]
         # The as-is tree block: the real builder's block with
-        # the sentinel entry removed — the builder's own output
+        # the sentinel entry removed, the builder's own output
         # for the fixture alone.
         sentinel_block = parse_block(
             bytes.fromhex(report["block_sentinel_hex"]))

@@ -42,9 +42,9 @@ The guard logs every request, grant, and refusal. Name the audit file with `--ex
 
 ## The cap and approval
 
-A cap over 21600 is a per-run exception. The guard asks the signed-in user for approval before the run starts. The default method asks for Windows Hello consent. The fallback method asks with the credential dialog on the secure desktop. The method `--authenticate console` asks on a real console. A password check allows at most 3 attempts. Windows Hello is asked once.
+A cap over 21600 is a per-run exception. The guard asks the signed-in user for approval before the run starts. The default method asks for Windows Hello consent. The fallback method asks with the credential dialog on the secure desktop. The method `--authenticate console` asks on a real console. A password check allows at most 3 attempts. Windows Hello is asked once. Console and desktop password approval share three attempt slots for each Windows account on the machine. A failed or unfinished check keeps its slot for 15 minutes across runs.
 
-A run that nobody can approve does not start. A run that gets no answer in 300 seconds does not start. Both cases exit with code 125. A nested guard never asks. The contain role never asks. Automatic mode never asks.
+A run that nobody can approve does not start. A run that gets no answer in 300 seconds does not start. The deadline of the run itself starts when the command starts, after the approval. Both cases exit with code 125. A nested guard never asks. The contain role never asks. Automatic mode never asks.
 
 [↑ Back to Contents](#contents)
 

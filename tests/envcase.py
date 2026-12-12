@@ -6,7 +6,7 @@ suite site that overrides a named variable in a child environment.
 A Python mapping is case-sensitive; the Windows environment
 namespace is not, and a Windows parent environment conventionally
 spells the search-path variable `Path`. A plain assignment on a
-copy of `os.environ` — `env["PATH"] = controlled` — therefore does
+copy of `os.environ`, `env["PATH"] = controlled`, therefore does
 not replace a `Path` entry: the child block carries both spellings,
 and which one a reader that looks the name up case-insensitively
 (such as the guard's PATH read) returns is an artefact of block
@@ -41,7 +41,7 @@ def matching_keys(env, name):
 def set_env_var(env, name, value):
     """Set `name` to `value` in the mapping `env`, replacing every
     case variant of the name, so exactly one entry for the variable
-    remains — the intended spelling carrying the intended value.
+    remains, the intended spelling carrying the intended value.
     Mutates and returns `env`."""
     for key in matching_keys(env, name):
         del env[key]

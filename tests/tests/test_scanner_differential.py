@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Peter Shiller
-"""The streaming-scanner differential (FAILURE-TREE section 3;
-MEASUREMENT section 3 assigns this suite the durable form).
+"""The streaming-scanner differential (the evidence that
+MEASUREMENT section 3 lists for the scanner).
 
 The guard's hook surfaces decide verdicts with a streaming scanner
 over a 16 KiB window; the tree's reference form parses the whole
@@ -12,7 +12,7 @@ tree's documented envelope semantics. This family:
 - pins the reference to the documented verdicts on directed cases
   (anywhere tier);
 - generates the seeded corpus and reports its size as the family's
-  corpus size — each generated case is a comparison inside the
+  corpus size, each generated case is a comparison inside the
   differential tests below, never a test of its own (anywhere tier
   for generation and the reference side);
 - runs the negative controls: a deliberately misaligned reference
@@ -171,7 +171,7 @@ class CorpusTests(unittest.TestCase):
     def test_corpus_payload_hash_matches_the_summary(self):
         import hashlib
         import json as _json
-        with open(os.path.join(HERE, "..", "evidence",
+        with open(os.path.join(HERE, "..", "fixtures",
                                "scanner-corpus-summary.json"),
                   encoding="utf-8") as handle:
             summary = _json.load(handle)
@@ -184,22 +184,22 @@ class CorpusTests(unittest.TestCase):
         self.assertEqual(digest.hexdigest(), summary["payloads_sha256"])
 
     def test_corpus_summary_fields_match_the_regenerated_corpus(self):
-        # Round-22 adjudication P5: the recorded summary was held
-        # only at its payload hash — its corpus size, category
-        # counts, maximum payload, verdict tallies and comparison
-        # count could all contradict the corpus it describes with
-        # the suite green. Every field is recomputed here from
-        # the regenerated corpus and held to the record.
-        # Round-23: the summary's seed joins the recomputed set
+        # The recorded summary is held at more than its payload
+        # hash: its corpus size, category counts, maximum payload,
+        # verdict tallies and comparison count could otherwise all
+        # contradict the corpus it describes with the suite green.
+        # Every field is recomputed here from the regenerated
+        # corpus and held to the record.
+        # The summary's seed is part of the recomputed set
         # (held to scanner_reference.CORPUS_SEED below).
         import json as _json
         from collections import Counter
-        with open(os.path.join(HERE, "..", "evidence",
+        with open(os.path.join(HERE, "..", "fixtures",
                                "scanner-corpus-summary.json"),
                   encoding="utf-8") as handle:
             summary = _json.load(handle)
         corpus = ref.generate_corpus(ref.canonical_layout())
-        # Round-23: the seed joins the recomputed set — the
+        # The seed is recomputed too: the
         # summary's recorded seed must be the CORPUS_SEED the
         # generator actually uses, or the recorded provenance
         # can claim a seed that produces a different corpus.
@@ -250,16 +250,16 @@ class CorpusTests(unittest.TestCase):
 
 class NegativeControlTests(unittest.TestCase):
     """The comparison machinery must be able to fail (MEASUREMENT
-    section 3 records a negative control for each executed
-    differential it lists)."""
+    section 3 lists these two negative controls for the scanner
+    differential)."""
 
     def _triples(self):
         return [(c.payload, False, PATHS["full"]) for c in CORPUS]
 
     def test_misaligned_reference_is_caught(self):
         # A reference that matches envelope paths without regard to
-        # letter case — the misalignment the section's controls use
-        # in kind — must diverge from the aligned reference somewhere
+        # letter case, the misalignment the section's controls use
+        # in kind, must diverge from the aligned reference somewhere
         # in the corpus (the corpus holds an upper-cased path case).
         divergences = compare(
             self._triples(),

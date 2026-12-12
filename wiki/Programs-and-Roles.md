@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-This page teaches the programs and roles of process-tree-guard: the four programs and the role of each program. A role is one of the four program forms: full, deadline, gate, and contain.
+This page teaches the programs and roles of process-tree-guard: the four programs and the role of each program. A role is one of the four program forms: full, deadline, gate, and contain. The program names, their earlier aliases and the roles are fixed for the 1.x releases.
 
 ## Contents
 
@@ -23,7 +23,7 @@ This page teaches the programs and roles of process-tree-guard: the four program
 
 Install the full program when you need one program. Install a role when a host needs only that role.
 
-`ptg` is the short name of the full program. A copy of `process-tree-guard.exe` named `ptg.exe` has the full role and behaves exactly as `process-tree-guard.exe`. The role belongs to the program itself and the file name only selects automatic mode, so the copy needs no other change.
+`ptg` is the short name of the full program. The release ships `ptg.exe`, built as its own executable, and a copy of `process-tree-guard.exe` named `ptg.exe` behaves the same way. It has the full role and behaves exactly as `process-tree-guard.exe`. The role belongs to the program itself and the file name only selects automatic mode, so the copy needs no other change.
 
 [↑ Back to Contents](#contents)
 
@@ -51,17 +51,19 @@ The earlier names `process-guard` and `process-guard-auto` are accepted as alias
 
 ## Library entry points
 
-The library is `process_tree_guard`. The library is not on crates.io. Use the library as a path dependency or a git dependency.
+The library is `process_tree_guard`, the library of the crate `process-tree-guard`. Use it as a Cargo dependency from crates.io, a path dependency or a git dependency. On a default build for a target other than Windows, the library refuses to compile.
 
 | Entry point | Job |
 |---|---|
 | `run` | Run a program and its arguments under a deadline. |
-| `run_shell` | Run Base64 encoded command text in a shell. |
+| `run_shell` | Run Base64 encoded command text in a `Shell`. |
 | `run_auto` | Run automatic mode. |
 | `run_hook` | Run a hook form of the full program. |
-| `extend` | Ask the enclosing extendable run for a hold. |
-| `main_full`, `main_deadline`, `main_gate`, `main_contain` | The entry point of each program. Each returns the exit code. |
+| `extend` | Ask the enclosing extendable run for a hold. The answer is a `Grant`. |
+| `cli_exit`, `take_diagnostics` | End the process as a program does, and take the optional output of a returning call as `DiagnosticOutput` records. |
 
-`GuardError` is the error type. `MAX_SECONDS` is 86400. `DEFAULT_MAX_EXTENSION` is 21600. `CHANNEL_VARIABLE` is `PROCESS_TREE_GUARD_CHANNEL`.
+`GuardError` is the error type. `Shell` and `Role` name a shell and a program role. `MAX_SECONDS` is 86400. `DEFAULT_MAX_EXTENSION` is 21600. `CHANNEL_VARIABLE` is `PROCESS_TREE_GUARD_CHANNEL`. `Grant`, `DiagnosticStream`, `Shell` and `Role` are marked non-exhaustive, so a later 1.x release can add to them.
+
+The functions `main_full`, `main_deadline`, `main_gate` and `main_contain` are the entry points of the four programs. They are hidden from the library documentation and are not part of the fixed surface of 1.0.0.
 
 [↑ Back to Contents](#contents)

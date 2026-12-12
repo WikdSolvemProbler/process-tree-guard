@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Peter Shiller
-"""Driver for battery case (o): IOCP teardown proof — the six-item
+"""Driver for battery case (o): IOCP teardown proof, the six-item
 burden plus the forged-packet case, under the binding conditions.
 
 Windows tier: probe_win_o.py associates a job with a completion
@@ -13,7 +13,7 @@ recomputed remainders; fallback invariance when association fails;
 port close priced by counting the teardown calls whose return
 values confirm them, with no handle leaks across 10,000 cycles
 and no consumer left after disassociation; non-inheritance of
-the port handle; and the forged-packet case — packets posted by
+the port handle; and the forged-packet case, packets posted by
 a separate child process over the shapes the port accepts must
 not fake the proof: the packet is wake-only, the verdict comes
 only from an authoritative job query at the decision instant,
@@ -24,25 +24,25 @@ Every decided field is computed from the observations: exactly-
 once is the counted number of active-process-zero packets
 dequeued per zero-trial, compared to 1; the port-close count is
 the number of teardown operations whose own call confirmations
-the record carries — an operation list of names without
+the record carries, an operation list of names without
 per-operation confirmations is the probe's narration and is
 BLOCKED-ERROR, and a failed call changes the confirmed count
 and so the verdict; the fallback condition is decided from two
-independent observations per point — the fallback path's
+independent observations per point, the fallback path's
 verdict on its job, and a poll verdict from a separate poll run
-over a separately created identical job state — and two
+over a separately created identical job state, and two
 verdicts carrying the same observation id are two readings of
 one record, which this decider treats as BLOCKED-ERROR, never
 evidenced; the non-inheritance condition requires the spawn
 record (handle inheritance enabled, the port offered through
 the inheritance path, the port's inherit flag clear, and a
 deliberately inheritable control handle reported inherited by
-the same machinery) — a bare port_inherited claim without it
+the same machinery), a bare port_inherited claim without it
 is BLOCKED-ERROR; the forged verdicts are compared, packet by
 packet, against the job query recorded at the same decision
 instant. An observation the charge requires but the record
-lacks — above all the packet-influence observation behind the
-forged-packet case — makes its condition BLOCKED-ERROR, never
+lacks, above all the packet-influence observation behind the
+forged-packet case, makes its condition BLOCKED-ERROR, never
 evidenced.
 """
 
@@ -67,7 +67,7 @@ TEARDOWN_OPS = ("create", "associate", "disassociate",
 ZERO_PHASES = ("before", "at", "after")
 PORT_CLOSE_CYCLES = 10000
 # The charged forged-packet set: the packet shapes the port
-# accepts (bytes transferred, completion key, overlapped value —
+# accepts (bytes transferred, completion key, overlapped value:
 # the FORGE_SHAPES probe_win_o.py posts), each in both phases
 # (posted while a member lives, and after the job has emptied).
 FORGE_SHAPES = [(4, 0, 0), (0, 7, 4096), (7, 0, 0),
@@ -83,14 +83,14 @@ def _zero(obs):
         return ("error",
                 "the zero trials record no count of "
                 "active-process-zero packets dequeued; a job query "
-                "alone cannot evidence exactly-once delivery — "
+                "alone cannot evidence exactly-once delivery; "
                 "BLOCKED-ERROR, never evidenced")
     if any("phase" not in t or "empty" not in t for t in trials):
         return ("error",
                 "a zero trial records no phase (before / at / "
                 "after association) or no empty outcome; the "
                 "charged phases and the job's emptiness at return "
-                "cannot be checked — BLOCKED-ERROR, never "
+                "cannot be checked; BLOCKED-ERROR, never "
                 "evidenced")
     phases = [t["phase"] for t in trials]
     missing = [p for p in ZERO_PHASES if p not in phases]
@@ -98,7 +98,7 @@ def _zero(obs):
         return ("error",
                 "the charged zero-packet phases are not all "
                 f"present in the records: phases observed "
-                f"{phases}; missing {missing} — a truncated "
+                f"{phases}; missing {missing}; a truncated "
                 "observation set is BLOCKED-ERROR, never "
                 "evidenced")
     deliveries = [t["zero_packets_dequeued"] for t in trials]
@@ -122,7 +122,7 @@ def _composition(obs):
             for size in ("1", "64", "65", "300")):
         return ("error",
                 "the composition record carries no per-size "
-                "dequeue counts to compute the census from — "
+                "dequeue counts to compute the census from; "
                 "BLOCKED-ERROR, never evidenced")
     consistent = all(
         c["total_dequeued"] == c["exit_packets"] + c["zero_packets"]
@@ -141,7 +141,7 @@ def _never_dies(obs):
         return ("error",
                 "the never-dies record carries no measured "
                 "elapsed time or remainder to decide the budget "
-                "case from — BLOCKED-ERROR, never evidenced")
+                "case from; BLOCKED-ERROR, never evidenced")
     expected = max(0.0, BUDGET_MS - nd["elapsed_ms"])
     ok = (not nd["empty"] and 4500 <= nd["elapsed_ms"] <= 6000
           and abs(nd["remainder_ms"] - expected) <= 250)
@@ -150,7 +150,7 @@ def _never_dies(obs):
             f"5,000 ms budget: measured elapsed "
             f"{nd['elapsed_ms']} ms, remainder at return "
             f"{nd['remainder_ms']} ms (the unspent part of the "
-            f"budget: {expected} ms), empty={nd['empty']} — the "
+            f"budget: {expected} ms), empty={nd['empty']}; the "
             "same (empty, remainder) contract as the poll")
 
 
@@ -159,14 +159,14 @@ def _fallback(obs):
     if not points:
         return ("error",
                 "the fallback record carries no per-point "
-                "observations — BLOCKED-ERROR, never evidenced")
+                "observations; BLOCKED-ERROR, never evidenced")
     seen = {p.get("point") for p in points}
     missing = [p for p in FALLBACK_POINTS if p not in seen]
     if missing:
         return ("error",
                 "association failure was not injected at every "
                 f"point the implementation exposes: missing "
-                f"{missing} — an unrun charged step is "
+                f"{missing}; an unrun charged step is "
                 "BLOCKED-ERROR, never evidenced")
     shared = [p["point"] for p in points
               if not p.get("fallback_obs_id")
@@ -177,7 +177,7 @@ def _fallback(obs):
                 "at these fallback points the two verdicts are "
                 "not two independent observations (missing "
                 "observation ids, or both verdicts carrying the "
-                f"same observation id): {shared} — two readings "
+                f"same observation id): {shared}; two readings "
                 "of one record evidence nothing about a "
                 "fallback; BLOCKED-ERROR, never evidenced")
     equal = all(p["association_failed"]
@@ -188,8 +188,8 @@ def _fallback(obs):
             "implementation exposes ("
             + ", ".join(p["point"] for p in points)
             + "); at every point the failure was observed and "
-              "the fallback verdict — the behaviour with the "
-              "port absent, observed on its own job — equalled "
+              "the fallback verdict; the behaviour with the "
+              "port absent, observed on its own job; equalled "
               "the poll verdict from a separate poll run over "
               f"a separately created identical job state: "
               f"{equal}")
@@ -201,7 +201,7 @@ def _port_close(obs):
     if not isinstance(ops, list) or not ops:
         return ("error",
                 "the port-close record carries no observed "
-                "teardown operation list to count — BLOCKED-ERROR, "
+                "teardown operation list to count; BLOCKED-ERROR, "
                 "never evidenced")
     if any(not isinstance(op, dict) or "op" not in op
            or "confirmed" not in op for op in ops):
@@ -209,14 +209,14 @@ def _port_close(obs):
                 "the teardown record lists operation names "
                 "without each call's own confirmation; a list of "
                 "names is the probe's narration of its script, "
-                "not an observation — BLOCKED-ERROR, never "
+                "not an observation; BLOCKED-ERROR, never "
                 "evidenced")
     if any(field not in pc for field in
            ("cycles", "leaks", "consumers_after_close")):
         return ("error",
                 "the port-close record carries no cycle count, "
                 "leak count, or post-close consumer count to "
-                "decide from — BLOCKED-ERROR, never evidenced")
+                "decide from; BLOCKED-ERROR, never evidenced")
     if pc["cycles"] < PORT_CLOSE_CYCLES:
         return ("error",
                 f"the port-close record ran {pc['cycles']} "
@@ -254,7 +254,7 @@ def _noninherit(obs):
                 "spawn, the port's inherit flag, the inheritable "
                 "control's outcome, the spawn mechanism); a bare "
                 "port_inherited claim cannot evidence the "
-                "condition — BLOCKED-ERROR, never evidenced")
+                "condition; BLOCKED-ERROR, never evidenced")
     if ni["port_inherit_flag"] is True:
         return ("refuted",
                 "the port's inherit flag was confirmed set at spawn, "
@@ -263,19 +263,19 @@ def _noninherit(obs):
         return ("error",
                 "the checking child was not spawned with handle "
                 "inheritance enabled, so no handle could have "
-                "crossed whether or not the port was inheritable "
-                "— BLOCKED-ERROR, never evidenced")
+                "crossed whether or not the port was inheritable"
+                "; BLOCKED-ERROR, never evidenced")
     if not ni["control_inheritable_detected"]:
         return ("error",
                 "the same spawn machinery did not report a "
                 "deliberately inheritable control handle as "
                 "inherited, so the trial cannot see inheritance "
-                "at all — BLOCKED-ERROR, never evidenced")
+                "at all; BLOCKED-ERROR, never evidenced")
     if ni["port_inherit_flag"] is not False:
         return ("error",
                 "the port's inherit flag was not confirmed clear "
                 "at spawn, so its non-inheritance cannot be "
-                "evidenced — BLOCKED-ERROR")
+                "evidenced; BLOCKED-ERROR")
     return ("evidenced" if not ni["port_inherited"] else "refuted",
             "the checking child was spawned with handle "
             "inheritance enabled and the port handle offered "
@@ -311,7 +311,7 @@ def _forged(obs):
                 "the forged-packet record carries a claim but no "
                 "packet-influence observation (per-packet poster, "
                 "packet fields, job query and verdict); a "
-                "verdict-source string is not evidence — "
+                "verdict-source string is not evidence; "
                 "BLOCKED-ERROR, never evidenced")
     observed = {((t["packet_bytes"], t["packet_key"],
                   t["packet_overlapped"]), _forged_phase(t))
@@ -327,7 +327,7 @@ def _forged(obs):
                 f"combinations of the charged {len(expected)} "
                 f"({len(FORGE_SHAPES)} packet shapes x "
                 f"{len(FORGE_PHASES)} phases, alive and empty); "
-                f"missing combinations include {missing[:4]} — "
+                f"missing combinations include {missing[:4]}; "
                 "a truncated observation set is BLOCKED-ERROR, "
                 "never evidenced")
     tracks = all(t["verdict_empty"] == (t["query_active"] == 0)

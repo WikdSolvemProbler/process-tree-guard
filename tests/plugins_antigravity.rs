@@ -3,13 +3,13 @@
 
 #![cfg(windows)]
 
-//! Behaviour tests for the Google Antigravity hook vendors (inventory A1 to A42):
+//! Behaviour tests for the Google Antigravity hook vendors (checks A1 to A42):
 //! `hook antigravity` rewrites a `run_command` call so the automatic wrapper runs
 //! it, and `hook antigravity-context` prints the policy as a SessionStart message.
 //! The last group runs the hook role (`process-tree-guard-gate`) in both install
 //! layouts, and checks that files are found beside the program and never through
 //! `PATH` or the current folder. Git Bash, Windows PowerShell and cmd are
-//! required. The parity table is in tests/PARITY.md.
+//! required.
 //!
 //! The hook names the automatic wrapper beside the guard it runs from (the one of
 //! the guard's own name, `process-tree-guard` or its earlier alias `process-guard`), so every
@@ -700,15 +700,15 @@ fn a26_a28_name_families() {
 }
 
 #[test]
-fn a32_other_file_names_keep_the_1x_wrapper() {
+fn a32_other_file_names_keep_the_wrapper_of_the_earlier_name() {
     let mut checks = Checks::new("antigravity other file names");
-    // A guard under a file name that is neither program name uses process-guard-auto.exe, as in the earlier version.
+    // A guard under a file name that is neither program name uses the wrapper of the earlier name, process-guard-auto.exe.
     let install = make_install_as("agn-pg-", "pg", false);
     let bin = std::path::Path::new(&install.hook).parent().unwrap().to_path_buf();
     let legacy = format!("{}/process-guard-auto.exe", posix(&text(&bin)));
     let b64 = base64(b"echo OK");
 
-    // With only the 2.0 automatic copy beside it the call is denied, naming the earlier name's wrapper.
+    // With only the current name's automatic copy beside it the call is denied, naming the earlier name's wrapper.
     copy_guard(&bin, "process-tree-guard-auto");
     let mut s = Session::new(&install);
     let d = decide("A32", &mut s, "echo hi");

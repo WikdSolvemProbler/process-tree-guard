@@ -4,16 +4,16 @@
 
 Binaries are located, in order: the PTG_SUITE_BUILD environment
 variable when set, then the suite's build folder (build/ next to
-the suite root, as build.ps1 stages it). There is deliberately no
+the suite root). There is deliberately no
 fallback to the guard tree's cargo target folder: a binary found
 there was built by some other route, at some other time, from a
 tree state nothing in this package records, and families passing
-against it would certify a guard the campaign never staged —
+against it would certify a guard the campaign never staged:
 an absent staged binary must skip, never silently substitute.
 A missing binary raises BinaryMissing; families that require the
 guard are skipped on that signal, and the negative-control family
 asserts the signal itself, so an absent binary fails for the right
-reason and in the right place — never as a cascade of spawn errors.
+reason and in the right place, never as a cascade of spawn errors.
 
 Every invocation runs under a finite deadline.
 
@@ -22,7 +22,7 @@ shared case-insensitive setting rule (envcase.set_env_var): the
 child environment is a copy of this process's environment, which
 on Windows conventionally spells the search-path variable `Path`,
 and a plain mapping update would leave that inherited entry in
-the child block beside the override — two entries for one
+the child block beside the override, two entries for one
 variable, with the reader's case-insensitive lookup deciding
 between them by block order instead of by the test's intent.
 """
@@ -78,7 +78,7 @@ def locate(role):
             return candidate
     raise BinaryMissing(
         f"{base} not found in any build folder {build_dirs()}; "
-        "build the package first (build.ps1 on Windows)")
+        "build the package first (on Windows)")
 
 
 def guard_present():

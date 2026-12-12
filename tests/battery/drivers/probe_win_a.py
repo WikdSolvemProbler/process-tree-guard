@@ -4,13 +4,13 @@
 other platform it prints nothing and exits 3.
 
 For each charged tree size both proofs race the SAME job: one
-job is filled, and — for the dying sizes — terminated once,
+job is filled, and, for the dying sizes, terminated once,
 with both proofs armed on that one job from the common start
 under the single 5,000 ms budget. One job can carry both waits
 because the job handle's signalled-when-empty state is
 non-consuming (WaitForSingleObject observes it without draining
 anything) and the poll is a read (QueryInformationJobObject
-active count every 10 ms — the tree's current Sleep(10) shape);
+active count every 10 ms, the tree's current Sleep(10) shape);
 neither proof can take the emptiness event away from the other,
 so no paired-job or termination-order artefact enters the
 measurement, and each trial record says so (shared_job). Each
@@ -23,12 +23,12 @@ budget against the live member and return (empty=false,
 remainder) at it; only after the measurement closes is the job
 terminated and the member reaped. The race repetitions spawn a
 member that dies at a randomised delay, check it alive, then
-start the wait — a lost wakeup is a wait that times out although
+start the wait, a lost wakeup is a wait that times out although
 the job is empty. Observations are printed as JSON on stdout.
 
 Race bound and deadline arithmetic. The race is bounded by the
 question it asks, not by the teardown budget: the member's
-randomised death delay is 0–5 ms, so the per-repetition wait
+randomised death delay is 0 to 5 ms, so the per-repetition wait
 timeout is a short bound (RACE_TIMEOUT_MS, 250 ms); a repetition
 whose wait times out while active_processes(job) == 0 is a
 counted lost wakeup, and the record reports the repetitions
@@ -58,7 +58,7 @@ import time
 
 BUDGET_MS = 5000
 # The race's per-repetition wait bound and repetition count:
-# see the deadline arithmetic in the module docstring —
+# see the deadline arithmetic in the module docstring:
 # 1,000 × 250 ms = 250 s of race worst case, inside the
 # probe's 1,800 s timeout alongside the trials' 30 s.
 RACE_TIMEOUT_MS = 250
@@ -168,7 +168,7 @@ def run_trial(size, never_dies):
     if not never_dies:
         # The single termination is the one emptiness event both
         # proofs race. The never-dies member is deliberately NOT
-        # terminated here — its proofs must consume the budget
+        # terminated here, its proofs must consume the budget
         # against a live member.
         kernel32.TerminateJobObject(job, 1)
     start = time.perf_counter()

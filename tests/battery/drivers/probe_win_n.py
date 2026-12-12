@@ -188,7 +188,7 @@ def child_api_main(result_path, pending, pinned):
 def workload_main(marker_path, pending):
     """The workload the run roles execute. It first measures the
     console verdicts of the standard handles it was given, then
-    — in a pending cell — writes the pending pattern after a delay.
+   , in a pending cell, writes the pending pattern after a delay.
     The delay does not establish that the real guard finished;
     its marker records verdicts and bytes actually written."""
     measured = verdicts()
@@ -348,7 +348,7 @@ def temp_json_path():
 
 def held_for(arrangement, stderr_bytes, produced_bytes):
     """(held_output_bytes, held_pattern_bytes, how measured):
-    both counts are the measured pattern bytes — drained from
+    both counts are the measured pattern bytes, drained from
     the stream where a drain exists, otherwise the producer's
     write record."""
     if stderr_bytes is not None:

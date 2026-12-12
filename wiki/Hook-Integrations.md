@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-This page guides hook integrations: an integrator wires a host to process-tree-guard. A vendor is one hook protocol. A host is a program that calls the guard through a hook. One vendor can serve two hosts. One host can use two vendors.
+This page guides hook integrations: an integrator wires a host to process-tree-guard. A vendor is one hook protocol. A host is a program that calls the guard through a hook. One vendor can serve two hosts. One host can use two vendors. The six vendor names and the exit codes of the hook forms are fixed for the 1.x releases.
 
 ## Contents
 
@@ -20,7 +20,7 @@ This page guides hook integrations: an integrator wires a host to process-tree-g
 |---|---|---|---|---|
 | Claude Code | `pretooluse` | Bash tool | Check | Allow gives an empty object. Deny gives exit code 2. |
 | Codex | `pretooluse` | PreToolUse form | Check | The guard does not separate this host from Claude Code at the protocol level. |
-| Claude Code | `powershell-auto` | PowerShell tool | Rewrite | The answer rewrites the call to the automatic wrapper, or denies. Exit code is always 0. |
+| Claude Code | `powershell-auto` | PowerShell tool | Rewrite | The answer rewrites the call to the automatic wrapper, or denies. Exit code 0 when the answer is delivered, and 2 when delivery fails, so that the host blocks the original call. |
 | Cursor | `cursor` | Hook event | Check | Allow gives `{"permission":"allow"}`. Deny gives exit code 2. |
 | Cursor | `cursor-context` | Context event | Context | The answer prints the installed policy file. |
 | Antigravity | `antigravity` | `run_command` call | Rewrite | The answer rewrites the call to the automatic wrapper, or denies. |
@@ -43,7 +43,7 @@ A check vendor allows one form of command and denies every other command. The al
 {{BIN}}/process-tree-guard.exe --timeout SECONDS --shell powershell --command-b64 BASE64
 ```
 
-`{{BIN}}` is the folder of the full program. The command text is Base64 encoded UTF-8 text. A rewrite vendor needs no envelope. A rewrite vendor sends each command through the automatic copy. The automatic copy has a default deadline of 7200 seconds. The installed [POLICY.md](../POLICY.md) states these rules to the agent. [Policy File and Layout](Policy-File-and-Layout.md) states which envelope each role accepts.
+`{{BIN}}` is the folder of the full program. The command text is Base64 encoded 8-bit Unicode Transformation Format (UTF-8) text. A rewrite vendor needs no envelope. A rewrite vendor sends each command through the automatic copy. The automatic copy has a default deadline of 7200 seconds. The installed [POLICY.md](../POLICY.md) states these rules to the agent. [Policy File and Layout](Policy-File-and-Layout.md) states which envelope each role accepts.
 
 [↑ Back to Contents](#contents)
 

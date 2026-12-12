@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Peter Shiller
-"""Coverage families for the hook and resolver branches the
-failure tree previously recorded as unimplemented:
+"""Coverage families for the hook and resolver branches:
 
   F7  the 16 MiB payload cap (hook surfaces)
   F8  the context vendors' policy output, and worked examples for
@@ -186,7 +185,7 @@ class F8AntigravityTests(unittest.TestCase):
     run_command is rewritten to the automatic wrapper beside the
     executable, an already-wrapped command passes unchanged, other
     tools are allowed untouched, and malformed payloads are denied
-    — every outcome a JSON decision at exit code 0."""
+   , every outcome a JSON decision at exit code 0."""
 
     def call(self, command, name="run_command"):
         return json.dumps(
@@ -268,7 +267,7 @@ class F8PowershellAutoTests(unittest.TestCase):
     """Worked examples for the powershell-auto vendor: a plain
     command is wrapped as an `ask` (or `allow` under
     bypassPermissions), an already-wrapped command passes with an
-    empty answer, and an unclassifiable payload is denied — all at
+    empty answer, and an unclassifiable payload is denied, all at
     exit code 0, in the PreToolUse decision form."""
 
     def wrapped(self, install, command):
@@ -346,7 +345,7 @@ def _quote_arg(arg):
 def run_raw_argv(argv, deadline_s=30.0):
     """Run argv on Windows with the command line built as a raw
     UTF-16 buffer, so an argument can carry a code unit no Python
-    string API will pass through subprocess (a lone surrogate —
+    string API will pass through subprocess (a lone surrogate:
     the non-Unicode argument this family exists for). The buffer
     construction is plain byte work; the execution is Windows-only.
     Returns (exit_code, stdout_bytes, stderr_bytes) under a finite
@@ -407,15 +406,15 @@ def run_raw_argv(argv, deadline_s=30.0):
     for _read, write in pipes.values():
         kernel32.CloseHandle(write)
     # Exactly-once ownership: this sweep owns every write end, and
-    # the finally sweep below owns every read end — including
-    # pipes["in"][0], whose second, early close used to sit here
-    # and was then closed again by that sweep (a double close can
-    # land on a recycled, unrelated handle). The early close is
-    # not load-bearing: nothing between here and the finally reads
-    # or waits on that end — the child's stdin EOF follows the
-    # write end closed above, and the wait and the captures use
-    # the process handle and the out/err read ends — so its single
-    # close is the finally sweep's, still after the spawn.
+    # the finally sweep below owns every read end, including
+    # pipes["in"][0], which is closed once, by that sweep (a
+    # second close could land on a recycled, unrelated handle).
+    # An earlier close is not needed: nothing between here and
+    # the finally reads or waits on that end, the child's stdin
+    # EOF follows the write end closed above, and the wait and
+    # the captures use the process handle and the out/err read
+    # ends, so its single close is the finally sweep's, still
+    # after the spawn.
     try:
         wait = kernel32.WaitForSingleObject(
             info.process, int(deadline_s * 1000))
@@ -449,7 +448,7 @@ class F9PipeOwnershipTests(unittest.TestCase):
     property of its source and is checked here: the post-spawn
     sweep closing the loop's `write` variable covers every pipe's
     write end, the finally sweep closing `read` covers every
-    read end, and no other CloseHandle site may name a pipe end —
+    read end, and no other CloseHandle site may name a pipe end:
     a direct close such as pipes["in"][0] beside either sweep is
     a second close of a handle the sweep already owns."""
 
@@ -491,7 +490,7 @@ class F9PipeOwnershipTests(unittest.TestCase):
 @needs_windows
 class F9NonUnicodeArgvTests(unittest.TestCase):
     """An argument that is not valid Unicode is a guard error
-    (125, `arguments must be valid Unicode`) — never a lossy
+    (125, `arguments must be valid Unicode`), never a lossy
     conversion, never a run. The bad argument carries a lone
     UTF-16 surrogate, constructed as raw units in run_raw_argv."""
 
@@ -511,7 +510,7 @@ class F9NonUnicodeArgvTests(unittest.TestCase):
 
     def test_unicode_argument_reaches_the_program_search(self):
         # Control: a non-ASCII but valid Unicode program name is
-        # converted fine and fails later, at the program search —
+        # converted fine and fails later, at the program search:
         # a 125 whose text is not the Unicode refusal.
         exe = drv.locate("full")
         code, _, err = run_raw_argv(
@@ -531,9 +530,9 @@ class F10ResolverOrderTests(unittest.TestCase):
     folder in order; within a folder, the name as named when it
     already carries a PATHEXT suffix, else the name with each
     PATHEXT extension in order. The field is laid out with two
-    distinguishable programs — the test helper (exits with the
+    distinguishable programs, the test helper (exits with the
     code its `exit` argument names) and the deadline role (a
-    usage error, 125, on the same arguments) — copied under one
+    usage error, 125, on the same arguments), copied under one
     probe name into controlled folders."""
 
     @classmethod
@@ -627,8 +626,8 @@ class F10ResolverOrderTests(unittest.TestCase):
 class F10ResolverEnvCaseTests(unittest.TestCase):
     """The resolver field's environment, observed in a real child
     on any platform: the child is this Python interpreter reporting
-    its own environment, spawned through guard_driver.run — the
-    merge F10's probes pass through — with this process's
+    its own environment, spawned through guard_driver.run, the
+    merge F10's probes pass through, with this process's
     environment replaced by a controlled one. A Windows parent
     environment conventionally spells the variable `Path`; the
     environment handed to the child must carry exactly one

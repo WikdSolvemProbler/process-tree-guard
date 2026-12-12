@@ -1,0 +1,136 @@
+{
+  "comment": "Base configuration of windows_release_speed.py: the arms' command templates, the expected exit codes, and the child programs of the workload. The relay program and each arm's executable are replaced by the runner with the images it measures.",
+  "arms": {
+    "guard": {
+      "executable": "build\\process-tree-guard.exe",
+      "expected_exit": {
+        "fast": 0,
+        "kill": 124
+      },
+      "templates": {
+        "fast": [
+          "{timeout_flag}",
+          "{timeout_s}",
+          "--",
+          "{child}",
+          "{child_args}"
+        ],
+        "kill": [
+          "{timeout_flag}",
+          "{timeout_s}",
+          "--",
+          "{child}",
+          "{child_args}"
+        ]
+      }
+    },
+    "nuewframe": {
+      "executable": "build\\competitors\\timeout.exe",
+      "expected_exit": {
+        "fast": 0,
+        "kill": 124
+      },
+      "templates": {
+        "fast": [
+          "{timeout_s}s",
+          "--",
+          "{child}",
+          "{child_args}"
+        ],
+        "kill": [
+          "{timeout_s}s",
+          "--",
+          "{child}",
+          "{child_args}"
+        ]
+      }
+    },
+    "processkit": {
+      "executable": "build\\competitors\\processkit-cli.exe",
+      "expected_exit": {
+        "fast": 0,
+        "kill": 106
+      },
+      "templates": {
+        "fast": [
+          "run",
+          "--timeout",
+          "{timeout_s}s",
+          "--jsonl",
+          "{event_log}",
+          "--inherit-stdin",
+          "--",
+          "{child}",
+          "{child_args}"
+        ],
+        "kill": [
+          "run",
+          "--timeout",
+          "{timeout_s}s",
+          "--jsonl",
+          "{event_log}",
+          "--",
+          "{child}",
+          "{child_args}"
+        ]
+      }
+    },
+    "sysprims": {
+      "executable": "build\\competitors\\sysprims.exe",
+      "expected_exit": {
+        "fast": 0,
+        "kill": 124
+      },
+      "templates": {
+        "fast": [
+          "timeout",
+          "{timeout_ms}ms",
+          "{child}",
+          "{child_args}"
+        ],
+        "kill": [
+          "timeout",
+          "{timeout_ms}ms",
+          "{child}",
+          "{child_args}"
+        ]
+      }
+    }
+  },
+  "children": {
+    "fast": {
+      "args": [
+        "relay",
+        "0"
+      ],
+      "program": "build\\testkit-headless.exe",
+      "stdin": "ptg-output-stdout",
+      "expected_stdout": "ptg-output-stdout\n",
+      "expected_stderr": "error-stream\n"
+    },
+    "kill": {
+      "args": [
+        "spawn",
+        "0",
+        "{sleep_s}",
+        "{self}",
+        "mark",
+        "{marker}",
+        "{sleep_s}"
+      ],
+      "program": "build\\testkit-headless.exe"
+    },
+    "floor_spawn": {
+      "args": [
+        "/c",
+        "exit",
+        "0"
+      ],
+      "program": "C:\\Windows\\System32\\cmd.exe"
+    }
+  },
+  "survivor_checker": [
+    "python",
+    "campaign\\probe.py"
+  ]
+}

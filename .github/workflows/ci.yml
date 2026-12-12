@@ -13,6 +13,9 @@
 #         targets natively, then rebuild the programs without test features for upload.
 # minimum-rust: the same check with the toolchain named by rust-version in Cargo.toml.
 #               Also builds the opt-in Linux programs and runs the client tests natively.
+# package-windows: stages the two Windows ZIPs and SHA256SUMS from both builds.
+# test-installer: installs the staged assets with install.ps1 on Windows, runs a guarded
+#         command from the installation, and removes it with uninstall.ps1.
 #
 # Interactive desktop-prompt checks remain opt-in. CONTRIBUTING.md describes the
 # Windows and Git Bash setup for running the tests locally.
@@ -371,7 +374,7 @@ jobs:
           [ordered]@{checkout=$env:GITHUB_SHA; pr_head=$env:PTG_CI_PR_HEAD; images=$images} |
             ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $out 'inputs.json')
 
-          # Keep current certificates apart from the historical files in the checkout.
+          # Write the certificates under the evidence folder of this run.
           $entry = 'import os, sys; from pathlib import Path; out = Path(os.environ[''PTG_CI_EVIDENCE'']); sha = (out / ''checkout.txt'').read_text().strip(); assert sha == os.environ[''GITHUB_SHA''], ''Suite checkout differs''; sys.path.insert(0, os.getcwd()); import run_tests; run_tests.CERTIFICATES = str(out / ''certificates''); raise SystemExit(run_tests.main([''--tree-sha'', sha]))'
           $command = 'git rev-parse HEAD 1>"%PTG_CI_EVIDENCE%\checkout.txt" 2>"%PTG_CI_EVIDENCE%\stderr.bin" && cd /d "%GITHUB_WORKSPACE%\tests" && python -I -S -B -u -c "' + $entry + '" 1>"%PTG_CI_EVIDENCE%\stdout.bin" 2>>"%PTG_CI_EVIDENCE%\stderr.bin"'
           $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($command))
@@ -398,12 +401,10 @@ jobs:
             ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json })
           $expectedSkips = @(
             'test_campaign_logic.BatteryExitContractTests.test_real_battery_refuses_stale_case_a_without_windows'
-            'test_campaign_logic.CensusConsistencyTests.test_recorded_split_matches_the_derived_split'
-            'test_campaign_logic.Round26LandingTests.test_runner_non_unicode_shape_names_its_presentation_limit_here'
             'test_guard_families.NegativeControlTests.test_missing_binary_raises_binary_missing'
           )
           $skips = @($cases | Where-Object outcome -CEQ 'skip' | ForEach-Object test)
-          $expectedCount = 656
+          $expectedCount = 179
           if ($index.certificates -ne $expectedCount -or $index.tree_sha -cne $env:GITHUB_SHA -or
               $cases.Count -ne $expectedCount -or @($cases.test | Sort-Object -Unique).Count -ne $expectedCount -or
               ($cases | Where-Object { $_.run_id -cne $index.run_id -or $_.tree_sha -cne $env:GITHUB_SHA }) -or
@@ -516,7 +517,7 @@ jobs:
       BUILD_RUN: ${{ inputs.build_run }}
       BASELINE_RUN: ${{ inputs.baseline_run }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Identify the tested revision
@@ -560,13 +561,13 @@ jobs:
             "baseline_sha=$($base.head_sha)" >> $env:GITHUB_OUTPUT
           }
       - name: Check out the matching headless workload
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.subject.outputs.sha }}
           path: workload-source
           persist-credentials: false
       - name: Download the feature-free shipping programs
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: process-tree-guard-${{ env.TARGET }}
           run-id: ${{ inputs.build_run }}
@@ -574,7 +575,7 @@ jobs:
           path: shipping
       - name: Download the shipping programs from main
         if: inputs.baseline_run != ''
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: process-tree-guard-${{ env.TARGET }}
           run-id: ${{ inputs.baseline_run }}
@@ -641,7 +642,7 @@ jobs:
           exit $LASTEXITCODE
       - name: Preserve measured slots and failures
         if: always() && steps.measure.outcome != 'skipped'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-release-speed-${{ matrix.arch }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/windows-speed
@@ -681,3 +682,32 @@ jobs:
           path: ${{ runner.temp }}/ptg-windows-release/
           if-no-files-found: error
           retention-days: 30
+
+  test-installer:
+    name: Install, run and uninstall the staged release
+    needs: package-windows
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out the tested revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Download the staged release assets
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: process-tree-guard-windows-release-assets
+          path: ${{ runner.temp }}/ptg-windows-release
+
+      # The runner's user account is discarded with the runner, so the test also
+      # checks the user PATH and the registry key of the guard.
+      - name: Install, run a guarded command and uninstall
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $shell = (Get-Command pwsh.exe -CommandType Application).Source
+          $assets = Join-Path $env:RUNNER_TEMP 'ptg-windows-release'
+          python -I -S -B tests/campaign/windows_slot_job.py --run 240 $shell -NoLogo -NoProfile -NonInteractive -File .github/scripts/test-installer.ps1 -Assets $assets -EditUserState
+          exit $LASTEXITCODE

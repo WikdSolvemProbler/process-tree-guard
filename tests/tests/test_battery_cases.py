@@ -2,7 +2,6 @@
 # Copyright 2026 Peter Shiller
 """Check the battery's source audits, refusals and driver evidence rules."""
 
-import hashlib
 import json
 import os
 import re
@@ -22,7 +21,7 @@ from drivers import case_n  # noqa: E402
 
 TREE = os.path.normpath(os.path.join(HERE, "..", ".."))
 # Source-audit tests replay the driver-blocked tier on every host. Native
-# theory probes run explicitly through battery.py, outside test discovery.
+# probes run explicitly through battery.py, outside test discovery.
 AUDIT_CONTEXT = {"tree": TREE, "platform": sys.platform, "driver_mode": "blocked"}
 REPORTS = {case.ident: case.run(AUDIT_CONTEXT) for case in battery_mod.CASES}
 
@@ -39,8 +38,8 @@ class BatteryShapeTests(unittest.TestCase):
     def test_no_case_passes_without_windows_evidence(self):
         # No platform exemption: on any platform, a case may reach
         # PASS only from a driver run with its evidence records
-        # preserved. With evidence withheld — a simulated win32
-        # context in which no driver run is available — every case
+        # preserved. With evidence withheld, a simulated win32
+        # context in which no driver run is available, every case
         # must stay BLOCKED-ERROR, never PASS; this is the check
         # that catches a missing driver on a Windows run.
         ctx = {"tree": TREE, "platform": "win32", "evidence": "none"}
@@ -99,7 +98,7 @@ class CaseLTests(unittest.TestCase):
         # (src/engine/environment.rs): entries are sorted by their
         # upper-case name key with a stable sort, and entries whose
         # keys compare equal are ALL retained in the order vars_os
-        # yielded them — the builder deduplicates nothing; the only
+        # yielded them, the builder deduplicates nothing; the only
         # entries it drops are case-insensitive matches of the one
         # entry being set, which is then appended (and so sorts last
         # among equals). A model that kept one entry per folded name
@@ -276,7 +275,7 @@ class FunctionScopedAuditTests(unittest.TestCase):
         # Delete the counted owner fetch inside
         # watched_owner_handles; the other GetCurrentProcess()
         # sites in owners.rs are kept, so a file-level substring
-        # check would stay green — the function-scoped audit must
+        # check would stay green, the function-scoped audit must
         # turn refuted.
         def mutate(root):
             replace_in_function(root, "src/engine/owners.rs",
@@ -300,7 +299,7 @@ class FunctionScopedAuditTests(unittest.TestCase):
         marker = "baseline poll located in source"
         root = scratch_tree()
         try:
-            # Restore the historical literal in this parser control only.
+            # Restore the fixed Sleep(10) literal in this parser control only.
             replace_in_function(root, rel, "wait_until_empty",
                                 "Sleep(milliseconds)", "Sleep(10)")
             self.assertEqual(run_case("a", root)[marker]["status"], "evidenced")
@@ -445,18 +444,12 @@ class DriverTierTests(unittest.TestCase):
                                 f"case_{ident}.py")
             self.assertTrue(os.path.isfile(path), path)
 
-    def test_run_ps1_invokes_the_battery_entry_point(self):
-        with open(os.path.join(HERE, "..", "run.ps1"),
-                  encoding="utf-8") as handle:
-            text = handle.read()
-        self.assertIn("battery\\battery.py", text)
-
     def test_driver_exit_code_is_two_for_error_conditions(self):
         # The driver exit-code contract (driver_common): 0 when
         # every condition is evidenced, 1 when any is refuted, 2
         # when any is blocked/error. A variant whose charged
-        # condition lands "error" — an execution outcome, not a
-        # verdict — must exit 2, never 0: exit 0 claims every
+        # condition lands "error", an execution outcome, not a
+        # verdict, must exit 2, never 0: exit 0 claims every
         # condition evidenced, which an error condition refutes
         # by definition.
         import subprocess
@@ -475,13 +468,13 @@ class DriverTierTests(unittest.TestCase):
             self.assertIn("error", statuses, script)
 
     def test_malformed_driver_payloads_block_the_case(self):
-        # Round-18: the payload's shape is part of the driver
+        # The payload's shape is part of the driver
         # contract. A payload that is not an object, conditions
         # that are not an object, a condition that is not an
-        # object or lacks its detail crashed the case run
+        # object or lacks its detail would crash the case run
         # (item assignment / KeyError), and a condition whose
         # status is outside the driver's own set (evidenced /
-        # refuted / error) was silently mapped to the
+        # refuted / error) would be silently mapped to the
         # BLOCKED-WINDOWS tier verdict. Every malformed shape
         # is driver error: BLOCKED-ERROR, conditions in error.
         good_conditions = {
@@ -590,13 +583,13 @@ def verdict_and_conditions(ident, variant):
 
 
 class Round3ProbeTests(unittest.TestCase):
-    """Round-3 landings: every decided field is computed from
+    """Every decided field is computed from
     observations. Each broken variant below violates exactly one
     charged condition in the raw observations; each negative
     control withholds an observation the charge requires and
     must land BLOCKED-ERROR, never evidenced."""
 
-    # ---- (a) P7: (empty, remainder) pairs, measured budget
+    # ---- (a) (empty, remainder) pairs, measured budget
     def test_stub_broken_case_a_remainder_mismatch_refutes(self):
         verdict, conds = verdict_and_conditions(
             "a", "broken-remainder")
@@ -620,7 +613,7 @@ class Round3ProbeTests(unittest.TestCase):
         cond = conds["verdict equivalence + latency + budget"]
         self.assertEqual(cond["status"], "error")
 
-    # ---- (o) P4: counted packets, counted teardown, forged
+    # ---- (o) counted packets, counted teardown, forged
     def test_stub_broken_case_o_zero_packets_refute(self):
         verdict, conds = verdict_and_conditions("o", "broken-zero")
         self.assertEqual(verdict, "FAIL")
@@ -644,7 +637,7 @@ class Round3ProbeTests(unittest.TestCase):
         cond = conds["forged-packet case (binding conditions)"]
         self.assertEqual(cond["status"], "error")
 
-    # ---- (n) P5: pending actually varied, fallback computed
+    # ---- (n) pending actually varied, fallback computed
     def test_stub_broken_case_n_pending_ignored_refutes(self):
         verdict, conds = verdict_and_conditions(
             "n", "broken-pending")
@@ -661,7 +654,7 @@ class Round3ProbeTests(unittest.TestCase):
         cond = conds["verdict equality across the finish cycle"]
         self.assertEqual(cond["status"], "error")
 
-    # ---- (l) P6: set operation performed, duplicates kept
+    # ---- (l) set operation performed, duplicates kept
     def test_stub_broken_case_l_stale_channel_entry_refutes(self):
         verdict, conds = verdict_and_conditions(
             "l", "broken-stale")
@@ -677,7 +670,7 @@ class Round3ProbeTests(unittest.TestCase):
         cond = conds["byte-level differential over the fixture set"]
         self.assertEqual(cond["status"], "error")
 
-    # ---- (m) P8: consumers really checked, deadline covers sum
+    # ---- (m) consumers really checked, deadline covers sum
     def test_stub_broken_case_m_unchecked_consumers_refute(self):
         verdict, conds = verdict_and_conditions(
             "m", "broken-consumers")
@@ -852,15 +845,15 @@ class Round3ProbeTests(unittest.TestCase):
 
 
 class Round4ProbeTests(unittest.TestCase):
-    """Round-4 landings: every decided field computed from
+    """Every decided field is computed from
     observations, and the decider may not trust probe-written
-    labels for the quantity it decides. Each new variant
-    violates exactly one round-4 requirement in the raw
+    labels for the quantity it decides. Each variant
+    violates exactly one such requirement in the raw
     observations."""
 
-    # ---- (a) P7: tick-derived tolerance, same job
+    # ---- (a) tick-derived tolerance, same job
     def test_stub_noisy_case_a_still_evidences(self):
-        # Both timing deltas stay inside the historical comparator's
+        # Both timing deltas stay inside the comparator's
         # tolerance. The current source audit still refuses adoption.
         verdict, conds = verdict_and_conditions("a", "noisy")
         self.assertEqual(verdict, "FAIL")
@@ -875,7 +868,7 @@ class Round4ProbeTests(unittest.TestCase):
         cond = conds["verdict equivalence + latency + budget"]
         self.assertEqual(cond["status"], "refuted")
 
-    # ---- (n) P5: measured held bytes, verdict-value pairing
+    # ---- (n) measured held bytes, verdict-value pairing
     def test_stub_broken_case_n_gate_label_bytes_refute(self):
         # Gate cells report 8,192 label held bytes while the
         # measured pending-pattern count is zero.
@@ -894,7 +887,7 @@ class Round4ProbeTests(unittest.TestCase):
         cond = conds["verdict equality across the finish cycle"]
         self.assertEqual(cond["status"], "refuted")
 
-    # ---- (l) P6: unfiltered enumerations, one ASCII matcher
+    # ---- (l) unfiltered enumerations, one ASCII matcher
     def test_stub_broken_case_l_nonfixture_divergence_refutes(self):
         # The GESW enumeration carries an entry no fixture names
         # and vars_os does not; both blocks omit it, so only the
@@ -925,7 +918,7 @@ class Round4ProbeTests(unittest.TestCase):
             "PROCESS_TREE_GUARD_CHANNEL"))
         self.assertFalse(module.ascii_eq("NAME-Ü", "name-ü"))
 
-    # ---- (o) P8: the non-inheritance trial must be able to see
+    # ---- (o) the non-inheritance trial must be able to see
     # inheritance
     def test_stub_broken_case_o_inheritable_port_refutes(self):
         verdict, conds = verdict_and_conditions(
@@ -956,7 +949,7 @@ class Round4ProbeTests(unittest.TestCase):
         self.assertEqual(status, "refuted")
         self.assertIn("confirmed set", detail)
 
-    # ---- (o) P9: confirmed teardown count, independent
+    # ---- (o) confirmed teardown count, independent
     # fallback observations
     def test_stub_broken_case_o_unconfirmed_teardown_refutes(self):
         verdict, conds = verdict_and_conditions(
@@ -975,14 +968,14 @@ class Round4ProbeTests(unittest.TestCase):
 
 
 class Round5ProbeTests(unittest.TestCase):
-    """Round-5 landings. P6: a deadline expiry or spawn failure
+    """A deadline expiry or spawn failure
     is an execution failure (BLOCKED-ERROR), never an adoption
-    FAIL. P8: every decider enforces its charged coverage set —
+    FAIL. Every decider enforces its charged coverage set:
     a truncated observation set is BLOCKED-ERROR for the affected
     condition, never evidenced, in the style of the broken-*
     controls above."""
 
-    # ---- (m) P6: timeout / spawn are execution failures
+    # ---- (m) timeout / spawn are execution failures
     def test_stub_broken_case_m_timeout_is_blocked_error(self):
         verdict, conds = verdict_and_conditions(
             "m", "broken-timeout")
@@ -1013,7 +1006,7 @@ class Round5ProbeTests(unittest.TestCase):
             return {"sites": built}
 
         # Negative control: exit_code 0 build and a completed
-        # failing test run stays "refuted" — a real A/B failure
+        # failing test run stays "refuted", a real A/B failure
         # is not laundered into an execution error.
         status, _ = module.decide(sites(**{"1": {
             "tests_ok": False}}))[cond_name]
@@ -1041,7 +1034,7 @@ class Round5ProbeTests(unittest.TestCase):
             "not_attempted": True}}))[cond_name]
         self.assertEqual(status, "error")
 
-    # ---- (a) P8: charged sizes + a never-dies trial
+    # ---- (a) charged sizes + a never-dies trial
     def test_stub_truncated_case_a_is_blocked_error(self):
         verdict, conds = verdict_and_conditions(
             "a", "broken-truncated")
@@ -1058,7 +1051,7 @@ class Round5ProbeTests(unittest.TestCase):
         cond = conds["verdict equivalence + latency + budget"]
         self.assertEqual(cond["status"], "error")
 
-    # ---- (l) P8: charged fixture set
+    # ---- (l) charged fixture set
     def test_stub_truncated_case_l_is_blocked_error(self):
         verdict, conds = verdict_and_conditions(
             "l", "broken-truncated")
@@ -1066,7 +1059,7 @@ class Round5ProbeTests(unittest.TestCase):
         cond = conds["byte-level differential over the fixture set"]
         self.assertEqual(cond["status"], "error")
 
-    # ---- (m) P8: charged site set
+    # ---- (m) charged site set
     def test_stub_truncated_case_m_is_blocked_error(self):
         verdict, conds = verdict_and_conditions(
             "m", "broken-truncated")
@@ -1074,7 +1067,7 @@ class Round5ProbeTests(unittest.TestCase):
         cond = conds["per-site A/B behaviour on Windows"]
         self.assertEqual(cond["status"], "error")
 
-    # ---- (n) P8: charged role/API matrix
+    # ---- (n) charged role/API matrix
     def test_stub_truncated_case_n_is_blocked_error(self):
         verdict, conds = verdict_and_conditions(
             "n", "broken-truncated")
@@ -1082,7 +1075,7 @@ class Round5ProbeTests(unittest.TestCase):
         cond = conds["verdict equality across the finish cycle"]
         self.assertEqual(cond["status"], "error")
 
-    # ---- (o) P8: phases, the empty field, cycles, forged set
+    # ---- (o) phases, the empty field, cycles, forged set
     def test_stub_case_o_zero_phases_truncated_blocked(self):
         verdict, conds = verdict_and_conditions(
             "o", "broken-truncated-zero")
@@ -1117,10 +1110,10 @@ class Round5ProbeTests(unittest.TestCase):
 
 
 class ProbeWinLHandleTests(unittest.TestCase):
-    """P2's owed anywhere-tier test (the probe fix itself landed
-    in probe_win_l.py): every value assigned to a STARTUPINFO
+    """The anywhere-tier test of the probe in
+    probe_win_l.py: every value assigned to a STARTUPINFO
     standard-handle field must be produced by
-    msvcrt.get_osfhandle — a CRT file descriptor is not a Win32
+    msvcrt.get_osfhandle, a CRT file descriptor is not a Win32
     HANDLE. Reverting any one assignment to the raw descriptor
     turns this test red."""
 
@@ -1139,26 +1132,17 @@ class ProbeWinLHandleTests(unittest.TestCase):
         self.assertEqual(sorted(converted), fields)
 
 
-class RecordedBatteryEvidenceTests(unittest.TestCase):
-    """Check the versioned current audit and the retained historical report."""
+class RecordedBatteryAuditTests(unittest.TestCase):
+    """Check the versioned Linux source audit against a fresh run."""
 
-    def test_recorded_battery_evidence_matches_a_fresh_run(self):
-        evidence = os.path.join(HERE, "..", "evidence")
-        with open(os.path.join(evidence, "battery-linux.json"), "rb") as handle:
-            historical_sha = hashlib.sha256(handle.read().replace(b"\r\n", b"\n")).hexdigest()
-        with open(os.path.join(evidence, "battery-linux-current-v2.json"),
+    def test_recorded_battery_audit_matches_a_fresh_run(self):
+        fixtures = os.path.join(HERE, "..", "fixtures")
+        with open(os.path.join(fixtures, "battery-linux-source-audit.json"),
                   encoding="utf-8") as handle:
             recorded = json.load(handle)
         self.assertEqual(recorded["schema"], "ptg-battery-linux-source-audit-2")
         self.assertEqual(recorded["audit_context"],
                          {"tree": ".", "platform": "linux", "driver_mode": "blocked"})
-        historical = {
-            "path": "battery-linux.json",
-            "source_commit": "24fd66ae0710035038d9060e0f8deb8b950325f9",
-            "normalized_lf_sha256": "1e4c71017c01eecbabc77ab4afc120709c71bfa366d54a07818e306e3c4993ae",
-        }
-        self.assertEqual(recorded["historical_report"], historical)
-        self.assertEqual(historical_sha, historical["normalized_lf_sha256"])
         self.assertEqual([report["tree"] for report in recorded["reports"]],
                          ["."] * len(battery_mod.CASES))
         # Replay the recorded Linux tier even when this suite runs on Windows.

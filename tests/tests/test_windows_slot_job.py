@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Peter Shiller
-"""Real Windows failed-close ownership regressions for the campaign Job helper."""
+"""Real Windows tests of failed-close ownership in the slot Job helper."""
 
 from pathlib import Path
 import sys
