@@ -2,13 +2,15 @@
 // Copyright 2026 Peter Shiller
 
 use crate::{base64::decode_command, deadline::invalid_seconds, GuardError};
+use std::borrow::Cow;
 use std::ffi::OsString;
 
 #[derive(Debug)]
-pub(super) struct Request {
+pub(super) struct Request<'a> {
     pub(super) automatic: bool,
     pub(super) seconds: f64,
-    pub(super) argv: Vec<OsString>,
+    // Direct commands share the original argv until the synchronous launch returns.
+    pub(super) argv: Cow<'a, [OsString]>,
 }
 
 fn duration(value: &std::ffi::OsStr) -> Result<f64, GuardError> {
@@ -49,12 +51,12 @@ pub(super) fn wants_help(args: &[OsString], leased: bool, auto_name: bool) -> bo
             .is_some_and(|opt| opt == "--help" || opt == "-h")
 }
 
-pub(super) fn parse(
-    args: &[OsString],
+pub(super) fn parse<'a>(
+    args: &'a [OsString],
     leased: bool,
     auto_name: bool,
     lookup: impl FnMut(&str) -> Option<OsString>,
-) -> Result<Request, GuardError> {
+) -> Result<Request<'a>, GuardError> {
     let args = if leased {
         match args {
             [ack, rest @ ..] if ack == "--leased-uid" => rest,
@@ -93,7 +95,7 @@ pub(super) fn parse(
         _ if automatic => (auto_seconds(lookup)?, args),
         _ => return Err(GuardError("expected --timeout SECONDS or auto".into())),
     };
-    let argv = match tail {
+    let argv: Cow<'_, [OsString]> = match tail {
         [shell, name, encoded, value] if shell == "--shell" && encoded == "--command-b64" => {
             let path = match name.to_str() {
                 Some("sh") => "/bin/sh",
@@ -103,20 +105,20 @@ pub(super) fn parse(
             let text = value
                 .to_str()
                 .ok_or_else(|| GuardError("expected Base64 text".into()))?;
-            vec![
+            Cow::Owned(vec![
                 path.into(),
                 "-c".into(),
                 "--".into(),
                 decode_command(text)?.into(),
-            ]
+            ])
         }
-        [separator, rest @ ..] if separator == "--" => rest.to_vec(),
+        [separator, rest @ ..] if separator == "--" => Cow::Borrowed(rest),
         [first, ..]
             if automatic && (first == "-h" || first.as_encoded_bytes().starts_with(b"--")) =>
         {
             return Err(GuardError("unsupported or duplicate auto option".into()))
         }
-        _ if automatic => tail.to_vec(),
+        _ if automatic => Cow::Borrowed(tail),
         _ => return Err(GuardError("expected -- before the command".into())),
     };
     if argv.first().is_none_or(|arg| arg.is_empty()) {
@@ -176,7 +178,7 @@ mod tests {
         let mut acknowledged = args(&["--leased-uid"]);
         acknowledged.extend_from_slice(&request);
         let parsed = parse(&acknowledged, true, false, |_| None).unwrap();
-        assert_eq!(parsed.argv, request[3..]);
+        assert_eq!(parsed.argv.as_ref(), &request[3..]);
         assert_eq!(parsed.seconds, 0.3);
         assert!(!parsed.automatic);
     }
@@ -203,7 +205,7 @@ mod tests {
         })
         .unwrap();
         assert_eq!(alias.seconds, 15.0);
-        assert_eq!(alias.argv, request[2..]);
+        assert_eq!(alias.argv.as_ref(), &request[2..]);
     }
 
     #[test]
@@ -218,7 +220,10 @@ mod tests {
                     parse(&words, false, alias, |_| panic!("explicit timeout wins")).unwrap();
                 assert!(parsed.automatic);
                 assert_eq!(parsed.seconds, 3.0);
-                assert_eq!(parsed.argv, args(&["/bin/echo", "--timeout", "17"]));
+                assert_eq!(
+                    parsed.argv.as_ref(),
+                    args(&["/bin/echo", "--timeout", "17"])
+                );
             }
         }
         let leased = args(&["--leased-uid", "--timeout", "2", "--", "/bin/true"]);
@@ -227,8 +232,11 @@ mod tests {
         assert_eq!(parsed.seconds, 2.0);
         let literal = args(&["auto", "--", "--timeout", "0"]);
         assert_eq!(
-            parse(&literal, false, false, |_| None).unwrap().argv,
-            literal[2..]
+            parse(&literal, false, false, |_| None)
+                .unwrap()
+                .argv
+                .as_ref(),
+            &literal[2..]
         );
         for words in [
             &["auto", "--timeout"][..],
@@ -259,10 +267,8 @@ mod tests {
                 assert!(wants_help(&args(&[opt]), true, alias));
                 let literal = args(&["auto", "--", opt]);
                 assert!(!wants_help(&literal, false, alias));
-                assert_eq!(
-                    parse(&literal, false, alias, |_| None).unwrap().argv,
-                    literal[2..]
-                );
+                let parsed = parse(&literal, false, alias, |_| None).unwrap();
+                assert_eq!(parsed.argv.as_ref(), &literal[2..]);
                 assert!(parse(
                     &args(&["auto", "--timeout", "1", opt]),
                     false,
@@ -293,7 +299,8 @@ mod tests {
             let parsed = parse(request, false, alias, |_| None).unwrap();
             assert!(parsed.automatic);
             assert_eq!(parsed.seconds, 9.0);
-            assert_eq!(parsed.argv, args(&["/bin/sh", "-c", "--", text]));
+            assert!(matches!(&parsed.argv, Cow::Owned(_)));
+            assert_eq!(parsed.argv.as_ref(), args(&["/bin/sh", "-c", "--", text]));
             let incomplete = args(&["auto", "--command-b64", &encoded]);
             assert!(parse(&incomplete[usize::from(alias)..], false, alias, |_| None).is_err());
         }
@@ -312,7 +319,7 @@ mod tests {
         ]);
         let parsed = parse(&request, false, false, |_| None).unwrap();
         assert_eq!(
-            parsed.argv,
+            parsed.argv.as_ref(),
             args(&["/bin/sh", "-c", "--", "printf '%s' '雪'"])
         );
     }
@@ -338,13 +345,21 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn native_arguments_need_no_unicode_conversion() {
+    fn direct_arguments_borrow_the_original_slice_including_non_utf8() {
         use std::os::unix::ffi::OsStringExt;
-        let mut request = args(&["--timeout", "5", "--", "/bin/echo"]);
-        request.push(OsString::from_vec(vec![255]));
-        assert_eq!(
-            parse(&request, false, false, |_| None).unwrap().argv,
-            request[3..]
-        );
+        for (mut request, leased, alias) in [
+            (args(&["--timeout", "5", "--"]), false, false),
+            (args(&["--leased-uid", "auto", "--"]), true, false),
+            (args(&["auto"]), false, false),
+            (Vec::new(), false, true),
+        ] {
+            let first = request.len();
+            request.extend(args(&["/bin/echo", "", "--timeout"]));
+            request.push(OsString::from_vec(vec![255]));
+            let parsed = parse(&request, leased, alias, |_| None).unwrap();
+            assert!(matches!(&parsed.argv, Cow::Borrowed(_)));
+            assert!(std::ptr::eq(parsed.argv.as_ref(), &request[first..]));
+            assert_eq!(parsed.argv[3].as_encoded_bytes(), &[255]);
+        }
     }
 }

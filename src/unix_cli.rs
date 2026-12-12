@@ -20,7 +20,7 @@ pub(crate) enum ResultCode {
 }
 
 #[cfg(ptg_linux_ordinary_build)]
-fn launch(request: Request) -> Result<ResultCode, GuardError> {
+fn launch(request: Request<'_>) -> Result<ResultCode, GuardError> {
     use crate::ordinary_linux::{self, Outcome};
 
     ordinary_linux::enable_child_subreaper()
@@ -45,7 +45,7 @@ fn launch(request: Request) -> Result<ResultCode, GuardError> {
 }
 
 #[cfg(ptg_macos_build)]
-fn launch(request: Request) -> Result<ResultCode, GuardError> {
+fn launch(request: Request<'_>) -> Result<ResultCode, GuardError> {
     crate::sys::macos::run(&request.argv, request.seconds, request.automatic)
 }
 

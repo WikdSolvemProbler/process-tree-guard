@@ -5,7 +5,7 @@
 
 use std::ffi::{c_int, c_long, c_short};
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 
 const SYS_PIDFD_OPEN: c_long = 434;
@@ -79,7 +79,27 @@ pub(super) struct PidfdObservation {
     pub(super) revents: Option<c_short>,
 }
 
-pub(super) fn validate_pidfd(descriptor: &OwnedFd, pid: c_int, observed: &mut PidfdObservation) -> Result<(), PidfdError> {
+// Match the ordinary helper's procfs ceiling. Read one extra byte so
+// an oversized record cannot authenticate by its valid prefix alone.
+const FDINFO_LIMIT: usize = 16 * 1024;
+
+fn read_fdinfo(source: impl Read) -> Result<String, PidfdError> {
+    let mut contents = String::new();
+    let _ = contents.try_reserve_exact(256);
+    source
+        .take((FDINFO_LIMIT + 1) as u64)
+        .read_to_string(&mut contents)?;
+    if contents.len() > FDINFO_LIMIT {
+        return Err(PidfdError::WrongPidfd);
+    }
+    Ok(contents)
+}
+
+pub(super) fn validate_pidfd(
+    descriptor: &OwnedFd,
+    pid: c_int,
+    observed: &mut PidfdObservation,
+) -> Result<(), PidfdError> {
     let fd = descriptor.as_raw_fd();
     let flags = unsafe { fcntl(fd, F_GETFD) };
     if flags < 0 {
@@ -92,21 +112,19 @@ pub(super) fn validate_pidfd(descriptor: &OwnedFd, pid: c_int, observed: &mut Pi
     if fs::read_link(format!("/proc/self/fd/{fd}"))?.as_os_str() != "anon_inode:[pidfd]" {
         return Err(PidfdError::NotPidfd);
     }
-    let information = {
-        use std::io::Read;
-        let file = fs::File::open(format!("/proc/self/fdinfo/{fd}"))?;
-        let mut contents = String::new();
-        let _ = contents.try_reserve_exact(256);
-        // Stream through EOF without seeking to estimate the size of a procfs record.
-        file.take(u64::MAX).read_to_string(&mut contents)?;
-        contents
-    };
-    observed.pid = information.lines().find_map(|line| line.strip_prefix("Pid:"))
+    let information = read_fdinfo(fs::File::open(format!("/proc/self/fdinfo/{fd}"))?)?;
+    observed.pid = information
+        .lines()
+        .find_map(|line| line.strip_prefix("Pid:"))
         .and_then(|field| field.trim().parse().ok());
     if observed.pid != Some(pid) {
         return Err(PidfdError::WrongPidfd);
     }
-    let mut watched = PollFd { fd, events: POLLIN, revents: 0 };
+    let mut watched = PollFd {
+        fd,
+        events: POLLIN,
+        revents: 0,
+    };
     let ready = unsafe { poll(&mut watched, 1, 0) };
     if ready < 0 {
         return Err(io::Error::last_os_error().into());
@@ -128,6 +146,30 @@ pub(super) fn boottime_ns() -> Result<u64, String> {
     if nanoseconds >= NS_PER_SECOND {
         return Err("invalid boot fraction".into());
     }
-    seconds.checked_mul(NS_PER_SECOND).and_then(|value| value.checked_add(nanoseconds))
+    seconds
+        .checked_mul(NS_PER_SECOND)
+        .and_then(|value| value.checked_add(nanoseconds))
         .ok_or_else(|| "boot time overflow".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fdinfo_accepts_the_limit_and_rejects_a_longer_record_with_a_valid_prefix() {
+        let mut data = vec![b'x'; FDINFO_LIMIT + 2];
+        let prefix = b"Pid:\t42\n";
+        data[..prefix.len()].copy_from_slice(prefix);
+        assert_eq!(
+            read_fdinfo(&data[..FDINFO_LIMIT]).unwrap().len(),
+            FDINFO_LIMIT
+        );
+        let mut stream = data.as_slice();
+        assert!(matches!(
+            read_fdinfo(&mut stream),
+            Err(PidfdError::WrongPidfd)
+        ));
+        assert_eq!(stream.len(), 1);
+    }
 }
