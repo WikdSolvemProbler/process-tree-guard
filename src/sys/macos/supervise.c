@@ -49,10 +49,9 @@ static uint64_t now_ns(void) {
 static int identity(pid_t pid, struct owner *owner) {
     struct proc_bsdinfo info;
     if (pid < 1 || proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof info) != sizeof info ||
-        info.pbi_pid != (uint32_t)pid || info.pbi_status == SZOMB ||
-        (info.pbi_flags & (PROC_FLAG_TRACED | PROC_FLAG_INEXIT))) return -1;
+        info.pbi_pid != (uint32_t)pid || (info.pbi_flags & PROC_FLAG_TRACED)) return -1;
     *owner = (struct owner){pid, (pid_t)info.pbi_ppid, info.pbi_start_tvsec, info.pbi_start_tvusec};
-    return 0;
+    return info.pbi_status == SZOMB || (info.pbi_flags & PROC_FLAG_INEXIT);
 }
 
 static int watch(int queue, uintptr_t id, int16_t filter, uint32_t flags) {
@@ -63,15 +62,27 @@ static int watch(int queue, uintptr_t id, int16_t filter, uint32_t flags) {
 
 /* Register each original, then read back the entire chain. A reused PID
  * cannot replace a queued exit notification for an earlier generation. */
-static int owners_intact(const struct run *r) {
-    if (!r->count || getppid() != r->owners[0].pid) return 0;
+enum owner_state { OWNER_UNKNOWN, OWNER_LIVE, OWNER_EXITING };
+
+static enum owner_state check_owners(const struct run *r) {
+    if (!r->count) return OWNER_UNKNOWN;
+    int changed = getppid() != r->owners[0].pid;
     for (size_t i = 0; i < r->count; ++i) {
         struct owner cur;
         const struct owner *was = &r->owners[i];
-        if (identity(was->pid, &cur) || cur.sec != was->sec || cur.usec != was->usec ||
-            (i + 1 < r->count && cur.parent != was->parent)) return 0;
+        int exiting = identity(was->pid, &cur);
+        if (exiting < 0 || cur.sec != was->sec || cur.usec != was->usec)
+            return OWNER_UNKNOWN;
+        /* An exact original can be exiting before NOTE_EXIT is delivered.
+         * Reparenting alone does not establish which owner died. */
+        if (exiting) return OWNER_EXITING;
+        if (i + 1 < r->count && cur.parent != was->parent) changed = 1;
     }
-    return getppid() == r->owners[0].pid;
+    return !changed && getppid() == r->owners[0].pid ? OWNER_LIVE : OWNER_UNKNOWN;
+}
+
+static int owners_intact(const struct run *r) {
+    return check_owners(r) == OWNER_LIVE;
 }
 
 static int arm(struct run *r, int automatic) {
@@ -200,7 +211,9 @@ static int monitor(struct run *r, int gate) {
             }
         }
         if (owner_gone) return OWNER_ENDED;
-        if (!owners_intact(r)) return UNCONFIRMED;
+        enum owner_state state = check_owners(r);
+        if (state == OWNER_EXITING) return OWNER_ENDED;
+        if (state != OWNER_LIVE) return UNCONFIRMED;
         if (now >= r->deadline) return released ? TIMED_OUT : UNCONFIRMED;
         if (exited) return terminal(r, gate, executed);
         if (ready) {

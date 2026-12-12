@@ -54,7 +54,7 @@ if os.getuid() != uid or os.geteuid() != uid or not uid:
 if mode == "streams":
     os.write(1, json.dumps(sys.argv[3:]).encode() + b"\n" + sys.stdin.buffer.read(1024))
     os.write(2, b"fixture stderr\n")
-    os._exit(0)
+    os._exit(7)
 if mode == "signal":
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
     os.kill(os.getpid(), signal.SIGTERM)
@@ -98,8 +98,8 @@ else:
     if os.read(read_end, 1) != b"G":
         os._exit(91)
     os.close(read_end)
-    if mode in ("exit", "overlap"):
-        os._exit(23)
+    if mode in ("exit", "overlap", "success"):
+        os._exit(0 if mode == "success" else 23)
     os.write(1, b"HOLDING\n")
 # EOF provides a fallback on test failure. On the success path the driver
 # checks native retirement before permitting EOF.
@@ -259,7 +259,19 @@ def observe(stack, pids, session, adopted_by, double_fork):
                     and not event.flags & select.KQ_EV_ERROR}
             require(gone == set(pids), f"missing native exit events for {set(pids) - gone}")
 
-    return retired
+    def still_live(start):
+        # A delayed cleanup can conceal an early kill on the outer stopwatch.
+        # At 2.5 s neither pinned identity may have reported exit. If setup
+        # or scheduling consumes our margin, we cannot claim this check passed.
+        until = start + 2.5
+        require(monotonic() < until, "missed predeadline observation window")
+        while (left := until - monotonic()) > 0:
+            events = (watch.poll(max(1, int(left * 1000))) if sys.platform == "linux"
+                      else watch.control(None, 2, left))
+            require(monotonic() < start + 3, "predeadline observation ran late")
+            require(not events, f"premature fixture exit before deadline {events!r}")
+
+    return retired, still_live
 
 
 def verify_absent(pids):
@@ -299,22 +311,27 @@ def recover(proc):
 def basic(cli, arguments, code, stdout=b"", stderr=b"", data=b""):
     # communicate's local timeout never certifies settlement. Avoid run(timeout=...)
     # which would forcibly remove the very supervisor whose result we need.
+    start = monotonic()
     proc = subprocess.Popen(cli + arguments, **PIPES)
     try:
         out, err = proc.communicate(data, timeout=23)
     except BaseException:
         recover(proc)
         raise
+    elapsed = monotonic() - start
     require(proc.returncode == code and out == stdout and err == stderr,
             f"expected {code}, observed {proc.returncode}, stdout={out!r}, stderr={err!r}")
     lease_released()
+    if code == 124 and stderr == TIMEOUT + b"\n":
+        require(elapsed >= float(arguments[1]), f"early timeout after {elapsed:.3f}s")
+        return {"elapsed_seconds": round(elapsed, 6)}
 
 
 def refused_overlap(cli):
     """The first command is pinned live and awaiting its release byte."""
     claim = MAC_STATE / "quarantine"
     held = claim.lstat()
-    proc = subprocess.Popen(cli + ["--timeout", "2", "--", "/usr/bin/true"], **PIPES)
+    proc = subprocess.Popen(cli + ["--timeout", "2", "--", "/bin/echo", "overlap-admitted"], **PIPES)
     try:
         out, err = proc.communicate(timeout=8)
     except BaseException:
@@ -330,7 +347,7 @@ def tree(cli, fixture, mode):
     """Observe return before EOF. No cleanup wait or grace period hides a surviving child."""
     direct = mode == "parent"
     owner = mode in ("owner", "parent")
-    seconds = {"timeout": "3", "exit": "9", "overlap": "15", "parent": "15"}
+    seconds = {"timeout": "3", "exit": "9", "success": "9", "overlap": "15", "parent": "15"}
     command = cli + (["auto", "--"] if mode == "owner" else ["--timeout", seconds[mode], "--"])
     command.extend(fixture + [mode])
     with ExitStack() as stack:
@@ -357,13 +374,15 @@ def tree(cli, fixture, mode):
             require(match, f"unexpected admission marker {marker!r}")
             pids = (int(match[1]), int(match[2]))
             session, adopted_by = int(match[3]), int(match[4])
-            retired = observe(stack, pids, session, adopted_by, direct)
+            retired, still_live = observe(stack, pids, session, adopted_by, direct)
             if mode == "overlap":
                 refused_overlap(cli)
                 require(proc.poll() is None, "lease holder died during the refusal")
             require(proc.stdin.write(b"G") == 1, "failed to release fixture")
-            if mode not in ("exit", "overlap"):
+            if mode not in ("exit", "overlap", "success"):
                 require(line(proc.stdout, start + 6) == b"HOLDING", "fixture did not confirm hold")
+            if mode == "timeout":
+                still_live(start)
             if owner:
                 require(proc.poll() is None and not select.select([proc.stdout, proc.stderr], [], [], 0)[0],
                         "owner or CLI returned before the requested owner exit")
@@ -376,7 +395,7 @@ def tree(cli, fixture, mode):
                     require(result == b"RESULT 125", f"owner loss yielded {result!r}")
             else:
                 status = proc.wait(timeout=12)
-                expected = 23 if mode in ("exit", "overlap") else 124
+                expected = {"timeout": 124, "exit": 23, "success": 0, "overlap": 23}[mode]
                 require(status == expected, f"expected exit {expected}, observed {status}")
             elapsed = monotonic() - start
             retired()
@@ -419,13 +438,14 @@ def run(options):
         case(f"natural-{status}", basic, manual + fixture + [str(status)], status, f"natural {status}\n".encode())
     case("auto", basic, ["auto", "--"] + fixture + ["0"], 0, b"natural 0\n")
     words = ["", "a b", "--", "'quoted'", "雪", "$HOME", "a\nb"]
+    words.extend(['quote"inside', "trail\\", 'back\\\\slash "mix"', "ünïcode"])
     binary = b"stdin\x00\xff\n"
-    case("argv-streams", basic, manual + fixture + ["streams", *words], 0,
+    case("argv-streams", basic, manual + fixture + ["streams", *words], 7,
          json.dumps(words).encode() + b"\n" + binary, b"fixture stderr\n", binary)
     encoded = base64.b64encode(b"printf 'shell-ok\\n'; exit 19").decode("ascii")
     case("shell", basic, ["--timeout", "9", "--shell", "sh", "--command-b64", encoded], 19, b"shell-ok\n")
     case("signal", basic, manual + fixture + ["signal"], 128 + signal.SIGTERM)
-    case("pipe", basic, manual + ["/bin/sh", "-c", "kill -PIPE $; exit 77"], 128 + signal.SIGPIPE)
+    case("pipe", basic, manual + ["/bin/sh", "-c", "kill -PIPE $$; exit 77"], 128 + signal.SIGPIPE)
     if sys.platform == "linux":
         for name, executable in [("path", "sh"), ("relative", "bin/sh")]:
             case(name, basic, manual + [executable, "-c", 'printf %s "$0"'], 0,
@@ -438,11 +458,15 @@ def run(options):
          b"", ERROR + b" expected --timeout SECONDS or auto\n")
     case("missing-separator", basic, ["--timeout", "9"] + fixture + ["0"], 125,
          b"", ERROR + b" expected -- before the command\n")
-    case("invalid-timeout", basic, ["--timeout", "0", "--"] + fixture + ["0"], 125,
-         b"", ERROR + b" expected a finite timeout in (0, 86400] seconds\n")
+    for value in ("0", "-1", "nan", "inf", "86401"):
+        case(f"invalid-timeout-{value}", basic, ["--timeout", value, "--"] + fixture + ["0"], 125,
+             b"", ERROR + b" expected a finite timeout in (0, 86400] seconds\n")
+    case("short-deadline", basic, ["--timeout", ".3", "--", "/bin/sleep", "10"], 124,
+         b"", TIMEOUT + b"\n")
     case("exec-refusal", basic, manual + ["/dev/null/ptg-not-a-program"], 125,
          b"", ERROR + b" exec failed (errno 20)\n")
     case("deadline", tree, fixture, "timeout")
+    case("success-with-descendant", tree, fixture, "success")
     case("owner-lost", tree, fixture, "owner")
     for number in range(1, 21):
         case(f"setsid-{number:02d}", tree, fixture, "exit")

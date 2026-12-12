@@ -332,10 +332,10 @@ Each platform claim carries its evidence tier. Proven means execution evidence. 
 | Windows i686, MSVC | Type-and-borrow | `cargo check` passes with zero warnings. Not a release target. |
 | Windows x86-64, GNU toolchain | Type-and-borrow | `cargo check` passes with zero warnings. The build carries no version resource. Not a release target. |
 | Linux x86-64, GNU | Opt-in execution | The enrolled caller can run Manual or Auto with a per-invocation helper. The separate-service client requires explicit acknowledgment. [Ordinary library](#opt-in-linux-ordinary-component) · [Runtime evidence](src/sys/linux/README.md#current-x86-64-runtime-evidence) |
-| Linux ARM64, GNU | Opt-in execution | The separate-service client and service have native execution results. [Runtime evidence](src/sys/linux/README.md#normal-exit-on-arm64) |
-| macOS | Theory | No backend exists. A build for a macOS target is refused. |
+| Linux ARM64, GNU | Opt-in execution | The separate-service client and service have native execution results. The ordinary port has cross-build evidence only. [Runtime evidence](src/sys/linux/README.md#normal-exit-on-arm64) |
+| macOS, Intel and Apple Silicon | Experimental source | The [leased UID command](src/sys/macos/README.md) requires a disposable, independently supervised lab. Native qualification is pending. |
 
-The four Windows checks pass in debug and release profiles, run from Linux aarch64 and macOS arm64 hosts. A default Linux or macOS build stops with the compile error `this build has no proven backend for its target`. The refusal is by design: a Unix process group gives no placement at creation and no refusal of breakaway, so it cannot keep the promise.
+The four Windows checks pass in debug and release profiles, run from Linux aarch64 and macOS arm64 hosts. A default Linux or macOS build stops with the compile error `this build has no proven backend for its target`. A process group alone cannot keep a child from starting a new session. The Unix commands below require explicit backend selection and additional host policy.
 
 [↑ Back to Contents](#contents)
 
@@ -356,6 +356,53 @@ set it. Rebuild with updated MSVC tools to pick up fixes to the included
 runtime.
 
 [↑ Back to Contents](#contents)
+
+### Unix command candidates
+
+These source builds are for independently supervised labs. Select one feature per build.
+The full command, `ptg` and the deadline role use the same entry. The Linux service
+remains a separate execution context. Hooks, extension requests and Windows shell
+names are unavailable in these Unix candidates.
+
+| Lab | Feature | Command after enrollment |
+| --- | --- | --- |
+| [GNU Linux](#opt-in-linux-ordinary-component) | `linux-ordinary-library` | `ptg --timeout 10 -- /bin/echo hello` |
+| [macOS](src/sys/macos/README.md) | `macos-experimental` | `ptg --leased-uid --timeout 10 -- /bin/echo hello` |
+
+Manual mode monitors the original parent. Replace `--timeout 10` with `auto` to
+monitor the original ancestor chain. Automatic mode uses the first defined
+timeout in `PROCESS_TREE_GUARD_AUTO_TIMEOUT`, `PROCESS_GUARD_AUTO_TIMEOUT` or
+`HARNESS_AUTO_TIMEOUT`, then defaults to 7200 seconds. Both modes accept finite
+durations above zero through 86400 seconds. The explicit shell form takes
+`--timeout SECONDS --shell sh|bash --command-b64 BASE64` with UTF-8 command text.
+
+An ordinary exit preserves the command status, including 124 and 125. A signal
+returns 128 plus its number. Confirmed timeout reports `PROCESS_TIMEOUT` and 124.
+Owner loss, refusal and uncertain cleanup report `PROCESS_GUARD_ERROR` and 125.
+Keep the independent deadline active through settlement.
+
+On a native host with the documented prerequisites, set `feature` to the
+selected feature above. Execute each step within a finite whole-tree deadline.
+
+```sh
+cargo build --locked --release --features "$feature" --bin process-tree-guard --bin ptg --bin process-tree-guard-deadline
+cargo test --locked --release --features "$feature" --lib -- --test-threads=1
+```
+
+The [native driver](tests/unix/behavior.py) checks 44 cases per platform with a
+trusted absolute guard path and a separate outer supervisor. Run only in an
+enrolled, disposable lab. Use Python 3.10+ with `-I -B`. Choose one invocation.
+
+```sh
+python3 -I -B tests/unix/behavior.py --guard "$guard" --lab linux-enrolled --independently-supervised
+python3 -I -B tests/unix/behavior.py --guard "$guard" --lab macos-leased --leased-uid "$uid" --independently-supervised
+```
+
+The acknowledgment does not create supervision. The suite exercises the [shared behavior cases](tests/support/shared_process_behavior.rs) with Unix fixtures. It checks byte streams,
+natural statuses, shell execution, signals, refusal, timeout, parent loss,
+ancestor loss, double-fork cleanup and 20 detached-child exits. Linux also checks
+PATH and relative names. macOS checks competing enrollment and rejects relative
+program paths. A successful build or case enumeration supplies no runtime verdict.
 
 ### Opt-in Linux separate-service components
 
@@ -416,14 +463,14 @@ cd "$stem/process-tree-guard-1.0.0"
 Use the extracted crate directory as a Cargo path dependency with the
 `linux-ordinary-library` feature. Building the library requires the same native
 toolchain as a checkout build. Build inside finite process-tree supervision. The
-component requires Rust 1.88 or later, GCC 13.3.0 targeting x86-64 GNU Linux,
+component requires Rust 1.88 or later, GCC 13.3.0 targeting x86-64 or ARM64 GNU Linux,
 GNU ar, GNU ld, and the target glibc development headers and static libraries
-for linking the helper. Native x86-64 GNU Linux uses `gcc` and `ar` from PATH
+for linking the helper. Native GNU Linux builds use `gcc` and `ar` from PATH
 unless both `PTG_ORDINARY_CC` and `PTG_ORDINARY_AR` name absolute tool paths.
-On an ARM64 GNU Linux host, set both paths to the cross tools and use a GCC
-that finds the x86-64 target sysroot and reports an absolute GNU ld path.
-Install the Rust `x86_64-unknown-linux-gnu` target and configure a compatible
-target linker for downstream Rust executables when cross-building.
+For a cross-build between these GNU Linux architectures, set both paths to
+cross tools. GCC must find the target sysroot and report an absolute GNU ld
+path. Install the corresponding Rust target and configure its linker. The
+example below uses x86-64. Use `aarch64-unknown-linux-gnu` instead on ARM64.
 
 From the extracted crate directory or the repository root, use `jq` to select
 the helper from this library build and stage it in a fresh directory.
@@ -458,6 +505,14 @@ helper deployment, caller enrollment and host settings to the administrator.
 The default Linux backend remains disabled. The separate-service CLI above
 has a different deployment and execution context.
 
+The CLI enables child subreaping before launch. It resolves bare names through
+the caller's PATH and retains the original argument zero. A lookup uses the
+captured deadline and owners. Individual filesystem calls can still block.
+The library API continues to require an absolute program path. The ordinary
+path needs working `clone3` with cgroup placement, `cgroup.kill`, pidfd waits
+and socket peer and sender pidfds (`SO_PEERPIDFD`, `SO_PASSPIDFD`, `SCM_PIDFD`).
+A separate-service result does not establish these capabilities.
+
 **Administrator installation and enrollment**
 
 The packaged and staged helper has mode `0755`. In root-controlled storage,
@@ -468,7 +523,7 @@ differ, use the helper and digest from that trusted application build.
 
 Install a fresh `root:root` regular file at
 `/usr/libexec/process-tree-guard/ordinary-linux-helper`. Verify its digest at
-that path before setting mode `04755` (set-user-ID root). The helper and policy
+that path before setting mode `04755` (set-user-ID root). The filesystem must honor the set-user-ID bit. The helper and policy
 directories must be `root:root` throughout, with no symlinks or group/other writes.
 
 Place the dedicated caller in a non-root cgroup-v2 domain with empty

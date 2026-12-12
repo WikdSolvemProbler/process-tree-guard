@@ -4,15 +4,22 @@ Linux has two opt-in execution paths. The default CLI remains disabled.
 
 | Cargo feature | Targets | Execution context |
 | --- | --- | --- |
-| `linux-ordinary-library` | x86-64 GNU Linux | The enrolled caller’s context. A matching helper runs for each invocation. |
+| `linux-ordinary-library` | x86-64 and ARM64 GNU Linux | The enrolled caller’s context. A matching helper runs for each invocation. |
 | `linux-separate-service` | Native x86-64 and Arm64 GNU Linux | A configured systemd service. Every client call requires `--separate-service-context`. |
 
-## Ordinary library
+## Ordinary library and command
 
 [Manual and Auto](ordinary.rs) capture the original owner handles and a finite deadline.
 [Manual](../../../README.md#opt-in-linux-ordinary-component) watches the parent.
 Auto watches the chain through PID 1. Both require an enrolled, single-threaded
 child subreaper with exclusive custody of its child waits.
+
+The [source command](../../../README.md#unix-command-candidates) enables and
+checks child subreaping at startup. It uses the same per-invocation helper and
+the same retirement evidence as the library. An absolute path avoids CLI search.
+A relative path is anchored at the original working directory. A bare name
+uses PATH. Both preserve the supplied argument zero. Only the CLI resets the
+Rust runtime's ignored SIGPIPE disposition for the launch.
 
 The [native code](ordinary) starts the helper, supervises the command in its
 cgroup and checks the original waits and retirement record. It installs no
@@ -43,7 +50,13 @@ guest configurations. Each result applies to its named build and kernel.
 
 The [native separate-service results](https://github.com/WikdSolvemProbler/process-tree-guard/blob/8aed22a25bab9192e2ed21ac7f060106c88a1351/src/sys/linux/README.md#normal-exit-on-arm64)
 cover normal exit, ancestor loss, expiry and overlapping commands.
-The ordinary library requires x86-64.
+The ordinary ARM64 bootstrap and
+the new command still require native validation. The
+[native build check](../../../tests/linux/ordinary/build_public_deadline_case.sh)
+builds all three ordinary command names, checks the refusal path and exercises
+the actual freestanding bootstrap before any enrollment tests. The
+[behavior driver](../../../tests/unix/behavior.py) additionally needs a matching
+helper, a nonroot enrolled caller and independent whole-tree supervision.
 
 At `08f23f8`, a Windows `git archive` with `core.autocrlf=true` preserved
 the Linux packaging script's LF line endings. A native ARM64 build produced
