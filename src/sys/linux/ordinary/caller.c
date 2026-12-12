@@ -34,19 +34,54 @@ static int valid_bracket(const struct ptg220_wait_record *record, uint64_t cutof
         record->before_ns <= record->after_ns && record->after_ns < cutoff;
 }
 
-static int valid_scope_evidence(const struct ptg220_evidence *evidence,
+static int consistent_wait(const struct ptg220_wait_record *record);
+
+static int normal_root_receipt(const struct ptg220_wait_record *record, uint64_t cutoff) {
+    const struct ptg_wait_frame *const frame = &record->frame;
+    return valid_bracket(record, cutoff) && consistent_wait(record) && record->native_options == (WEXITED | WNOHANG) &&
+        record->expected_pid > 0 && frame->pid == record->expected_pid && frame->result == 0 &&
+        frame->call_errno == 0 && frame->signal_errno == 0 && frame->signo == SIGCHLD &&
+        frame->uid == 0 && frame->code == CLD_EXITED && frame->status == 0;
+}
+
+static int exact_empty(const struct ptg220_wait_record *record, uint64_t cutoff, int peek) {
+    const struct ptg_wait_frame *const frame = &record->frame;
+    return valid_bracket(record, cutoff) && consistent_wait(record) && record->expected_pid == 0 &&
+        record->native_options == (WEXITED | WNOHANG | __WALL | (peek ? WNOWAIT : 0)) &&
+        frame->result == -1 && frame->call_errno == ECHILD && frame->pid == 0 && frame->signo == 0 &&
+        frame->signal_errno == 0 && frame->code == 0 && frame->uid == 0 && frame->status == 0;
+}
+
+/* Wait frames are projections of the retained kernel bytes. Reject a
+ * contradictory projection even if both outer messages copied it verbatim. */
+static int consistent_wait(const struct ptg220_wait_record *record) {
+    siginfo_t raw;
+    _Static_assert(sizeof(raw) == sizeof(record->siginfo), "wait siginfo size");
+    memcpy(&raw, record->siginfo, sizeof raw);
+    const struct ptg_wait_frame *f = &record->frame;
+    return raw.si_signo == f->signo && raw.si_errno == f->signal_errno &&
+           raw.si_code == f->code && raw.si_pid == f->pid &&
+           raw.si_uid == f->uid && raw.si_status == f->status;
+}
+
+int ptg220_valid_scope(const struct ptg220_evidence *evidence,
                                 const struct ptg220_caller_retirement *retirement,
                                 uint64_t outcome, uint32_t value) {
     const uint64_t cap = evidence->cutoff;
     const struct ptg220_native_action *kill = &evidence->controller_stop[1].kill;
     const struct ptg220_native_action *retire = &evidence->retire;
+    const struct ptg220_wait_record *payload = &evidence->payload;
+    const struct ptg220_birth original = {.pid = payload->expected_pid, .pidfd = -1};
     if (evidence->stop_owner < 1 || evidence->stop_owner > 2 ||
+        !evidence->deadline || evidence->final_error || evidence->watchdog_error ||
+        retirement->failure.stage != PTG220_FAILURE_NONE ||
         evidence->leaf_inode == 0 || evidence->leaf_mount == 0 ||
-        !valid_bracket(&evidence->payload, cap) || !valid_bracket(&evidence->reaper, cap) ||
-        !valid_bracket(&evidence->reaper_empty, cap) || !valid_bracket(&evidence->watchdog_empty, cap) ||
-        evidence->reaper_empty.frame.result != -1 || evidence->reaper_empty.frame.call_errno != ECHILD ||
-        evidence->watchdog_empty.frame.result != -1 || evidence->watchdog_empty.frame.call_errno != ECHILD ||
-        evidence->reaper.frame.code != CLD_EXITED || evidence->reaper.frame.status != 0 ||
+        original.pid <= 0 || payload->native_options != (WEXITED | WNOHANG) ||
+        !valid_bracket(payload, cap) || !ptg220_original_terminal(&original, payload) ||
+        !consistent_wait(payload) ||
+        !normal_root_receipt(&evidence->reaper, cap) ||
+        !exact_empty(&evidence->reaper_empty, cap, 0) ||
+        !exact_empty(&evidence->watchdog_empty, cap, 0) ||
         kill->called != 1 || kill->native_return != 1 || kill->native_errno != 0 ||
         kill->before_error != 0 || kill->after_error != 0 || kill->before_ns > kill->after_ns ||
         kill->after_ns >= cap || retire->called != 1 || retire->native_return != 0 ||
@@ -66,6 +101,30 @@ static int valid_scope_evidence(const struct ptg220_evidence *evidence,
     const struct ptg220_stop_evidence *const first_stop =
         &evidence->controller_stop[evidence->stop_owner - 1];
     const uint64_t observed = first_stop->observed_ns;
+    const struct ptg220_stop_evidence *w = &evidence->controller_stop[0];
+    if (evidence->stop_owner == 1 || w->kill.called || w->observed_ns) {
+        if (w->kill.called != 1 || w->kill.native_return != 1 || w->kill.native_errno ||
+            w->kill.before_error || w->kill.after_error || !w->observed_ns ||
+            w->kill.before_ns != w->observed_ns || w->kill.after_ns < w->kill.before_ns ||
+            w->kill.after_ns > peek->before_ns) return 0;
+    }
+    /* Enforce only causal order. In particular a send can return after
+       its peer received the ACK, and either controller may be preempted. */
+    if (observed > kill->after_ns || retire->after_ns > peek->before_ns ||
+        kill->before_ns != evidence->controller_stop[1].observed_ns ||
+        kill->after_ns > payload->before_ns || payload->after_ns > evidence->reaper_empty.before_ns ||
+        evidence->reaper_empty.after_ns > retire->before_ns ||
+        retire->after_ns > retirement->authenticated_ns ||
+        reaped->after_ns > evidence->watchdog_empty.before_ns ||
+        ((first_stop->cause == PTG220_TIMED_OUT ||
+          (evidence->stop_owner == 1 && first_stop->cause == PTG220_EXITED)) &&
+         observed < evidence->deadline) ||
+        (outcome == PTG220_EXITED && (payload->frame.code != CLD_EXITED ||
+                                      value != (uint32_t)payload->frame.status)) ||
+        (outcome == PTG220_SIGNALED && (payload->frame.code == CLD_EXITED ||
+                                        value != (uint32_t)payload->frame.status)) ||
+        (outcome == PTG220_EXEC_REFUSED &&
+         (payload->frame.code != CLD_EXITED || payload->frame.status != 125))) return 0;
     const uint64_t earlier = observed < evidence->deadline ? observed : evidence->deadline;
     if (observed == 0 || earlier > UINT64_MAX - PTG220_SETTLEMENT_NS ||
         cap != earlier + PTG220_SETTLEMENT_NS) return 0;
@@ -205,7 +264,7 @@ again: ;
     }
     if (observed.deadline != state->startup->deadline_ns || observed.cutoff != *cutoff ||
         *cutoff != state->cutoff || observed.reaper.expected_pid != r->pid ||
-        !valid_scope_evidence(&observed, retirement, code, value) ||
+        !ptg220_valid_scope(&observed, retirement, code, value) ||
         memcmp(&observed.payload.frame, &wait, sizeof(wait)) != 0) {
         return ptg220_note_settlement_failure(failure, PTG220_FAILURE_A_SCOPE_MATCH,
             -EPROTO, *cutoff, 0, &observed_receive);
@@ -223,22 +282,6 @@ static int original_exit_zero(const struct ptg220_birth *actor,
     return valid_bracket(record, cutoff) && ptg220_original_terminal(actor, record) &&
         record->native_options == (WEXITED | WNOHANG) &&
         record->frame.uid == 0 && record->frame.code == CLD_EXITED && record->frame.status == 0;
-}
-
-static int normal_root_receipt(const struct ptg220_wait_record *record, uint64_t cutoff) {
-    const struct ptg_wait_frame *const frame = &record->frame;
-    return valid_bracket(record, cutoff) && record->native_options == (WEXITED | WNOHANG) &&
-        record->expected_pid > 0 && frame->pid == record->expected_pid && frame->result == 0 &&
-        frame->call_errno == 0 && frame->signal_errno == 0 && frame->signo == SIGCHLD &&
-        frame->uid == 0 && frame->code == CLD_EXITED && frame->status == 0;
-}
-
-static int exact_empty(const struct ptg220_wait_record *record, uint64_t cutoff, int peek) {
-    const struct ptg_wait_frame *const frame = &record->frame;
-    return valid_bracket(record, cutoff) && record->expected_pid == 0 &&
-        record->native_options == (WEXITED | WNOHANG | __WALL | (peek ? WNOWAIT : 0)) &&
-        frame->result == -1 && frame->call_errno == ECHILD && frame->pid == 0 && frame->signo == 0 &&
-        frame->signal_errno == 0 && frame->code == 0 && frame->uid == 0 && frame->status == 0;
 }
 
 static int report_intake(const struct ptg220_intake *h, const struct ptg220_result *result,
@@ -360,7 +403,7 @@ static int read_intake_result(const struct ptg220_bootstrap *state, int hard,
         if (status == 0 && !failure && (observed.intake_failure.stage != PTG220_FAILURE_NONE ||
             !observed.intake_timer_verified_ns || observed.intake_timer_verified_ns >= *cutoff ||
             observed.intake_timer_verified_ns > observed.caller_retirement.authenticated_ns ||
-            !valid_scope_evidence(&observed, &observed.caller_retirement, code, value) ||
+            !ptg220_valid_scope(&observed, &observed.caller_retirement, code, value) ||
             !normal_root_receipt(&observed.bootstrap, *cutoff) ||
             !normal_root_receipt(&observed.watchdog, *cutoff) ||
             !exact_empty(&observed.intake_empty, *cutoff, 0) ||

@@ -36,6 +36,12 @@ static inline int ptg220_stop_matches_result(uint32_t cause, int32_t natural_exe
     }
 }
 
+/* Private predicates shared by the controllers and native consistency tests. */
+enum ptg220_outcome ptg220_deadline_snapshot(const struct pollfd *fds, unsigned int owners);
+int ptg220_valid_scope(const struct ptg220_evidence *evidence,
+                       const struct ptg220_caller_retirement *retirement,
+                       uint64_t outcome, uint32_t value);
+
 struct ptg220_result {
     enum ptg220_outcome outcome;
     int value;

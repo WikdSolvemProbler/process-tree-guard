@@ -47,6 +47,7 @@ static int notify(int channel, const struct ptg220_helper_startup *start,
 
 static int next_event(const struct ptg220_helper_startup *start, int channel,
                       int actor_fd, int block) {
+    if (start->owner_count > PTG_OWNER_WATCH_MAX || start->deadline < 0) return -EPROTO;
     struct pollfd fds[PTG_OWNER_WATCH_MAX + 3];
     for (unsigned int i = 0; i < start->owner_count; ++i) {
         fds[i] = (struct pollfd){.fd = start->owners[i], .events = POLLIN};
@@ -58,12 +59,19 @@ static int next_event(const struct ptg220_helper_startup *start, int channel,
     int polled;
     do polled = ptg220_poll(fds, n + 3, block); while (polled == -EINTR);
     if (polled < 0) return polled;
+    int lost = 0;
     for (unsigned int i = 0; i < n; ++i) {
-        if ((fds[i].revents & POLLIN) && !(fds[i].revents & ~(POLLIN | POLLHUP))) return -ECANCELED;
-        if (fds[i].revents) return -EPROTO;
+        short mask = fds[i].revents;
+        if (fds[i].fd < 0 || (mask && (!(mask & POLLIN) || (mask & ~(POLLIN | POLLHUP)))))
+            return -EPROTO;
+        if (mask) lost = 1;
     }
-    if ((fds[n + 2].revents & POLLIN) && !(fds[n + 2].revents & ~(POLLIN | POLLHUP))) return 2;
-    if (fds[n + 2].revents) return -EPROTO;
+    if (fds[n].revents & ~POLLIN) return -EPROTO;
+    if (fds[n + 1].revents & (POLLNVAL | POLLERR)) return -EPROTO;
+    short actor = fds[n + 2].revents;
+    if (actor && (!(actor & POLLIN) || (actor & ~(POLLIN | POLLHUP)))) return -EPROTO;
+    if (lost) return -ECANCELED;
+    if (actor) return 2;
     uint64_t now;
     const int sampled = ptg220_boottime(&now);
     if (sampled < 0) return sampled;
@@ -72,6 +80,12 @@ static int next_event(const struct ptg220_helper_startup *start, int channel,
     if (fds[n + 1].revents & POLLIN) return 1;
     if (fds[n + 1].revents) return -EPIPE;
     return 0;
+}
+
+/* A controller pidfd is never evidence of payload exit or owner loss. */
+static int setup_event(const struct ptg220_helper_startup *start, int peer_fd) {
+    const int event = next_event(start, -1, peer_fd, 0);
+    return event > 0 ? -ECHILD : event;
 }
 
 static int read_step(const struct ptg220_helper_startup *start, int channel, int actor_fd,
@@ -374,7 +388,7 @@ static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct sco
     int gate[2] = {-1, -1};
     struct ptg220_birth p = {.pidfd = -1};
     status = ptg220_bootstrap_pair(gate);
-    if (status == 0 && next_event(start, -1, w_pidfd, 0) != 0) status = -ECANCELED;
+    if (status == 0) status = setup_event(start, w_pidfd);
     if (status == 0) status = ptg220_lease_before_birth(&scope->lease);
     if (status == 0) {
         status = ptg220_clone_payload(leaf.directory, &p);
@@ -583,9 +597,42 @@ static int receive_retirement_ack(const struct ptg220_helper_startup *start,
     return ptg220_note_settlement_failure(failure, PTG220_FAILURE_W_ACK_BIND, status, cutoff, 0, &seen);
 }
 
+/* W sleeps on R rather than waking on every successful command. At a
+   timer wake, give a terminal original P the same precedence over expiry
+   that R gives it. These are readiness observations, not exit timestamps.
+   Neither controller may overturn a stop which already won the CAS. */
+enum ptg220_outcome ptg220_deadline_snapshot(const struct pollfd *fds, unsigned int owners) {
+    if (!fds || owners < PTG_OWNER_WATCH_MIN || owners > PTG_OWNER_WATCH_MAX) return PTG220_UNCONFIRMED;
+    int owner_ended = 0;
+    for (unsigned int i = 0; i < owners + 2; ++i) {
+        const short events = fds[i].revents;
+        if (fds[i].fd < 0 || (events && (!(events & POLLIN) || (events & ~(POLLIN | POLLHUP)))))
+            return PTG220_UNCONFIRMED;
+        if (i < owners && events) owner_ended = 1;
+    }
+    if (fds[owners].revents) return PTG220_UNCONFIRMED; /* R, not P */
+    if (owner_ended) return PTG220_OWNER_ENDED;
+    return fds[owners + 1].revents ? PTG220_EXITED : PTG220_TIMED_OUT;
+}
+
+static enum ptg220_outcome watch_reaper(const struct ptg220_helper_startup *start,
+                                         int reaper, int payload) {
+    const int event = next_event(start, -1, reaper, 1);
+    if (event != -ETIMEDOUT) return event_cause(event == 2 ? -ECHILD : event);
+    const unsigned int n = start->owner_count;
+    if (n < PTG_OWNER_WATCH_MIN || n > PTG_OWNER_WATCH_MAX) return PTG220_UNCONFIRMED;
+    struct pollfd fds[PTG_OWNER_WATCH_MAX + 2];
+    for (unsigned int i = 0; i < n; ++i)
+        fds[i] = (struct pollfd){.fd = start->owners[i], .events = POLLIN};
+    fds[n] = (struct pollfd){.fd = reaper, .events = POLLIN};
+    fds[n + 1] = (struct pollfd){.fd = payload, .events = POLLIN};
+    if (ptg220_poll(fds, n + 2, 0) < 0) return PTG220_UNCONFIRMED;
+    return ptg220_deadline_snapshot(fds, n);
+}
+
 static int finish_scope(struct ptg220_helper_startup *start, struct scope *scope,
                         struct ptg220_birth *r, struct ptg220_birth *p,
-                        struct ptg220_leaf *leaf, int timer, int child_events, int event) {
+                        struct ptg220_leaf *leaf, int timer, int child_events, enum ptg220_outcome local) {
     uint64_t selected = 0;
     const int selection_clock = ptg220_boottime(&selected);
     if (selection_clock < 0) {
@@ -597,7 +644,6 @@ static int finish_scope(struct ptg220_helper_startup *start, struct scope *scope
         }
         return selection_clock;
     }
-    const enum ptg220_outcome local = event_cause(event == 2 ? -ECHILD : event);
     uint64_t cutoff = 0;
     int first_kill = 0;
     const int settled = atomic_load_explicit(&scope->finished, memory_order_acquire) == 1;
@@ -761,8 +807,8 @@ static int run_watchdog(struct ptg220_helper_startup *start, struct scope *scope
     int status = w_pidfd < 0 ? w_pidfd : ptg220_bootstrap_pair(peer);
     if (status == 0) status = expect(start, start->channel, start->intake.pidfd,
                                      start->intake.pid, PTG220_H_START_W, w);
-    if (status == 0 && (next_event(start, -1, -1, 0) != 0 ||
-                        ptg220_pidfd_terminal(start->boundary.pidfd) != 0)) status = -ECANCELED;
+    if (status == 0) status = setup_event(start, -1);
+    if (status == 0 && ptg220_pidfd_terminal(start->boundary.pidfd) != 0) status = -ECHILD;
     struct ptg220_birth r = {.pidfd = -1}, p = {.pidfd = -1};
     if (status == 0) {
         status = ptg220_clone_controller(&r);
@@ -785,13 +831,13 @@ static int run_watchdog(struct ptg220_helper_startup *start, struct scope *scope
     if (status == 0) status = expect(start, start->channel, start->intake.pidfd,
                                      start->intake.pid, PTG220_ACK_R, r.pid);
     if (status == 0) status = expect(start, peer[0], r.pidfd, r.pid, PTG220_R_READY, r.pid);
-    if (status == 0 && ptg220_pidfd_terminal(start->boundary.pidfd) != 0) status = -ECANCELED;
+    if (status == 0 && ptg220_pidfd_terminal(start->boundary.pidfd) != 0) status = -ECHILD;
     if (status == 0) status = ptg220_lease_prepare(&scope->lease, start->enrollment.parent,
                                                  start->enrollment.pid_namespace, w, r.pid);
     if (status == 0) status = notify(peer[0], start, PTG220_G_OFFER, r.pid, 0, -1);
     if (status == 0) status = expect(start, peer[0], r.pidfd, r.pid, PTG220_G_ACCEPTED, r.pid);
     struct ptg220_leaf leaf = {.directory = -1, .kill = -1, .events = -1};
-    if (status == 0 && next_event(start, -1, r.pidfd, 0) != 0) status = -ECANCELED;
+    if (status == 0) status = setup_event(start, r.pidfd);
     if (status == 0) status = ptg220_lease_create(&scope->lease, start->enrollment.parent, &leaf);
     if (status == 0) {
         scope->evidence.leaf_inode = leaf.identity.inode;
@@ -799,9 +845,11 @@ static int run_watchdog(struct ptg220_helper_startup *start, struct scope *scope
     }
     if (status == 0) status = notify(peer[0], start, PTG220_G_CREATED, r.pid, 0, -1);
     if (status == 0) status = hold_payload(start, peer[0], &r, &p);
-    if (status == 0) status = next_event(start, -1, r.pidfd, 1);
+    /* Holding a pidfd alone is insufficient. P_HELD must have been sent. */
+    const enum ptg220_outcome cause = status == 0 ? watch_reaper(start, r.pidfd, p.pidfd)
+        : event_cause(status > 0 ? -EPROTO : status);
     close_fd(peer[0]);
-    if (r.pidfd >= 0) status = finish_scope(start, scope, &r, &p, &leaf, timer, events, status);
+    if (r.pidfd >= 0) status = finish_scope(start, scope, &r, &p, &leaf, timer, events, cause);
     uint64_t selected_cutoff;
     if (read_cutoff(scope, &selected_cutoff) == 1) {
         const int fenced = finish_intake_fence(start, selected_cutoff, timer);

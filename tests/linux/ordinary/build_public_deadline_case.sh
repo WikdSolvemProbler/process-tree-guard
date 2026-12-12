@@ -112,6 +112,10 @@ probe=tests/linux/ordinary/check_native_bootstrap.c
     "$probe" "$bootstrap" -o "$release_target/check-native-bootstrap"
 "$release_target/check-native-bootstrap"
 
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -Isrc/sys/linux -Isrc/sys/linux/ordinary \
+    tests/linux/ordinary/check_scope.c "$native/libptg_ordinary_caller.a" -o "$release_target/check-scope"
+"$release_target/check-scope"
+
 link_flags=(-C linker="$cc" -C lto=fat -C codegen-units=1 -C opt-level=2 -C panic=abort
     -C link-arg=-static -C link-arg=-no-pie -C link-arg=-Wl,--fatal-warnings -C link-arg=-Wl,--start-group)
 for archive in "${static_archives[@]}"; do
@@ -161,6 +165,8 @@ done
     printf '\n'
     sha256sum -- "$rustc" "$cargo" "$cc" "$cc1" "$ar" "$ld" "${static_archives[@]}" \
         Cargo.toml Cargo.lock build.rs "$consumer" "$probe" "$bootstrap" src/sys/linux/ordinary/caller.c \
+        tests/linux/ordinary/check_scope.c src/sys/linux/ordinary/lifecycle.{c,h} \
+        "$release_target/check-scope" "$release_target"/"$target"/release/{process-tree-guard,ptg,process-tree-guard-deadline} \
         "$rlib" "$native/libptg_ordinary_caller.a" "${extra_cases[@]}"
 } > "$out/BUILD-RECEIPT.txt"
 (
