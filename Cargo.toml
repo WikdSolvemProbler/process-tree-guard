@@ -40,6 +40,8 @@ include = ["/src/**/*.rs", "/build.rs", "/Cargo.toml", "/Cargo.lock", "/README.m
     "/src/sys/macos/README.md",
     "/src/sys/linux/README.md",
     "/tests/unix/behavior.py",
+    "/tests/linux/ordinary/check_descriptor_limit.c",
+    "/tests/linux/ordinary/check_exec_result.c",
     "/tests/linux/ordinary/check_native_bootstrap.c",
     "/tests/linux/ordinary/check_scope.c"
 ]
