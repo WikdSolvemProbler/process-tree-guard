@@ -13,7 +13,7 @@ target=x86_64-unknown-linux-gnu
 consumer=tests/linux/ordinary/public_deadline_case.rs
 extra_cases=(
     tests/linux/ordinary/public_owner_ended_case.rs
-    tests/linux/ordinary/implementation-007/reproduction/ordinary_natural_exit_124.rs
+    tests/linux/ordinary/public_natural_exit_case.rs
     tests/linux/ordinary/public_exec_refused_case.rs
 )
 extra_names=(
