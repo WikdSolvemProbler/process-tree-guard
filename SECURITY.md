@@ -13,7 +13,7 @@
 
 ## Supported versions
 
-Security fixes are made for the latest release only. Update to the latest release before reporting.
+Security fixes are made for the latest release only. Update to the latest release before reporting. The project has one maintainer, who handles every report.
 
 [↑ Back to Contents](#contents)
 
