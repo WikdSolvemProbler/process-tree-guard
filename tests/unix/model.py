@@ -7,7 +7,7 @@ from itertools import permutations, product
 import json
 from typing import NamedTuple
 
-# Scope starts after a trusted launch. One original just exited with code 23.
+# Scope starts after a trusted launch. One original just exited with a known status.
 # One other creator can reserve one birth. A seal blocks fresh reservations,
 # not the publication of an already reserved child. A successful stop can
 # precede actual exit. Old generations below model delayed or misbound
@@ -27,11 +27,18 @@ class Observation(NamedTuple):
     terminal: tuple
 
 
+class Wait(NamedTuple):
+    generation: tuple
+    native: int
+    decoded: int
+
+
 class State(NamedTuple):
+    original_status: int = 23
     sealed: bool = False
     child: str = "absent"
     stop: str = "none"
-    wait: tuple = ()
+    wait: Wait | None = None
     sample: Observation | None = None
 
 
@@ -46,8 +53,12 @@ def transitions(s):
     if s.child == "live":
         yield "peer-exit", s._replace(child="retired")
     if not s.wait:
-        yield "wait-original", s._replace(wait=(ORIGINAL, 23))
-        yield "stale-wait", s._replace(wait=((17, 2), 0))
+        # A genuine wait and an accurate projection are independent.
+        # A stale generation can coincidentally have the correct status.
+        for decoded in (0, 23):
+            yield "wait-original", s._replace(wait=Wait(ORIGINAL, s.original_status, decoded))
+            for native in (0, 23):
+                yield "stale-wait", s._replace(wait=Wait((17, 2), native, decoded))
     if s.stop == "none":
         yield "mandatory-stop-failed", s._replace(stop="failed")
         yield "ordinary-stop", s._replace(stop="ordinary")
@@ -75,7 +86,8 @@ def checks(system, obs, waited, route, now):
     """
     linux = system == "linux"
     return {
-        "original_wait": waited == ORIGINAL,
+        "original_wait": waited.generation == ORIGINAL,
+        "status_projection": waited.native == waited.decoded,
         "same_leaf" if linux else "same_claim": obs.scope == 2,
         "sealed_at_sample": obs.sealed,
         "creator_barrier" if linux else "charged_birth": obs.outstanding == 0,
@@ -88,14 +100,16 @@ def checks(system, obs, waited, route, now):
     }
 
 
-def violations(history, reported_status, now):
+def violations(history, original_status, reported_status, now):
     """Independent history oracle. No observer samples or check flags are inputs."""
     hazards = []
     if "reserve" in history and "publish" not in history:
         hazards.append("pending-birth")
     if "publish" in history and "peer-exit" not in history:
         hazards.append("live-peer")
-    if reported_status != 23:
+    if "stale-wait" in history:
+        hazards.append("wrong-generation")
+    if reported_status != original_status:
         hazards.append("wrong-exit")
     if "mandatory-stop-failed" in history:
         hazards.append("permanent-failure-overridden")
@@ -113,10 +127,11 @@ def receipts(system):
     """
     if system not in SYSTEMS:
         raise ValueError("unknown system")
-    pending = deque([(State(), ())])
+    pending = deque((State(original_status=code), ()) for code in (0, 23))
     visited = set()
     witnesses = {}
     decisions = Counter()
+    waits = {}
     unsafe = pending_decisions = 0
     gates = set()
     while pending:
@@ -128,9 +143,12 @@ def receipts(system):
             # Both prompt commitment and a descheduling through the cutoff.
             for now in (len(history), CUTOFF):
                 pending_decisions += int(state.child == "pending")
-                verdicts = checks(system, state.sample, state.wait[0], state.stop, now)
+                verdicts = checks(system, state.sample, state.wait, state.stop, now)
                 gates.update(verdicts)
-                hazards = violations(history, state.wait[1], now)
+                hazards = violations(history, state.original_status, state.wait.decoded, now)
+                key = (state.original_status, state.wait.generation == ORIGINAL,
+                       state.wait.native, state.wait.decoded)
+                waits.setdefault(key, Counter())[bool(all(verdicts.values()))] += 1
                 if all(verdicts.values()):
                     if hazards:
                         unsafe += 1
@@ -142,7 +160,8 @@ def receipts(system):
                 for omitted in verdicts:
                     if all(ok for gate, ok in verdicts.items() if gate != omitted):
                         witnesses.setdefault(omitted, dict(events=history, commit_tick=now,
-                                                           status=state.wait[1], hazards=hazards))
+                                                           original=state.original_status, native=state.wait.native,
+                                                           status=state.wait.decoded, hazards=hazards))
             # A pending creator can still publish. Keep its later states, too.
             if state.child != "pending":
                 continue
@@ -154,6 +173,9 @@ def receipts(system):
         raise ValueError(("incomplete deletion challenge", sorted(gates - witnesses.keys())))
     return {"states": len(visited), "decisions": dict(decisions), "unsafe_acceptances": unsafe,
             "pending_decisions": pending_decisions,
+            "waits": [dict(original=o, current=g, native=n, decoded=d,
+                           accepted=c[True], rejected=c[False])
+                      for (o, g, n, d), c in sorted(waits.items())],
             "one_gate_mutants": sorted(witnesses), "counterexamples": witnesses}
 
 

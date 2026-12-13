@@ -18,7 +18,7 @@ DRAWS = 20_000
 NS = 1_000_000_000
 OS = ("linux", "darwin")
 EMPTY = hashlib.sha256(b"").hexdigest()
-SECTIONS = {"linux": ("linux/ordinary", ("lease.c", "lifecycle.c", "caller.c", "native_control.c")),
+SECTIONS = {"linux": ("linux/ordinary", ("lease.c", "lifecycle.c", "caller.c", "native_control.c", "helper_startup.c")),
             "darwin": ("macos", ("lease.c", "supervise.c"))}
 
 
@@ -89,6 +89,11 @@ def extract(system):
 # Each edit has a distinct expected rejection in the unmodified test body.
 CHALLENGES = {
     "linux": {
+        "lost-setup-set": ("step == PTG220_W_OWNER ? 1 : state->owner_count", "step == PTG220_W_OWNER ? 1 : 1"),
+        "lost-attempt": ("h.watchdog_attempted = 1;", "h.watchdog_attempted = 0;"),
+        "late-boundary": ("h->watchdog_attempted || h->boundary.pid <= 0", "h->boundary.pid <= 0"),
+        "lost-setup-owner": ("if (fds[2 + i].revents) return -ECANCELED;",
+                             "if (fds[2].revents) return -ECANCELED;"),
         "stale-result": ("if (status != 1 || !(pending.revents & POLLIN)) return -ECHILD;",
                          "if (status >= 0) return -ECHILD;"),
         "prebirth-credit": ("const int stopped = h->payload.pidfd >= 0 &&", "const int stopped ="),
@@ -105,6 +110,13 @@ CHALLENGES = {
         "stale-join": ("limit_rescue(h, &cutoff);\n    uint64_t now;", "uint64_t now;"),
     },
     "darwin": {
+        "late-exit-seal": ("cause == TIMED_OUT && ptg_lease_exit_wake(&r->lease)", "0"),
+        "missing-exit": ("executed && !ptg_lease_exit_wake(&r->lease)", "executed"),
+        "late-readback": ("(owner_grace || harvest_end < r->deadline) && now_ns() >= until",
+                          "(owner_grace || harvest_end < r->deadline) && now >= until"),
+        "late-owner": ("owner_grace && now >= owner_grace", "owner_grace && now > owner_grace"),
+        "late-corroboration": ("harvest_end < r->deadline && now >= harvest_end",
+                               "harvest_end < r->deadline && now > harvest_end"),
         "lost-reservation": ("(offset << 3) | (old & STUB_RESERVED) |", "(offset << 3) |"),
         "overwritten-seal": ("(first ? first : reason)", "(reason ? reason : first)"),
         "late-publication": ("(void)publish_stop(l, reason, observed + CLEANUP_NS);",
@@ -213,7 +225,7 @@ def protocol(system):
     files = ["kit.py", "behavior.py", "README.md", "model.py",
              system + "_replay.c", "test_kit.py", "test_model.py"]
     fingerprint = {name: hashlib.sha256(source(HERE / name).encode()).hexdigest() for name in files}
-    return dict(version=3, system=system, context="headless-pipes", sources=fingerprint, replay_sha256=hashlib.sha256(
+    return dict(version=4, system=system, context="headless-pipes", sources=fingerprint, replay_sha256=hashlib.sha256(
         extract(system).encode()).hexdigest(), seed=SEED, bootstrap_seed=SEED + 1, draws=DRAWS,
         deadline_ns=5 * NS, slot_budget_ns=15 * NS, campaign_budget_ns=3600 * NS,
         cwd="/", stdin_sha256=EMPTY, environment={"PATH": "/usr/bin:/bin",
@@ -354,10 +366,34 @@ def root_role(arm):
 
 def inventory(required, members, exits):
     return (type(members) is dict and type(exits) is list and required <= members.keys()
-            and all(re.fullmatch(r"extra-[1-9][0-9]*", key) for key in members.keys() - required)
+            and members.keys() - required == {f"extra-{i + 1}" for i in range(len(members) - len(required))}
             and all(map(sha, members.values())) and all(map(sha, exits))
             and len(set(members.values())) == len(members) == len(exits)
             and set(members.values()) == set(exits))
+
+
+def possible_exit_order(system, arm, ledger, exits):
+    """Necessary terminal edges for the frozen, naturally exited true/false workloads."""
+    if arm in ("direct", "gnu"):
+        return True  # The root-last check covers both.
+    index = {token: i for i, token in enumerate(exits)}
+    pos = {role: index[token] for role, token in ledger.items()}
+    if system == "linux":
+        # The natural stop needs a terminal payload before cutoff transfer.
+        # The boundary's timer receipt and reaper retirement can race.
+        return (pos["payload"] < pos["reaper"] < pos["watchdog"] < pos["intake"]
+                and pos["payload"] < pos["boundary"] < pos["intake"])
+    # Each count child waits for its witness. The separate signal siblings
+    # need no mutual order. GO requires both and the successful stub count.
+    signals = [pos["signal-sender"], pos["signal-target"]]
+    # The verifier can create its witness only with all eight charges held
+    # and the payload charge gone. The eight exits need no mutual order.
+    held = [pos[f"primary-{i}"] for i in range(8)] + [pos["payload"]]
+    backup = [pos[f"backup-{i}"] for i in range(9)]
+    return (pos["directory"] < pos["initial-witness"] < pos["initial-count"] < min(signals)
+            and max(signals) < pos["stub-witness"] < pos["stub-count"] < min(held)
+            and max(held) < pos["verifier-witness"] < pos["primary-8"] < pos["custodian"]
+            and pos["custodian"] < min(backup) and max(backup) < pos["final-witness"] < pos["final-count"])
 
 
 def identify(system, arm, run, proof, tokens):
@@ -380,6 +416,10 @@ def identify(system, arm, run, proof, tokens):
     if not (type(done) is list and all(map(sha, done)) and len(done) == len(exits) - 1
             and set(done) == set(exits[:-1])):
         return "retirement-gap"
+    # Do not assume a normal stop on failed, timed-out or interrupted trials.
+    if (run["result"] == proof["result"] == "ok" and integer(run["status"], 1)
+            and not possible_exit_order(system, arm, ledger, exits)):
+        return "impossible-exit-order"
     admitted, retired = proof["members"], proof["terminal"]
     if not proof["observer"]:
         probe = (proof["probe_complete"], proof["lost_events"], proof["roster_sha256"])
@@ -403,13 +443,20 @@ def align(slot, row, keys, binding, session):
     need(row["result"] in OUTCOMES, "undeclared outcome")
 
 
-def adjudicate(system, slot, run, proof, header, tokens):
+def check_binary(slot, run, header):
     arm, task = slot["arm"], slot["task"]
     ids = header["identities"]
     binary = {"direct": task, "gnu": "gnu"}.get(arm, "guard")
     incomplete = run["result"] != "ok"
     for key, expected in (("executable", ids[binary]), ("payload", ids[task])):
         need(run[key] == expected or (incomplete and run[key] is None), "binary mismatch")
+    return binary
+
+
+def adjudicate(system, slot, run, proof, header, tokens):
+    arm, task = slot["arm"], slot["task"]
+    binary = check_binary(slot, run, header)
+    incomplete = run["result"] != "ok"
     problems = []
     if run["argv_sha256"] != digest(slot["argv"]) and not (incomplete and run["argv_sha256"] is None):
         problems.append("wrong-command")
@@ -440,19 +487,37 @@ def adjudicate(system, slot, run, proof, header, tokens):
     return problems
 
 
+def stream_clock_ok(row, trial, *, partial=False):
+    keys = ("start", "launch", "wait", "end") if trial else ("armed", "snapshot", "begin", "finish")
+    known = [row[k] for k in keys if row[k] is not None]
+    if not partial and row["result"] == "ok" and (len(known) != len(keys) or (not trial and row["cutoff"] is None)):
+        return False
+    if not all(map(integer, known)) or known != sorted(known):
+        return False
+    if trial:
+        return row["launch"] is None or row["wait"] is None or row["launch"] < row["wait"]
+    return row["cutoff"] is None or integer(row["cutoff"])
+
+
+def paired_times(run, proof):
+    return [proof["armed"], run["start"], run["launch"], run["wait"],
+            proof["snapshot"], run["end"], proof["begin"], proof["finish"]]
+
+
 def measure(slot, run, proof, header, problems):
     failed = run["result"] != "ok" or proof["result"] != "ok"
     start, launch, wait, end = (run[key] for key in ("start", "launch", "wait", "end"))
     snap, begin, finish = (proof[key] for key in ("snapshot", "begin", "finish"))
     armed, cutoff = proof["armed"], proof["cutoff"]
-    clocks = [armed, start, launch, wait, snap, end, begin, finish]
+    clocks = paired_times(run, proof)
     known = [t for t in clocks if t is not None]
     ordered = ((cutoff is None or integer(cutoff)) and all(map(integer, known)) and known == sorted(known)
                and (launch is None or wait is None or launch < wait))
-    if not failed:
-        need(ordered and clocks == known and cutoff is not None, "clock/order mismatch")
+    # Absent readings can describe an interruption. Contradictory readings
+    # cannot establish a usable prefix, whatever status the adapter reports.
+    need(ordered and (failed or (clocks == known and cutoff is not None)), "clock/order mismatch")
     # Retain partial failures and check every interval whose endpoints survived.
-    if (not ordered or (proof["clock"] != "monotonic_ns" and (not failed or proof["clock"] is not None))
+    if ((proof["clock"] != "monotonic_ns" and (not failed or proof["clock"] is not None))
             or (launch is not None and wait is not None and not header["resolution_ns"] <= wait - launch < 5 * NS)
             or (snap is not None and wait is not None and snap - wait > 500_000)
             or (cutoff is not None and any(t >= cutoff for t in known))
@@ -496,7 +561,10 @@ def audit(plan, header, launches, receipts, *, files=None):
          "expected the complete frozen study")
     binding = manifest(plan, header)
     slots = plan["slots"]
+    diagnostics = {}
+
     def prefix(name, records, fields):
+        trial = name == "launches"
         need(len(records) <= len(slots), "extra observations")
         for slot, record in zip(slots, records):
             try:
@@ -506,11 +574,40 @@ def audit(plan, header, launches, receipts, *, files=None):
                     raise
                 files.invalid(name, slot["slot"], "invalid-binding-or-schema")
                 return records[:slot["slot"]]
+            # An unmatched suffix still has a local clock and, for a
+            # launch, executable bindings. Check it even if its peer ends.
+            reason = None
+            if trial:
+                try:
+                    check_binary(slot, record, header)
+                except ValueError:
+                    reason = "invalid-binary"
+            if not reason and not stream_clock_ok(record, trial):
+                reason = "invalid-launch-clocks" if trial else "invalid-outer-clocks"
+            if reason:
+                need(files is not None, "binary mismatch" if reason == "invalid-binary" else "clock/order mismatch")
+                index = slot["slot"]
+                files.invalid(name, index, reason)
+                diagnostics.setdefault(index, {})["trial" if trial else "outer"] = diagnostic(record, trial)
+                return records[:index]
         return records
 
+    raw_launches, raw_receipts = launches, receipts
     launches = prefix("launches", launches, RUN)
     receipts = prefix("receipts", receipts, PROOF)
-    diagnostics = {}
+    # A mismatched binary or a missing reading may invalidate just
+    # one row. Check whether its surviving times also contradict the
+    # other stream. Never use a row that failed schema or binding.
+    edge = min(len(launches), len(receipts))
+    if edge in diagnostics and len(launches) != len(receipts):
+        run, proof = raw_launches[edge], raw_receipts[edge]
+        if stream_clock_ok(run, True, partial=True) and stream_clock_ok(proof, False, partial=True):
+            known = [t for t in paired_times(run, proof) if t is not None]
+            if known != sorted(known):
+                for name in ("launches", "receipts"):
+                    files.invalid(name, edge, "invalid-pair-clocks")
+                launches, receipts = launches[:edge], receipts[:edge]
+                diagnostics = {edge: dict(trial=diagnostic(run, True), outer=diagnostic(proof, False))}
     reasons, primary, sensitivity = Counter(), defaultdict(lambda: [[] for _ in range(32)]), defaultdict(dict)
     bad, previous, gap, tokens = {}, 0, False, set()
     first = receipts[0]["armed"] if receipts else None
@@ -518,24 +615,18 @@ def audit(plan, header, launches, receipts, *, files=None):
     ordered_timings = []
     for slot, run, proof in zip(slots, launches, receipts):
         i = slot["slot"]
-        try:
-            problems = adjudicate(plan["system"], slot, run, proof, header, tokens)
-        except ValueError:
-            if files is None:
-                raise
-            files.invalid("launches", i, "invalid-binary")
-            launches = launches[:i]
-            break
+        problems = adjudicate(plan["system"], slot, run, proof, header, tokens)
         try:
             timing = measure(slot, run, proof, header, problems)
         except ValueError:
             if files is None:
                 raise
-            # Cross-stream order cannot establish which clock was wrong.
+            # Each stream is locally ordered. Only their combination failed.
             for name in ("launches", "receipts"):
                 files.invalid(name, i, "invalid-pair-clocks")
-            diagnostics[i] = dict(trial=diagnostic(run, True), outer=diagnostic(proof, False))
             launches, receipts = launches[:i], receipts[:i]
+            diagnostics[i] = dict(trial=diagnostic(run, True), outer=diagnostic(proof, False))
+            diagnostics = {k: v for k, v in diagnostics.items() if k <= i}
             break
         # Never restart the campaign clock or forget a known finish after failure.
         if gap:
@@ -587,7 +678,7 @@ def audit(plan, header, launches, receipts, *, files=None):
     for key, rows in (("trial", launches), ("outer", receipts)):
         for i in report["unpaired"]:
             if i < len(rows):
-                diagnostics[i] = {key: diagnostic(rows[i], key == "trial")}
+                diagnostics.setdefault(i, {})[key] = diagnostic(rows[i], key == "trial")
     if diagnostics:
         report["diagnostics"] = diagnostics
     if files is not None and files.errors:

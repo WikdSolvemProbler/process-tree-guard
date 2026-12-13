@@ -64,6 +64,35 @@ static int consistent_wait(const struct ptg220_wait_record *record) {
            raw.si_uid == f->uid && raw.si_status == f->status;
 }
 
+/* Recovery is irreversible for reporting purposes. A successful retry
+ * cannot authorize a normal result, even if every later wait succeeded. */
+static int unused_action(const struct ptg220_native_action *action) {
+    return !action->called && !action->native_return && !action->native_errno &&
+           !action->before_ns && !action->after_ns && !action->before_error && !action->after_error;
+}
+
+static int unused_failure(const struct ptg220_settlement_failure *failure) {
+    /* The entire record is initialized to zero. The size checks exclude
+     * padding in both fixed-width structures before comparing the bytes. */
+    _Static_assert(sizeof(struct ptg220_settlement_failure) == 4 * 4 + 8 + 56,
+                   "settlement failure layout");
+    static const struct ptg220_settlement_failure empty = {0};
+    return memcmp(failure, &empty, sizeof empty) == 0;
+}
+
+/* Both controllers sample after classifying the wake. Only the
+ * reaper can report a natural exit before the command deadline. */
+static int possible_stop(const struct ptg220_stop_evidence *stop, uint64_t deadline, int watchdog) {
+    if (!stop->observed_ns || stop->reserved) return 0;
+    switch (stop->cause) {
+        case PTG220_UNCONFIRMED:
+        case PTG220_OWNER_ENDED: return 1;
+        case PTG220_EXITED: return !watchdog || stop->observed_ns >= deadline;
+        case PTG220_TIMED_OUT: return stop->observed_ns >= deadline;
+        default: return 0;
+    }
+}
+
 int ptg220_valid_scope(const struct ptg220_evidence *evidence,
                                 const struct ptg220_caller_retirement *retirement,
                                 uint64_t outcome, uint32_t value) {
@@ -72,9 +101,11 @@ int ptg220_valid_scope(const struct ptg220_evidence *evidence,
     const struct ptg220_native_action *retire = &evidence->retire;
     const struct ptg220_wait_record *payload = &evidence->payload;
     const struct ptg220_birth original = {.pid = payload->expected_pid, .pidfd = -1};
-    if (evidence->stop_owner < 1 || evidence->stop_owner > 2 ||
+    if (evidence->version != PTG220_EVIDENCE_VERSION ||
+        !unused_action(&evidence->fence_reaper) || !unused_action(&evidence->stop_after_reaper) ||
+        evidence->stop_owner < 1 || evidence->stop_owner > 2 ||
         !evidence->deadline || evidence->final_error || evidence->watchdog_error ||
-        retirement->failure.stage != PTG220_FAILURE_NONE ||
+        !unused_failure(&retirement->failure) ||
         evidence->leaf_inode == 0 || evidence->leaf_mount == 0 ||
         original.pid <= 0 || payload->native_options != (WEXITED | WNOHANG) ||
         !valid_bracket(payload, cap) || !ptg220_original_terminal(&original, payload) ||
@@ -97,16 +128,19 @@ int ptg220_valid_scope(const struct ptg220_evidence *evidence,
         retirement->submit_before_ns > retirement->submit_after_ns || retirement->submit_after_ns >= cap ||
         retirement->submit_before_ns > evidence->watchdog_ack_ns ||
         peek->after_ns > evidence->watchdog_ack_ns || evidence->watchdog_ack_ns > reaped->before_ns ||
-        evidence->watchdog_failure.stage != PTG220_FAILURE_NONE) return 0;
+        !unused_failure(&evidence->watchdog_failure)) return 0;
     const struct ptg220_stop_evidence *const first_stop =
         &evidence->controller_stop[evidence->stop_owner - 1];
     const uint64_t observed = first_stop->observed_ns;
     const struct ptg220_stop_evidence *w = &evidence->controller_stop[0];
-    if (evidence->stop_owner == 1 || w->kill.called || w->observed_ns) {
-        if (w->kill.called != 1 || w->kill.native_return != 1 || w->kill.native_errno ||
+    if (evidence->stop_owner == 1 || w->observed_ns || w->cause || w->reserved || !unused_action(&w->kill)) {
+        /* Either controller can sample first and lose the CAS. Neither
+         * physical action can finish before the winner's sample. */
+        if (!possible_stop(w, evidence->deadline, 1) ||
+            w->kill.called != 1 || w->kill.native_return != 1 || w->kill.native_errno ||
             w->kill.before_error || w->kill.after_error || !w->observed_ns ||
             w->kill.before_ns != w->observed_ns || w->kill.after_ns < w->kill.before_ns ||
-            w->kill.after_ns > peek->before_ns) return 0;
+            w->kill.after_ns < observed || w->kill.after_ns > peek->before_ns) return 0;
     }
     /* Enforce only causal order. In particular a send can return after
        its peer received the ACK, and either controller may be preempted. */
@@ -118,9 +152,7 @@ int ptg220_valid_scope(const struct ptg220_evidence *evidence,
         evidence->reaper_empty.after_ns > retire->before_ns ||
         retire->after_ns > retirement->authenticated_ns ||
         reaped->after_ns > evidence->watchdog_empty.before_ns ||
-        ((first_stop->cause == PTG220_TIMED_OUT ||
-          (evidence->stop_owner == 1 && first_stop->cause == PTG220_EXITED)) &&
-         observed < evidence->deadline) ||
+        !possible_stop(&evidence->controller_stop[1], evidence->deadline, 0) ||
         (outcome == PTG220_EXITED && (payload->frame.code != CLD_EXITED ||
                                       value != (uint32_t)payload->frame.status)) ||
         (outcome == PTG220_SIGNALED && (payload->frame.code == CLD_EXITED ||
@@ -132,6 +164,41 @@ int ptg220_valid_scope(const struct ptg220_evidence *evidence,
         cap != earlier + PTG220_SETTLEMENT_NS) return 0;
 
     return ptg220_stop_matches_result(first_stop->cause, evidence->natural_exec_errno, outcome, value);
+}
+
+/* This is the order of successful wait calls, not of process exits.
+ * H obtains W's report, joins W, joins B and then proves its own empty
+ * child set. Equal samples are valid at the clock's resolution. */
+int ptg220_valid_intake(const struct ptg220_evidence *e, pid_t intake_pid, uint64_t code, uint32_t value) {
+    const uint64_t end = e->cutoff;
+    /* These five processes coexist before release in one PID namespace.
+     * Distinct numbers are necessary, never a substitute for pidfd waits. */
+    const pid_t cohort[] = {intake_pid, e->bootstrap.expected_pid, e->watchdog.expected_pid,
+                            e->reaper.expected_pid, e->payload.expected_pid};
+    for (size_t i = 0; i < sizeof cohort / sizeof cohort[0]; ++i) {
+        if (cohort[i] <= 0) return 0;
+        for (size_t j = 0; j < i; ++j)
+            if (cohort[i] == cohort[j]) return 0;
+    }
+    /* H cannot supply A's future joins or failed-adoption records. */
+    static const struct ptg220_wait_record unused = {0};
+    return !e->caller_adoptees && !e->caller_drain_error &&
+        !memcmp(&e->intake, &unused, sizeof unused) &&
+        !memcmp(&e->caller_empty, &unused, sizeof unused) &&
+        !memcmp(&e->caller_first_adoptee, &unused, sizeof unused) &&
+        !memcmp(&e->caller_drain, &unused, sizeof unused) &&
+        unused_failure(&e->intake_failure) &&
+        e->intake_timer_verified_ns && e->intake_timer_verified_ns < end &&
+        e->intake_timer_verified_ns <= e->caller_retirement.authenticated_ns &&
+        ptg220_valid_scope(e, &e->caller_retirement, code, value) &&
+        e->controller_stop[e->stop_owner - 1].observed_ns <= e->intake_timer_verified_ns &&
+        e->intake_timer_verified_ns <= e->reaper_peek.before_ns &&
+        normal_root_receipt(&e->watchdog, end) && normal_root_receipt(&e->bootstrap, end) &&
+        exact_empty(&e->intake_empty, end, 0) &&
+        e->caller_retirement.submit_after_ns <= e->watchdog.before_ns &&
+        e->watchdog_empty.after_ns <= e->watchdog.before_ns &&
+        e->watchdog.after_ns <= e->bootstrap.before_ns &&
+        e->bootstrap.after_ns <= e->intake_empty.before_ns;
 }
 
 static int read_result(struct ptg220_intake *state, const struct ptg220_birth *r,
@@ -329,6 +396,20 @@ static int join_retired(const struct ptg220_birth *actor, uint64_t cutoff, int t
     return result;
 }
 
+/* Failed boundary startup, before even attempting W. B cannot be
+ * protecting a workload yet. A stopped B cannot poll for H's exit.
+ * Use the original pidfd, then allow at most one inspection interval
+ * for the exact join. On any doubt A remains the final subreaper. */
+static void abort_lone_boundary(const struct ptg220_intake *h, uint64_t cutoff,
+                                struct ptg220_wait_record *receipt) {
+    if (h->watchdog_attempted || h->boundary.pid <= 0 || h->boundary.pidfd < 0) return;
+    if (ptg220_signal_original(h->boundary.pidfd) < 0) return;
+    uint64_t now;
+    if (ptg220_boottime(&now) < 0 || now >= cutoff) return;
+    if (cutoff - now > PTG220_INSPECTION_NS) cutoff = now + PTG220_INSPECTION_NS;
+    (void)ptg220_join_original_with_timer(&h->boundary, cutoff, h->join_timer, receipt);
+}
+
 int ptg220_coordinate(struct ptg220_intake *h, int status) {
     uint64_t cutoff = h->startup->deadline_ns + PTG220_SETTLEMENT_NS;
     struct ptg220_result result = {.outcome = PTG220_UNCONFIRMED, .evidence_fd = -1};
@@ -336,6 +417,7 @@ int ptg220_coordinate(struct ptg220_intake *h, int status) {
         .deadline = h->startup->deadline_ns, .cutoff = cutoff};
     struct ptg220_caller_retirement retirement = {0};
     int r_retired = 0;
+    if (status < 0) abort_lone_boundary(h, cutoff, &evidence.bootstrap);
     if (status == 0) status = ptg220_intake_hold_reaper(h);
     if (status < 0) {
         (void)ptg220_note_settlement_failure(&retirement.failure, PTG220_FAILURE_A_R_BIRTH,
@@ -436,13 +518,7 @@ static int read_intake_result(const struct ptg220_bootstrap *state, int hard,
         status = ptg220_evidence_read(msg.birth_pidfd, &observed);
         if (status == 0 && (observed.deadline != state->deadline_ns || observed.cutoff != *cutoff ||
             observed.final_error != (failure ? (int)value : 0))) status = -EPROTO;
-        if (status == 0 && !failure && (observed.intake_failure.stage != PTG220_FAILURE_NONE ||
-            !observed.intake_timer_verified_ns || observed.intake_timer_verified_ns >= *cutoff ||
-            observed.intake_timer_verified_ns > observed.caller_retirement.authenticated_ns ||
-            !ptg220_valid_scope(&observed, &observed.caller_retirement, code, value) ||
-            !normal_root_receipt(&observed.bootstrap, *cutoff) ||
-            !normal_root_receipt(&observed.watchdog, *cutoff) ||
-            !exact_empty(&observed.intake_empty, *cutoff, 0) ||
+        if (status == 0 && !failure && (!ptg220_valid_intake(&observed, state->intake.pid, code, value) ||
             memcmp(&observed.payload.frame, wait, sizeof(*wait)) != 0)) status = -EPROTO;
         if (status == 0) *evidence = observed;
     }
@@ -553,7 +629,8 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
             status = joined;
             failure_stage = PTG220_FAILURE_A_INTAKE_JOIN;
         }
-        if (status == 0 && !original_exit_zero(&state.intake, &evidence.intake, cutoff)) {
+        if (status == 0 && (!original_exit_zero(&state.intake, &evidence.intake, cutoff) ||
+                            evidence.intake_empty.after_ns > evidence.intake.before_ns)) {
             status = -EUCLEAN;
             failure_stage = PTG220_FAILURE_A_INTAKE_JOIN;
         }
@@ -562,8 +639,8 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
         }
         if (ptg220_original_terminal(&state.intake, &evidence.intake)) {
             const int empty = observe_caller_empty(cutoff, &evidence.caller_empty);
-            if (status == 0 && empty < 0) {
-                status = empty;
+            if (status == 0 && (empty < 0 || evidence.intake.after_ns > evidence.caller_empty.before_ns)) {
+                status = empty < 0 ? empty : -EPROTO;
                 failure_stage = PTG220_FAILURE_A_INTAKE_JOIN;
             }
             if (empty < 0 && evidence.caller_empty.frame.call_errno != ECHILD) {

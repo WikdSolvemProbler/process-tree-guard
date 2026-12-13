@@ -181,6 +181,10 @@ static int terminal(struct run *r, int gate, int executed) {
 }
 
 static int after_drain(struct run *r, int cause) {
+    /* A peer can publish EXIT between the last harvest and the drain
+     * seal. Only an unwitnessed timeout enters here as TIMED_OUT.
+     * A witnessed late SIGKILL is resolved separately below. */
+    if (cause == TIMED_OUT && ptg_lease_exit_wake(&r->lease)) return UNCONFIRMED;
     if (ptg_lease_owner_wake(&r->lease) && cause != OWNER_ENDED) return UNCONFIRMED;
     if (cause == PENDING_REFUSAL)
         return WIFEXITED(r->status) && WEXITSTATUS(r->status) == 125
@@ -228,6 +232,11 @@ static int monitor(struct run *r, int gate) {
          * readbacks. GO still requires its own final deadline check. */
         now = now_ns();
         if (now == UINT64_MAX) return UNCONFIRMED;
+        /* An earlier peer-corroboration cutoff bounds observation, not
+         * just the requested sleep. Preserve the final harvest at D when
+         * the command deadline itself was the first limit. */
+        if (harvest_end < r->deadline && now >= harvest_end) return UNCONFIRMED;
+        if (owner_grace && now >= owner_grace) return UNCONFIRMED;
         int ready = 0, owner_gone = 0;
         for (int i = 0; i < n; ++i) {
             const struct kevent *event = &events[i];
@@ -257,7 +266,12 @@ static int monitor(struct run *r, int gate) {
         }
         if (owner_gone) return OWNER_ENDED;
         enum owner_state state = check_owners(r);
-        if (state == OWNER_EXITING) return OWNER_ENDED;
+        if (state == OWNER_EXITING) {
+            /* This is a new observation, distinct from the batch timestamp. */
+            if ((owner_grace || harvest_end < r->deadline) && now_ns() >= until)
+                return UNCONFIRMED;
+            return OWNER_ENDED;
+        }
         /* XNU can reparent a child before publishing NOTE_EXIT. Allow
          * one short, bounded interval for the event on the original
          * registration. Uncertainty never permits GO or a normal exit. */
@@ -275,7 +289,9 @@ static int monitor(struct run *r, int gate) {
              * after the clock sample. No grace or new deadline. Preserve
              * original events already consumed under EV_CLEAR. */
             if (left) continue;
-            if (!exited) return executed ? TIMED_OUT : UNCONFIRMED;
+            /* A peer observed exit but our independent registration never
+             * corroborated it. Expiry must not turn that gap into 124. */
+            if (!exited) return executed && !ptg_lease_exit_wake(&r->lease) ? TIMED_OUT : UNCONFIRMED;
             int cause = terminal(r, gate, executed);
             /* If admission is still open after NOTE_EXIT, no sweep
              * could have delivered the child's terminating signal. */

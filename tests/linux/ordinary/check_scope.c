@@ -142,6 +142,11 @@ static int check(void) {
     CHECK(!ptg220_matches_custody(&held, &e));
     const struct ptg220_evidence original = e;
 #define REJECT(change) do { change; CHECK(!VALID(PTG220_EXITED, 125)); e = original; } while (0)
+    REJECT(e.version--);
+    REJECT(e.fence_reaper.called = 1);
+    REJECT(e.stop_after_reaper.called = 1);
+    REJECT(e.stop_after_reaper.native_errno = EIO);
+    REJECT(e.controller_stop[0].kill.native_errno = EIO);
     REJECT(e.payload.expected_pid++);
     REJECT(e.payload.native_options |= WNOWAIT);
     REJECT(e.payload.siginfo[0] ^= 1);
@@ -149,17 +154,77 @@ static int check(void) {
     REJECT(e.reaper_empty.native_options &= ~__WALL);
     REJECT(e.watchdog_empty.expected_pid = 23);
     REJECT(e.caller_retirement.failure.stage = PTG220_FAILURE_A_RESULT_POLL);
+    REJECT(e.watchdog_failure.status = -EIO);
+    REJECT(e.caller_retirement.failure.receive.called = 1);
     REJECT(e.watchdog_error = EIO);
     REJECT(e.final_error = EIO);
     REJECT(e.retire.after_ns = 141);
     REJECT(e.controller_stop[1].kill.after_ns = 111);
     REJECT(e.watchdog_empty.before_ns = 180);
+    /* An earlier sample need not win. Finishing before the winner even
+       sampled, on the other hand, would require a write before the CAS. */
+    e.controller_stop[0] = (struct ptg220_stop_evidence){
+        .cause = PTG220_UNCONFIRMED, .observed_ns = 50,
+        .kill = {.called = 1, .native_return = 1, .before_ns = 50, .after_ns = 110}};
+    CHECK(VALID(PTG220_EXITED, 125));
+    e.controller_stop[0].cause = PTG220_TIMED_OUT;
+    CHECK(!VALID(PTG220_EXITED, 125));
+    e.controller_stop[0].cause = PTG220_EXITED;
+    CHECK(!VALID(PTG220_EXITED, 125));
+    e.controller_stop[0].cause = UINT32_MAX;
+    CHECK(!VALID(PTG220_EXITED, 125));
+    e.controller_stop[0].cause = PTG220_OWNER_ENDED;
+    e.controller_stop[0].kill.after_ns = 100;
+    CHECK(VALID(PTG220_EXITED, 125));
+    e.controller_stop[0].kill.after_ns = 99;
+    CHECK(!VALID(PTG220_EXITED, 125));
+
+    e = original;
+    e.intake_timer_verified_ns = 139;
+    e.watchdog = receipt(22, CLD_EXITED, 0, 191);
+    e.bootstrap = receipt(21, CLD_EXITED, 0, 192);
+    e.intake_empty = receipt(0, 0, 0, 193);
+    CHECK(ptg220_valid_intake(&e, 20, PTG220_EXITED, 125));
+    const struct ptg220_evidence complete = e;
+#define REJECT_INTAKE(change) do { change; CHECK(!ptg220_valid_intake(&e, 20, PTG220_EXITED, 125)); e = complete; } while (0)
+    for (int pid = 21; pid <= 24; ++pid)
+        CHECK(!ptg220_valid_intake(&e, pid, PTG220_EXITED, 125));
+    REJECT_INTAKE(e.bootstrap = receipt(22, CLD_EXITED, 0, 192));
+    REJECT_INTAKE(e.watchdog.before_ns--);
+    REJECT_INTAKE(e.bootstrap.before_ns--);
+    REJECT_INTAKE(e.intake_empty.before_ns--);
+    REJECT_INTAKE(e.caller_retirement.submit_after_ns = 192);
+    REJECT_INTAKE(e.caller_adoptees = 1);
+    REJECT_INTAKE(e.caller_drain_error = -EIO);
+    REJECT_INTAKE(e.caller_first_adoptee.frame.pid = 24);
+    REJECT_INTAKE(e.caller_drain.siginfo[0] = 1);
+    REJECT_INTAKE(e.caller_empty.frame.called = 1);
+    REJECT_INTAKE(e.intake.before_ns = 1);
+    REJECT_INTAKE(e.stop_owner = 0);
+    REJECT_INTAKE(e.reaper_peek.before_ns = 138);
+    e.reaper_peek.before_ns = 139;
+    CHECK(ptg220_valid_intake(&e, 20, PTG220_EXITED, 125));
+    REJECT_INTAKE(e.intake_timer_verified_ns = 99);
+    e.intake_timer_verified_ns = 100;
+    CHECK(ptg220_valid_intake(&e, 20, PTG220_EXITED, 125));
+    REJECT_INTAKE(e.intake_timer_verified_ns = 141);
+    REJECT_INTAKE(e.intake_failure.detail = 1);
+    REJECT_INTAKE(e.intake_failure.stage = PTG220_FAILURE_A_INTAKE_JOIN);
+#undef REJECT_INTAKE
+    e = original;
     CHECK(!VALID(PTG220_EXITED, 7));
     e.stop_owner = 1;
     e.controller_stop[0] = e.controller_stop[1];
     e.controller_stop[0].kill.after_ns = 149;
     CHECK(!VALID(PTG220_EXITED, 125));
     e.deadline = 100;
+    CHECK(VALID(PTG220_EXITED, 125));
+    e.controller_stop[1].observed_ns = e.controller_stop[1].kill.before_ns = 0;
+    CHECK(!VALID(PTG220_EXITED, 125));
+    e.controller_stop[1].observed_ns = e.controller_stop[1].kill.before_ns = 100;
+    e.controller_stop[1].cause = PTG220_SIGNALED;
+    CHECK(!VALID(PTG220_EXITED, 125));
+    e.controller_stop[1].cause = PTG220_TIMED_OUT;
     CHECK(VALID(PTG220_EXITED, 125));
     e.controller_stop[0].kill.called = 0;
     CHECK(!VALID(PTG220_EXITED, 125));

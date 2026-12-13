@@ -54,6 +54,7 @@ static inline uint64_t ptg220_recovery_at(uint64_t cutoff, int stopped) {
 
 /* Private predicates shared by the controllers and native consistency tests. */
 enum ptg220_outcome ptg220_deadline_snapshot(const struct pollfd *fds, unsigned int owners);
+int ptg220_valid_intake(const struct ptg220_evidence *evidence, pid_t intake_pid, uint64_t outcome, uint32_t value);
 int ptg220_valid_scope(const struct ptg220_evidence *evidence,
                        const struct ptg220_caller_retirement *retirement,
                        uint64_t outcome, uint32_t value);
@@ -75,6 +76,7 @@ struct ptg220_intake {
     struct scope *scope;
     struct ptg220_terminal_timer *terminal;
     struct ptg220_birth self;
+    int watchdog_attempted;
     struct ptg220_birth boundary;
     struct ptg220_birth watchdog;
     struct ptg220_birth reaper;

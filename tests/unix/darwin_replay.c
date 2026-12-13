@@ -545,6 +545,7 @@ enum fault { NONE, REPARENTED, REUSED, EXITING, EDGE, QUEUED, LATE, REFUSED };
 static enum fault fault;
 static int registrations;
 static pid_t parent_id;
+static int identity_delay;
 static int process_info(pid_t pid, struct proc_bsdinfo *p) {
     if (pid != SUPERVISOR && pid != OWNER && pid != 1) return 0;
     *p = (struct proc_bsdinfo){.pbi_pid = (uint32_t)pid, .pbi_start_tvsec = 21};
@@ -552,7 +553,10 @@ static int process_info(pid_t pid, struct proc_bsdinfo *p) {
     if (pid == OWNER) {
         p->pbi_ppid = fault == EDGE ? 12 : 1;
         p->pbi_start_tvsec = fault == REUSED ? 41 : 42;
-        if (fault == EXITING) p->pbi_flags = PROC_FLAG_INEXIT;
+        if (fault == EXITING) {
+            p->pbi_flags = PROC_FLAG_INEXIT;
+            tick += identity_delay;
+        }
     }
     return sizeof *p;
 }
@@ -684,7 +688,10 @@ static ssize_t control_read(unsigned char *b) {
 
 enum expiry { FIRST_EXIT, LATE_KILL, ONLY_EXEC, FINAL_EXIT, NO_EXEC, REFUSAL,
               LATE_STATUS, LOST_OWNER, QUEUE_ERROR, DIRTY_GATE, CUSTODY_EXIT,
-              UNREGISTERED_PID, MIXED_OWNER, EARLY_SEAL, EXIT_SEAL, OWNER_SEAL, SEAL_AT_EXPIRY, MISSING_EXIT, MISSING_OWNER };
+              UNREGISTERED_PID, MIXED_OWNER, EARLY_SEAL, EXIT_SEAL, OWNER_SEAL, SEAL_AT_EXPIRY,
+              MISSING_EXIT, MISSING_OWNER, BEFORE_LIMIT, AT_LIMIT, AFTER_LIMIT,
+              SEAL_NEAR_D, GRACE_BEFORE, GRACE_AT, GRACE_AFTER };
+static int final_note;
 static enum expiry step;
 static int polls;
 static int supervisor_event(struct kevent *e, const struct timespec *wait) {
@@ -695,8 +702,15 @@ static int supervisor_event(struct kevent *e, const struct timespec *wait) {
     *e = (struct kevent){.ident = PRIMARY, .filter = EVFILT_PROC, .fflags = NOTE_EXIT};
     ptg_lease l = {.settlement = &shared};
     if (polls == 2) {
-        if (step == MISSING_EXIT || step == MISSING_OWNER) {
-            seal_once(&l, step == MISSING_EXIT ? SEALED_AFTER_EXIT : SEALED_FOR_OWNER);
+        if (step >= GRACE_BEFORE) {
+            fault = REPARENTED;
+            parent_id = 1;
+            tick = 40;
+            e->fflags = NOTE_EXEC;
+            return 1;
+        }
+        if (step >= MISSING_EXIT) {
+            seal_once(&l, step == MISSING_OWNER ? SEALED_FOR_OWNER : SEALED_AFTER_EXIT);
             if (step == MISSING_OWNER) script_limit(70);
             tick = 40;
             e->fflags = NOTE_EXEC;
@@ -715,6 +729,30 @@ static int supervisor_event(struct kevent *e, const struct timespec *wait) {
             step == CUSTODY_EXIT) seal_launch(&l);
         if (step != REFUSAL && step != NO_EXEC) e->fflags |= NOTE_EXEC;
         if (step == ONLY_EXEC || step == FINAL_EXIT) e->fflags = NOTE_EXEC;
+        return 1;
+    }
+    if (step == SEAL_NEAR_D) {
+        if (polls == 3) {
+            tick += (uint64_t)wait->tv_nsec;
+            return 0;
+        }
+        if (polls != 4 || wait->tv_sec || wait->tv_nsec) return -1;
+        return final_note;
+    }
+    if (polls == 3 && step >= GRACE_BEFORE) {
+        if (wait->tv_sec || wait->tv_nsec != 20 * NS_PER_MS) return -1;
+        if (identity_delay) {
+            tick += 20 * NS_PER_MS - 2;
+            fault = EXITING;
+            return 0;
+        }
+        tick += 20 * NS_PER_MS - 1 + (step - GRACE_BEFORE);
+        e->ident = OWNER;
+        return 1;
+    }
+    if (polls == 3 && step >= BEFORE_LIMIT) {
+        if (wait->tv_sec || wait->tv_nsec != 100 * NS_PER_MS) return -1;
+        tick += 100 * NS_PER_MS - 1 + (step - BEFORE_LIMIT);
         return 1;
     }
     if (polls == 3 && (step == MISSING_EXIT || step == MISSING_OWNER)) {
@@ -843,6 +881,7 @@ static int custody_cases(struct run *r) {
         if (batch == ORIGINAL) {
             seal_once(l, SEALED_FOR_OWNER);
             CHECK(ptg_lease_exit_before_drain(l) && !ptg_lease_owner_wake(l));
+            CHECK(after_drain(r, TIMED_OUT) == UNCONFIRMED);
         }
         if (batch == OWNER_ONLY || batch == OWNER_FIRST || batch == OWNER_LAST) {
             seal_once(l, SEALED_AFTER_EXIT);
@@ -898,9 +937,9 @@ static int expiry_cases(struct run *r) {
     const int expected[] = {SIGNALED, TIMED_OUT, TIMED_OUT, EXITED, UNCONFIRMED,
                             EXEC_REFUSED, EXITED, OWNER_ENDED, UNCONFIRMED, UNCONFIRMED, SIGNALED,
                             UNCONFIRMED, UNCONFIRMED, UNCONFIRMED, EXITED, OWNER_ENDED, TIMED_OUT,
-                            UNCONFIRMED, UNCONFIRMED};
+                            UNCONFIRMED, UNCONFIRMED, EXITED, UNCONFIRMED, UNCONFIRMED};
     parent_id = OWNER;
-    for (int i = FIRST_EXIT; i <= MISSING_OWNER; ++i) {
+    for (int i = FIRST_EXIT; i <= AFTER_LIMIT; ++i) {
         step = (enum expiry)i;
         atomic_fetch_and(&shared.decision, ~7ULL);
         script_limit(500);
@@ -909,7 +948,7 @@ static int expiry_cases(struct run *r) {
         r->deadline = step >= MISSING_EXIT ? 10 * NS : 100;
         if (step >= MISSING_EXIT) script_limit(15 * NS);
         r->value = 0;
-        r->status = step == REFUSAL ? 125 << 8 : (step == FINAL_EXIT || step == EXIT_SEAL) ? 0 :
+        r->status = step == REFUSAL ? 125 << 8 : (step == FINAL_EXIT || step == EXIT_SEAL || step >= BEFORE_LIMIT) ? 0 :
                     step == LATE_STATUS ? 7 << 8 : SIGKILL;
         int cause = monitor(r, GATE);
         CHECK(polls == (step == EARLY_SEAL ? 2 : 3) && after_drain(r, cause) == expected[i]);
@@ -919,6 +958,60 @@ static int expiry_cases(struct run *r) {
         if (step == LATE_STATUS) CHECK(r->value == 7);
         if (step == REFUSAL) CHECK(r->value == ENOENT);
     }
+    /* A peer-first EXIT can race the final empty kqueue poll. */
+    step = ONLY_EXEC;
+    atomic_fetch_and(&shared.decision, ~7ULL);
+    script_limit(500);
+    tick = polls = 0;
+    r->deadline = 100;
+    CHECK(monitor(r, GATE) == TIMED_OUT);
+    seal_once(&r->lease, SEALED_AFTER_EXIT);
+    CHECK(after_drain(r, TIMED_OUT) == UNCONFIRMED);
+    /* Just before and at the tie D wins and permits the final harvest.
+     * A strictly earlier corroboration limit forbids that extra read. */
+    step = SEAL_NEAR_D;
+    for (int delta = -1; delta <= 1; ++delta) {
+        for (final_note = 0; final_note <= 1; ++final_note) {
+            atomic_fetch_and(&shared.decision, ~7ULL);
+            script_limit(15 * NS);
+            tick = polls = 0;
+            r->deadline = 40 + 100 * NS_PER_MS + delta;
+            r->status = 23 << 8;
+            int cause = monitor(r, GATE);
+            /* A known EXIT already vetoes timeout before drain. A later
+             * publication is checked independently by after_drain. */
+            if (!final_note || delta > 0) CHECK(cause == UNCONFIRMED);
+            int result = after_drain(r, cause);
+            CHECK(polls == (delta > 0 ? 3 : 4));
+            CHECK(result == (final_note && delta <= 0 ? EXITED : UNCONFIRMED));
+            if (result == EXITED) CHECK(r->value == 23);
+        }
+    }
+    for (step = GRACE_BEFORE; step <= GRACE_AFTER; ++step) {
+        atomic_fetch_and(&shared.decision, ~7ULL);
+        script_limit(15 * NS);
+        tick = polls = 0;
+        fault = NONE;
+        parent_id = OWNER;
+        r->deadline = 10 * NS;
+        CHECK(monitor(r, GATE) == (step == GRACE_BEFORE ? OWNER_ENDED : UNCONFIRMED));
+        CHECK(polls == 3);
+    }
+    /* Distinct from a queued owner event. The readback itself crosses
+     * the limit although the returned batch arrived in time. */
+    step = GRACE_BEFORE;
+    for (identity_delay = 1; identity_delay <= 3; ++identity_delay) {
+        atomic_fetch_and(&shared.decision, ~7ULL);
+        script_limit(15 * NS);
+        tick = polls = 0;
+        fault = NONE;
+        parent_id = OWNER;
+        CHECK(monitor(r, GATE) == (identity_delay == 1 ? OWNER_ENDED : UNCONFIRMED));
+        CHECK(polls == 3);
+    }
+    identity_delay = 0;
+    parent_id = OWNER;
+    fault = NONE;
     return 0;
 }
 

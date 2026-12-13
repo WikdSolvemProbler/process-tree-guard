@@ -39,6 +39,41 @@ def named_graph(n):
     return len(seen), edges
 
 
+class ReceiptTests(unittest.TestCase):
+    def test_reachable_status_cases(self):
+        for system in model.SYSTEMS:
+            result = model.receipts(system)
+            waits = result["waits"]
+            self.assertEqual(len(waits), 12)
+            expected = {(o, g, n, d) for o, g, n, d in product((0, 23), (False, True), (0, 23), (0, 23))
+                        if not g or n == o}
+            for row in waits:
+                key = tuple(row[k] for k in ("original", "current", "native", "decoded"))
+                expected.remove(key)
+                original, current, _, decoded = key
+                self.assertEqual(row["accepted"] > 0, current and decoded == original)
+                self.assertGreater(row["rejected"], 0)
+            self.assertFalse(expected)
+            for name in ("accepted", "rejected"):
+                self.assertEqual(sum(row[name] for row in waits), result["decisions"][name])
+
+    def test_wrong_exit_is_independent_of_wrong_generation(self):
+        obs = model.Observation(2, True, 0, 0, (), ())
+        for identity, raw, decoded in product((model.ORIGINAL, (17, 2)), (0, 23), (0, 23)):
+            for system in model.SYSTEMS:
+                wait = model.Wait(identity, raw, decoded)
+                verdict = model.checks(system, obs, wait, "ordinary", 1)
+                self.assertEqual(verdict["original_wait"], identity == model.ORIGINAL)
+                self.assertEqual(verdict["status_projection"], raw == decoded)
+                self.assertEqual(all(verdict.values()), identity == model.ORIGINAL and raw == decoded)
+        for original, decoded, stale in product((0, 23), (0, 23), (False, True)):
+            event = "stale-wait" if stale else "wait-original"
+            expected = ["wrong-generation"] if stale else []
+            if original != decoded:
+                expected.append("wrong-exit")
+            self.assertEqual(model.violations((event,), original, decoded, 1), expected)
+
+
 class PopulationTests(unittest.TestCase):
     def test_all_labelled_transitions(self):
         for n in range(2, 9):

@@ -31,27 +31,46 @@ static int intake_time(const struct ptg220_helper_startup *state) {
     return now < state->deadline_ns ? 0 : -ETIMEDOUT;
 }
 
-static int caller_step(struct ptg220_helper_startup *state, uid_t uid,
-                       enum ptg220_bootstrap_step step, struct ptg220_bootstrap_message *message) {
+/* After the original owner set has been verified, losing any owner
+ * cancels a blocked handoff even if A itself has stopped executing. */
+static int intake_ready(const struct ptg220_helper_startup *state, unsigned int count) {
+    if (!count || count > PTG_OWNER_WATCH_MAX || count > state->owner_count) return -EPROTO;
+    struct pollfd fds[2 + PTG_OWNER_WATCH_MAX];
+    fds[0] = (struct pollfd){.fd = state->channel, .events = POLLIN};
+    fds[1] = (struct pollfd){.fd = state->deadline, .events = POLLIN};
+    for (unsigned int i = 0; i < count; ++i) {
+        if (state->owners[i] < 0) return -EPROTO;
+        fds[2 + i] = (struct pollfd){.fd = state->owners[i], .events = POLLIN};
+    }
+    const int ready = ptg220_poll(fds, 2 + count, 1);
+    if (ready < 0) return ready;
+    if (fds[1].revents) return -ETIMEDOUT;
+    for (unsigned int i = 0; i < count; ++i)
+        if (fds[2 + i].revents) return -ECANCELED;
+    return fds[0].revents & POLLIN ? 0 : -EPIPE;
+}
+
+static int receive_step(struct ptg220_helper_startup *state, enum ptg220_bootstrap_step step,
+                        struct ptg220_bootstrap_message *message) {
     int received;
     for (;;) {
         received = ptg220_bootstrap_receive(state->channel, message);
         if ((received != -EAGAIN && received != -EINTR) || state->deadline < 0) break;
-        struct pollfd fds[] = {
-            {.fd = state->channel, .events = POLLIN}, {.fd = state->deadline, .events = POLLIN},
-            {.fd = state->owners[0], .events = POLLIN},
-        };
-        const int ready = ptg220_poll(fds, 3, 1);
+        /* The initial owner transfer is still building an unverified set. */
+        const int ready = intake_ready(state, step == PTG220_W_OWNER ? 1 : state->owner_count);
         if (ready == -EINTR) {
             const int budget = intake_time(state);
             if (budget < 0) return budget;
             continue;
         }
         if (ready < 0) return ready;
-        if (fds[1].revents) return -ETIMEDOUT;
-        if (fds[2].revents) return -ECANCELED;
-        if (!(fds[0].revents & POLLIN)) return -EPIPE;
     }
+    return received;
+}
+
+static int caller_step(struct ptg220_helper_startup *state, uid_t uid,
+                       enum ptg220_bootstrap_step step, struct ptg220_bootstrap_message *message) {
+    const int received = receive_step(state, step, message);
     if (received < 0) return received;
     if (message->sender != state->caller || message->real_uid != uid || message->real_gid != getgid() ||
         message->packet.step != (uint32_t)step || message->packet.pid != (uint32_t)getpid() ||

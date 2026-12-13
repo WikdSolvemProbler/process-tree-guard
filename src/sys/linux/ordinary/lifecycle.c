@@ -1591,6 +1591,7 @@ int ptg220_supervise(struct ptg220_helper_startup *startup, struct ptg220_termin
     if (status == 0) status = next_event(startup, -1, h.boundary.pidfd, 0);
     if (status > 0) status = -ECHILD;
     if (status == 0) {
+        h.watchdog_attempted = 1;
         const int child = ptg220_clone_controller(&h.watchdog);
         if (child == 0) enter_watchdog(&h, &links);
         status = child < 0 ? child : 0;

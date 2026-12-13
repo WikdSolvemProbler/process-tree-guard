@@ -58,6 +58,8 @@ int ptg_lease_drop(const ptg_lease *lease);
 int ptg_lease_check_launch(const ptg_lease *lease);
 /* Boolean observation only. Never a launch or settlement permission. */
 int ptg_lease_exit_before_drain(const ptg_lease *lease);
+/* A peer exit seal needs a matching supervisor observation, even at D. */
+int ptg_lease_exit_wake(const ptg_lease *lease);
 /* A custodian owner wake vetoes any conflicting supervisor result. */
 int ptg_lease_owner_wake(const ptg_lease *lease);
 /* A general drain, distinct from owner and original-exit notifications. */

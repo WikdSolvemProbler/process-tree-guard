@@ -50,9 +50,18 @@ not count. The expected failure for each Linux variant is the early cutoff
 
 | Additional control | Required rejection |
 | --- | --- |
+| Linux `lost-attempt` | A failed watchdog clone was never marked as attempted |
+| Linux `late-boundary` | Failed startup acts on the boundary after watchdog creation was attempted |
+| Linux `lost-setup-set` | A blocked request, descriptor or commit watches only the caller after owner verification |
+| Linux `lost-setup-owner` | While intake waits for commit, the caller survives but a verified ancestor exits |
 | Linux `stale-result` | An empty first channel sample masks a queued result after the original sender exited |
 | Linux `prebirth-credit` | The intake credits a stop before an unobserved payload is born and postpones recovery |
 | Linux `skip-midpoint` | A failed write spans the midpoint and the watchdog writes again before checking the original reaper |
+| Darwin `late-exit-seal` | An exit seal published between final harvest and drain fails to veto an unwitnessed timeout |
+| Darwin `late-readback` | The batch time is credited to an owner identity read that finished at the limit |
+| Darwin `missing-exit` | The monitor provisionally selects timeout despite an uncorroborated exit seal |
+| Darwin `late-owner` | An owner note at the end of the corroboration interval is credited |
+| Darwin `late-corroboration` | An exit first observed at the earlier peer-corroboration cutoff is accepted |
 | Darwin `lost-reservation` | A new stop forgets a possible pre-acknowledgment stub and drops sweep authority |
 | Darwin `overwritten-seal` | A later publication replaces the first committed cause |
 | Darwin `late-publication` | A delayed custody decision starts a fresh budget after a recorded exit |
@@ -87,7 +96,10 @@ The protocol hashes the expanded unit and the kit sources with LF endings.
 
 The original receipt search in `model.py` shares its abstraction across OSes.
 It starts after trusted launch with one exited original, one possible extra
-birth and an immutable observation. Evaluate both a still-reserved birth
+birth and an immutable observation. Original exits of 0 and 23 are crossed
+with stale generations and independent decoded status values. This admits
+the correct number from the wrong generation and an incorrect number
+from the right one as separate negative controls. Evaluate both a still-reserved birth
 and its later publication. It compares the acceptance predicate with
 history, searches for a shortest witness after deleting each individual gate,
 and enumerates ordered seven-event schedules. The custody graph enumerates
@@ -192,8 +204,8 @@ of unobserved members.
 
 ## Headless speed study
 
-Freeze one version 3 plan per OS, architecture and build before collecting
-any data. Keep versions 1 and 2 under their original protocols. Do not backfill
+Freeze one version 4 plan per OS, architecture and build before collecting
+any data. Keep versions 1–3 under their original protocols. Do not backfill
 missing observations or combine versions. The kit supplies ordering,
 contracts and offline analysis. A lab must supply
 the independent launch adapter, clock, process observer and whole-guest
@@ -257,7 +269,9 @@ For exit 1 inspect `invalid_input` for the first bad line (one-based)
 and byte offset (zero-based) per damaged stream. With a valid manifest,
 the CLI reports usable prefixes and allowlisted measurements from failed
 and unmatched rows in `diagnostics`. It never ranks a damaged study.
-A cross-stream clock contradiction stops both prefixes at that pair.
+A cross-stream clock contradiction stops both prefixes at that pair, even
+on interruption. An inversion confined to one stream stops only that
+stream. Retain the other stream's unmatched measurements.
 Preserve the original suffixes separately, including unparsed bytes.
 
 * Header fields are `protocol` (printed plan digest), `session` (opaque clock
@@ -327,6 +341,18 @@ Preserve the original suffixes separately, including unparsed bytes.
   the order of userspace waits can resolve such cases. Do not guess a
   total order or infer one from a later empty snapshot. Without a trusted
   ordering source the study is unsupported, including probe-off slots.
+* Version 4 also rejects impossible terminal orders on successful true/false
+  slots. On Linux the payload exits before both the reaper and boundary.
+  The reaper exits before the watchdog and both watchdog and boundary exit
+  before intake. This relies on the natural stop before timer transfer.
+  Do not apply it to a timeout. On Darwin each count child waits for its
+  witness. The directory check and initial count precede the signal pair,
+  then the stub check precedes release. Under the lease accounting premise
+  the payload and eight primary reserves exit before the verifier witness.
+  The primary verifier then exits before the custodian. Backup exits follow
+  the custodian and precede the final count witness. Siblings can exit in
+  either order. These are consistency checks on the independent record.
+  They cannot supply a missing event or prove the lease accounting premise.
 * In both ledgers bind the roles in `kit.roles` and all additional actors
   (`extra-1`, `extra-2`, …) to distinct session-local generation tokens.
   Use HMAC-SHA-256 with a private random session key over the same canonical
@@ -341,7 +367,7 @@ Preserve the original suffixes separately, including unparsed bytes.
   `kit.digest(sorted(tokens))`
   from this independent ledger of unique generations, never from the probe
   lists. Both probe lists must match the ledger, including the role map.
-  Assign additional roles by the same original creation sequence. This catches omissions from
+  Number additional roles consecutively from one in original creation order. This catches omissions from
   both lists and equal-count substitutions when the ledger is intact. If
   independent acquisition is unavailable the probe is unsupported. Matching
   hashes cannot rule out common omissions across all sources.

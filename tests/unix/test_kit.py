@@ -26,6 +26,20 @@ import kit
 import model
 
 
+def example_exits(system, arm):
+    # Construct a feasible history independently of the auditor.
+    if arm == "direct":
+        return ["payload"]
+    if arm == "gnu":
+        return ["payload", "wrapper"]
+    if system == "linux":
+        return ["payload", "reaper", "watchdog", "boundary", "intake", "cli"]
+    return ["directory", "initial-witness", "initial-count", "signal-target", "signal-sender",
+            "stub-witness", "stub-count", "payload", *(f"primary-{i}" for i in range(8)),
+            "verifier-witness", "primary-8", "custodian", *(f"backup-{i}" for i in range(9)),
+            "final-witness", "final-count", "cli"]
+
+
 def fixture(system):
     plan = kit.protocol(system)
     header = dict(origin="fixture", protocol=kit.digest(plan), session=kit.digest("test-session"),
@@ -61,7 +75,7 @@ def fixture(system):
                                  clock="monotonic_ns", observer=slot["probe"],
                                  outer_members=ledger.copy(),
                                  retired_before_root=sorted(v for k, v in ledger.items() if k != root),
-                                 exit_order=[v for k, v in ledger.items() if k != root] + [ledger[root]],
+                                 exit_order=[ledger[k] for k in example_exits(system, arm)],
                                  members=ledger.copy() if slot["probe"] else {},
                                  terminal=list(ledger.values()) if slot["probe"] else []))
     return plan, header, trials, observations
@@ -182,7 +196,13 @@ class Coverage(unittest.TestCase):
             oracle = results["receipt_oracle"]
             self.assertEqual(oracle["unsafe_acceptances"], 0)
             self.assertGreater(oracle["pending_decisions"], 0)
-            self.assertEqual(len(oracle["one_gate_mutants"]), 10)
+            self.assertEqual(len(oracle["one_gate_mutants"]), 11)
+            lost = oracle["counterexamples"]["status_projection"]
+            self.assertEqual(lost["hazards"], ["wrong-exit"])
+            self.assertEqual(lost["original"], lost["native"])
+            self.assertNotEqual(lost["native"], lost["status"])
+            wrong = oracle["counterexamples"]["original_wait"]
+            self.assertIn("wrong-generation", wrong["hazards"])
             barrier = "creator_barrier" if system == "linux" else "charged_birth"
             self.assertIn("pending-birth", oracle["counterexamples"][barrier]["hazards"])
 
@@ -219,7 +239,7 @@ class PrefixAudit(unittest.TestCase):
         p, h, r, f = fixture("darwin")
         r[1].update(result="interrupted", status=125, end=None, err="private/path")
         f[1].update(at_snapshot="live", remaining=2, forced=True)
-        r[2].update(result="failure", status=False, wait="private/path", out="private/path")
+        r[2].update(result="failure", status=False, wait=None, out="private/path")
         header, runs, prefix = self.lines([h]), self.lines(r[:3]), self.lines(f[:2])
         clean = self.check_cli(p, header, runs, prefix, status=2)
         self.assertEqual(clean["matched_prefix"], 2)
@@ -274,6 +294,46 @@ class PrefixAudit(unittest.TestCase):
             self.assertEqual(report["matched_prefix"], len(r))
             self.assertEqual(report["invalid_input"][name]["byte_offset"], len(streams[i]))
 
+    def test_local_clock_error_preserves_other_stream(self):
+        for trial in (True, False):
+            p, h, r, f = fixture("linux")
+            if trial:
+                r[1].update(result="interrupted", end=None, start=r[1]["launch"] + 1)
+            else:
+                f[1].update(result="interrupted", finish=None, begin=f[1]["snapshot"] - 1)
+            report = self.check_cli(p, self.lines([h]), self.lines(r[:3]), self.lines(f[:3]))
+            self.assertEqual(set(report["invalid_input"]), {"launches" if trial else "receipts"})
+            self.assertEqual(report["unpaired"], [1, 2])
+            self.assertEqual(set(report["diagnostics"]["1"]), {"trial", "outer"})
+            self.assertEqual(set(report["diagnostics"]["2"]), {"outer" if trial else "trial"})
+
+    def test_damaged_unpaired_suffix(self):
+        for trial in (True, False):
+            p, h, r, f = fixture("linux")
+            row, peer = (r, f) if trial else (f, r)
+            row[1]["wait" if trial else "finish"] = None
+            peer[1]["result"] = "interrupted"
+            if trial:
+                peer[2]["finish"] = peer[2]["begin"] - 1
+            else:
+                peer[2]["executable"] = kit.EMPTY
+            report = self.check_cli(p, self.lines([h]), self.lines(r[:3]), self.lines(f[:3]))
+            self.assertEqual((report["launches"], report["receipts"]), (1, 2) if trial else (2, 1))
+            self.assertEqual(report["unpaired"], [1])
+            self.assertEqual(set(report["invalid_input"]), {"launches", "receipts"})
+            self.assertEqual(set(report["diagnostics"]["2"]), {"outer" if trial else "trial"})
+
+    def test_known_contradiction_with_missing_time(self):
+        for key in ("end", "cutoff", "executable"):
+            p, h, r, f = fixture("linux")
+            (f if key == "cutoff" else r)[1][key] = None
+            f[1]["snapshot"] = r[1]["wait"] - 1
+            r[2]["end"] = f[2]["finish"] = None
+            report = self.check_cli(p, self.lines([h]), self.lines(r[:3]), self.lines(f[:3]))
+            self.assertEqual((report["launches"], report["receipts"]), (1, 1))
+            self.assertEqual(set(report["diagnostics"]), {"1"})
+            self.assertEqual({e["line"] for e in report["invalid_input"].values()}, {2})
+
     def test_pair_validation_preserves_earlier_rows(self):
         p, h, r, f = fixture("darwin")
         header = self.lines([h])
@@ -283,19 +343,33 @@ class PrefixAudit(unittest.TestCase):
         self.assertEqual(report["matched_prefix"], 1)
         self.assertEqual(report["invalid_input"]["launches"]["byte_offset"], len(first))
         self.assertEqual(report["unpaired"], [1])
+        self.assertEqual(report["diagnostics"]["1"]["trial"]["wait"], r[1]["wait"])
+        self.assertEqual(report["diagnostics"]["1"]["outer"]["finish"], f[1]["finish"])
+        self.assertNotIn("executable", report["diagnostics"]["1"]["trial"])
         f[1]["snapshot"] = r[1]["wait"] - 1
         report = self.check_cli(p, header, self.lines(r[:3]), self.lines(f[:3]))
         self.assertEqual(report["matched_prefix"], 1)
         self.assertEqual(report["counts"], {"ok": 1})
         self.assertEqual(set(report["invalid_input"]), {"launches", "receipts"})
         self.assertEqual(report["diagnostics"]["1"]["outer"]["snapshot"], f[1]["snapshot"])
+        r[1].update(result="interrupted", end=None)
+        report = self.check_cli(p, header, self.lines(r[:3]), self.lines(f[:3]))
+        self.assertEqual(report["matched_prefix"], 1)
+        self.assertEqual(set(report["invalid_input"]), {"launches", "receipts"})
+        self.assertEqual(report["diagnostics"]["1"]["trial"]["wait"], r[1]["wait"])
+        self.assertEqual([t["slot"] for t in report["ordered_timings_ns"]], [0])
+        r[1]["executable"] = kit.EMPTY
+        report = self.check_cli(p, header, self.lines(r[:3]), self.lines(f[:3]))
+        self.assertEqual(report["invalid_input"]["launches"]["reason"], "invalid-binary")
+        self.assertEqual(report["invalid_input"]["receipts"]["reason"], "invalid-pair-clocks")
+        self.assertEqual(report["unpaired"], [])
 
 
 class Audit(unittest.TestCase):
     def test_synthetic_never_ranks(self):
         for system in kit.OS:
             data = fixture(system)
-            self.assertEqual(data[0]["version"], 3)
+            self.assertEqual(data[0]["version"], 4)
             self.assertIn("test_model.py", data[0]["sources"])
             report = kit.audit(*data)
             self.assertEqual(report["stop"], "synthetic")
@@ -482,7 +556,10 @@ class Audit(unittest.TestCase):
             token = kit.digest(["extra", i])
             f[i]["roster_sha256"] = kit.digest(sorted(f[i]["terminal"] + [token]))
             self.assertIn("probe-coverage", kit.audit(p, h, r, f)["rejected"][i])
-            f[i]["outer_members"]["extra-1"] = token
+            f[i]["outer_members"]["extra-2"] = token
+            self.assertFalse(kit.inventory(kit.roles(system, "manual"), f[i]["outer_members"],
+                                           f[i]["exit_order"] + [token]))
+            f[i]["outer_members"]["extra-1"] = f[i]["outer_members"].pop("extra-2")
             f[i]["exit_order"].insert(0, token)
             f[i]["retired_before_root"].append(token)
             f[i]["members"]["extra-1"] = token
@@ -504,6 +581,69 @@ class Audit(unittest.TestCase):
             row[j][field] = row[i][field]
             self.assertIn("observer-contamination", kit.audit(p, h, r, f)["rejected"][j])
             row[j][field] = None
+
+    def test_linux_all_internal_exit_permutations(self):
+        from itertools import permutations
+        plan, header, runs, proofs = fixture("linux")
+        for probe in (True, False):
+            i = next(s["slot"] for s in plan["slots"] if s["arm"] == "auto" and s["probe"] == probe)
+            proof, run = proofs[i], runs[i]
+            roles = ["payload", "reaper", "watchdog", "boundary", "intake"]
+            def ordered(names):
+                return dict(proof, exit_order=[proof["outer_members"][name] for name in (*names, "cli")])
+
+            allowed = {names for names in permutations(roles)
+                       if not kit.adjudicate("linux", plan["slots"][i], run, ordered(names), header, set())}
+            self.assertEqual(allowed, {
+                ("payload", "boundary", "reaper", "watchdog", "intake"),
+                ("payload", "reaper", "boundary", "watchdog", "intake"),
+                ("payload", "reaper", "watchdog", "boundary", "intake")})
+            early = ordered(["boundary", "payload", "reaper", "watchdog", "intake"])
+            for trial, outer, reason in (
+                (dict(run, status=124), early, "status-or-output"),
+                (dict(run, result="failure"), early, "trial-failure"),
+                (run, dict(early, result="failure"), "outer-failure"),
+            ):
+                errors = kit.adjudicate("linux", plan["slots"][i], trial, outer, header, set())
+                self.assertIn(reason, errors)
+                self.assertNotIn("impossible-exit-order", errors)
+
+    def test_exit_order_respects_native_waits_without_serializing_siblings(self):
+        for system in kit.OS:
+            p, h, r, f = fixture(system)
+            for probe in (True, False):
+                i = next(s["slot"] for s in p["slots"] if s["probe"] == probe and s["arm"] == "manual")
+                proof = f[i]
+                ledger = proof["outer_members"]
+                def exchange(a, b):
+                    order = example_exits(system, "manual")
+                    x, y = order.index(a), order.index(b)
+                    order[x], order[y] = order[y], order[x]
+                    return dict(proof, exit_order=[ledger[k] for k in order])
+
+                if system == "linux":
+                    illegal = [("payload", "reaper"), ("reaper", "watchdog"), ("watchdog", "intake"),
+                               ("boundary", "intake"), ("payload", "boundary")]
+                    legal = [("boundary", "watchdog")]
+                else:
+                    illegal = [("directory", "initial-witness"), ("initial-witness", "initial-count"),
+                               ("initial-count", "signal-target"), ("signal-sender", "stub-witness"),
+                               ("stub-witness", "stub-count"), ("stub-count", "payload"),
+                               ("primary-7", "verifier-witness"), ("verifier-witness", "primary-8"),
+                               ("primary-8", "custodian"), ("custodian", "backup-0"),
+                               ("backup-8", "final-witness"), ("final-witness", "final-count")]
+                    legal = [("signal-target", "signal-sender"), ("primary-0", "primary-7"),
+                             ("payload", "primary-5"), ("backup-0", "backup-8")]
+                for a, b in illegal + legal:
+                    errors = kit.adjudicate(system, p["slots"][i], r[i], exchange(a, b), h, set())
+                    self.assertEqual(errors, ["impossible-exit-order"] if (a, b) in illegal else [],
+                                     (system, probe, a, b))
+                f[i] = exchange(*illegal[0])
+                result = kit.audit(p, h, r[:i + 1], f[:i + 1])
+                self.assertIn("impossible-exit-order", result["rejected"][i])
+                self.assertIn(i, result["diagnostics"])
+                self.assertFalse(result["eligible"])
+                f[i] = proof
 
     def test_a_delayed_empty_snapshot_cannot_prove_exit_order(self):
         for system in kit.OS:

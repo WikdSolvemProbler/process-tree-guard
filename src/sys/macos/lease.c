@@ -149,6 +149,10 @@ int ptg_lease_check_launch(const ptg_lease *l) {
     return 0;
 }
 
+int ptg_lease_exit_wake(const ptg_lease *l) {
+    return l && l->settlement && seal_reason(l) == SEALED_AFTER_EXIT;
+}
+
 int ptg_lease_owner_wake(const ptg_lease *l) {
     return l && l->settlement &&
         seal_reason(l) == SEALED_FOR_OWNER;

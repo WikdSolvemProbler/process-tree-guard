@@ -147,8 +147,10 @@ impl OriginalInvocation {
         if self.metadata.identities[0].pid!=std::process::id() || namespaces(std::process::id())?!=self.namespaces {
             return Err(InvocationError::Namespace);
         }
+        // verify_chain has already validated the immutable metadata. Keep
+        // both native identity passes and sample the clock afterwards.
         verify_chain(&self.metadata,&self.pidfds)?;
-        validate_time(&self.metadata,clock()?)
+        check_validated_time(&self.metadata,clock()?)
     }
     pub(super) fn metadata(&self)->&Metadata {&self.metadata}
     pub(super) fn pidfds(&self)->&[OwnedFd] {&self.pidfds}
@@ -168,8 +170,12 @@ fn verify_chain(metadata:&Metadata,fds:&[OwnedFd])->CaptureResult<()> {
     }
     Ok(())
 }
+#[cfg(ptg_linux_separate_service_build)]
 fn validate_time(metadata:&Metadata,now:u64)->CaptureResult<()> {
     metadata.validate()?;
+    check_validated_time(metadata,now)
+}
+fn check_validated_time(metadata:&Metadata,now:u64)->CaptureResult<()> {
     if metadata.captured_ns>now{return Err(InvocationError::InvalidTime);}
     if now>=metadata.deadline_ns{return Err(InvocationError::Expired);}
     Ok(())
