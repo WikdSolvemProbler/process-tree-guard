@@ -63,6 +63,19 @@ For transient write failures the intake may retry immediately and at
 50 ms intervals during the first half of its remaining recovery window.
 It resamples published cutoffs before retrying and after the creator wait.
 The local stop budget is separate from the caller's final adoption duties.
+A terminal reaper that never published completion starts the failure path
+after a check for queued data. This applies even if the watchdog has stalled
+before the group handoff. The intake checks for owner loss during setup on
+its existing inspection cadence. The boundary sentinel keeps its original role.
+
+A failed physical write stays in the receipt even if recovery succeeds.
+The watchdog reserves the original midpoint for its reaper wait. If a
+transient failure persists and the timer alone fires with no existing
+authority to fence, it can retry within half the remaining time.
+Once a payload has been created, the reaper reserves half its remaining
+window for joins. An unreleased payload can have appeared after an early
+watchdog stop. The reaper ignores that stale stop during recovery.
+After reaper adoption the watchdog likewise needs a fresh physical stop.
 See the [scripted challenges](../../../tests/unix/README.md).
 Qualification must interrupt each handoff, overlap controller stalls with
 owner loss and deadline expiry, and inject transient and persistent write

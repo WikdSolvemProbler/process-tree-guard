@@ -185,6 +185,91 @@ static int stop_scope(struct scope *scope, const struct ptg220_leaf *leaf,
     return selection < 0 ? selection : kill;
 }
 
+static int transient_stop_error(int status) {
+    return status == -EINTR || status == -EAGAIN || status == -ENOMEM;
+}
+
+/* Each actor already has a private timer. A wake is permission to
+ * check time and authority again, never permission to write by itself.
+ * Zero means no tick fits. An observation or timer fault is distinct. */
+static int wait_retry_tick(int timer, uint64_t first, uint64_t end, uint64_t *wake) {
+    uint64_t now;
+    if (ptg220_boottime(&now) < 0 || now < first) return -1;
+    if (now >= end || end - now <= PTG220_INSPECTION_NS) return 0;
+    *wake = now + PTG220_INSPECTION_NS;
+    if (ptg220_rearm_deadline_fd(timer, *wake) < 0) return -1;
+    struct pollfd delay = {.fd = timer, .events = POLLIN};
+    int ready;
+    do {
+        ready = ptg220_poll(&delay, 1, 1);
+        if (ready == -EINTR && (ptg220_boottime(&now) < 0 || now >= end)) return -1;
+    } while (ready == -EINTR);
+    return ready == 1 && delay.revents == POLLIN ? 1 : -1;
+}
+
+enum retry_stage { RETRY_INITIAL, RETRY_UNRELEASED, RETRY_RELEASED, RETRY_AFTER_WAIT, RETRY_ADOPTED };
+
+static enum retry_stage reaper_retry_stage(const struct ptg220_birth *p, int released) {
+    /* W can stop an empty leaf during R's clone. Only P_RELEASE proves
+     * W completed the P_HELD exchange before W entered its stop path. */
+    if (p->pidfd < 0) return RETRY_INITIAL;
+    return released ? RETRY_RELEASED : RETRY_UNRELEASED;
+}
+
+/* Only after a failed physical write. Keep the original failure and
+ * kill_sent untouched: a retry cannot certify settlement or postpone H.
+ * W reserves its original midpoint for the fence. With a born P,
+ * R has no fence duty and leaves half of its remaining time for joins.
+ * After adoption a pre-clone stop says nothing about the current leaf. */
+static int retry_controller_stop(const struct ptg220_leaf *leaf, int error, int timer,
+                                 uint64_t cutoff, const struct scope *scope,
+                                 enum retry_stage stage, int *deferred) {
+    if (deferred) *deferred = 0;
+    if (!transient_stop_error(error) || cutoff < PTG220_SETTLEMENT_NS) return 0;
+    uint64_t first;
+    if (ptg220_boottime(&first) < 0 || first >= cutoff) return 0;
+    const uint64_t end = stage == RETRY_INITIAL ? cutoff - PTG220_SETTLEMENT_NS / 2
+                                                : first + (cutoff - first) / 2;
+    if (stage == RETRY_AFTER_WAIT &&
+        (first < cutoff - PTG220_SETTLEMENT_NS / 2 || first >= end)) return 0;
+    const _Atomic unsigned int *peer = stage == RETRY_UNRELEASED || stage == RETRY_ADOPTED
+        ? NULL : &scope->kill_sent;
+    int stop = ptg220_leaf_kill(leaf);
+    while (transient_stop_error(stop)) {
+        if (peer && atomic_load_explicit(peer, memory_order_acquire)) break;
+        uint64_t wake, now;
+        const int ready = wait_retry_tick(timer, first, end, &wake);
+        if (ready < 0 || (ready && (ptg220_boottime(&now) < 0 || now < wake))) break;
+        if (!ready || now >= end) {
+            if (deferred) *deferred = stop;
+            break;
+        }
+        if (peer && atomic_load_explicit(peer, memory_order_acquire)) break;
+        stop = ptg220_leaf_kill(leaf);
+    }
+    return stop == 0;
+}
+
+/* Only W, and only after losing the positive path. An already authorized
+ * fence takes priority. A transient write still outstanding at the regular
+ * midpoint can use half the remaining interval after a real wait timeout. */
+static int watchdog_can_fence(const struct scope *scope, const struct ptg220_leaf *leaf,
+                              int timer, uint64_t cutoff, int expired, int permitted, int deferred) {
+    if (permitted || atomic_load_explicit(&scope->finished, memory_order_acquire) == 1) return 1;
+    if (!expired || !deferred) return 0;
+    if (!atomic_load_explicit(&scope->kill_sent, memory_order_acquire) &&
+        retry_controller_stop(leaf, deferred, timer, cutoff, scope, RETRY_AFTER_WAIT, NULL)) return 1;
+    return atomic_load_explicit(&scope->finished, memory_order_acquire) == 1;
+}
+
+static int stopped_after_adoption(struct scope *scope, const struct ptg220_leaf *leaf,
+                                  int timer, uint64_t cutoff) {
+    struct ptg220_native_action *const action = &scope->evidence.stop_after_reaper;
+    const int error = ptg220_leaf_kill_observed(leaf, scope->evidence.reaper.after_ns, action);
+    action->before_error = scope->evidence.reaper.after_error;
+    return error == 0 || retry_controller_stop(leaf, error, timer, cutoff, scope, RETRY_ADOPTED, NULL);
+}
+
 static int all_owned_reaped(uint64_t cutoff, int timer, int child_events,
                             struct ptg220_wait_record *terminal, uint32_t *joined) {
     const int rearmed = ptg220_rearm_deadline_fd(timer, cutoff);
@@ -455,6 +540,9 @@ static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct sco
     uint64_t cutoff = 0;
     const int first_kill = stop_scope(scope, &leaf, 1, local_cause, selected, &cutoff, start->notification);
     close_fd(gate[0]);
+    if (first_kill < 0)
+        (void)retry_controller_stop(&leaf, first_kill, timer, cutoff, scope,
+                                    reaper_retry_stage(&p, released), NULL);
     struct ptg220_result result = {0};
     const int original = p.pidfd >= 0
         ? ptg220_join_original_with_timer(&p, cutoff, timer, &scope->evidence.payload) : -ECHILD;
@@ -558,7 +646,8 @@ static void fence_reaper(struct scope *scope, const struct ptg220_birth *r,
 }
 
 static int observe_reaper(const struct ptg220_birth *r, uint64_t cutoff, int timer,
-                          struct ptg220_wait_record *peek) {
+                          struct ptg220_wait_record *peek, int *expired) {
+    *expired = 0;
     /* Reserve the second half for fencing, adoption and the second stop.
        The original cutoff still bounds every native wait and receipt. */
     if (cutoff < PTG220_SETTLEMENT_NS) return -EPROTO;
@@ -569,6 +658,7 @@ static int observe_reaper(const struct ptg220_birth *r, uint64_t cutoff, int tim
     do status = ptg220_poll(fds, 2, 1); while (status == -EINTR);
     if (status < 0) return status;
     if (!(fds[1].revents & POLLIN) || (fds[1].revents & ~(POLLIN | POLLHUP))) {
+        *expired = status == 1 && fds[0].revents == POLLIN && !fds[1].revents;
         return fds[0].revents == POLLIN ? -ETIMEDOUT : -EPROTO;
     }
     status = ptg220_record_original_peek(r, peek);
@@ -703,14 +793,18 @@ static int finish_scope(struct ptg220_helper_startup *start, struct scope *scope
     }
     scope->evidence.cutoff = cutoff;
     const struct ptg220_native_action *request = &scope->evidence.controller_stop[0].kill;
-    const int first_stop = request->called && request->native_return == 1 && request->native_errno == 0;
+    /* Physical recovery can enable the negative fence only. The ACK
+     * and result paths still require the original first_kill == 0. */
+    int deferred = 0;
+    const int first_stop = (request->called && request->native_return == 1 && request->native_errno == 0) ||
+        (first_kill < 0 && retry_controller_stop(leaf, first_kill, timer, cutoff, scope, RETRY_INITIAL, &deferred));
     const int unopened = ptg220_lease_sealed_without_birth(&scope->lease);
     /* Where R acquired the one-shot birth slot but never transferred P, W
        has not permitted ordinary exec. Don't exhaust the budget waiting for
        that producer before fencing it and doing the post-adoption stop. */
     const int pending_birth = p->pidfd < 0 && !unopened && first_stop &&
         atomic_load_explicit(&scope->finished, memory_order_acquire) != 1;
-    int joined;
+    int joined, expired = 0;
     if (pending_birth) {
         /* This existing fence irrevocably abandons a positive result. */
         fence_reaper(scope, r, selected, cutoff, timer);
@@ -718,7 +812,7 @@ static int finish_scope(struct ptg220_helper_startup *start, struct scope *scope
     } else {
         struct ptg220_wait_record *const peek = &scope->evidence.reaper_peek;
         struct ptg220_settlement_failure *const failure = &scope->evidence.watchdog_failure;
-        joined = observe_reaper(r, cutoff, timer, peek);
+        joined = observe_reaper(r, cutoff, timer, peek, &expired);
         if (joined < 0) {
             (void)ptg220_note_settlement_failure(failure, PTG220_FAILURE_W_R_PEEK,
                                                 joined, cutoff, 0, NULL);
@@ -753,8 +847,7 @@ static int finish_scope(struct ptg220_helper_startup *start, struct scope *scope
         }
     }
     if (!pending_birth && joined < 0 && !ptg220_original_terminal(r, &scope->evidence.reaper)) {
-        const int retired = atomic_load_explicit(&scope->finished, memory_order_acquire) == 1;
-        if (first_stop || unopened || retired) {
+        if (watchdog_can_fence(scope, leaf, timer, cutoff, expired, first_stop || unopened, deferred)) {
             fence_reaper(scope, r, selected, cutoff, timer);
         }
     }
@@ -789,11 +882,9 @@ static int finish_scope(struct ptg220_helper_startup *start, struct scope *scope
     if (atomic_load_explicit(&scope->finished, memory_order_acquire) == 1) {
         return joined < 0 ? joined : -EUCLEAN;
     }
-    int second_stop = 0;
+    int stopped = 1;
     if (leaf->kill >= 0) {
-        second_stop = ptg220_leaf_kill_observed(leaf, scope->evidence.reaper.after_ns,
-                                                &scope->evidence.stop_after_reaper);
-        scope->evidence.stop_after_reaper.before_error = scope->evidence.reaper.after_error;
+        stopped = stopped_after_adoption(scope, leaf, timer, cutoff);
     } else if (!ptg220_lease_sealed_without_birth(&scope->lease)) {
         return -EUCLEAN;
     }
@@ -804,7 +895,7 @@ static int finish_scope(struct ptg220_helper_startup *start, struct scope *scope
     }
     const int rest = all_owned_reaped(cutoff, timer, child_events, &scope->evidence.watchdog_empty,
                                       &scope->evidence.joined_adoptees);
-    if (second_stop == 0 && rest == 0) {
+    if (stopped && rest == 0) {
         if (leaf->directory >= 0) {
             (void)ptg220_lease_remove_observed(&scope->lease, start->enrollment.parent, leaf,
                                                &scope->evidence.retire);
@@ -984,7 +1075,12 @@ static int inspect_cutoff(struct ptg220_intake *h, uint64_t now) {
  * also covers a simultaneous W/R stall, including the gap between selection
  * and the first physical stop. Never manufacture an outcome from these polls. */
 static int inspect_progress(struct ptg220_intake *h, uint64_t now, int due) {
-    if (h->rescue.kill < 0) return 0;
+    if (!h->terminal) return 0; /* B retains only its original deadline fence. */
+    /* H can seal a pre-birth reservation even before taking G. A terminal
+     * R cannot publish finished later. Keep its pidfd for recovery and
+     * allow the queued-data check below. */
+    if (h->reaper.pidfd >= 0 && h->watch_reaper < 0 &&
+        !atomic_load_explicit(&h->scope->finished, memory_order_acquire)) return -EUCLEAN;
     if (h->cutoff) {
         const int stopped = atomic_load_explicit(&h->scope->kill_sent, memory_order_acquire);
         const uint64_t check = ptg220_recovery_at(h->cutoff, stopped);
@@ -1215,10 +1311,6 @@ static void limit_rescue(struct ptg220_intake *h, uint64_t *cutoff) {
         (void)ptg220_tighten_terminal_timer(h->terminal, *cutoff);
 }
 
-static int transient_stop_error(int status) {
-    return status == -EINTR || status == -EAGAIN || status == -ENOMEM;
-}
-
 /* H has already vetoed success. Keep the immediate retry, then let a
  * transient resource shortage clear. Spend at most the first half of
  * the remaining window scheduling retries. Use the idle inspection fd
@@ -1235,18 +1327,8 @@ static int rescue_stop(struct ptg220_intake *h, uint64_t *cutoff) {
         limit_rescue(h, cutoff);
         if (*cutoff <= first) break;
         const uint64_t end = first + (*cutoff - first) / 2;
-        uint64_t now;
-        if (ptg220_boottime(&now) < 0 || now < first || now >= end ||
-            end - now <= PTG220_INSPECTION_NS) break;
-        const uint64_t wake = now + PTG220_INSPECTION_NS;
-        if (ptg220_rearm_deadline_fd(h->inspection, wake) < 0) break;
-        struct pollfd delay = {.fd = h->inspection, .events = POLLIN};
-        int ready;
-        do {
-            ready = ptg220_poll(&delay, 1, 1);
-            if (ready == -EINTR && (ptg220_boottime(&now) < 0 || now >= end)) return stop;
-        } while (ready == -EINTR);
-        if (ready != 1 || delay.revents != POLLIN) break;
+        uint64_t wake, now;
+        if (wait_retry_tick(h->inspection, first, end, &wake) != 1) break;
         /* A controller may have published an earlier stop while H slept. */
         limit_rescue(h, cutoff);
         if (*cutoff <= first || ptg220_boottime(&now) < 0 || now < wake ||

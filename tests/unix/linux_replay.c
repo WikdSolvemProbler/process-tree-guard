@@ -3,7 +3,7 @@
 
 /* Expand PTG_EXTRACT lines before compiling. Only the clocks, I/O and
  * process observations are simulated. The lease transitions, cutoff
- * publication, intake polling and rescue decisions come from production.
+ * publication, write records, polling and rescue decisions come from production.
  * This replay never opens, signals or waits on a real process. */
 #define _GNU_SOURCE
 #include "lifecycle.h"
@@ -26,7 +26,7 @@
 #define BOTH (BIT(W) | BIT(R))
 #define CHECK(test) do { if (!(test) || trace.invalid) return __LINE__; } while (0)
 
-enum { W = 3, R, P, CONTROL, KILL_FILE, EVENTS_FILE, INSPECTION, JOIN, PARENT };
+enum { W = 3, R, P, CONTROL, KILL_FILE, EVENTS_FILE, INSPECTION, JOIN, PARENT, RETRY_TIMER, NOTIFICATION };
 static struct scope scope;
 static struct ptg220_helper_startup startup;
 static struct ptg220_terminal_timer terminal;
@@ -37,7 +37,8 @@ static struct replay_trace {
     unsigned int signaled, terminal, stalled;
     int error, writes, successful, closes, removes, prebirth, invalid;
     int interrupted, arm_error, poll_error, clock_error, populated, notifications;
-    int event, queued, probes;
+    int event, queued, probes, intake_waits, timer_ticks, samples;
+    int first_only, notify, peer_stopped;
 } trace;
 
 static void reset(int admitted) {
@@ -47,6 +48,10 @@ static void reset(int admitted) {
     atomic_store(&scope.kill_sent, 0);
     atomic_store(&scope.lease.phase, PREPARED | ACCEPTED | CREATE_IN_FLIGHT | CREATE_SUCCEEDED | IDENTIFIED);
     scope.evidence.deadline = LIMIT;
+    scope.evidence.controller_stop[0] = (struct ptg220_stop_evidence){0};
+    scope.evidence.controller_stop[1] = (struct ptg220_stop_evidence){0};
+    scope.evidence.stop_after_reaper = (struct ptg220_native_action){0};
+    scope.evidence.reaper.after_error = 0;
     startup.deadline_ns = LIMIT;
     startup.enrollment.parent = PARENT;
     terminal.cutoff_ns = LIMIT + PTG220_SETTLEMENT_NS;
@@ -54,12 +59,19 @@ static void reset(int admitted) {
         .scope = &scope, .startup = &startup, .terminal = &terminal,
         .watchdog = {.pidfd = W}, .reaper = {.pidfd = R}, .payload = {.pidfd = admitted ? P : -1},
         .boundary = {.pidfd = -1}, .watchdog_control = CONTROL, .inspection = INSPECTION,
+        .watch_watchdog = W, .watch_reaper = R, .next_inspection = START + TICK,
         .join_timer = JOIN, .rescue = {.kill = admitted ? KILL_FILE : -1, .events = EVENTS_FILE},
     };
     if (admitted && ptg220_lease_before_birth(&scope.lease)) trace.invalid = 1;
 }
 
 static long native(long number, long fd, long how, long c, long d, long e) {
+    if (number == SYS_write) {
+        if (fd != NOTIFICATION || !how || c != (long)sizeof(uint64_t) || d || e ||
+            trace.writes != trace.notify + 1 || !atomic_load(&scope.stop_owner)) trace.invalid = 1;
+        ++trace.notify;
+        return c;
+    }
     if (number != SYS_shutdown || fd != CONTROL || how != SHUT_WR || c || d || e) trace.invalid = 1;
     ++trace.closes;
     return 0;
@@ -82,7 +94,7 @@ int ptg220_tighten_terminal_timer(struct ptg220_terminal_timer *timer, uint64_t 
 }
 
 int ptg220_rearm_deadline_fd(int fd, uint64_t cutoff) {
-    if (fd == INSPECTION) trace.wake = cutoff;
+    if (fd == INSPECTION || fd == RETRY_TIMER) trace.wake = cutoff;
     else if (fd == JOIN) trace.join_end = cutoff;
     else trace.invalid = 1;
     return trace.arm_error;
@@ -108,18 +120,26 @@ static void publish_cutoff(unsigned int lane, uint64_t end) {
         selected != end) trace.invalid = 1;
 }
 
-int ptg220_leaf_kill(const struct ptg220_leaf *leaf) {
-    if (leaf != &intake.rescue || leaf->kill != KILL_FILE ||
+static ssize_t scripted_write(int fd, const char *command, size_t length) {
+    if (fd != KILL_FILE || length != 1 || command[0] != '1' ||
         !(atomic_load(&scope.lease.phase) & SEALED)) trace.invalid = 1;
     ++trace.writes;
     if (trace.writes == 1 && trace.publish_in_write) {
         publish_cutoff(0, trace.publish_in_write);
         trace.now = trace.resume_at;
     }
-    if (trace.now < trace.failure_until) return trace.error;
+    if (trace.now < trace.failure_until || (trace.first_only && trace.writes == 1)) return -1;
     ++trace.successful;
-    return 0;
+    return 1;
 }
+
+#undef errno
+#define errno (-trace.error)
+#define write scripted_write
+// PTG_EXTRACT lease.c|int ptg220_leaf_kill(|int ptg220_leaf_populated(
+#undef write
+#undef errno
+// PTG_EXTRACT lifecycle.c|static void notify_cutoff(|static int all_owned_reaped(
 
 int ptg220_leaf_populated(const struct ptg220_leaf *leaf) {
     if (leaf != &intake.rescue) trace.invalid = 1;
@@ -148,16 +168,49 @@ int ptg220_poll(struct pollfd *fds, unsigned int count, int block) {
         --trace.interrupted;
         return -EINTR;
     }
+    /* Use either tick-only wakeups or a single R exit. A later message
+     * makes a needless wait observable without hanging a replay. */
+    if (count == 8 && block && fds[0].fd == CONTROL) {
+        ++trace.intake_waits;
+        if (fds[5].fd != W || fds[6].events != POLLIN) trace.invalid = 1;
+        if (trace.timer_ticks) {
+            if (trace.intake_waits <= trace.timer_ticks) {
+                if (fds[3].fd != INSPECTION || trace.wake != trace.now + TICK) trace.invalid = 1;
+                trace.now = trace.wake;
+                fds[3].revents = POLLIN;
+            } else fds[0].revents = POLLIN;
+            return 1;
+        }
+        if (trace.intake_waits == 1 && fds[6].fd == R) {
+            trace.terminal |= BIT(R);
+            fds[6].revents = POLLIN;
+            return 1;
+        }
+        if (trace.intake_waits == 2 && fds[6].fd == -1) {
+            fds[0].revents = POLLIN;
+            return 1;
+        }
+        trace.invalid = 1;
+        return -EINVAL;
+    }
     if (count == 1 && !block && fds[0].fd == CONTROL) {
         ++trace.probes;
         if (trace.resume_at) trace.now = trace.resume_at;
         fds[0].revents = trace.queued ? POLLIN : 0;
         return trace.queued;
     }
-    if (count == 1 && block && fds[0].fd == INSPECTION) {
+    if (count == 1 && block && (fds[0].fd == INSPECTION || fds[0].fd == RETRY_TIMER)) {
+        if (trace.peer_stopped) atomic_store(&scope.kill_sent, 1);
         if (trace.wake != trace.now + TICK) trace.invalid = 1;
         trace.now = trace.resume_at ? trace.resume_at : trace.wake;
         if (trace.published) publish_cutoff(0, trace.published);
+        fds[0].revents = POLLIN;
+        return 1;
+    }
+    if (count == 2 && block && fds[0].fd == RETRY_TIMER) {
+        if (fds[1].fd != R || trace.wake != START + 50 * TICK || trace.now > trace.wake)
+            trace.invalid = 1;
+        trace.now = trace.wake;
         fds[0].revents = POLLIN;
         return 1;
     }
@@ -183,6 +236,15 @@ int ptg220_poll(struct pollfd *fds, unsigned int count, int block) {
     return -EINVAL;
 }
 
+int ptg220_record_original_peek(const struct ptg220_birth *birth, struct ptg220_wait_record *record) {
+    (void)birth;
+    (void)record;
+    trace.invalid = 1;
+    return -ECHILD;
+}
+
+// PTG_EXTRACT lifecycle.c|static int observe_reaper(|static int receive_retirement_ack(
+
 /* A timer transfer is never due in the pre-published receipt scripts. */
 int ptg220_bootstrap_send(int fd, const struct ptg220_bootstrap_packet *packet, int donated) {
     (void)fd;
@@ -193,7 +255,8 @@ int ptg220_bootstrap_send(int fd, const struct ptg220_bootstrap_packet *packet, 
 }
 
 static int next_event(const struct ptg220_helper_startup *start, int channel, int actor, int block) {
-    if (start != &startup || channel != -1 || actor != P || block) trace.invalid = 1;
+    ++trace.samples;
+    if (start != &startup || channel != -1 || actor != intake.payload.pidfd || block) trace.invalid = 1;
     return trace.event;
 }
 
@@ -305,6 +368,188 @@ static int stop_cases(void) {
     return 0;
 }
 
+static int controller_stop_cases(void) {
+    const int failures[] = {-EINTR, -EAGAIN, -ENOMEM};
+    for (unsigned int lane = 0; lane < 2; ++lane) {
+        const struct ptg220_native_action *record = &scope.evidence.controller_stop[lane].kill;
+        uint64_t cutoff;
+        reset(1);
+        CHECK(stop_scope(&scope, &intake.rescue, lane, PTG220_EXITED, START,
+                         &cutoff, NOTIFICATION) == 0);
+        CHECK(cutoff == LIMIT && trace.notify == 1 && trace.writes == 1 && !trace.wake);
+        CHECK(atomic_load(&scope.kill_sent) == 1 && record->native_return == 1 && !record->native_errno);
+
+        /* Only this controller can act. H's notification must precede the
+         * retry. A physical recovery must not repair the failed receipt. */
+        for (unsigned int i = 0; i < sizeof failures / sizeof failures[0]; ++i) {
+            reset(1);
+            trace.error = failures[i];
+            if (i == 0) trace.first_only = 1;
+            else trace.failure_until = START + TICK;
+            const int first = stop_scope(&scope, &intake.rescue, lane, PTG220_UNCONFIRMED,
+                                         START, &cutoff, NOTIFICATION);
+            CHECK(first == trace.error && cutoff == LIMIT && trace.notify == 1 && trace.writes == 1);
+            CHECK(retry_controller_stop(&intake.rescue, first, RETRY_TIMER, cutoff, &scope, RETRY_INITIAL, NULL));
+            CHECK(trace.successful == 1 && trace.writes == (i ? 3 : 2));
+            CHECK(trace.now == (i ? START + TICK : START) && atomic_load(&scope.stop_owner) == lane + 1);
+            CHECK(record->called == 1 && record->native_return == -1 && record->native_errno == -first);
+            CHECK(record->before_ns == START && record->after_ns == START && !record->after_error);
+            CHECK(!atomic_load(&scope.finished) && !atomic_load(&scope.kill_sent));
+            CHECK(ptg220_recovery_at(cutoff, atomic_load(&scope.kill_sent)) == START + TICK);
+        }
+
+        /* Permanent errors, exhausted clocks, the exact W midpoint,
+         * a stop by a peer, a lost timer, and sustained shortage. */
+        for (int fault = 0; fault < 9; ++fault) {
+            reset(1);
+            trace.error = fault == 0 ? -EPERM : -ENOMEM;
+            trace.failure_until = LIMIT + TICK;
+            const int first = stop_scope(&scope, &intake.rescue, lane, PTG220_UNCONFIRMED,
+                                         START, &cutoff, NOTIFICATION);
+            CHECK(first == trace.error && trace.notify == 1);
+            if (fault == 1) trace.now = LIMIT;
+            if (fault == 2) trace.resume_at = LIMIT - PTG220_SETTLEMENT_NS / 2;
+            if (fault == 3) atomic_store(&scope.kill_sent, 1);
+            if (fault == 4) trace.peer_stopped = 1;
+            if (fault == 5) trace.arm_error = -EIO;
+            if (fault == 6) trace.clock_error = -EIO;
+            if (fault == 7) trace.now = START + 49 * TICK;
+            CHECK(!retry_controller_stop(&intake.rescue, first, RETRY_TIMER, cutoff, &scope, RETRY_INITIAL, NULL));
+            const int attempts = fault == 8 ? 51 : fault < 2 || fault == 6 ? 1 : 2;
+            CHECK(trace.writes == attempts && !trace.successful && record->native_errno == -first);
+            CHECK(trace.now <= LIMIT && !atomic_load(&scope.finished));
+            if (fault == 3 || fault == 7) CHECK(!trace.wake);
+            if (fault == 8) CHECK(trace.now == START + 49 * TICK);
+        }
+    }
+
+    /* W's physical stop can precede a reserved P appearing. When H
+     * and W stall, R must retry for that unreleased P even if it starts
+     * late. After P_RELEASE the peer's stop is current. */
+    for (int fault = 0; fault < 4; ++fault) {
+        reset(1);
+        uint64_t cutoff;
+        CHECK(stop_scope(&scope, &intake.rescue, 0, PTG220_UNCONFIRMED,
+                         START, &cutoff, NOTIFICATION) == 0);
+        CHECK(atomic_load(&scope.kill_sent) == 1 && trace.writes == 1);
+        const struct ptg220_birth p = {.pidfd = fault == 3 ? -1 : P};
+        const int released = fault == 2;
+        if (fault == 1) trace.now = START + 49 * TICK;
+        trace.failure_until = trace.now + TICK;
+        trace.error = -ENOMEM;
+        const int first = stop_scope(&scope, &intake.rescue, 1, PTG220_UNCONFIRMED,
+                                     trace.now, &cutoff, NOTIFICATION);
+        CHECK(first == -ENOMEM && cutoff == LIMIT && trace.notify == 2);
+        CHECK(retry_controller_stop(&intake.rescue, first, RETRY_TIMER, cutoff, &scope,
+                                    reaper_retry_stage(&p, released), NULL) == (fault < 2));
+        CHECK(trace.writes == (fault < 2 ? 4 : 3) && trace.successful == (fault < 2 ? 2 : 1));
+        CHECK(trace.wake == (fault < 2 ? trace.failure_until : 0));
+        CHECK(scope.evidence.controller_stop[1].kill.native_errno == ENOMEM);
+        CHECK(atomic_load(&scope.stop_owner) == 1 && !atomic_load(&scope.finished));
+    }
+
+    /* R can start just before W's fence milestone. A born P warrants
+     * a retry beyond it, but never at the remaining half or C. Preserve
+     * the selected owner loss even when a later write succeeds. */
+    for (int released = 0; released <= 1; ++released) {
+        for (int fault = 0; fault < 5; ++fault) {
+            reset(1);
+            scope.evidence.deadline = START;
+            trace.now = fault == 3 ? LIMIT : START + 49 * TICK;
+            trace.failure_until = trace.now + TICK;
+            trace.error = -ENOMEM;
+            if (fault == 1) trace.resume_at = trace.now + (LIMIT - trace.now) / 2;
+            if (fault == 2) trace.resume_at = LIMIT;
+            if (fault == 4) trace.peer_stopped = 1;
+            uint64_t cutoff;
+            const int first = stop_scope(&scope, &intake.rescue, 1, PTG220_OWNER_ENDED,
+                                         trace.now, &cutoff, NOTIFICATION);
+            CHECK(first == -ENOMEM && cutoff == LIMIT && trace.notify == 1);
+            const int recovered = !fault || (fault == 4 && !released);
+            CHECK(retry_controller_stop(&intake.rescue, first, RETRY_TIMER, cutoff, &scope,
+                                        reaper_retry_stage(&intake.payload, released), NULL) == recovered);
+            CHECK(trace.successful == recovered && trace.writes == (recovered ? 3 : fault == 3 ? 1 : 2));
+            if (recovered) CHECK(trace.now == START + 50 * TICK);
+            CHECK(scope.evidence.controller_stop[1].cause == PTG220_OWNER_ENDED);
+            CHECK(scope.evidence.controller_stop[1].kill.native_errno == ENOMEM);
+            CHECK(atomic_load(&scope.stop_owner) == 2 && !atomic_load(&scope.finished));
+        }
+    }
+
+    /* A clone can cross the original stop. W's post-adoption write
+     * retains its own receipt and has half of the *remaining* time. */
+    for (int fault = 0; fault < 5; ++fault) {
+        reset(1);
+        ptg220_lease_seal(&scope.lease);
+        atomic_store(&scope.kill_sent, 1);
+        trace.now = LIMIT - 4 * TICK;
+        scope.evidence.reaper.after_ns = trace.now;
+        trace.error = fault == 1 ? -EPERM : -EAGAIN;
+        if (fault) trace.failure_until = trace.now + TICK;
+        if (fault == 3) trace.resume_at = LIMIT - 2 * TICK;
+        if (fault == 4) trace.resume_at = LIMIT;
+        CHECK(stopped_after_adoption(&scope, &intake.rescue, RETRY_TIMER, LIMIT) == (fault == 0 || fault == 2));
+        CHECK(trace.writes == (fault < 2 ? 1 : fault == 2 ? 3 : 2));
+        const struct ptg220_native_action *record = &scope.evidence.stop_after_reaper;
+        CHECK(record->called == 1 && record->native_errno == (fault ? -trace.error : 0));
+        CHECK(record->native_return == (fault ? -1 : 1) && record->before_ns == LIMIT - 4 * TICK);
+        CHECK(!atomic_load(&scope.finished) && atomic_load(&scope.kill_sent) == 1 && !trace.notify);
+    }
+    return 0;
+}
+
+static int watchdog_retry_cases(void) {
+    /* R publishes C and stalls before the physical stop. H is absent.
+     * W runs just before its midpoint. A synthetic timeout error without
+     * an actual timer event is not permission to continue retrying. */
+    const uint64_t midpoint = START + 50 * TICK;
+    for (int fault = 0; fault < 12; ++fault) {
+        reset(1);
+        publish_cutoff(1, LIMIT);
+        trace.now = midpoint - (fault == 2 || fault == 3 ? 2 : 1) * TICK;
+        trace.failure_until = midpoint;
+        trace.error = -ENOMEM;
+        uint64_t cutoff;
+        const int first = stop_scope(&scope, &intake.rescue, 0, PTG220_UNCONFIRMED,
+                                     trace.now, &cutoff, NOTIFICATION);
+        CHECK(first == -ENOMEM && cutoff == LIMIT && trace.notify == 1);
+        if (fault == 1) trace.error = -EPERM;
+        if (fault == 2 || fault == 3) {
+            if (fault == 2) trace.arm_error = -EIO;
+            else trace.poll_error = -EIO;
+        }
+        int deferred;
+        CHECK(!retry_controller_stop(&intake.rescue, first, RETRY_TIMER, cutoff, &scope,
+                                     RETRY_INITIAL, &deferred));
+        CHECK(trace.writes == 2 && deferred == (fault >= 1 && fault <= 3 ? 0 : -ENOMEM));
+        trace.arm_error = fault == 4 ? -ETIMEDOUT : 0;
+        trace.poll_error = 0;
+        int expired;
+        CHECK(observe_reaper(&intake.reaper, cutoff, RETRY_TIMER, &scope.evidence.reaper_peek,
+                             &expired) == -ETIMEDOUT);
+        CHECK(expired == (fault != 4));
+        if (fault == 5) atomic_store(&scope.kill_sent, 1);
+        if (fault == 6) atomic_store(&scope.finished, 1);
+        if (fault == 8) trace.now = cutoff;
+        if (fault == 9) trace.failure_until = midpoint + TICK;
+        if (fault == 10) trace.failure_until = cutoff;
+        if (fault == 11) {
+            trace.failure_until = midpoint + TICK;
+            trace.resume_at = midpoint + (cutoff - midpoint) / 2;
+        }
+        const int permitted = fault == 7;
+        const int fence = watchdog_can_fence(&scope, &intake.rescue, RETRY_TIMER, cutoff,
+                                              expired, permitted, deferred);
+        CHECK(fence == (!fault || fault == 6 || permitted || fault == 9));
+        CHECK(trace.successful == (!fault || fault == 9));
+        CHECK(trace.writes == (!fault ? 3 : fault == 9 ? 4 : fault == 10 ? 27 : fault == 11 ? 3 : 2));
+        if (fault == 10) CHECK(trace.now == midpoint + 24 * TICK);
+        CHECK(scope.evidence.controller_stop[0].kill.native_errno == ENOMEM);
+        CHECK(atomic_load(&scope.stop_owner) == 2 && atomic_load(&scope.kill_sent) == (fault == 5));
+    }
+    return 0;
+}
+
 static int retirement_cases(void) {
     uint64_t cutoff = LIMIT;
     reset(1);
@@ -363,6 +608,103 @@ static int retirement_cases(void) {
     return 0;
 }
 
+static int reaper_loss_cases(void) {
+    short seen;
+    const uint64_t hard = LIMIT + PTG220_SETTLEMENT_NS;
+    /* P is live and no inspection tick has elapsed. W is stalled.
+     * Losing R without its final publication precludes a result even
+     * if an earlier physical stop was already recorded. */
+    for (int stopped = 0; stopped <= 1; ++stopped) {
+        reset(1);
+        trace.stalled = BIT(W);
+        if (stopped) {
+            intake.cutoff = LIMIT;
+            atomic_store(&scope.kill_sent, 1);
+        }
+        CHECK(ptg220_intake_poll(&intake, CONTROL, W, hard, &seen) == -EUCLEAN && !seen);
+        CHECK(trace.intake_waits == 1 && trace.probes == 1 && trace.now == START);
+        CHECK(intake.watch_reaper == -1 && intake.reaper.pidfd == R && trace.terminal == BIT(R));
+        uint64_t cutoff = stopped ? LIMIT : hard;
+        ptg220_intake_abort(&intake, &cutoff);
+        CHECK(trace.writes == 1 && trace.signaled == BOTH && cutoff == LIMIT);
+    }
+
+    /* A message arriving just after the R notification still goes
+     * to the normal decoder. It does not erase the observation. */
+    reset(1);
+    trace.queued = 1;
+    CHECK(ptg220_intake_poll(&intake, CONTROL, W, hard, &seen) == 0 && seen == POLLIN);
+    CHECK(trace.intake_waits == 1 && trace.probes == 1 && !trace.writes);
+    trace.queued = 0;
+    CHECK(ptg220_intake_poll(&intake, CONTROL, W, hard, &seen) == -EUCLEAN && !seen);
+    CHECK(trace.intake_waits == 1 && trace.probes == 2);
+
+    /* A normally retired R may exit before H reads W's final packet.
+     * B has no leaf and must continue waiting for its own handoff. */
+    for (int boundary = 0; boundary <= 1; ++boundary) {
+        reset(!boundary);
+        if (boundary) {
+            intake.terminal = NULL;
+        } else {
+            intake.cutoff = LIMIT;
+            trace.terminal = BIT(P);
+            atomic_store(&scope.kill_sent, 1);
+            atomic_store(&scope.finished, 1);
+        }
+        const int peer = boundary ? PARENT : W;
+        CHECK(ptg220_intake_poll(&intake, CONTROL, peer, hard, &seen) == 0 && seen == POLLIN);
+        CHECK(trace.intake_waits == 2 && !trace.probes && !trace.writes && !trace.signaled);
+        CHECK(intake.watch_reaper == -1 && intake.reaper.pidfd == R);
+    }
+    return 0;
+}
+
+static int setup_loss_cases(void) {
+    short seen;
+    const uint64_t hard = LIMIT + PTG220_SETTLEMENT_NS;
+    /* H has ACKed R but has no G yet. R's first terminal observation is
+     * enough to seal against any future birth, even before a tick. */
+    reset(0);
+    CHECK(ptg220_intake_poll(&intake, CONTROL, W, hard, &seen) == -EUCLEAN && !seen);
+    CHECK(trace.intake_waits == 1 && !trace.samples && trace.now == START);
+    uint64_t cutoff = hard;
+    ptg220_intake_abort(&intake, &cutoff);
+    CHECK(trace.prebirth == 1 && trace.signaled == BOTH && !trace.writes && cutoff == LIMIT);
+    CHECK(ptg220_lease_before_birth(&scope.lease) == -ECANCELED);
+
+    /* No setup poll before the existing inspection tick. H samples
+     * loss twice. B always waits for its own independent handoff. */
+    for (int fault = 0; fault < 4; ++fault) {
+        reset(0);
+        trace.timer_ticks = 2;
+        trace.wake = intake.next_inspection;
+        if (fault == 0) trace.event = -ECANCELED;
+        if (fault == 1) {
+            startup.deadline_ns = START + TICK;
+            trace.event = -ETIMEDOUT;
+        }
+        if (fault == 2) intake.watch_reaper = intake.reaper.pidfd = -1;
+        if (fault == 3) {
+            intake.terminal = NULL;
+            trace.event = -ECANCELED;
+        }
+        cutoff = startup.deadline_ns + PTG220_SETTLEMENT_NS;
+        const int polled = ptg220_intake_poll(&intake, CONTROL, W, cutoff, &seen);
+        CHECK(trace.now == START + 2 * TICK && trace.samples == (fault == 3 ? 0 : 2));
+        if (fault < 2) {
+            CHECK(polled == -EUCLEAN && !seen && intake.stop_pending == START + TICK);
+            CHECK(trace.intake_waits == 2 && trace.probes == 1);
+            ptg220_intake_abort(&intake, &cutoff);
+            CHECK(trace.signaled == BOTH && trace.prebirth == 1 && !trace.writes);
+            CHECK(cutoff == LIMIT + TICK);
+        } else {
+            CHECK(!polled && seen == POLLIN && !intake.stop_pending && !trace.probes);
+            CHECK(trace.intake_waits == 3 && !trace.signaled && !trace.writes);
+        }
+    }
+    return 0;
+}
+
 static int decision_cases(void) {
     reset(1);
     uint64_t cutoff;
@@ -385,6 +727,7 @@ static int decision_cases(void) {
      * receipt gets decoded before the stall veto, unless C was reached. */
     reset(1);
     intake.cutoff = LIMIT;
+    intake.next_inspection = LIMIT; /* inspect_cutoff initially armed C. */
     CHECK(inspect_progress(&intake, START, 1) == 0 && trace.wake == START + TICK);
     atomic_store(&scope.kill_sent, 1);
     CHECK(inspect_progress(&intake, START + TICK, 1) == 0 && trace.wake == START + 75 * TICK);
@@ -406,7 +749,11 @@ static int decision_cases(void) {
 int run_cases(void) {
     int result = reservation_cases();
     if (!result) result = stop_cases();
+    if (!result) result = controller_stop_cases();
+    if (!result) result = watchdog_retry_cases();
     if (!result) result = retirement_cases();
+    if (!result) result = reaper_loss_cases();
+    if (!result) result = setup_loss_cases();
     if (!result) result = decision_cases();
     return result;
 }
