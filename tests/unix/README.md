@@ -50,6 +50,7 @@ not count. The expected failure for each Linux variant is the early cutoff
 
 | Additional control | Required rejection |
 | --- | --- |
+| Linux `stale-result` | An empty first channel sample masks a queued result after the original sender exited |
 | Linux `prebirth-credit` | The intake credits a stop before an unobserved payload is born and postpones recovery |
 | Linux `skip-midpoint` | A failed write spans the midpoint and the watchdog writes again before checking the original reaper |
 | Darwin `lost-reservation` | A new stop forgets a possible pre-acknowledgment stub and drops sweep authority |

@@ -89,6 +89,8 @@ def extract(system):
 # Each edit has a distinct expected rejection in the unmodified test body.
 CHALLENGES = {
     "linux": {
+        "stale-result": ("if (status != 1 || !(pending.revents & POLLIN)) return -ECHILD;",
+                         "if (status >= 0) return -ECHILD;"),
         "prebirth-credit": ("const int stopped = h->payload.pidfd >= 0 &&", "const int stopped ="),
         "skip-midpoint": ("if (first >= end) {\n        if (deferred)", "if (first >= cutoff) {\n        if (deferred)"),
         "missed-recovery": ("if (!expired || !deferred) return 0;", "if (!expired || deferred) return 0;"),

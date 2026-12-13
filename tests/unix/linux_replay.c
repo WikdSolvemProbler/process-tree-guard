@@ -38,6 +38,8 @@ static struct replay_trace {
     int error, writes, successful, closes, removes, prebirth, invalid;
     int interrupted, arm_error, poll_error, clock_error, populated, notifications;
     int event, queued, probes, intake_waits, timer_ticks, samples;
+    int peer_exit, ready, hard_ready, probe_interrupt, duplicate;
+    short probe_events;
     int first_only, notify, peer_stopped, simultaneous, peeks;
 } trace;
 
@@ -169,6 +171,21 @@ int ptg220_poll(struct pollfd *fds, unsigned int count, int block) {
         --trace.interrupted;
         return -EINTR;
     }
+    /* The channel was sampled before the final send and peer exit. */
+    if (trace.peer_exit && block && (count == 8 || count == 3)) {
+        const int peer = count == 8 ? 1 : 2;
+        if (fds[0].fd != CONTROL || fds[peer].fd != W || ++trace.intake_waits != 1)
+            return -EINVAL;
+        if (trace.peer_exit == 1) trace.terminal |= BIT(W);
+        fds[peer].revents = POLLIN;
+        if (trace.duplicate) {
+            if (count != 8 || fds[5].fd != W) return -EINVAL;
+            fds[5].revents = POLLIN;
+        }
+        if (trace.ready) fds[0].revents = POLLIN;
+        if (trace.hard_ready) fds[count == 8 ? 2 : 1].revents = POLLIN;
+        return 1 + trace.ready + trace.hard_ready + trace.duplicate;
+    }
     /* Use either tick-only wakeups or a single R exit. A later message
      * makes a needless wait observable without hanging a replay. */
     if (count == 8 && block && fds[0].fd == CONTROL) {
@@ -196,9 +213,13 @@ int ptg220_poll(struct pollfd *fds, unsigned int count, int block) {
     }
     if (count == 1 && !block && fds[0].fd == CONTROL) {
         ++trace.probes;
+        if (trace.probe_interrupt) {
+            trace.probe_interrupt = 0;
+            return -EINTR;
+        }
         if (trace.resume_at) trace.now = trace.resume_at;
-        fds[0].revents = trace.queued ? POLLIN : 0;
-        return trace.queued;
+        fds[0].revents = trace.probe_events | (trace.queued ? POLLIN : 0);
+        return fds[0].revents != 0;
     }
     if (count == 1 && block && (fds[0].fd == INSPECTION || fds[0].fd == RETRY_TIMER)) {
         if (trace.peer_stopped) atomic_store(&scope.kill_sent, 1);
@@ -270,6 +291,7 @@ static int next_event(const struct ptg220_helper_startup *start, int channel, in
 }
 
 // PTG_EXTRACT lifecycle.c|static uint64_t inspection_due(|static int take_birth(
+// PTG_EXTRACT caller.c|static int poll_intake_result(|static int read_intake_result(
 // PTG_EXTRACT lifecycle.c|static void limit_rescue(|int ptg220_intake_drain(
 
 static int reservation_cases(void) {
@@ -806,6 +828,57 @@ static int decision_cases(void) {
     return 0;
 }
 
+static int terminal_peer_cases(void) {
+    const uint64_t hard = LIMIT + PTG220_SETTLEMENT_NS;
+    short seen;
+    for (int caller = 0; caller < 2; ++caller) {
+        for (int k = 0; k < 6; ++k) {
+            reset(1);
+            intake.cutoff = LIMIT;
+            trace.peer_exit = k == 4 ? 2 : 1; /* 2 = pidfd observation disagrees. */
+            trace.ready = k == 1;
+            trace.queued = k != 2;
+            trace.probe_interrupt = k == 5;
+            if (k == 3) trace.resume_at = LIMIT;
+            const int status = caller ? poll_intake_result(CONTROL, JOIN, W, LIMIT)
+                                      : ptg220_intake_poll(&intake, CONTROL, W, hard, &seen);
+            const int expected = k == 2 ? -ECHILD : k == 3 ? -ETIMEDOUT : k == 4 ? -EPROTO : 0;
+            CHECK(status == expected);
+            CHECK(caller || (seen == (status ? 0 : POLLIN)));
+            CHECK(trace.intake_waits == 1 && !trace.writes && !trace.signaled);
+            CHECK(trace.probes == (k == 1 || k == 4 ? 0 : k == 5 ? 2 : 1));
+        }
+        /* A final packet can share the wake with peer closure. Neither
+         * a hangup alone nor a descriptor error is a readable result. */
+        const short events[] = {POLLHUP | POLLIN, POLLHUP, POLLERR | POLLIN, POLLNVAL};
+        const int expected[] = {0, -ECHILD, -EPROTO, -EPROTO};
+        for (unsigned i = 0; i < sizeof(events) / sizeof(events[0]); ++i) {
+            reset(1);
+            intake.cutoff = LIMIT;
+            trace.peer_exit = 1;
+            trace.duplicate = !caller;
+            trace.probe_events = events[i];
+            const int status = caller ? poll_intake_result(CONTROL, JOIN, W, LIMIT)
+                                      : ptg220_intake_poll(&intake, CONTROL, W, hard, &seen);
+            CHECK(status == expected[i] && trace.intake_waits == 1 && trace.probes == 1);
+            CHECK(caller || (seen == (status ? 0 : events[i]) && intake.watch_watchdog == -1));
+            CHECK(intake.watchdog.pidfd == W && !trace.writes && !trace.signaled);
+        }
+    }
+    reset(1);
+    trace.peer_exit = trace.hard_ready = trace.queued = 1;
+    CHECK(poll_intake_result(CONTROL, JOIN, W, LIMIT) == -ETIMEDOUT && !trace.probes);
+    for (int boundary = 0; boundary < 2; ++boundary) {
+        reset(1);
+        if (boundary) intake.terminal = NULL;
+        trace.peer_exit = trace.queued = 1;
+        const uint64_t limit = boundary ? hard : LIMIT;
+        CHECK(ptg220_intake_poll(&intake, CONTROL, W, limit, &seen) == -ECHILD);
+        CHECK(!seen && !trace.probes);
+    }
+    return 0;
+}
+
 int run_cases(void) {
     int result = reservation_cases();
     if (!result) result = stop_cases();
@@ -815,6 +888,7 @@ int run_cases(void) {
     if (!result) result = reaper_loss_cases();
     if (!result) result = setup_loss_cases();
     if (!result) result = decision_cases();
+    if (!result) result = terminal_peer_cases();
     return result;
 }
 

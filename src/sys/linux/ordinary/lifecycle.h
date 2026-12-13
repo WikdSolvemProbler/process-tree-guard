@@ -107,6 +107,7 @@ static inline int ptg220_matches_custody(const struct ptg220_intake *h, const st
 
 int ptg220_supervise(struct ptg220_helper_startup *startup, struct ptg220_terminal_timer *terminal);
 int ptg220_coordinate(struct ptg220_intake *intake, int startup_status);
+int ptg220_recheck_result(int channel, uint64_t limit, short *events);
 int ptg220_intake_poll(struct ptg220_intake *intake, int channel, int peer, uint64_t phase_limit,
                        short *channel_events);
 int ptg220_intake_hold_reaper(struct ptg220_intake *intake);

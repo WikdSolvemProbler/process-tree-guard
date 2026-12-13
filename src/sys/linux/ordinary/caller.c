@@ -384,18 +384,27 @@ int ptg220_coordinate(struct ptg220_intake *h, int status) {
     return report_intake(h, &result, &evidence, status);
 }
 
-static int read_intake_result(const struct ptg220_bootstrap *state, int hard,
-                              struct ptg220_result *result, struct ptg220_evidence *evidence,
-                              uint64_t *cutoff) {
+static int poll_intake_result(int channel, int hard, int peer, uint64_t limit) {
     struct pollfd fds[] = {
-        {.fd = state->channel, .events = POLLIN}, {.fd = hard, .events = POLLIN},
-        {.fd = state->intake.pidfd, .events = POLLIN},
+        {.fd = channel, .events = POLLIN}, {.fd = hard, .events = POLLIN},
+        {.fd = peer, .events = POLLIN},
     };
     int status;
     do status = ptg220_poll(fds, 3, 1); while (status == -EINTR);
     if (status < 0) return status;
     if (fds[1].revents) return fds[1].revents == POLLIN ? -ETIMEDOUT : -EPROTO;
-    if (!(fds[0].revents & POLLIN)) return -ECHILD;
+    if (fds[0].revents & POLLIN) return 0;
+    if (fds[0].revents || !fds[2].revents) return -ECHILD;
+    const int terminal = ptg220_pidfd_terminal(peer);
+    if (terminal != 1) return terminal < 0 ? terminal : -EPROTO;
+    return ptg220_recheck_result(channel, limit, &fds[0].revents);
+}
+
+static int read_intake_result(const struct ptg220_bootstrap *state, int hard,
+                              struct ptg220_result *result, struct ptg220_evidence *evidence,
+                              uint64_t *cutoff) {
+    int status = poll_intake_result(state->channel, hard, state->intake.pidfd, *cutoff);
+    if (status < 0) return status;
 
     struct ptg220_bootstrap_message msg;
     status = ptg220_bootstrap_receive(state->channel, &msg);

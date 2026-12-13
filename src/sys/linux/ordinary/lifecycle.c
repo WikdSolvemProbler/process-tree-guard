@@ -1123,6 +1123,30 @@ static int witnessed_death(int *watch, short events) {
     return 0;
 }
 
+/* poll can sample an empty channel before it samples the sender's
+ * terminal pidfd. Once that original is terminal, check for already
+ * queued data without waiting. Readiness only permits the normal decoder
+ * to run, including authentication, receipt and cutoff checks. */
+int ptg220_recheck_result(int channel, uint64_t limit, short *events) {
+    for (;;) {
+        uint64_t now;
+        int status = ptg220_boottime(&now);
+        if (status < 0) return status;
+        if (now >= limit) return -ETIMEDOUT;
+        struct pollfd pending = {.fd = channel, .events = POLLIN};
+        status = ptg220_poll(&pending, 1, 0);
+        if (status == -EINTR) continue;
+        if (status < 0) return status;
+        if (pending.revents & (POLLERR | POLLNVAL)) return -EPROTO;
+        if (status != 1 || !(pending.revents & POLLIN)) return -ECHILD;
+        status = ptg220_boottime(&now);
+        if (status < 0) return status;
+        if (now >= limit) return -ETIMEDOUT;
+        *events = pending.revents;
+        return 0;
+    }
+}
+
 int ptg220_intake_poll(struct ptg220_intake *h, int channel, int peer,
                        uint64_t phase_limit, short *channel_events) {
     *channel_events = 0;
@@ -1179,7 +1203,16 @@ int ptg220_intake_poll(struct ptg220_intake *h, int channel, int peer,
             status = ptg220_boottime(&now);
             if (status == 0) status = inspect_cutoff(h, now);
             if (status < 0) return status;
-            if (!(*channel_events & POLLIN)) return -ECHILD;
+            if (!(*channel_events & POLLIN)) {
+                /* Only H's result loop rechecks an empty sample. That
+                 * loop also validates queued setup transfers. Leave the
+                 * initial handshake and boundary polling unchanged. */
+                if (!h->terminal || phase_limit <= h->startup->deadline_ns ||
+                    channel < 0 || *channel_events) return -ECHILD;
+                status = ptg220_recheck_result(channel, h->cutoff ? h->cutoff : phase_limit,
+                                               channel_events);
+                if (status < 0) return status;
+            }
         }
     }
 }
