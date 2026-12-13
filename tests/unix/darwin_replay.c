@@ -35,7 +35,15 @@ static int script_error;
 static struct ptg_settlement shared;
 static uint64_t tick;
 static uint64_t now_ns(void) { return tick; }
-// PTG_EXTRACT lease.c|static int before(|static void pause_briefly(
+static long requested_delay;
+static int scripted_sleep(const struct timespec *delay) {
+    requested_delay = delay->tv_nsec;
+    ++tick;
+    return 0;
+}
+#define nanosleep(p,r) scripted_sleep(p)
+// PTG_EXTRACT lease.c|static int before(|/* Under exclusive wait ownership
+#undef nanosleep
 // PTG_EXTRACT lease.c|static uint64_t sweep_end(|/* The verifier occupies
 
 /* Script the held objects and named entries independently. */
@@ -206,14 +214,15 @@ static int sweep(const ptg_lease *l, uint64_t end) {
     if (scenario == CHURN || (scenario == TRANSIENT && passes == 1)) return RESAMPLE;
     return 0;
 }
-static int witness(int n, uint64_t end) {
+static int scripted_witness(int n, uint64_t end) {
     ++witnesses;
     probe_end = end;
     if (scenario == DURING_PROBE) atomic_store(&shared.cutoff, tick);
     return n == PTG_MAC_LIMIT && tick < end ? 0 : -1;
 }
-static void pause_briefly(void) { ++tick; }
+#define witness(l,m,e) scripted_witness(m,e)
 // PTG_EXTRACT lease.c|static int within_settlement(|/* Backstop blocking operations
+#undef witness
 
 static int verifier_cases(const ptg_lease *l) {
     CHECK(!sweep_end(100, 100, 1));
@@ -244,6 +253,265 @@ static int verifier_cases(const ptg_lease *l) {
         CHECK(passes == (scenario != BEFORE_SWEEP));
         CHECK(witnesses == (scenario == DURING_PROBE || scenario == TIGHTER));
         if (scenario == TIGHTER) CHECK(probe_end == tick + 1);
+    }
+    return 0;
+}
+
+/* The custodian can publish an older sample after the supervisor's
+ * request. Only the earlier cutoff can authorize release. */
+enum release_mode { TIMELY, AT_BOUNDARY, AFTER_BOUNDARY, LATE_COUNT,
+                    COUNT_EAGAIN, BUSY_CENSUS, LATE_UNLINK };
+static enum release_mode release_mode;
+static int unlinks;
+static uint64_t count_end;
+static int final_count(const ptg_lease *l, uint64_t end, int expected) {
+    count_end = end;
+    if (release_mode == COUNT_EAGAIN) return fail(EAGAIN);
+    if (release_mode == LATE_COUNT) tick = cutoff(l);
+    return expected == 0 ? 0 : -1;
+}
+static int unlink_claim(int dirfd) {
+    if (dirfd != DIRECTORY_FD) return fail(EINVAL);
+    ++unlinks;
+    if (release_mode == LATE_UNLINK) tick = 5 * NS;
+    return 0;
+}
+#define count_check(l,e,n) final_count(l,e,n)
+#define unlinkat(d,n,f) unlink_claim(d)
+// PTG_EXTRACT lease.c|static int release_claim(|int ptg_lease_drain(
+#undef unlinkat
+#undef count_check
+
+static int release_cases(void) {
+    ptg_lease l = {.uid = 62001, .gid = 62002, .dirfd = DIRECTORY_FD, .lockfd = LOCK_FD,
+                   .claimfd = CLAIM_FD, .claim_device = 7, .claim_inode = CLAIM_FD, .settlement = &shared};
+    mutation = ORIGINAL_BINDING;
+    returned = sizeof sample;
+    exhaust = 0;
+    for (int i = TIMELY; i <= LATE_UNLINK; ++i) {
+        release_mode = (enum release_mode)i;
+        l.claimed = 1;
+        unlinks = 0;
+        count_end = 0;
+        atomic_store(&shared.cutoff, 10 * NS);
+        uint64_t until = shorten(&l, 6 * NS);
+        CHECK(shorten(&l, 5 * NS) == 5 * NS);
+        tick = 5 * NS - 1;
+        if (release_mode == AT_BOUNDARY) tick = 5 * NS;
+        if (release_mode == AFTER_BOUNDARY) tick = 5 * NS + NS / 5;
+        sample.kp_eproc.e_pcred.p_svuid = release_mode == BUSY_CENSUS ? l.uid : 0;
+        int rc = release_claim(&l, &until);
+        if (release_mode == COUNT_EAGAIN) CHECK(errno == EAGAIN);
+        if (release_mode == BUSY_CENSUS) CHECK(errno == EBUSY);
+        CHECK(until == 5 * NS && (rc == 0) == (release_mode == TIMELY));
+        CHECK(unlinks == (release_mode == TIMELY || release_mode == LATE_UNLINK));
+        CHECK(l.claimed == !unlinks);
+        CHECK(count_end == ((release_mode == AT_BOUNDARY || release_mode == AFTER_BOUNDARY)
+                           ? 0 : 5 * NS));
+    }
+    return 0;
+}
+
+/* A parked reservation never reports exit in the recovery cases. Advance
+ * one millisecond per poll, including the scripted pause_briefly tick. */
+static int stalled, reservations, dispatched;
+static uint64_t dispatch_tick, late_cutoff;
+static int reservation_observation(pid_t pid, siginfo_t *info) {
+    if (stalled) {
+        if (late_cutoff) atomic_store(&shared.cutoff, late_cutoff);
+        tick += NS_PER_MS - 1;
+    } else {
+        info->si_pid = pid;
+        info->si_code = CLD_EXITED;
+    }
+    return 0;
+}
+static int cancellations;
+static int log_dispatch(ptg_reserves *bank, int slot, int cmd) {
+    bank->gate[slot] = -1;
+    if (cmd == 'C') {
+        ++cancellations;
+    } else if (slot < PTG_MAC_LIMIT) {
+        if (cmd != 'D' || slot != reservations) return -1;
+        ++reservations;
+    } else {
+        dispatched = cmd;
+        dispatch_tick = tick;
+    }
+    return 0;
+}
+/* The peer shortens 10 to 4 during an exact wait. A late terminal
+ * observation still discharges that child, never a timely receipt. */
+enum wait_mode { READY_CHILD, STILL_PENDING, LATE_CHILD, LATE_PENDING };
+static enum wait_mode waiting_mode;
+static int wait_calls, forks, unexpected_low;
+static pid_t scripted_wait(pid_t pid, int *status) {
+    ++wait_calls;
+    if (waiting_mode != READY_CHILD) {
+        atomic_store(&shared.cutoff, 4);
+        if (waiting_mode != STILL_PENDING) tick = 4;
+        if (waiting_mode != LATE_CHILD) return 0;
+    }
+    *status = 0;
+    return pid;
+}
+static pid_t scripted_fork(void) {
+    if (++forks == 1 && !unexpected_low) return fail(EAGAIN);
+    return 42;
+}
+#define waitpid(p,s,f) scripted_wait(p,s)
+// PTG_EXTRACT lease.c|static int exact_wait(|static int still_live(
+#undef waitpid
+#define fork() scripted_fork()
+#define limits(s,h) ((s) <= (h) ? 0 : -1)
+#define _exit(code) ((void)(code))
+// PTG_EXTRACT lease.c|static int witness(|/* A holder may shorten the shared deadline
+#undef _exit
+#undef limits
+#undef fork
+#define memset(p,v,n) (*(p) = (siginfo_t){0})
+#define waitid(t,p,i,f) reservation_observation((pid_t)(p),i)
+#define dispatch_slot(r,i,b) log_dispatch(r,i,b)
+#define send_byte(fd,b) 0
+#define receive_watched(fd,e,l,b,p,c,q) (-1)
+// PTG_EXTRACT lease.c|static int retire(|static uint64_t drain_end(
+#undef receive_watched
+#undef send_byte
+#undef dispatch_slot
+#undef waitid
+#undef memset
+
+/* Exercise the two sides separately. No actual forks or credential changes. */
+static int count_parent, count_calls;
+#define fork() (++count_calls, count_parent ? 41 : 0)
+#define _exit(code) return (code) ? -1 : 0
+#define isolate(fd,e) before(e)
+#define enter_uid(l,n) ((n) == 3 ? 0 : -1)
+// PTG_EXTRACT lease.c|static int count_check(|static int gated_child(
+#undef enter_uid
+#undef isolate
+#undef _exit
+#undef fork
+
+static int residual_cases(const ptg_lease *l) {
+    waiting_mode = STILL_PENDING;
+    for (unexpected_low = 0; unexpected_low <= 1; ++unexpected_low) {
+        tick = 0;
+        forks = wait_calls = 0;
+        atomic_store(&shared.cutoff, 10);
+        CHECK(witness(l, PTG_MAC_LIMIT, 10) < 0);
+        CHECK(forks == 2 - unexpected_low && wait_calls == 4 && tick == 4);
+        CHECK(requested_delay == 1);
+    }
+    /* A custodian can publish during the pre-GO count check. */
+    unexpected_low = 0;
+    atomic_store(&shared.sealed, 0);
+    for (count_parent = 0; count_parent <= 1; ++count_parent) {
+        tick = 0;
+        shared.missing_count_wait = 0;
+        forks = count_calls = wait_calls = 0;
+        atomic_store(&shared.cutoff, 10);
+        CHECK(count_check(l, 10, 1) < 0 && tick == 4 && wait_calls == 4);
+        CHECK(count_calls == 1 && forks == (count_parent ? 0 : 2));
+        CHECK(shared.missing_count_wait == count_parent);
+        CHECK(count_check(l, 10, 1) < 0 && count_calls == 1);
+        waiting_mode = READY_CHILD;
+        tick = 0;
+        forks = wait_calls = 0;
+        atomic_store(&shared.cutoff, 15);
+        CHECK(count_check(l, 10, 1) == 0 && wait_calls == 1);
+        if (count_parent) {
+            /* A full fresh release budget and another successful count cannot
+             * discharge the earlier privileged child that never reported. */
+            ptg_lease held = *l;
+            held.claimed = 1;
+            uint64_t until = 10;
+            count_end = unlinks = 0;
+            release_mode = TIMELY;
+            CHECK(release_claim(&held, &until) < 0 && errno == ECHILD);
+            CHECK(held.claimed && !unlinks && !count_end && shared.missing_count_wait);
+        }
+        shared.missing_count_wait = 0;
+        waiting_mode = STILL_PENDING;
+    }
+    /* Cancellation still discharges every open gate, even at expiry. */
+    ptg_reserves bank = {.child = {42, 43}};
+    tick = 0;
+    cancellations = wait_calls = 0;
+    atomic_store(&shared.cutoff, 10);
+    CHECK(retire(l, &bank, 10) < 0);
+    CHECK(tick == 4 && wait_calls == 4 && cancellations == PTG_MAC_LIMIT + 1);
+    CHECK(retire(l, &bank, 10) < 0 && wait_calls == 4 && tick == 4);
+    CHECK(cancellations == PTG_MAC_LIMIT + 1);
+    for (int i = LATE_CHILD; i <= LATE_PENDING; ++i) {
+        waiting_mode = (enum wait_mode)i;
+        tick = 0;
+        wait_calls = 0;
+        pid_t pid = 42;
+        atomic_store(&shared.cutoff, 10);
+        CHECK(successful_wait(l, &pid, 10) < 0 && tick == 4 && wait_calls == 1);
+        CHECK(pid == (i == LATE_CHILD ? 0 : 42));
+    }
+    /* Preflight probes have only their original local deadline. */
+    waiting_mode = STILL_PENDING;
+    tick = 0;
+    wait_calls = 0;
+    pid_t pid = 42;
+    CHECK(successful_wait(NULL, &pid, 10) < 0 && wait_calls == 10 && tick == 10);
+    waiting_mode = READY_CHILD;
+    return 0;
+}
+
+/* Neither child completes. The shorter cutoff is published during the
+ * supervisor's first wait, before the backup is activated. */
+static pid_t pending_wait(void) {
+    atomic_store(&shared.cutoff, 10);
+    return 0;
+}
+#define waitpid(p,s,f) ((void)(s), pending_wait())
+#define poll(p,n,t) ((void)(p), 0)
+#define recv(fd,b,n,f) ((void)(b), -1)
+// PTG_EXTRACT lease.c|static int await_drain(|/* Both holders can publish earlier deadlines.
+#undef recv
+#undef poll
+#undef waitpid
+
+static int recovery_cases(const ptg_lease *l) {
+    atomic_store(&shared.cutoff, 20);
+    tick = 0;
+    pid_t child = 2;
+    int wait_status = 0;
+    ptg_lease waiting = *l;
+    waiting.custodian = 3;
+    CHECK(await_drain(&waiting, 0, 20, &child, &wait_status) < 0);
+    CHECK(tick == 5 && child == 2 && waiting.custodian == 3);
+    /* A supervisor publishes earlier while the custodian is retaining
+     * its own primary bank. It must use the full shortened limit. */
+    tick = NS;
+    late_cutoff = tick + 200 * NS_PER_MS;
+    atomic_store(&shared.cutoff, tick + 1000 * NS_PER_MS);
+    stalled = 1;
+    CHECK(retained(l, 40, tick + 1000 * NS_PER_MS, NULL) < 0 && tick == late_cutoff);
+    for (int i = 0; i < 4; ++i) {
+        ptg_reserves bank = {0};
+        for (int j = 0; j <= PTG_MAC_LIMIT; ++j) bank.child[j] = 40 + j;
+        /* Healthy custody, 200 ms rescue, shortened rescue, full rescue. */
+        uint64_t start = NS;
+        uint64_t end = start + (i < 2 ? 200 : 1000) * NS_PER_MS;
+        atomic_store(&shared.cutoff, end);
+        late_cutoff = i == 2 ? start + 200 * NS_PER_MS : 0;
+        tick = start;
+        reservations = dispatched = 0;
+        dispatch_tick = UINT64_MAX;
+        stalled = i != 0;
+        pid_t primary = 0;
+        int status = 0;
+        int rc = activate(l, &bank, end, stalled ? &primary : NULL, &status, -1);
+        CHECK((rc == 0) == !stalled && reservations == PTG_MAC_LIMIT);
+        CHECK(dispatched == (stalled ? 'E' : 'D'));
+        CHECK(dispatch_tick == start + (i == 0 ? 0 : i == 3 ? 250 : 100) * NS_PER_MS);
+        CHECK(dispatch_tick < cutoff(l));
+        if (stalled) CHECK(tick == cutoff(l));
     }
     return 0;
 }
@@ -361,7 +629,7 @@ static ssize_t control_read(unsigned char *b) {
 
 enum expiry { FIRST_EXIT, LATE_KILL, ONLY_EXEC, FINAL_EXIT, NO_EXEC, REFUSAL,
               LATE_STATUS, LOST_OWNER, QUEUE_ERROR, DIRTY_GATE, CUSTODY_EXIT,
-              UNREGISTERED_PID, MIXED_OWNER };
+              UNREGISTERED_PID, MIXED_OWNER, EARLY_SEAL, EXIT_SEAL, OWNER_SEAL, SEAL_AT_EXPIRY };
 static enum expiry step;
 static int polls;
 static int supervisor_event(struct kevent *e, const struct timespec *wait) {
@@ -372,12 +640,24 @@ static int supervisor_event(struct kevent *e, const struct timespec *wait) {
     *e = (struct kevent){.ident = PRIMARY, .filter = EVFILT_PROC, .fflags = NOTE_EXIT};
     ptg_lease l = {.settlement = &shared};
     if (polls == 2) {
+        if (step == EARLY_SEAL || step == EXIT_SEAL || step == OWNER_SEAL || step == SEAL_AT_EXPIRY) {
+            tick = 40;
+            seal_once(&l, (step == EARLY_SEAL || step == SEAL_AT_EXPIRY) ? SEALED_FOR_DRAIN :
+                      step == EXIT_SEAL ? SEALED_AFTER_EXIT : SEALED_FOR_OWNER);
+            e->fflags = NOTE_EXEC;
+            return 1;
+        }
         tick = 100;
         if (step == CUSTODY_EXIT) seal_once(&l, SEALED_AFTER_EXIT);
         if (step == LATE_KILL || step == REFUSAL || step == LATE_STATUS ||
             step == CUSTODY_EXIT) seal_launch(&l);
         if (step != REFUSAL && step != NO_EXEC) e->fflags |= NOTE_EXEC;
         if (step == ONLY_EXEC || step == FINAL_EXIT) e->fflags = NOTE_EXEC;
+        return 1;
+    }
+    if (polls == 3 && (step == EXIT_SEAL || step == OWNER_SEAL)) {
+        tick = 50;
+        if (step == OWNER_SEAL) e->ident = OWNER;
         return 1;
     }
     if (polls != 3 || wait->tv_sec || wait->tv_nsec) return -1;
@@ -404,7 +684,10 @@ static ssize_t gate_read(int gate, int *out) {
 static int authorize(struct run *r, int gate) {
     return gate == GATE ? ptg_lease_check_launch(&r->lease) : -1;
 }
-int ptg_lease_healthy(const ptg_lease *l) { return l ? 0 : -1; }
+int ptg_lease_healthy(const ptg_lease *l) {
+    if (step == SEAL_AT_EXPIRY && polls == 2) tick = 100;
+    return l ? 0 : -1;
+}
 #define kevent(k,c,n,e,m,t) supervisor_event(e,t)
 #define recv(g,b,n,f) gate_read(g,b)
 // PTG_EXTRACT supervise.c|static int terminal(|static int launch(
@@ -471,25 +754,29 @@ static int custody_cases(struct run *r) {
     CHECK(!confirm_wake(l, 3, SUPERVISOR, 300, 0) && errno == ECANCELED);
     tick = 300;
     CHECK(!confirm_wake(l, 3, SUPERVISOR, 300, 0) && errno == ETIMEDOUT);
+    tick = 0;
+    attempts = message = 0;
+    CHECK(receive_watched(3, NS_PER_MS, NULL, NULL, 0, 0, -1) < 0 && errno == ETIMEDOUT);
+    CHECK(tick == NS_PER_MS && attempts == 1);
     return 0;
 }
 
 static int expiry_cases(struct run *r) {
     const int expected[] = {SIGNALED, TIMED_OUT, TIMED_OUT, EXITED, UNCONFIRMED,
                             EXEC_REFUSED, EXITED, OWNER_ENDED, UNCONFIRMED, UNCONFIRMED, SIGNALED,
-                            UNCONFIRMED, UNCONFIRMED};
+                            UNCONFIRMED, UNCONFIRMED, UNCONFIRMED, EXITED, OWNER_ENDED, TIMED_OUT};
     parent_id = OWNER;
-    for (int i = FIRST_EXIT; i <= MIXED_OWNER; ++i) {
+    for (int i = FIRST_EXIT; i <= SEAL_AT_EXPIRY; ++i) {
         step = (enum expiry)i;
         atomic_store(&shared.sealed, 0);
         atomic_store(&shared.cutoff, 500);
         tick = 0;
         polls = 0;
         r->value = 0;
-        r->status = step == REFUSAL ? 125 << 8 : step == FINAL_EXIT ? 0 :
+        r->status = step == REFUSAL ? 125 << 8 : (step == FINAL_EXIT || step == EXIT_SEAL) ? 0 :
                     step == LATE_STATUS ? 7 << 8 : SIGKILL;
         int cause = monitor(r, GATE);
-        CHECK(polls == 3 && after_drain(r, cause) == expected[i]);
+        CHECK(polls == (step == EARLY_SEAL ? 2 : 3) && after_drain(r, cause) == expected[i]);
         if (step == FIRST_EXIT || step == CUSTODY_EXIT) CHECK(r->value == SIGKILL);
         if (step == LATE_STATUS) CHECK(r->value == 7);
         if (step == REFUSAL) CHECK(r->value == ENOENT);
@@ -503,6 +790,9 @@ int run_cases(void) {
     int failure = binding_cases();
     if (!failure) failure = pressure(&r.lease);
     if (!failure) failure = verifier_cases(&r.lease);
+    if (!failure) failure = release_cases();
+    if (!failure) failure = residual_cases(&r.lease);
+    if (!failure) failure = recovery_cases(&r.lease);
     if (!failure) failure = owner_cases(&r);
     if (!failure) failure = custody_cases(&r);
     if (!failure) failure = expiry_cases(&r);

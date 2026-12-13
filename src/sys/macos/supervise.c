@@ -284,6 +284,15 @@ static int monitor(struct run *r, int gate) {
         }
         if (ptg_lease_healthy(&r->lease)) return UNCONFIRMED;
         if (exited) return terminal(r, gate, executed);
+        /* A custodian in trouble can seal then stall before writing '!'.
+         * During monitoring the supervisor has not requested a drain yet.
+         * Do not wait out a long command budget. If D passed since the
+         * batch timestamp, preserve the final expiry harvest above. */
+        if (ptg_lease_drain_wake(&r->lease)) {
+            uint64_t observed = now_ns();
+            if (observed == UINT64_MAX || observed < r->deadline) return UNCONFIRMED;
+            continue;
+        }
         if (ready) {
             if (released || authorize(r, gate)) return UNCONFIRMED;
             released = 1;
@@ -341,7 +350,7 @@ int ptg_macos_supervise(char *const argv[], uint64_t budget, int automatic, int 
     /* A second clock failure gives us no safe remaining wait budget. */
     uint64_t end = stop == UINT64_MAX ? 0 :
         (stop < r.deadline ? stop : r.deadline) + 5 * NS;
-    if (ptg_lease_drain(&r.lease, end, &r.primary, &r.status) || r.primary || now_ns() >= end)
+    if (ptg_lease_drain(&r.lease, &end, &r.primary, &r.status) || r.primary || now_ns() >= end)
         result = UNCONFIRMED;
     else
         result = after_drain(&r, result);

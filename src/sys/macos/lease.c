@@ -68,6 +68,7 @@ struct ptg_settlement {
     atomic_int primary_pid;
     struct timeval primary_born;
     int stale_binding; /* Supervisor only. Never a reason to skip a sweep. */
+    int missing_count_wait; /* Only the supervisor may authorize reuse. */
 };
 _Static_assert(ATOMIC_LLONG_LOCK_FREE == 2, "cutoff must be lock-free");
 
@@ -108,6 +109,11 @@ int ptg_lease_owner_wake(const ptg_lease *l) {
         atomic_load_explicit(&l->settlement->sealed, memory_order_acquire) == SEALED_FOR_OWNER;
 }
 
+int ptg_lease_drain_wake(const ptg_lease *l) {
+    return l && l->settlement &&
+        atomic_load_explicit(&l->settlement->sealed, memory_order_acquire) == SEALED_FOR_DRAIN;
+}
+
 static uint64_t shorten(const ptg_lease *l, uint64_t end) {
     atomic_ullong *p = &l->settlement->cutoff;
     unsigned long long old = atomic_load_explicit(p, memory_order_acquire);
@@ -118,6 +124,19 @@ static uint64_t shorten(const ptg_lease *l, uint64_t end) {
 
 static uint64_t cutoff(const ptg_lease *l) {
     return atomic_load_explicit(&l->settlement->cutoff, memory_order_acquire);
+}
+
+/* A holder can publish an earlier sample while its peer is waiting.
+ * A NULL lease preserves the original preflight deadline. During rescue
+ * the supervisor reserves half the interval for its next recovery step. */
+static uint64_t wait_limit(const ptg_lease *l, uint64_t end, const uint64_t *split) {
+    if (!l) return end;
+    uint64_t stop = cutoff(l);
+    if (split) {
+        if (*split >= stop) return 0;
+        stop = *split + (stop - *split) / 2;
+    }
+    return stop < end ? stop : end;
 }
 
 static uint64_t now_ns(void) {
@@ -132,9 +151,19 @@ static int before(uint64_t end) {
     return now < end ? 0 : fail(ETIMEDOUT);
 }
 
-static void pause_briefly(void) {
-    const struct timespec tick = {0, 1000000};
+/* A nonblocking observation can still span a suspension. Recheck the
+ * live limit before voluntarily sleeping, including the final fraction. */
+static int pause_briefly(const ptg_lease *l, uint64_t end, const uint64_t *split) {
+    uint64_t delay = NS_PER_MS;
+    if (l) {
+        uint64_t now = now_ns();
+        uint64_t stop = wait_limit(l, end, split);
+        if (now >= stop) return fail(now == UINT64_MAX ? EIO : ETIMEDOUT);
+        if (stop - now < delay) delay = stop - now;
+    }
+    const struct timespec tick = {0, (long)delay};
     (void)nanosleep(&tick, NULL);
+    return 0;
 }
 
 /* Under exclusive wait ownership an unreaped child cannot be replaced.
@@ -173,7 +202,8 @@ static int receive_watched(int fd, uint64_t end, const ptg_lease *l,
         uint64_t now = now_ns();
         if (now == UINT64_MAX) return fail(EIO);
         if (now >= end) return fail(ETIMEDOUT);
-        if (l && now >= cutoff(l)) return fail(ECANCELED);
+        uint64_t limit = wait_limit(l, end, NULL);
+        if (now >= limit) return fail(ECANCELED);
         /* A forked child stopped before isolate() can keep a copy of the
          * socket open. Check the original parent independently of EOF. */
         if (parent && (getppid() != parent || root_live(parent, 0))) return fail(ECHILD);
@@ -214,10 +244,18 @@ static int receive_watched(int fd, uint64_t end, const ptg_lease *l,
                 wake = 1;
             }
         }
-        uint64_t ms = (end - now) / NS_PER_MS;
-        int wait_ms = ms >= 100 ? 100 : (int)ms + 1;
+        if (l && !wake && (parent || child || bank || exit_queue >= 0)) {
+            /* Health readback can itself outlast a shortened cutoff. */
+            now = now_ns();
+            if (now == UINT64_MAX) return fail(EIO);
+            if (now >= end) return fail(ETIMEDOUT);
+            limit = wait_limit(l, end, NULL);
+            if (now >= limit) return fail(ECANCELED);
+        }
+        uint64_t ms = (limit - now - 1) / NS_PER_MS + 1;
+        int wait_ms = ms >= 100 ? 100 : (int)ms;
         int n = poll(&p, 1, wake ? 0 : wait_ms);
-        if (n == 0 && wake) return before(end) == 0 ? CUSTODY_WAKE : -1;
+        if (n == 0 && wake) return before(wait_limit(l, end, NULL)) == 0 ? CUSTODY_WAKE : -1;
         if (n == 0 || (n < 0 && errno == EINTR)) continue;
         if (n < 0) return -1;
         if (p.revents & POLLNVAL) return fail(EBADF);
@@ -230,7 +268,7 @@ static int receive_watched(int fd, uint64_t end, const ptg_lease *l,
             if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) continue;
             return -1;
         }
-        return before(end) == 0 ? b : -1;
+        return before(wait_limit(l, end, NULL)) == 0 ? b : -1;
     }
 }
 
@@ -587,22 +625,23 @@ int ptg_lease_finish_gate(const ptg_lease *l) {
     return munmap(l->settlement, sizeof *l->settlement);
 }
 
-static int exact_wait(pid_t *pid, int *status, uint64_t end) {
-    while (*pid > 1 && before(end) == 0) {
+static int exact_wait(const ptg_lease *l, pid_t *pid, int *status, uint64_t end) {
+    if (*pid <= 1) return fail(EINVAL);
+    while (before(wait_limit(l, end, NULL)) == 0) {
         pid_t rc = waitpid(*pid, status, WNOHANG);
         if (rc == *pid && (WIFEXITED(*status) || WIFSIGNALED(*status))) {
             *pid = 0;
-            return 0;
+            return l ? before(wait_limit(l, end, NULL)) : 0;
         }
         if (rc < 0 && errno != EINTR) return -1;
-        pause_briefly();
+        if (pause_briefly(l, end, NULL)) return -1;
     }
-    return fail(*pid <= 1 ? EINVAL : ETIMEDOUT);
+    return -1;
 }
 
-static int successful_wait(pid_t *pid, uint64_t end) {
+static int successful_wait(const ptg_lease *l, pid_t *pid, uint64_t end) {
     int status;
-    if (exact_wait(pid, &status, end) != 0) return -1;
+    if (exact_wait(l, pid, &status, end) != 0) return -1;
     return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : fail(EIO);
 }
 
@@ -704,27 +743,27 @@ static int sweep(const ptg_lease *l, uint64_t end) {
  * accounts for exactly those M, this verifier and the new charge. Count
  * failures are inconclusive. Any unexpected success below that threshold
  * invalidates the accounting assumption. Each witness child is waited. */
-static int witness(rlim_t m, uint64_t end) {
-    if (limits(m + 1, m + 2) != 0 || before(end)) return -1;
+static int witness(const ptg_lease *l, rlim_t m, uint64_t end) {
+    if (limits(m + 1, m + 2) != 0 || before(wait_limit(l, end, NULL))) return -1;
     pid_t check = fork();
     if (!check) _exit(0);
     if (check > 0) {
-        (void)successful_wait(&check, end);
+        (void)successful_wait(l, &check, end);
         return fail(EPROTO);
     }
-    if (errno != EAGAIN || limits(m + 2, m + 2) != 0 || before(end) != 0) return -1;
+    if (errno != EAGAIN || limits(m + 2, m + 2) != 0 ||
+        before(wait_limit(l, end, NULL))) return -1;
     pid_t probe = fork();
     if (!probe) _exit(0);
     if (probe < 0) return errno == EAGAIN ? 1 : -1;
-    return successful_wait(&probe, end);
+    return successful_wait(l, &probe, end);
 }
 
 /* A holder may shorten the shared deadline while a census, signal
  * bracket or witness is in progress. Revalidate before the next operation
  * and after the exact probe wait before accepting a positive result. */
 static int within_settlement(const ptg_lease *l, uint64_t *end) {
-    const uint64_t stop = cutoff(l);
-    if (stop < *end) *end = stop;
+    *end = wait_limit(l, *end, NULL);
     return before(*end);
 }
 
@@ -738,16 +777,16 @@ static int verify_drained(const ptg_lease *l, uint64_t end, int rescue) {
         if (rescue || pass == RESAMPLE) {
             /* Require a fresh complete sweep before the fork witness.
              * A rescue never has custody to certify a receipt. */
-            pause_briefly();
+            if (pause_briefly(l, end, NULL)) return -1;
             continue;
         }
-        int result = witness(PTG_MAC_LIMIT, end);
+        int result = witness(l, PTG_MAC_LIMIT, end);
         if (result == 0) {
             if (within_settlement(l, &end)) return -1;
             return bad ? fail(EIO) : 0;
         }
         if (result < 0) bad = 1;
-        pause_briefly();
+        if (pause_briefly(l, end, NULL)) return -1;
     }
     return -1;
 }
@@ -788,16 +827,24 @@ static int check_unused_ids(const ptg_lease *l, uint64_t end) {
     if (before(end)) return -1;
     pid_t p = fork();
     if (!p) _exit(isolate(-1, end) == 0 && directory_check(l) == 0 ? 0 : 1);
-    return p < 0 ? -1 : successful_wait(&p, end);
+    return p < 0 ? -1 : successful_wait(NULL, &p, end);
 }
 
+/* The stub count runs after custody is armed. Either the still-privileged
+ * count child or its witness can stall across a shorter publication. */
 static int count_check(const ptg_lease *l, uint64_t end, rlim_t expected) {
-    if (before(end) != 0) return -1;
+    if (before(wait_limit(l, end, NULL))) return -1;
     pid_t p = fork();
-    if (!p) _exit(isolate(-1, end) == 0 && enter_uid(l, expected + 2) == 0 &&
-                  witness(expected, end) == 0 ? 0 : 1);
+    if (!p) _exit(isolate(-1, wait_limit(l, end, NULL)) == 0 &&
+                  before(wait_limit(l, end, NULL)) == 0 &&
+                  (!expected || !ptg_lease_check_launch(l)) &&
+                  enter_uid(l, expected + 2) == 0 && witness(l, expected, end) == 0 ? 0 : 1);
     if (p < 0) return -1;
-    return successful_wait(&p, end);
+    int result = successful_wait(l, &p, end);
+    /* Before dropping privileges this child is invisible to the leased
+     * census. A later empty UID cannot discharge a missing exact wait. */
+    if (p > 1) l->settlement->missing_count_wait = 1;
+    return result;
 }
 
 static int gated_child(const ptg_lease *l, pid_t child, struct kinfo_proc *p) {
@@ -832,11 +879,11 @@ static int check_signal_path(const ptg_lease *l, uint64_t end) {
         if (!sender) _exit(isolate(-1, end) == 0 &&
                            enter_uid(l, PTG_MAC_LIMIT + 2) == 0 &&
                            stop_one(l, &identity, end) == 0 ? 0 : 1);
-        ok = sender > 1 && successful_wait(&sender, end) == 0;
+        ok = sender > 1 && successful_wait(NULL, &sender, end) == 0;
     }
     if (!ok) (void)shutdown(pair[0], SHUT_WR);
     int status = 0;
-    int waited = target > 1 && exact_wait(&target, &status, end) == 0;
+    int waited = target > 1 && exact_wait(NULL, &target, &status, end) == 0;
     close(pair[0]);
     return ok && waited && WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL
            ? 0 : fail(EPERM);
@@ -928,35 +975,38 @@ static int dispatch_slot(ptg_reserves *r, int i, char command) {
     return rc;
 }
 
-static int retire(ptg_reserves *r, uint64_t end) {
+static int retire(const ptg_lease *l, ptg_reserves *r, uint64_t end) {
     int bad = 0;
     for (int i = 0; i <= PTG_MAC_LIMIT; ++i)
         if (r->gate[i] >= 0 && dispatch_slot(r, i, 'C')) bad = 1;
     for (int i = 0; i <= PTG_MAC_LIMIT; ++i)
-        if (r->child[i] > 1 && successful_wait(&r->child[i], end)) bad = 1;
+        if (r->child[i] > 1 && successful_wait(l, &r->child[i], end)) bad = 1;
     return bad ? fail(EIO) : 0;
 }
 
 /* Retain the exact children before and after the fork witness. There is
  * no asynchronous reaper in the single-threaded holder. */
-static int retained(pid_t pid, uint64_t end) {
+static int retained(const ptg_lease *l, pid_t pid, uint64_t end, const uint64_t *split) {
     if (pid <= 1) return fail(ECHILD);
-    while (before(end) == 0) {
+    while (before(wait_limit(l, end, split)) == 0) {
         siginfo_t info;
         memset(&info, 0, sizeof info);
         if (waitid(P_PID, (id_t)pid, &info, WEXITED | WNOWAIT | WNOHANG) == 0) {
-            if (info.si_pid)
-                return info.si_pid == pid && info.si_code == CLD_EXITED &&
-                       info.si_status == 0 ? 0 : fail(ECHILD);
+            if (info.si_pid) {
+                if (info.si_pid != pid || info.si_code != CLD_EXITED ||
+                    info.si_status != 0) return fail(ECHILD);
+                return before(wait_limit(l, end, split));
+            }
         } else if (errno != EINTR) {
             return -1;
         }
-        pause_briefly();
+        if (pause_briefly(l, end, split)) return -1;
     }
     return -1;
 }
 
-static int activate(ptg_reserves *r, uint64_t end, pid_t *primary, int *status, int control) {
+static int activate(const ptg_lease *l, ptg_reserves *r, uint64_t end,
+                    pid_t *primary, int *status, int control) {
     int bad = 0;
     uint64_t start = now_ns();
     uint64_t fence = start < end ? end : 0;
@@ -965,25 +1015,25 @@ static int activate(ptg_reserves *r, uint64_t end, pid_t *primary, int *status, 
     for (int i = 0; i < PTG_MAC_LIMIT; ++i)
         if (dispatch_slot(r, i, 'D')) bad = 1;
     for (int i = 0; i < PTG_MAC_LIMIT; ++i)
-        if (retained(r->child[i], fence)) bad = 1;
-    /* A stopped reserve cannot take all the time available for a sweep.
+        if (retained(l, r->child[i], fence, primary ? &start : NULL)) bad = 1;
+    /* The backup reserves time for a sweep even after a late wake.
      * The supervisor's backup and every broken fence are rescue-only. */
     if (dispatch_slot(r, PTG_MAC_LIMIT, (bad || primary) ? 'E' : 'D')) bad = 1;
-    if (primary && *primary && exact_wait(primary, status, end)) bad = 1;
-    if (successful_wait(&r->child[PTG_MAC_LIMIT], end)) bad = 1;
+    if (primary && *primary && exact_wait(l, primary, status, end)) bad = 1;
+    if (successful_wait(l, &r->child[PTG_MAC_LIMIT], end)) bad = 1;
     for (int i = 0; i < PTG_MAC_LIMIT; ++i)
-        if (retained(r->child[i], end)) bad = 1;
+        if (retained(l, r->child[i], end, NULL)) bad = 1;
     if (bad && control >= 0) {
         /* Do not reopen admission merely to announce a failed verifier.
          * Hold whatever charges remain until the supervisor finishes its
          * rescue, disconnects or the hard settlement cutoff expires. */
         (void)send_byte(control, '!');
-        while (before(end) == 0) {
-            int cmd = receive_command(control, end);
+        while (before(wait_limit(l, end, NULL)) == 0) {
+            int cmd = receive_watched(control, end, l, NULL, 0, 0, -1);
             if (cmd < 0 || cmd == 'X') break;
         }
     }
-    if (retire(r, end)) bad = 1;
+    if (retire(l, r, end)) bad = 1;
     return bad ? fail(EIO) : 0;
 }
 
@@ -1030,7 +1080,7 @@ static int custody(const ptg_lease *l, int fd, uint64_t deadline, pid_t supervis
     if (isolate(fd, deadline + CLEANUP_NS) || getppid() != supervisor ||
         stage(&r, l, 0, deadline, supervisor) || getppid() != supervisor ||
         root_live(supervisor, 0) || bank_ready(&r) || send_byte(fd, 'R')) {
-        (void)retire(&r, drain_end(deadline, now_ns()));
+        (void)retire(l, &r, drain_end(deadline, now_ns()));
         return -1;
     }
     int cmd = receive_watched(fd, deadline, l, &r, supervisor, 0, -1);
@@ -1064,14 +1114,14 @@ static int custody(const ptg_lease *l, int fd, uint64_t deadline, pid_t supervis
         pending = 0;
     }
     if (cmd == 'C') {
-        (void)retire(&r, end);
+        (void)retire(l, &r, end);
         return -1; /* Cancel is never a completed drain. */
     }
     /* D can arrive at the timer boundary. If the control poll observed
      * expiry, a second clock read must independently establish it.
      * EOF still drives the full sweep but cannot certify the result. */
     if (!authorized && !pending) (void)send_byte(fd, '!');
-    int rc = activate(&r, end, NULL, NULL, fd);
+    int rc = activate(l, &r, end, NULL, NULL, fd);
     if (pending) authorized = confirm_wake(l, fd, supervisor, end, rc);
     return authorized ? rc : -1;
 }
@@ -1142,6 +1192,7 @@ int ptg_lease_open(ptg_lease *l, uint64_t end, const struct ptg_mac_owner *owner
     atomic_init(&l->settlement->sealed, 0);
     atomic_init(&l->settlement->primary_pid, 0);
     l->settlement->stale_binding = 0;
+    l->settlement->missing_count_wait = 0;
     for (int i = 0; i < 2; ++i) atomic_init(&l->verifiers[i].ready, 0);
 
     /* Verify exclusive identity before any helper can sweep. Only a gated
@@ -1157,16 +1208,17 @@ int ptg_lease_open(ptg_lease *l, uint64_t end, const struct ptg_mac_owner *owner
     uint64_t until = drain_end(end, now_ns());
     if (until) until = shorten(l, until);
     if (l->trigger >= 0) (void)send_byte(l->trigger, 'C');
-    (void)retire(&l->backup, until);
-    if (l->custodian > 1) (void)successful_wait(&l->custodian, until);
+    (void)retire(l, &l->backup, until);
+    if (l->custodian > 1) (void)successful_wait(l, &l->custodian, until);
     ptg_lease_close(l);
     return fail(err ? err : EIO);
 }
 
 /* Wait for the two exact children concurrently. The custodian cannot
  * witness emptiness until the supervisor has reaped the original child. */
-static int await_drain(ptg_lease *l, uint64_t end, pid_t *primary, int *status) {
-    while (before(end) == 0) {
+static int await_drain(ptg_lease *l, uint64_t start, uint64_t end,
+                       pid_t *primary, int *status) {
+    while (before(wait_limit(l, end, &start)) == 0) {
         if (*primary > 1) {
             pid_t rc = waitpid(*primary, status, WNOHANG);
             if (rc == *primary && (WIFEXITED(*status) || WIFSIGNALED(*status))) *primary = 0;
@@ -1180,43 +1232,25 @@ static int await_drain(ptg_lease *l, uint64_t end, pid_t *primary, int *status) 
             if (n > 0) return fail(EIO);
         }
         int result = 0;
+        if (before(wait_limit(l, end, &start))) return -1;
         pid_t rc = waitpid(l->custodian, &result, WNOHANG);
         if (rc == l->custodian && (WIFEXITED(result) || WIFSIGNALED(result))) {
             l->custodian = 0;
             return WIFEXITED(result) && WEXITSTATUS(result) == 0 ? 0 : fail(ECHILD);
         }
         if (rc < 0 && errno != EINTR) return -1;
-        pause_briefly();
+        if (pause_briefly(l, end, &start)) return -1;
     }
     return -1;
 }
 
-int ptg_lease_drain(ptg_lease *l, uint64_t end, pid_t *primary, int *status) {
-    if (!primary || !status || *primary < 0 || *primary == 1 ||
-        ptg_lease_watch_fd(l) < 0 || getuid() || geteuid()) return fail(EINVAL);
-    seal_launch(l);
-    int bad = 0;
-    if (end) end = shorten(l, end);
-    /* The independent deadline can beat this request. A closed channel
-     * still requires its exact custodian wait and a successful witness. */
-    if (send_byte(l->trigger, 'D') != 0) {
-        if (errno != EPIPE) bad = 1;
-        (void)shutdown(l->trigger, SHUT_WR);
-    }
-    uint64_t start = now_ns();
-    uint64_t first = start < end ? start + (end - start) / 2 : 0;
-    if (await_drain(l, first, primary, status)) {
-        bad = 1;
-        /* Even if the holder is stopped, keep half the budget for the
-         * already-forked rescue. Both exclude their pinned peer. */
-        if (before(end) == 0) (void)activate(&l->backup, end, primary, status, -1);
-        (void)send_byte(l->trigger, 'X');
-        if (l->custodian > 1) (void)successful_wait(&l->custodian, end);
-    }
-    if (retire(&l->backup, end)) bad = 1;
-    if (*primary && exact_wait(primary, status, end)) bad = 1;
-    if (bad || l->custodian || before(end)) return fail(EIO);
-
+/* Both holders can publish earlier deadlines. After the exact custodian
+ * wait, only this supervisor remains and the shared minimum is final.
+ * Narrow the release proof and the caller's final clock check together. */
+static int release_claim(ptg_lease *l, uint64_t *until_ns) {
+    if (l->settlement->missing_count_wait) return fail(ECHILD);
+    if (within_settlement(l, until_ns)) return -1;
+    uint64_t end = *until_ns;
     /* Only the supervisor can release. Lost supervisor, stale identity,
      * failed hold, missing wait, or an inconclusive witness leaves CLAIM. */
     if (count_check(l, end, 0) || initial_census(l, end) || before(end)) return -1;
@@ -1226,4 +1260,33 @@ int ptg_lease_drain(ptg_lease *l, uint64_t end, pid_t *primary, int *status) {
     if (before(end) || unlinkat(l->dirfd, CLAIM, 0) != 0) return -1;
     l->claimed = 0;
     return before(end);
+}
+
+int ptg_lease_drain(ptg_lease *l, uint64_t *until_ns, pid_t *primary, int *status) {
+    if (!until_ns || !primary || !status || *primary < 0 || *primary == 1 ||
+        ptg_lease_watch_fd(l) < 0 || getuid() || geteuid()) return fail(EINVAL);
+    seal_launch(l);
+    int bad = 0;
+    uint64_t end = *until_ns;
+    if (end) end = shorten(l, end);
+    /* The independent deadline can beat this request. A closed channel
+     * still requires its exact custodian wait and a successful witness. */
+    if (send_byte(l->trigger, 'D') != 0) {
+        if (errno != EPIPE) bad = 1;
+        (void)shutdown(l->trigger, SHUT_WR);
+    }
+    uint64_t start = now_ns();
+    if (await_drain(l, start, end, primary, status)) {
+        bad = 1;
+        /* Even if the holder is stopped, keep half the budget for the
+         * already-forked rescue. Both exclude their pinned peer. */
+        if (before(wait_limit(l, end, NULL)) == 0)
+            (void)activate(l, &l->backup, end, primary, status, -1);
+        (void)send_byte(l->trigger, 'X');
+        if (l->custodian > 1) (void)successful_wait(l, &l->custodian, end);
+    }
+    if (retire(l, &l->backup, end)) bad = 1;
+    if (*primary && exact_wait(l, primary, status, end)) bad = 1;
+    if (bad || l->custodian) return fail(EIO);
+    return release_claim(l, until_ns);
 }

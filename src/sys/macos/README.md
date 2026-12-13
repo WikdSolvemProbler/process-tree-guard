@@ -43,7 +43,23 @@ even if restored. This cannot detect every change between checks. Keep
 administrative changes out of the enrolled session. See the
 [scripted challenges](../../../tests/unix/README.md).
 
+The shared cutoff can move earlier while either holder polls. The
+supervisor and count probe check it while the stub is gated. A count
+child can be paused before dropping credentials and remain invisible to
+the leased UID census. A missing exact wait for that child keeps the
+claim in quarantine even after subsequent successful checks. Both holders
+resample it during active waits. The backup keeps half its remaining
+window for recovery if a reserve stalls, subject to the existing 250 ms
+cap on waiting for reserves. After the exact custodian wait, the supervisor
+reads the final limit again before authorizing release. Polling, uninterruptible
+calls and suspension can cross a cutoff. Late evidence still vetoes success.
+
 ### Admission and expiry races
+
+A general drain seal before expiry can wake the supervisor even if the
+custodian stalls before notifying its socket. Owner and original-exit
+seals still require independent observations. If the deadline passes
+during health checks the supervisor preserves its final event harvest.
 
 The custodian closes launch permission before cleanup, even if the clock or notification fails. The supervisor checks the shared flag before sending permission. The trusted child checks it once more after receiving permission and must unmap the read-only page before exec. A later stop still owns cleanup of an already authorized launch.
 

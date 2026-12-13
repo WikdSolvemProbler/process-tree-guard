@@ -58,6 +58,8 @@ int ptg_lease_check_launch(const ptg_lease *lease);
 int ptg_lease_exit_before_drain(const ptg_lease *lease);
 /* A custodian owner wake vetoes any conflicting supervisor result. */
 int ptg_lease_owner_wake(const ptg_lease *lease);
+/* A general drain, distinct from owner and original-exit notifications. */
+int ptg_lease_drain_wake(const ptg_lease *lease);
 int ptg_lease_finish_gate(const ptg_lease *lease);
 /* While the direct child is blocked waiting for GO, bracket its UID charge. */
 int ptg_lease_confirm_stub(const ptg_lease *lease, pid_t child, uint64_t until_ns);
@@ -69,8 +71,9 @@ int ptg_lease_close_except(const int *keep, size_t n);
 
 /* On entry *primary is the supervisor's unreaped child, or zero if already
  * waited or never created. On reap, save status and set *primary to zero.
- * Call exactly once after successful open, even if payload setup failed. */
-int ptg_lease_drain(ptg_lease *lease, uint64_t until_ns,
+ * Call exactly once after successful open, even if payload setup failed.
+ * On success *until_ns contains the final shared settlement cutoff. */
+int ptg_lease_drain(ptg_lease *lease, uint64_t *until_ns,
                     pid_t *primary, int *status);
 
 /* Close descriptors. Never clears a quarantine. */
