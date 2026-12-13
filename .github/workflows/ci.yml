@@ -17,7 +17,7 @@
 # test-installer: installs the staged assets with install.ps1 on Windows, runs a guarded
 #         command from the installation, and removes it with uninstall.ps1.
 #
-# Interactive desktop-prompt checks remain opt-in. CONTRIBUTING.md describes the
+# Interactive desktop-prompt checks remain opt-in. The wiki page Testing describes the
 # Windows and Git Bash setup for running the tests locally.
 
 name: ci
@@ -110,6 +110,11 @@ jobs:
         timeout-minutes: 2
         run: |
           timeout --signal=KILL --kill-after=2s 45s python3 -I -B -X utf8 -c 'import os,runpy,sys; assert os.getuid() != 0, "ordinary Linux uid required"; sys.argv=["tests/support/test_linux_fixture_io.py","-v"]; runpy.run_path(sys.argv[0],run_name="__main__")'
+
+      - name: Check the documentation set
+        timeout-minutes: 2
+        run: |
+          timeout --signal=KILL --kill-after=2s 60s python3 -I -B -X utf8 .github/scripts/check-docs.py
 
       - name: Install the declared minimum toolchain and the target
         run: |

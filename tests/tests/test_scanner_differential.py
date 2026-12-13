@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Peter Shiller
 """The streaming-scanner differential (the evidence that
-MEASUREMENT section 3 lists for the scanner).
+the wiki page Measurement, section 3, lists for the scanner).
 
 The guard's hook surfaces decide verdicts with a streaming scanner
 over a 16 KiB window; the tree's reference form parses the whole
@@ -24,7 +24,7 @@ tree's documented envelope semantics. This family:
   against the reference (Windows tier, skipped where the binaries
   are absent, like the other guard families).
 
-The corpus covers the boundary shapes MEASUREMENT section 3
+The corpus covers the boundary shapes the wiki page Measurement, section 3,
 names: segment walks (the envelope paths, including the gate's
 folder rules), prefix forms (the `& ` prefix and the exact
 whitespace set at both edges), wrapper shapes (the automatic
@@ -48,7 +48,7 @@ import scanner_reference as ref  # noqa: E402
 
 PRESENT = drv.guard_present()
 needs_guard = unittest.skipUnless(
-    PRESENT, "guard binaries not built here (Windows package); see README tiers")
+    PRESENT, "guard binaries not built here (Windows package); see the wiki page Platform-Support")
 
 LAYOUT = ref.canonical_layout()
 PATHS = ref.layout_paths(LAYOUT)
@@ -249,7 +249,7 @@ class CorpusTests(unittest.TestCase):
 
 
 class NegativeControlTests(unittest.TestCase):
-    """The comparison machinery must be able to fail (MEASUREMENT
+    """The comparison machinery must be able to fail (the wiki page Measurement,
     section 3 lists these two negative controls for the scanner
     differential)."""
 

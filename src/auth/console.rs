@@ -70,7 +70,7 @@ pub(super) fn is_console_input(handle: Handle) -> bool {
 /// is a real console. The prompt reads the console itself, so redirected standard input would
 /// not feed it, and an agent that controls standard input must never be able to answer. What
 /// the user is approving is written to the console first, once. A console that a process of the
-/// same user made (a pseudo console) also passes the test; see `SECURITY.md`.
+/// same user made (a pseudo console) also passes the test; see the wiki page Approval Above the Cap.
 pub(crate) struct ConsolePrompt<'a> {
     owners: &'a Owners,
     /// The thread that makes every call of the prompt of this run, made when the first is asked.

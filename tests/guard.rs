@@ -2256,7 +2256,7 @@ fn g86_without_an_audit_file_a_grant_that_no_record_can_hold_is_not_made() {
 // ------------------------------- the exception above the cap, which never shows a prompt here (G87 to G94 and G99)
 //
 // A run whose --max-extension is over the default cap needs the signed-in user's approval at its start, and the live prompts
-// are a manual check (CONTRIBUTING.md, "Manual check of the prompts"). Every run below that is over the cap says `--authenticate
+// are a manual check (the wiki page Manual Prompt Check). Every run below that is over the cap says `--authenticate
 // console` and is given a standard input that is null, a pipe or a file, never a console, so that it is refused and no prompt
 // is shown on the desktop of whoever runs the tests. G93 scans the test sources for a run over the cap that does not say so.
 
@@ -2899,7 +2899,7 @@ fn g94_a_guard_that_another_guard_started_is_not_asked_even_when_that_guard_is_n
 /// Windows Hello, could appear on the desktop of whoever runs the suite, and where it would appear is not established. They
 /// therefore run only where PROCESS_TREE_GUARD_RUN_DESKTOP_PROMPT_TEST is set (it is set by hand, and no workflow sets it; CI
 /// alone does not, since it is set on machines where a person sits), the helper waits only ten seconds for the refusal, which
-/// is immediate, and the manual check (CONTRIBUTING.md, step 11) runs each of them once with the screen watched.
+/// is immediate, and the manual check (the wiki page Manual Prompt Check, step 11) runs each of them once with the screen watched.
 const HIDDEN_STATION_CAP: &str = "86400";
 
 /// True, after reporting it, when a guard is above the tests: a guard that a test starts is then a run that another guard started

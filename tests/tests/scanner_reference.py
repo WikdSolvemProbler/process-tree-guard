@@ -12,7 +12,7 @@ semantics, the module documentation and the whole-string forms in
 guard logic: the guard side of the differential is the built
 binary, driven through its hook surfaces. The two sides therefore
 cross independent implementations, as the differential inventory
-intends (MEASUREMENT section 3: the streaming verdict
+intends (the wiki page Measurement, section 3: the streaming verdict
 scanner against the parsed verdict, `parse_json` plus
 `valid_envelope`).
 

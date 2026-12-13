@@ -119,8 +119,8 @@ DESIGNATED_ARM = "guard"
 
 # The designated arm's pinned expectation per malformed shape: the
 # exit code the guard's own contract promises for a shape, or no entry where its contract pins none. The
-# guard's exit-code table (the README, "The exit code
-# contract") states 125 for a guard error, invalid arguments and
+# guard's exit-code table (the wiki page Command Reference, "Exit
+# codes") states 125 for a guard error, invalid arguments and
 # executable not found are its named cases, which pins the four
 # refusal shapes: a nonexistent program (executable not found),
 # a malformed timeout, an out-of-range timeout and an empty

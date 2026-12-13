@@ -478,7 +478,7 @@ fn u21_gate_powershell_hook_rewrites_to_the_deadline_wrapper_beside_it() {
 #[test]
 fn u22_a_missing_automatic_copy_is_named_in_the_rewrite_and_the_command_does_not_run() {
     // `hook powershell-auto` does not test that the wrapper it names exists, so it rewrites to a path
-    // that is not there and the rewritten line runs nothing. The README says so; this keeps it true.
+    // that is not there and the rewritten line runs nothing. The wiki page Hook Integrations says so; this keeps it true.
     let mut checks = Checks::new("PowerShell hook without the automatic copy");
     for layout in LAYOUTS {
         let tree = Tree::new(layout, "um-");

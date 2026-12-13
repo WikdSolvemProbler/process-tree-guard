@@ -51,7 +51,7 @@
 //! buffer that is alive before the abort (see `install_panic_hook`). The exception resists
 //! accidents and agents that lack the password (or the PIN, fingerprint or face of the user, though a
 //! face can be matched with no act by the user); it does not resist a process of the same user that
-//! can tamper with the guard itself (see `SECURITY.md`).
+//! can tamper with the guard itself (see the wiki page Security Model).
 //!
 //! The logic is behind three traits, `Prompt`, `Verifier` and `Consenter`, so that the unit tests
 //! drive the attempt loop and the request for consent with stubs. The stubs exist only under

@@ -2,13 +2,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-This page teaches the policy file and layout of process-tree-guard: the policy file and the two install layouts. The policy file is [POLICY.md](../POLICY.md). The program reads the policy file at run time. The policy file is product data, not documentation.
+This page answers where the programs and the policy file stand. It covers the policy file and the two install layouts. The policy file is [`POLICY.md`](https://github.com/WikdSolvemProbler/process-tree-guard/blob/main/POLICY.md). The program reads the policy file at run time. The policy file is product data, not documentation.
 
 ## Contents
 
 - [Where a program looks for its files](#where-a-program-looks-for-its-files)
 - [The two layouts](#the-two-layouts)
-- [The BIN placeholder](#the-bin-placeholder)
+- [The `{{BIN}}` placeholder](#the-bin-placeholder)
 - [Envelope rules by role](#envelope-rules-by-role)
 - [The policy file as product data](#the-policy-file-as-product-data)
 
@@ -40,7 +40,7 @@ The short names `ptg.exe` and `ptg-auto.exe` stand beside the full program when 
 
 [↑ Back to Contents](#contents)
 
-## The BIN placeholder
+## The `{{BIN}}` placeholder
 
 The policy file names its programs with the placeholder `{{BIN}}`. In the install layout, `{{BIN}}` is the `bin` folder. That folder holds `process-tree-guard.exe` and `process-tree-guard-auto.exe`. `{{BIN}}` is not `libexec`. The `libexec` folder holds the roles.
 

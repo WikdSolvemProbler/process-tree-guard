@@ -33,7 +33,7 @@ from envcase import matching_keys, set_env_var  # noqa: E402
 
 PRESENT = drv.guard_present()
 needs_guard = unittest.skipUnless(
-    PRESENT, "guard binaries not built here (Windows package); see README tiers")
+    PRESENT, "guard binaries not built here (Windows package); see the wiki page Platform-Support")
 needs_windows = unittest.skipUnless(
     sys.platform == "win32", "Windows-tier family")
 
@@ -73,7 +73,7 @@ class CapConstructionTests(unittest.TestCase):
 
 @needs_guard
 class F7PayloadCapTests(unittest.TestCase):
-    """The documented cap behaviour (MEASUREMENT section 3, the
+    """The documented cap behaviour (the wiki page Measurement, section 3, the
     in-tree `streaming_verdict_keeps_the_payload_cap` shapes): the
     scanner reads at most the first 16 MiB, and those bytes decide.
     A complete valid payload is therefore allowed at and past the

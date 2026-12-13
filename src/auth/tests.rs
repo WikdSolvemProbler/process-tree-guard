@@ -1890,7 +1890,7 @@
                 assert!(text.contains("Allows a cap of 6.01 hours (21601.5 seconds), renewable without a total limit") || text.contains("Allows a cap of 6.01 hours"), "{}", text);
             }
         }
-        // The limits are the ones the README gives, and the message limit is what the check before the request uses.
+        // The limits are the ones the wiki page Approval Above the Cap gives, and the message limit is what the check before the request uses.
         assert_eq!((HELLO_COMMAND_LIMIT, HELLO_PROGRAM_LIMIT, HELLO_ACCOUNT_LIMIT, HELLO_PARENT_LIMIT, HELLO_MESSAGE_LIMIT), (100, 40, 30, 40, 512));
     }
 

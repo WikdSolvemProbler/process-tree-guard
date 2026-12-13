@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-This page is the complete command reference for process-tree-guard. Every command form, option, subcommand, and exit code stands in this page. The page text comes from the help texts in the source. From version 1.0.0 the forms, the exit codes, the notices and the environment variables on this page are fixed. A later 1.x release only adds to them.
+This page answers what each form, option, subcommand, exit code, notice and environment variable of process-tree-guard means. Every command form stands on this page. The text comes from the help texts in the source.
 
 ## Contents
 
@@ -10,6 +10,7 @@ This page is the complete command reference for process-tree-guard. Every comman
 - [Options](#options)
 - [Subcommands](#subcommands)
 - [Exit codes](#exit-codes)
+- [Fixed for 1.x](#fixed-for-1x)
 - [Diagnostics](#diagnostics)
 - [Environment variables](#environment-variables)
 - [Full option tables by role](#full-option-tables-by-role)
@@ -28,7 +29,7 @@ This page is the complete command reference for process-tree-guard. Every comman
 
 `SECONDS` is a finite number. `SECONDS` is greater than zero. `SECONDS` is at most 86400.
 
-`ptg` is the short name of the full program: every form above that runs in the full program runs the same way under `ptg.exe`, and `ptg-auto.exe` is the automatic copy of `ptg.exe`. The earlier names `process-guard` and `process-guard-auto` are accepted as aliases of the full program. The examples on this page use `process-tree-guard`.
+`ptg` is the short name of the full program. Every form above that runs in the full program runs the same way under `ptg.exe`. `ptg-auto.exe` is the automatic copy of `ptg.exe`. The earlier names `process-guard` and `process-guard-auto` are accepted as aliases of the full program. The examples on this page use `process-tree-guard`.
 
 [↑ Back to Contents](#contents)
 
@@ -45,7 +46,7 @@ This page is the complete command reference for process-tree-guard. Every comman
 | `--authenticate {desktop,console}` | Choose the approval method for a cap over the default. This option needs `--extendable`. |
 | `-h`, `--help` | Print the usage text and exit with code 0. The gate prints its usage without a payload read. |
 
-The extension options without `--extendable` fail with a guard error. A cap over 21600 needs user approval before the run starts. [Extendable Runs](Extendable-Runs.md) states the approval rules.
+`--max-extension`, `--extension-log` and `--authenticate` without `--extendable` are refused with a message of their own. The refusal is a guard error. A cap over 21600 needs user approval before the run starts. [Approval Above the Cap](Approval-Above-the-Cap.md) states the approval rules.
 
 [↑ Back to Contents](#contents)
 
@@ -65,17 +66,34 @@ The extension options without `--extendable` fail with a guard error. A cap over
 |---|---|
 | The command code | The command finished normally and the guard confirmed cleanup. This includes nonzero exit codes. |
 | 0 | Success. A hook allow answer also uses code 0 for the rewrite vendors. |
-| 2 | A hook denial. The check family denies with code 2. The guard uses code 2 only in hook forms, because code 2 blocks a host hook event. |
+| 2 | Hook forms only: a hook denial. The check family denies with code 2. A host reads code 2 as a block of its hook event, so the guard uses code 2 only in hook forms. |
 | 124 | The deadline triggered a stop and the guard confirmed cleanup. |
-| 125 | Cleanup was unconfirmed, the owner exited first, approval failed, or another guard error occurred. |
+| 125 | Cleanup was unconfirmed, the owner exited first, approval failed, or another guard or parse error occurred. |
 
-The command itself can return 124 or 125. Check standard error for a guard diagnostic. Outside hook mode a parse error returns 125.
+A command can return 124 or 125 itself, so the exit code alone cannot identify the cause. On Windows, the guard reports a deadline with `PROCESS_TIMEOUT` and an owner exit with `PROCESS_OWNER_EXITED` on standard error when it can write the notice. The command also inherits standard error, so check it for a guard diagnostic. Outside hook mode a parse error returns 125.
+
+[↑ Back to Contents](#contents)
+
+## Fixed for 1.x
+
+From version 1.0.0 these items are fixed for all 1.x releases:
+
+- the command forms;
+- the exit codes 0, 2, 124 and 125;
+- the notices `PROCESS_TIMEOUT` and `PROCESS_OWNER_EXITED`;
+- the environment variables;
+- the program names and their earlier aliases;
+- the install layout.
+
+A later 1.x release only adds to them. A change that breaks one of them needs a new major version.
 
 [↑ Back to Contents](#contents)
 
 ## Diagnostics
 
-The notices `PROCESS_TIMEOUT` and `PROCESS_OWNER_EXITED` report a deadline end and an owner end. A program run writes each notice to standard error after the tree ends. A guard error is one line on standard error of the form `PROCESS_GUARD_ERROR: MESSAGE`, and the exit code is 125. A library call returns the notices as owned records. Call `take_diagnostics` after a library call to get the records. The record queue holds at most 1 MiB or 256 records. The queue adds a truncation marker at that limit.
+The notices `PROCESS_TIMEOUT` and `PROCESS_OWNER_EXITED` report a deadline end and an owner end. A program run writes each notice to standard error after the tree ends. A guard error is one line on standard error of the form `PROCESS_GUARD_ERROR: MESSAGE`, and the exit code is 125.
+
+A library call returns the notices as owned records. Call `take_diagnostics` after a library call to get the records. The record queue holds at most 1 MiB or 256 records. The queue adds a truncation marker at that limit.
 
 [↑ Back to Contents](#contents)
 

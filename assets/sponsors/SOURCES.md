@@ -8,7 +8,7 @@
 
 ## Sources
 
-Each logo is the sponsor's own artwork, retrieved 04NOV2026. The light file is for a light page and the dark file for a dark page; the dark versions change only the colour of the wordmark lettering to white, as each sponsor does on its own dark pages. The logos are trademarks of their owners and are not covered by this project's licence.
+Each logo is the sponsor's own artwork, retrieved 04NOV2026. The light file is for a light page. The dark file is for a dark page. The dark versions change only the colour of the wordmark lettering to white, as each sponsor does on its own dark pages. The logos are trademarks of their owners and are not covered by this project's licence.
 
 | File | Source |
 |---|---|

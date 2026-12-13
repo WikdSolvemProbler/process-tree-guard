@@ -37,7 +37,7 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 | Design | DESIGN-01 to DESIGN-08 |
 | Seam | SEAM-01 to SEAM-05 |
 | Suite | SUITE-01 to SUITE-05 |
-| Organization | ORG-01 to ORG-10 |
+| Organization | ORG-01 to ORG-11 |
 
 [↑ Back to Contents](#contents)
 
@@ -65,7 +65,7 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 ### SPEED-03: Work is paid only on the path that uses it
 
-**Decision:** Help calls and the context vendors skip the hardening of the process, because no host acts on what they return (`skip_hardening` in `src/cli_process.rs`). The waitable timer is created at the first blocking wait. The environment block of the command is built only for an extendable run.
+**Decision:** Help calls and the context vendors skip the hardening of the process (`skip_hardening` in `src/cli_process.rs`). No host acts on what they return. The waitable timer is created at the first blocking wait. The environment block of the command is built only for an extendable run.
 
 **Alternative:** Pay for every mechanism at entry, before the form of the call is known.
 
@@ -95,17 +95,17 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 ### SPEED-06: Speed is a counted census and a measured distance above a floor
 
-**Decision:** The guard carries a counted census of its named native calls in [MEASUREMENT.md](../MEASUREMENT.md), and measured speed comes only from the benchmark tools. A speed result is a distance above the floor of two minimal tools under one harness.
+**Decision:** The guard carries a counted census of its named native calls in [Measurement](Measurement.md). Measured speed comes only from the benchmark tools. A speed result is a distance above the floor of two minimal tools under one harness.
 
 **Alternative:** Report a single timing, or treat a count of operations as a time.
 
 **Reason:** A count is exact and repeats on any machine. A time is local and noisy. Neither stands in for the other, and a race against a floor measures the floor.
 
-**Held by:** [Measurement](Measurement.md) and [Testing and Benchmark](Testing-and-Benchmark.md), which keep the two kinds of result apart.
+**Held by:** [Measurement](Measurement.md), [Testing](Testing.md) and [Benchmark](Benchmark.md), which keep the two kinds of result apart.
 
 ### SPEED-07: Hardening reads the access list directly and loads no extra library
 
-**Decision:** Self-hardening reads and writes the access list of the process and thread through `GetKernelObjectSecurity` and `SetKernelObjectSecurity`, into a stack buffer that spills to the heap only for a large descriptor (`src/cli_process/harden.rs`). Ordinary runs import their security and registry calls through API set contracts and load `advapi32.dll` only on demand.
+**Decision:** Self-hardening reads and writes the access list of the process and thread through `GetKernelObjectSecurity` and `SetKernelObjectSecurity` (`src/cli_process/harden.rs`). It uses a stack buffer that spills to the heap only for a large descriptor. Ordinary runs import their security and registry calls through Application Programming Interface (API) set contracts and load `advapi32.dll` only on demand.
 
 **Alternative:** `GetSecurityInfo` and `SetSecurityInfo`.
 
@@ -119,7 +119,7 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 ### SECURITY-01: Every worker thread is hardened before its payload runs
 
-**Decision:** Each worker thread's payload sits behind a successful hardening call (`harden_worker` in `src/cli_process/`, used by `src/auth/` and `src/extend/`, and applied to the diagnostic writer in `src/cli_process/harden.rs`). On a hardening failure, the prompt is unavailable, the operation reports not started, or the optional output is dropped.
+**Decision:** Each worker thread's payload sits behind a successful hardening call. The call is `harden_worker` in `src/cli_process/`, used by `src/auth/` and `src/extend/`. It is also applied to the diagnostic writer in `src/cli_process/harden.rs`. On a hardening failure, the prompt is unavailable, the operation reports not started, or the optional output is dropped.
 
 **Alternative:** Harden the process and let its threads run with the default access list.
 
@@ -139,7 +139,7 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 ### SECURITY-03: The access-list hardening reads before it writes
 
-**Decision:** The deny entries are placed in front of the existing access list, which the guard first reads from the object (`deny_acl` in `src/cli_process/harden.rs`).
+**Decision:** The guard first reads the existing access list from the object. It then places the deny entries in front of that list (`deny_acl` in `src/cli_process/harden.rs`).
 
 **Alternative:** Write a fixed list without reading, which would save one call for each object.
 
@@ -169,13 +169,13 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 ### SECURITY-06: The same-user boundary is stated, not implied
 
-**Decision:** [SECURITY.md](../SECURITY.md), [Guarantees and Limits](Guarantees-and-Limits.md) and the README state the limits against a hostile process of the same user beside the promise itself.
+**Decision:** Three places state the limits against a hostile process of the same user beside the promise itself. They are the file `README.md`, [Guarantees and Limits](Guarantees-and-Limits.md) and [Security Model](Security-Model.md#known-behaviour).
 
 **Alternative:** State only the promise.
 
 **Reason:** A guard that states its own limits cannot be trusted past them by accident, and cannot be blamed for a claim it never made.
 
-**Held by:** [SECURITY.md](../SECURITY.md) and this record.
+**Held by:** [Security Model](Security-Model.md#known-behaviour) and this record.
 
 ### SECURITY-07: The vendor set is closed and a vendor outside the set is a usage error
 
@@ -203,7 +203,7 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 ### DESIGN-02: Four roles, thin entry points, one shared core
 
-**Decision:** The product ships four role programs, full, deadline, gate and contain, each with a thin entry point, and the short name `ptg` for the full program. The shared machinery lives in the library.
+**Decision:** The product ships four role programs: full, deadline, gate and contain. Each has a thin entry point. The short name `ptg` names the full program. The shared machinery lives in the library.
 
 **Alternative:** One program with every role as a mode.
 
@@ -213,9 +213,9 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 ### DESIGN-03: The guard has zero dependencies
 
-**Decision:** The crate depends on nothing outside the standard library and direct Windows system calls. [CONTRIBUTING.md](../CONTRIBUTING.md) states the rule with its reason.
+**Decision:** The crate depends on nothing outside the standard library and direct Windows system calls. [Contributing and Release](Contributing-and-Release.md#rules-for-changes) states the rule with its reason.
 
-**Alternative:** Use crates for argument parsing, JSON or Windows bindings.
+**Alternative:** Use crates for argument parsing, JavaScript Object Notation (JSON) or Windows bindings.
 
 **Reason:** Every line that runs is in this repository, where it can be read, counted and argued about. Zero is also a supply-chain property: there is nothing to substitute.
 
@@ -223,7 +223,7 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 ### DESIGN-04: Argument errors exit 125, a kept deadline exits 124, a hook denial exits 2
 
-**Decision:** The exit contract of `src/cli/` gives 124 for a run that ends at its deadline, 125 for a guard error or a usage error, 2 for a hook denial, and the code of the command for a run that ends by itself. The contract is fixed for the 1.x releases.
+**Decision:** The exit contract of `src/cli/` gives these codes. A run that ends at its deadline exits 124. A guard error or a usage error exits 125. A hook denial exits 2. A run that ends by itself exits with the code of the command. The contract is fixed for the 1.x releases.
 
 **Alternative:** Use 2 for argument errors, as many programs do.
 
@@ -233,7 +233,7 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 ### DESIGN-05: The policy file is product data, not documentation
 
-**Decision:** [POLICY.md](../POLICY.md) is read and printed by the programs at run time. The context vendors print its text into host sessions. [Policy File and Layout](Policy-File-and-Layout.md) is its documentation view.
+**Decision:** [`POLICY.md`](https://github.com/WikdSolvemProbler/process-tree-guard/blob/main/POLICY.md) is read and printed by the programs at run time. The context vendors print its text into host sessions. [Policy File and Layout](Policy-File-and-Layout.md) is its documentation view.
 
 **Alternative:** Treat the file as one more document.
 
@@ -243,7 +243,7 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 ### DESIGN-06: The Windows programs link the C runtime statically
 
-**Decision:** `.cargo/config.toml` sets `target-feature=+crt-static` for every MSVC target, so a build from a checkout, and every release ZIP, carries the C runtime.
+**Decision:** `.cargo/config.toml` sets `target-feature=+crt-static` for every target of the Microsoft Visual C++ toolchain (MSVC). A build from a checkout, and every release ZIP, therefore carries the C runtime.
 
 **Alternative:** Link the runtime dynamically and require the Visual C++ redistributable.
 
@@ -253,7 +253,7 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 ### DESIGN-07: A natural exit with a proven empty Job leaves the console input alone
 
-**Decision:** A command that exits by itself, with its Job proven empty and without any termination, gets no flush of the launching consoles' input. The flush remains after every run that the guard ended and after every run whose cleanup it could not confirm. When a Job process list counts more members than it names after a natural exit, the guard observes it again for at most 250 milliseconds before it terminates, and a run that the guard ends is terminated at once.
+**Decision:** A command that exits by itself, with its Job proven empty and without any termination, gets no flush of the launching consoles' input. The flush remains after every run that the guard ended and after every run whose cleanup it could not confirm. After a natural exit, a Job process list may count more members than it names. The guard then observes it again for at most 250 milliseconds before it terminates. A run that the guard ends is terminated at once.
 
 **Alternative:** Flush after every run.
 
@@ -263,13 +263,13 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 ### DESIGN-08: Releases are attested, checksummed and optionally signed
 
-**Decision:** The release workflow runs at the tagged commit, for a commit on `main` whose Continuous Integration run passed. Every released file carries a build provenance attestation, `SHA256SUMS` lists each ZIP and each file inside it, and the programs may be signed with Authenticode, with a signing record of the hashes before and after.
+**Decision:** The release workflow runs at the tagged commit, for a commit on `main` whose Continuous Integration run passed. Every released file carries a build provenance attestation. `SHA256SUMS` lists each ZIP and each file inside it. The programs may be signed with Authenticode, with a signing record of the hashes before and after.
 
 **Alternative:** Publish unsigned files with no provenance.
 
-**Reason:** A reader must be able to tie each file to a commit and a run, and a missing or partial signing configuration must stop the release rather than release unsigned programs unnoticed.
+**Reason:** A reader must be able to tie each file to a commit and a run. A missing or partial signing configuration must stop the release rather than release unsigned programs unnoticed.
 
-**Held by:** `.github/workflows/release.yml` and [README.md](../README.md#verifying-a-release).
+**Held by:** `.github/workflows/release.yml` and [Getting Started](Getting-Started.md#verify-the-release).
 
 [↑ Back to Contents](#contents)
 
@@ -307,7 +307,7 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 ### SEAM-04: Seam terms are defined from first principles
 
-**Decision:** Each term of the seam (reach, wrapper, carriage, pure set) is defined from the one principle that a body of code depends on the platform exactly where it uses a platform mechanism. The definitions stand in [The Seam Criterion](The-Seam-Criterion.md) and the [Glossary](Glossary.md).
+**Decision:** Each term of the seam is defined from one principle. A body of code depends on the platform exactly where it uses a platform mechanism. The terms are reach, wrapper, carriage and pure set. The definitions stand in [The Seam Criterion](The-Seam-Criterion.md) and the [Glossary](Glossary.md).
 
 **Alternative:** Define the words by the program that applies them.
 
@@ -337,11 +337,11 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 **Reason:** A test that runs under two harnesses can be counted twice, and a total built that way certifies a suite that does not exist.
 
-**Held by:** `tests/run_tests.py` and [Testing and Benchmark](Testing-and-Benchmark.md).
+**Held by:** `tests/run_tests.py` and [Testing](Testing.md#counts).
 
 ### SUITE-02: Speed is reported as distance above the harness floor
 
-**Decision:** The benchmark tools report the guard's difference from each rival, and the floor arms of the plan are two minimal tools under the same harness. A saved session can be replayed from its rows.
+**Decision:** The benchmark tools report the guard's difference from each rival. The floor arms of the plan are two minimal tools under the same harness. A saved session can be replayed from its rows.
 
 **Alternative:** A raw median race against one rival.
 
@@ -355,9 +355,9 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 **Alternative:** Look for the programs in `target`.
 
-**Reason:** A stale file left in the build folder is then never picked up, and a test does not depend on the file name of the built guard.
+**Reason:** A stale file left in the build folder is then never picked up. A test does not depend on the file name of the built guard.
 
-**Held by:** The helpers in `tests/common/mod.rs` and [CONTRIBUTING.md](../CONTRIBUTING.md).
+**Held by:** The helpers in `tests/common/mod.rs` and [Contributing and Release](Contributing-and-Release.md#rules-for-changes).
 
 ### SUITE-04: No test shows a prompt to the person who runs it
 
@@ -365,7 +365,7 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 **Alternative:** Run the prompts in every test run.
 
-**Reason:** A real prompt on the desktop of whoever runs the suite is a defect of the suite. The prompts have their own manual check in [CONTRIBUTING.md](../CONTRIBUTING.md).
+**Reason:** A real prompt on the desktop of whoever runs the suite is a defect of the suite. The prompts have their own manual check in [Manual Prompt Check](Manual-Prompt-Check.md).
 
 **Held by:** The test helpers and the document checks of `tests/battery.rs`.
 
@@ -377,7 +377,7 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 **Reason:** A guard that measures its own cleanup cannot be convicted by that measurement.
 
-**Held by:** [SPEC_Benchmark.md](../SPEC_Benchmark.md) and `tests/campaign/windows_slot_job.py`.
+**Held by:** [`SPEC_Benchmark.md`](https://github.com/WikdSolvemProbler/process-tree-guard/blob/main/SPEC_Benchmark.md) and `tests/campaign/windows_slot_job.py`.
 
 [↑ Back to Contents](#contents)
 
@@ -395,7 +395,7 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 ### ORG-02: macOS is a named place, and Linux is an opt-in component
 
-**Decision:** `src/sys/macos/` holds one README that names the place, states its tier as theory and states its revival condition. `src/sys/linux/` holds the opt-in components, the ordinary library and the separate service, built only with an explicit Cargo feature on a native GNU Linux host.
+**Decision:** `src/sys/macos/` holds one `README.md` that names the place, states its tier as theory and states its revival condition. `src/sys/linux/` holds the opt-in components, the ordinary library and the separate service. They are built only with an explicit Cargo feature on a native Linux host that uses the `gnu` target environment.
 
 **Alternative:** A placeholder backend, or Linux as a default backend.
 
@@ -439,7 +439,7 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 **Alternative:** Ship a wiring example for it.
 
-**Reason:** A folder is a claim of support, and a wiring example that is not tested against the host is an honest absence dressed as support.
+**Reason:** A folder is a claim of support. A wiring example that is not tested against the host is an honest absence dressed as support.
 
 **Held by:** This record.
 
@@ -449,7 +449,7 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 **Alternative:** One large file for `lib.rs` and `cli.rs` with the choice of the usage text repeated at each call site.
 
-**Reason:** A file that does one thing can be reviewed in one sitting and changed for one reason, and a choice that has three homes can drift.
+**Reason:** A file that does one thing can be reviewed in one sitting and changed for one reason. A choice that has three homes can drift.
 
 **Held by:** [Dependency Graph](Dependency-Graph.md).
 
@@ -471,16 +471,30 @@ A decision earns an entry when three conditions hold. First, the tree differs fr
 
 **Reason:** An example is read as a model to adapt. These files are the supported wiring of named hosts, and the absence of a host from the folder is itself information.
 
-**Held by:** [integrations/](../integrations/README.md) and [Hook Integrations](Hook-Integrations.md).
+**Held by:** [`integrations/`](https://github.com/WikdSolvemProbler/process-tree-guard/blob/main/integrations/README.md) and [Hook Integrations](Hook-Integrations.md#wiring-examples).
 
 ### ORG-10: Documentation lives in three homes
 
-**Decision:** The repository root holds the door, a README. The wiki holds the teaching and reference set as flat pages whose file names are their titles. Repository documents hold what the platform or the version puts in the repository. Every section of every wiki page ends with a link back to the contents of the page.
+**Decision:** The repository root holds the door, a `README.md` file. The wiki holds the teaching and reference set as flat pages whose file names are their titles. Repository documents hold what the platform or the version puts in the repository. Every section of every wiki page ends with a link back to the contents of the page.
 
 **Alternative:** One document that is a door, a manual and a reference at once.
 
 **Reason:** A reader arrives with one job. A home for each job lets the door be short and the teaching full.
 
 **Held by:** The wiki pages and this record.
+
+**Extended by:** ORG-11, which fixes the one home of reference text and limits the repository documents to what packaging, the platform or law puts there.
+
+### ORG-11: Reference text has one home, in the wiki; a repository document holds only what packaging, the platform or law puts there
+
+**Decision:** A statement of reference stands once, on one wiki page. A repository document holds only what packaging, the platform or law puts there. The documents are `README.md`, `POLICY.md`, `NOTICE`, `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `CHANGELOG.md` and `SPEC_Benchmark.md`. The deployment `README.md` of the Linux separate service and `assets/sponsors/SOURCES.md` also stay. Every other folder `README.md` is one line with a link to its wiki page. The folder `wiki/` stays in the repository, so a page and the code it describes change in one commit.
+
+The folder `wiki/` at each release tag holds the pages of that release.
+
+**Alternative:** Keep the reference text in the repository documents and in the wiki at once, in three copies that each document states in full.
+
+**Reason:** A statement that stands in several places can disagree with itself. The three copies also made each kept document long, which hid the few facts that packaging or law requires. One home lets a statement change once and keeps each kept document to its own purpose.
+
+**Held by:** The documentation checks of `tests/battery.rs`, which fail when a required statement stands in more than one file, and this record.
 
 [↑ Back to Contents](#contents)
