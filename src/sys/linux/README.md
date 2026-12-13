@@ -119,6 +119,17 @@ Installation alone leaves the service inactive. See the
 [build instructions](../../../README.md#opt-in-linux-separate-service-components)
 and [deployment requirements](deployment/README.md).
 
+## Optional CLI failure detail
+
+Set `PROCESS_TREE_GUARD_DIAGNOSTICS=1` to include a short receipt summary on
+unconfirmed cleanup. The CLI still returns 125. A program that itself exits
+125 retains its ordinary output. Stage numbers follow `ptg220_failure_stage`
+in [evidence.h](ordinary/evidence.h). Zero means no failure recorded at that
+stage. A call flag states only that a call was recorded. Missing records or
+zero errno do not prove cleanup. `receipt=unavailable` means the CLI could
+not read a sealed record matching the reported error. The CLI keeps the
+same bounded stderr write and never prints the raw record.
+
 ## Current x86-64 runtime evidence
 
 The [ordinary API results](../../../README.md#opt-in-linux-ordinary-component)

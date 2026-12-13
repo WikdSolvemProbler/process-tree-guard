@@ -170,6 +170,11 @@ pub(crate) unsafe fn run_cli(
     if unsafe { ptg220_cli_sigpipe(1) } != 0 {
         return Err(GuardError("cannot restore SIGPIPE after cleanup".into()));
     }
+    if let Ok(run) = &result {
+        if let Some(message) = run.failure_message() {
+            return Err(GuardError(message));
+        }
+    }
     finish(result)
 }
 

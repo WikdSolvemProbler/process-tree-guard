@@ -303,6 +303,7 @@ static int release_cases(void) {
     for (int i = TIMELY; i <= LATE_UNLINK; ++i) {
         release_mode = (enum release_mode)i;
         l.claimed = 1;
+        l.diagnostic = (struct ptg_mac_diagnostic){.claim_created = 1};
         unlinks = 0;
         count_end = 0;
         script_limit(10 * NS);
@@ -318,6 +319,7 @@ static int release_cases(void) {
         CHECK(until == 5 * NS && (rc == 0) == (release_mode == TIMELY));
         CHECK(unlinks == (release_mode == TIMELY || release_mode == LATE_UNLINK));
         CHECK(l.claimed == !unlinks);
+        CHECK(l.diagnostic.claim_created && l.diagnostic.claim_unlinked == (uint32_t)unlinks);
         CHECK(count_end == ((release_mode == AT_BOUNDARY || release_mode == AFTER_BOUNDARY)
                            ? 0 : 5 * NS));
     }
@@ -356,7 +358,7 @@ static int log_dispatch(ptg_reserves *bank, int slot, int cmd) {
  * observation still discharges that child, never a timely receipt. */
 enum wait_mode { READY_CHILD, STILL_PENDING, LATE_CHILD, LATE_PENDING };
 static enum wait_mode waiting_mode;
-static int wait_calls, forks, unexpected_low;
+static int wait_calls, forks, unexpected_low, scripted_status;
 static pid_t scripted_wait(pid_t pid, int *status) {
     ++wait_calls;
     if (waiting_mode != READY_CHILD) {
@@ -364,7 +366,7 @@ static pid_t scripted_wait(pid_t pid, int *status) {
         if (waiting_mode != STILL_PENDING) tick = 4;
         if (waiting_mode != LATE_CHILD) return 0;
     }
-    *status = 0;
+    *status = scripted_status;
     return pid;
 }
 static pid_t scripted_fork(void) {
@@ -404,6 +406,53 @@ static int count_parent, count_calls;
 #undef isolate
 #undef _exit
 #undef fork
+
+/* Both failing forks close the unowned socket pair, preserve errno and
+ * leave no gate to cancel. A prior successful birth remains owned. */
+static int fork_index, fork_failure, closed_ends, custody_result;
+static int mock_close(int fd) {
+    if (fd < 7 || fd > 10) return fail(EBADF);
+    closed_ends |= 1 << (fd - 7);
+    return fail(EIO);
+}
+#define close(fd) mock_close(fd)
+#define channel(pair) ((pair)[0] = 7 + 2 * fork_index, (pair)[1] = 8 + 2 * fork_index, 0)
+#define fork() (!fork_failure ? 0 : ++fork_index == fork_failure ? fail(EAGAIN) : 42)
+#define _exit(code) return (code)
+#define parked(l,fd,v,s,d) ((void)(l), (void)(s), 0)
+#define getpid() 21
+#define custody(l,fd,d,p) ((void)(p), custody_result)
+#define receive_watched(fd,d,l,b,p,c,q) ((void)(p), (void)(d), 'R')
+// PTG_EXTRACT lease.c|static int discard_unborn_pair(|static int dispatch_slot(
+// PTG_EXTRACT lease.c|static int spawn_custodian(|int ptg_lease_watch_fd(
+#undef close
+#undef channel
+#undef fork
+#undef _exit
+#undef parked
+#undef getpid
+#undef custody
+#undef receive_watched
+
+#define send_byte(fd,b) ((fd) == 7 && (b) == 'C' ? 0 : -1)
+// PTG_EXTRACT lease.c|static void rollback_helpers(|int ptg_lease_open(
+#undef send_byte
+
+static int failed_birth_cases(void) {
+    ptg_lease holder = {.trigger = -1};
+    tick = 0;
+    fork_failure = 1;
+    fork_index = closed_ends = 0;
+    CHECK(spawn_custodian(&holder, 10) < 0 && errno == EAGAIN);
+    CHECK(closed_ends == 3 && holder.trigger == -1 && !holder.custodian);
+    fork_failure = 2;
+    fork_index = closed_ends = 0;
+    ptg_reserves bank = {.gate = {-1, -1}};
+    CHECK(stage(&bank, &holder, 0, 10, 0) < 0 && errno == EAGAIN);
+    CHECK(closed_ends == 14 && bank.child[0] == 42 && bank.gate[0] == 7);
+    CHECK(!bank.child[1] && bank.gate[1] == -1);
+    return 0;
+}
 
 static int residual_cases(const ptg_lease *l) {
     waiting_mode = STILL_PENDING;
@@ -446,6 +495,44 @@ static int residual_cases(const ptg_lease *l) {
         shared.missing_count_wait = 0;
         waiting_mode = STILL_PENDING;
     }
+    /* A clean cancellation is a distinct negative receipt. Only the
+     * prelaunch rollback wait can accept it. */
+    waiting_mode = READY_CHILD;
+    tick = 0;
+    script_limit(10);
+    for (int failure = 0; failure < 5; ++failure) {
+        ptg_reserves cancel = {.child = {42, 43}};
+        cancellations = 0;
+        tick = failure == 4 ? 10 : 0;
+        scripted_status = failure == 3 ? 1 << 8 : 0;
+        int result = cancel_custody(l, &cancel, 10, failure == 1 ? -1 : 'C', failure != 2);
+        CHECK(result == (failure ? -1 : CUSTODY_CANCELLED));
+        CHECK(cancellations == PTG_MAC_LIMIT + 1);
+        /* Replay the actual child status mapping and supervisor wait. */
+        fork_failure = 0;
+        custody_result = result;
+        ptg_lease parent = {.settlement = &shared, .trigger = 7, .custodian = 42};
+        for (int j = 0; j <= PTG_MAC_LIMIT; ++j) parent.backup.gate[j] = -1;
+        int mapped = spawn_custodian(&parent, 10);
+        CHECK(mapped == (failure ? 1 : CUSTODY_CANCELLED));
+        scripted_status = mapped << 8;
+        rollback_helpers(&parent, 10);
+        CHECK(parent.diagnostic.rollback_failed == (failure != 0));
+        CHECK((parent.custodian > 1) == (failure == 4));
+    }
+    tick = 0;
+    for (int status = 0; status <= CUSTODY_CANCELLED; ++status) {
+        scripted_status = status << 8;
+        pid_t child = 42;
+        CHECK((expected_wait(l, &child, 10, CUSTODY_CANCELLED) == 0) == (status == CUSTODY_CANCELLED));
+        CHECK(!child);
+        child = 43;
+        CHECK((successful_wait(l, &child, 10) == 0) == (status == 0));
+    }
+    scripted_status = 0;
+    waiting_mode = STILL_PENDING;
+    pid_t pending = 42;
+    CHECK(expected_wait(l, &pending, 10, CUSTODY_CANCELLED) < 0 && pending == 42);
     /* Cancellation still discharges every open gate, even at expiry. */
     ptg_reserves bank = {.child = {42, 43}};
     tick = 0;
@@ -480,7 +567,7 @@ static pid_t pending_wait(void) {
     script_limit(10);
     return 0;
 }
-#define waitpid(p,s,f) ((void)(s), pending_wait())
+#define waitpid(p,s,f) (scripted_status ? scripted_wait(p,s) : pending_wait())
 #define poll(p,n,t) ((void)(p), 0)
 #define recv(fd,b,n,f) ((void)(b), -1)
 // PTG_EXTRACT lease.c|static int await_drain(|/* Both holders can publish earlier deadlines.
@@ -497,6 +584,12 @@ static int recovery_cases(const ptg_lease *l) {
     waiting.custodian = 3;
     CHECK(await_drain(&waiting, 0, 20, &child, &wait_status) < 0);
     CHECK(tick == 5 && child == 2 && waiting.custodian == 3);
+    /* A clean cancellation cannot serve as a positive drain receipt. */
+    tick = 0;
+    child = 0;
+    scripted_status = CUSTODY_CANCELLED << 8;
+    CHECK(await_drain(&waiting, 0, 20, &child, &wait_status) < 0 && !waiting.custodian);
+    scripted_status = 0;
     /* A supervisor publishes earlier while the custodian is retaining
      * its own primary bank. It must use the full shortened limit. */
     tick = NS;
@@ -1022,6 +1115,7 @@ int run_cases(void) {
     if (!failure) failure = pressure(&r.lease);
     if (!failure) failure = verifier_cases(&r.lease);
     if (!failure) failure = release_cases();
+    if (!failure) failure = failed_birth_cases();
     if (!failure) failure = residual_cases(&r.lease);
     if (!failure) failure = recovery_cases(&r.lease);
     if (!failure) failure = owner_cases(&r);

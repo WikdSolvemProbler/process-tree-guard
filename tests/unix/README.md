@@ -57,6 +57,8 @@ not count. The expected failure for each Linux variant is the early cutoff
 | Linux `stale-result` | An empty first channel sample masks a queued result after the original sender exited |
 | Linux `prebirth-credit` | The intake credits a stop before an unobserved payload is born and postpones recovery |
 | Linux `skip-midpoint` | A failed write spans the midpoint and the watchdog writes again before checking the original reaper |
+| Darwin `cancel-as-drain` | A prelaunch cancellation is accepted during a normal drain |
+| Darwin `false-cancellation` | A failed reserve retirement is reported as a clean startup cancellation |
 | Darwin `late-exit-seal` | An exit seal published between final harvest and drain fails to veto an unwitnessed timeout |
 | Darwin `late-readback` | The batch time is credited to an owner identity read that finished at the limit |
 | Darwin `missing-exit` | The monitor provisionally selects timeout despite an uncorroborated exit seal |
@@ -269,9 +271,10 @@ For exit 1 inspect `invalid_input` for the first bad line (one-based)
 and byte offset (zero-based) per damaged stream. With a valid manifest,
 the CLI reports usable prefixes and allowlisted measurements from failed
 and unmatched rows in `diagnostics`. It never ranks a damaged study.
-A cross-stream clock contradiction stops both prefixes at that pair, even
-on interruption. An inversion confined to one stream stops only that
-stream. Retain the other stream's unmatched measurements.
+When each stream's surviving timestamps are internally ordered, a
+contradiction between streams stops both prefixes at that pair, even on
+interruption. An inversion confined to one stream stops only that stream.
+Retain the other stream's unmatched measurements.
 Preserve the original suffixes separately, including unparsed bytes.
 
 * Header fields are `protocol` (printed plan digest), `session` (opaque clock

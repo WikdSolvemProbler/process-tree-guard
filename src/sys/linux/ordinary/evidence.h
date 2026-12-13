@@ -125,6 +125,17 @@ static inline int ptg220_note_settlement_failure(struct ptg220_settlement_failur
     return status;
 }
 
+/* Private, fixed-width CLI projection. No paths, descriptors, process
+ * numbers, identities, wait buffers or command bytes cross this boundary. */
+struct ptg220_failure_details {
+    uint32_t retirement_stage, watchdog_stage, intake_stage;
+    int32_t watchdog_error, drain_error;
+    uint32_t primary_stop, removal, fence_reaper, post_adoption_stop;
+    int32_t stop_errno, removal_errno;
+};
+_Static_assert(sizeof(struct ptg220_failure_details) == 44, "CLI failure details");
+int ptg220_failure_read(int fd, int error, struct ptg220_failure_details *out);
+
 int ptg220_evidence_seal(const struct ptg220_evidence *evidence);
 int ptg220_evidence_read(int fd, struct ptg220_evidence *evidence);
 

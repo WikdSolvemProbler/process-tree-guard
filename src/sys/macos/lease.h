@@ -23,6 +23,15 @@ typedef struct ptg_reserves {
     int gate[PTG_MAC_LIMIT + 1];
 } ptg_reserves;
 
+/* Reporting only. No strings from callers, the environment or the
+ * filesystem. No field in this summary authorizes lease release. */
+struct ptg_mac_diagnostic {
+    unsigned char stage[24];
+    uint32_t claim_created, claim_unlinked, rollback_failed, rescue_attempted;
+    uint32_t missing_count_wait, primary_pending, custodian_pending;
+};
+_Static_assert(sizeof(struct ptg_mac_diagnostic) == 52, "private CLI failure layout");
+
 typedef struct ptg_lease {
     uid_t uid;
     gid_t gid;
@@ -38,7 +47,15 @@ typedef struct ptg_lease {
     size_t owner_count;
     struct ptg_verifier *verifiers;
     struct ptg_settlement *settlement;
+    struct ptg_mac_diagnostic diagnostic;
 } ptg_lease;
+
+/* Preserve the first reported phase even when rollback also fails. */
+static inline void ptg_mac_failure(ptg_lease *l, const char *stage) {
+    if (l->diagnostic.stage[0]) return;
+    for (size_t i = 0; i + 1 < sizeof l->diagnostic.stage && stage[i]; ++i)
+        l->diagnostic.stage[i] = (unsigned char)stage[i];
+}
 
 /* Single-threaded root supervisor, valid stdio, normal SIGCHLD disposition.
  * Deadlines are absolute CLOCK_MONOTONIC nanoseconds. Failed open self-closes.

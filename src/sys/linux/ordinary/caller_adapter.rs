@@ -107,7 +107,52 @@ struct OwnerIdentity {
     start_ticks: u64,
 }
 
+#[repr(C)]
+#[derive(Default)]
+struct FailureDetails {
+    retirement_stage: u32,
+    watchdog_stage: u32,
+    intake_stage: u32,
+    watchdog_error: i32,
+    drain_error: i32,
+    primary_stop: u32,
+    removal: u32,
+    fence_reaper: u32,
+    post_adoption_stop: u32,
+    stop_errno: i32,
+    removal_errno: i32,
+}
+
+const _: () = assert!(std::mem::size_of::<FailureDetails>() == 44);
+
+impl OrdinaryRun {
+    pub(super) fn failure_message(&self) -> Option<String> {
+        let OrdinaryOutcome::Unconfirmed(errno) = self.outcome else { return None };
+        if !crate::unix_cli::detailed_failure() {
+            return None;
+        }
+        let mut details = FailureDetails::default();
+        let summary = format!("Linux cleanup unconfirmed (errno {errno})");
+        // SAFETY: this run still owns the descriptor. The native read
+        // checks its seals, size, version and original error before copying.
+        if !self.evidence.as_ref().is_some_and(|fd| unsafe {
+            ptg220_failure_read(fd.as_raw_fd(), errno, &mut details) == 0
+        }) {
+            return Some(format!("{summary} receipt=unavailable"));
+        }
+        Some(format!(
+            "{summary} retirement_stage={} watchdog_stage={} intake_stage={} \
+             watchdog_error={} drain_error={} reaper_stop_called={} stop_errno={} \
+             removal_called={} removal_errno={} fence_reaper_called={} post_adoption_stop_called={}",
+            details.retirement_stage, details.watchdog_stage, details.intake_stage,
+            details.watchdog_error, details.drain_error, details.primary_stop, details.stop_errno,
+            details.removal, details.removal_errno, details.fence_reaper, details.post_adoption_stop,
+        ))
+    }
+}
+
 unsafe extern "C" {
+    fn ptg220_failure_read(fd: c_int, error: c_int, out: *mut FailureDetails) -> c_int;
     fn ptg220_run(
         path: *const c_char,
         argv: *const *const c_char,

@@ -345,21 +345,31 @@ static int launch(struct run *r, char *const argv[]) {
     return result;
 }
 
-int ptg_macos_supervise(char *const argv[], uint64_t budget, int automatic, int *value) {
+int ptg_macos_supervise(char *const argv[], uint64_t budget, int automatic, int *value,
+                        struct ptg_mac_diagnostic *details) {
     uint64_t start = now_ns();
-    if (!value || !argv || !argv[0] || argv[0][0] != '/' || !budget ||
+    if (!details || !value || !argv || !argv[0] || argv[0][0] != '/' || !budget ||
         budget > 86400 * NS || start > UINT64_MAX - budget - 5 * NS) return UNCONFIRMED;
     struct run r = {.deadline = start + budget, .queue = kqueue()};
-    if (r.queue < 0) { *value = errno; return NOT_STARTED; }
+    if (r.queue < 0) {
+        *value = errno;
+        ptg_mac_failure(&r.lease, "queue");
+        *details = r.lease.diagnostic;
+        return NOT_STARTED;
+    }
     if (r.queue < 3 || arm(&r, automatic)) {
         close(r.queue);
         *value = ESRCH;
+        ptg_mac_failure(&r.lease, "owner-registration");
+        *details = r.lease.diagnostic;
         return NOT_STARTED;
     }
     if (ptg_lease_open(&r.lease, r.deadline, r.owners, r.count)) {
         *value = errno;
+        ptg_mac_failure(&r.lease, "lease-open");
+        *details = r.lease.diagnostic;
         close(r.queue);
-        return NOT_STARTED;
+        return NOT_STARTED; /* Payload launch was never attempted. */
     }
     int result = launch(&r, argv);
     uint64_t stop = now_ns();
@@ -370,11 +380,18 @@ int ptg_macos_supervise(char *const argv[], uint64_t budget, int automatic, int 
     /* A second clock failure gives us no safe remaining wait budget. */
     uint64_t end = stop == UINT64_MAX ? 0 :
         (stop < r.deadline ? stop : r.deadline) + 5 * NS;
-    if (ptg_lease_drain(&r.lease, &end, &r.primary, &r.status) || r.primary || now_ns() >= end)
+    if (ptg_lease_drain(&r.lease, &end, &r.primary, &r.status) || r.primary || now_ns() >= end) {
+        ptg_mac_failure(&r.lease, "drain");
         result = UNCONFIRMED;
-    else
+    } else {
         result = after_drain(&r, result);
+        if (result == UNCONFIRMED) ptg_mac_failure(&r.lease, "supervision");
+    }
     ptg_lease_close(&r.lease);
+    if (result == UNCONFIRMED) {
+        r.lease.diagnostic.primary_pending = r.primary > 1;
+        *details = r.lease.diagnostic;
+    }
     close(r.queue);
     *value = r.value;
     return result;

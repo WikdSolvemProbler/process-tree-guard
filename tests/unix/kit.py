@@ -110,6 +110,9 @@ CHALLENGES = {
         "stale-join": ("limit_rescue(h, &cutoff);\n    uint64_t now;", "uint64_t now;"),
     },
     "darwin": {
+        "cancel-as-drain": ("WEXITSTATUS(result) == 0 ? 0 : fail(ECHILD)",
+                            "WEXITSTATUS(result) <= 2 ? 0 : fail(ECHILD)"),
+        "false-cancellation": ("cmd == 'C' && armed && !retired", "cmd == 'C' && armed && retired <= 0"),
         "late-exit-seal": ("cause == TIMED_OUT && ptg_lease_exit_wake(&r->lease)", "0"),
         "missing-exit": ("executed && !ptg_lease_exit_wake(&r->lease)", "executed"),
         "late-readback": ("(owner_grace || harvest_end < r->deadline) && now_ns() >= until",

@@ -19,6 +19,13 @@ pub(crate) enum ResultCode {
     OwnerEnded,
 }
 
+/// Consulted only on a guard failure after native supervision returns.
+/// A payload's own exit 125 is a normal exit and never requests a report.
+pub(crate) fn detailed_failure() -> bool {
+    std::env::var_os("PROCESS_TREE_GUARD_DIAGNOSTICS").as_deref()
+        == Some(std::ffi::OsStr::new("1"))
+}
+
 #[cfg(ptg_linux_ordinary_build)]
 fn launch(request: Request<'_>) -> Result<ResultCode, GuardError> {
     use crate::ordinary_linux::{self, Outcome};

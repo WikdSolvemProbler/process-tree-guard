@@ -20,6 +20,18 @@ The acknowledgment takes **no number**. Manual runs watch the immediate parent. 
 
 The [Unix entry](../../unix_cli.rs) preserves ordinary exits including 124 and 125. A signal yields 128 plus its number. A confirmed timeout yields 124. Owner loss, failed setup, failed exec or uncertain cleanup yields 125. [Final CLI messages](../../../README.md#unix-command-candidates) are best effort. Hooks, interactive elevation, extendable runs, Windows shell modes and general same-user execution are outside this candidate.
 
+Set `PROCESS_TREE_GUARD_DIAGNOSTICS=1` for stage and custody flags on
+preflight or unconfirmed supervision failures. Preflight means payload
+launch was never attempted. A startup helper may still have run.
+`release-unconfirmed` means the supervisor created a claim without
+recording a successful unlink. A late unlink is reported as `unlinked`
+and still fails the deadline. Pending flags describe outstanding waits,
+not proven live processes. Zero means no such observation was recorded.
+The custodian returns a distinct nonzero status for a timely prelaunch
+cancellation with exact reserve retirement. Only rollback accepts it.
+It cannot authorize a completed drain, a payload result or claim reuse.
+A missing report or a clear flag never authorizes reuse.
+
 ## Lab enrollment
 
 - Require a trusted single-threaded root process with real and effective UID and GID zero, valid standard streams, default child handling and exclusive child-wait ownership.

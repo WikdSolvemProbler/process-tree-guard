@@ -10,12 +10,50 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::time::Duration;
 
+#[repr(C)]
+#[derive(Default)]
+struct FailureDetails {
+    stage: [u8; 24],
+    claim_created: u32,
+    claim_unlinked: u32,
+    rollback_failed: u32,
+    rescue_attempted: u32,
+    missing_count_wait: u32,
+    primary_pending: u32,
+    custodian_pending: u32,
+}
+
+const _: () = assert!(std::mem::size_of::<FailureDetails>() == 52);
+
+impl FailureDetails {
+    fn describe(&self) -> String {
+        let name = self.stage.split(|&c| c == 0).next().unwrap_or_default();
+        let stage = if !name.is_empty() && name.iter().all(|b| b.is_ascii_lowercase() || *b == b'-') {
+            std::str::from_utf8(name).unwrap_or("unknown")
+        } else {
+            "unknown"
+        };
+        let claim = match (self.claim_created, self.claim_unlinked) {
+            (0, 0) => "no-creation-recorded",
+            (1, 1) => "unlinked",
+            _ => "release-unconfirmed",
+        };
+        format!(
+            "stage={stage} claim={claim} rollback_failed={} rescue_attempted={} \
+             missing_count_wait={} primary_pending={} custodian_pending={}",
+            self.rollback_failed, self.rescue_attempted, self.missing_count_wait,
+            self.primary_pending, self.custodian_pending,
+        )
+    }
+}
+
 unsafe extern "C" {
     fn ptg_macos_supervise(
         argv: *const *const c_char,
         budget_ns: u64,
         automatic: c_int,
         value: *mut c_int,
+        details: *mut FailureDetails,
     ) -> c_int;
 }
 
@@ -57,14 +95,38 @@ pub(crate) fn run(
     let mut value = 0;
     // The CLI enters once on the original thread. Both buffers outlive
     // the synchronous native call and every payload child it can acknowledge.
-    let kind =
-        unsafe { ptg_macos_supervise(pointers.as_ptr(), budget, automatic.into(), &mut value) };
+    let mut details = FailureDetails::default();
+    let kind = unsafe {
+        ptg_macos_supervise(pointers.as_ptr(), budget, automatic.into(), &mut value, &mut details)
+    };
+    if matches!(kind, 0 | 6) && crate::unix_cli::detailed_failure() {
+        // Owner capture collapses several distinct failures into ESRCH.
+        // Do not present that compatibility code as a native observation.
+        let reason = if kind == 6 {
+            "macOS preflight failed"
+        } else {
+            "macOS supervision or lease cleanup unconfirmed"
+        };
+        return Err(GuardError(format!("{reason} {}", details.describe())));
+    }
     decode(kind, value)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_open_and_late_unlink_are_distinct() {
+        let mut d = FailureDetails { claim_created: 1, ..FailureDetails::default() };
+        d.stage[..5].copy_from_slice(b"claim");
+        assert!(d.describe().starts_with("stage=claim claim=release-unconfirmed "));
+        d.claim_unlinked = 1;
+        d.stage[..8].copy_from_slice(b"release\0");
+        assert!(d.describe().starts_with("stage=release claim=unlinked "));
+        d.stage[0] = b'/';
+        assert!(d.describe().starts_with("stage=unknown "));
+    }
 
     #[test]
     fn unknown_or_contradictory_outcomes_cannot_be_reported_as_success() {

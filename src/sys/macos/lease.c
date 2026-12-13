@@ -575,6 +575,7 @@ static int descriptor_capacity(void) {
 static int take_claim(ptg_lease *l) {
     int fd = openat(l->dirfd, CLAIM, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0) return -1;
+    l->diagnostic.claim_created = 1;
     const char msg[] = "Unconfirmed lease. Do not reuse until independently reconciled.\n";
     int bad = own_fd(fd, 0, NULL) != 0 ||
               write(fd, msg, sizeof msg - 1) != (ssize_t)(sizeof msg - 1) ||
@@ -718,10 +719,18 @@ static int exact_wait(const ptg_lease *l, pid_t *pid, int *status, uint64_t end)
     return -1;
 }
 
-static int successful_wait(const ptg_lease *l, pid_t *pid, uint64_t end) {
+/* Private status distinct from an authorized drain (0) and failure (1).
+ * Only a prelaunch rollback ever requests it. */
+enum { CUSTODY_CANCELLED = 2 };
+
+static int expected_wait(const ptg_lease *l, pid_t *pid, uint64_t end, int expected) {
     int status;
     if (exact_wait(l, pid, &status, end) != 0) return -1;
-    return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : fail(EIO);
+    return WIFEXITED(status) && WEXITSTATUS(status) == expected ? 0 : fail(EIO);
+}
+
+static int successful_wait(const ptg_lease *l, pid_t *pid, uint64_t end) {
+    return expected_wait(l, pid, end, 0);
 }
 
 static int still_live(const ptg_lease *l, const struct kinfo_proc *old) {
@@ -1030,6 +1039,15 @@ static int parked(const ptg_lease *l, int fd, int verifier, int slot, uint64_t h
     return verify_drained(l, end, cmd == 'E');
 }
 
+/* A failed fork created no peer. Do not publish a cancellation endpoint
+ * for that slot or let a close error replace the original failure. */
+static int discard_unborn_pair(const int pair[2]) {
+    const int error = errno;
+    (void)close(pair[0]);
+    (void)close(pair[1]);
+    return fail(error);
+}
+
 static int stage(ptg_reserves *r, const ptg_lease *l, int slot, uint64_t deadline,
                  pid_t supervisor) {
     for (int i = 0; i <= PTG_MAC_LIMIT; ++i) {
@@ -1037,9 +1055,9 @@ static int stage(ptg_reserves *r, const ptg_lease *l, int slot, uint64_t deadlin
         if (before(deadline) || channel(pair) != 0) return -1;
         pid_t p = fork();
         if (!p) _exit(parked(l, pair[1], i == PTG_MAC_LIMIT, slot, deadline + CLEANUP_NS) == 0 ? 0 : 1);
+        if (p < 0) return discard_unborn_pair(pair);
         close(pair[1]);
         r->gate[i] = pair[0];
-        if (p < 0) return -1;
         r->child[i] = p;
         if (receive_watched(pair[0], deadline, l, NULL, supervisor, p, -1) != 'R')
             return fail(EIO);
@@ -1063,6 +1081,14 @@ static int retire(const ptg_lease *l, ptg_reserves *r, uint64_t end) {
     for (int i = 0; i <= PTG_MAC_LIMIT; ++i)
         if (r->child[i] > 1 && successful_wait(l, &r->child[i], end)) bad = 1;
     return bad ? fail(EIO) : 0;
+}
+
+/* A prelaunch cancellation records retirement only. Even an unexpected
+ * command, missing clock or late observation must retire every gate. */
+static int cancel_custody(const ptg_lease *l, ptg_reserves *r, uint64_t end, int cmd, int armed) {
+    const int retired = retire(l, r, end);
+    return cmd == 'C' && armed && !retired && !within_settlement(l, &end)
+        ? CUSTODY_CANCELLED : -1;
 }
 
 /* Retain the exact children before and after the fork witness. There is
@@ -1201,16 +1227,16 @@ static int custody(const ptg_lease *l, int fd, uint64_t deadline, pid_t supervis
     int expired = error == ETIMEDOUT && now != UINT64_MAX && now >= deadline;
     int authorized = now != UINT64_MAX && (cmd == 'D' || expired);
     int pending = now != UINT64_MAX && cmd == CUSTODY_WAKE;
-    if (arm_until(end)) {
+    const int armed = arm_until(end) == 0;
+    if (!armed) {
         authorized = 0;
         pending = 0;
     }
     /* An explicit D still requires the normal sweep and witness. A
      * lost startup cancellation or parent, with no possible stub, does
-     * not authorize UID transfers. Never give this branch a receipt. */
+     * not authorize UID transfers. Never issue a drain receipt here. */
     if (cmd != 'D' && sealed_without_stub(l)) {
-        (void)retire(l, &r, end);
-        return -1; /* Cancel is never a completed drain. */
+        return cancel_custody(l, &r, end, cmd, armed);
     }
     /* D can arrive at the timer boundary. If the control poll observed
      * expiry, a second clock read must independently establish it.
@@ -1226,10 +1252,13 @@ static int spawn_custodian(ptg_lease *l, uint64_t deadline) {
     if (channel(pair)) return -1;
     pid_t supervisor = getpid();
     pid_t p = fork();
-    if (!p) _exit(custody(l, pair[1], deadline, supervisor) == 0 ? 0 : 1);
+    if (!p) {
+        int result = custody(l, pair[1], deadline, supervisor);
+        _exit(result == CUSTODY_CANCELLED ? CUSTODY_CANCELLED : result == 0 ? 0 : 1);
+    }
+    if (p < 0) return discard_unborn_pair(pair);
     close(pair[1]);
     l->trigger = pair[0];
-    if (p < 0) return -1;
     l->custodian = p;
     if (receive_watched(l->trigger, deadline, l, NULL, 0, p, -1) != 'R') return fail(EIO);
     return 0;
@@ -1246,7 +1275,11 @@ void ptg_lease_close(ptg_lease *l) {
     for (int i = 0; i <= PTG_MAC_LIMIT; ++i) {
         if (l->backup.gate[i] >= 0) close(l->backup.gate[i]);
     }
-    if (l->settlement) munmap(l->settlement, sizeof *l->settlement);
+    l->diagnostic.custodian_pending = l->custodian > 1;
+    if (l->settlement) {
+        l->diagnostic.missing_count_wait = l->settlement->missing_count_wait != 0;
+        munmap(l->settlement, sizeof *l->settlement);
+    }
     l->settlement = NULL;
     if (l->verifiers) munmap(l->verifiers, VERIFIER_BYTES);
     l->verifiers = NULL;
@@ -1255,6 +1288,13 @@ void ptg_lease_close(ptg_lease *l) {
     if (l->dirfd >= 0) close(l->dirfd);
     l->dirfd = l->lockfd = l->claimfd = l->trigger = -1;
     empty_bank(&l->backup);
+}
+
+static void rollback_helpers(ptg_lease *l, uint64_t until) {
+    if (l->trigger >= 0 && send_byte(l->trigger, 'C')) l->diagnostic.rollback_failed = 1;
+    if (retire(l, &l->backup, until)) l->diagnostic.rollback_failed = 1;
+    if (l->custodian > 1 && expected_wait(l, &l->custodian, until, CUSTODY_CANCELLED))
+        l->diagnostic.rollback_failed = 1;
 }
 
 int ptg_lease_open(ptg_lease *l, uint64_t end, const struct ptg_mac_owner *owners, size_t count) {
@@ -1295,22 +1335,25 @@ int ptg_lease_open(ptg_lease *l, uint64_t end, const struct ptg_mac_owner *owner
     /* The directory probe is itself a privileged child. Cover even
      * a stop between fork and isolate with the persistent claim. No UID
      * transfer may occur before its successful exact wait. */
-    if (read_enrollment(l) == 0 && descriptor_capacity() == 0 &&
-        enrollment_current(l) == 0 && before(end) == 0 && take_claim(l) == 0 &&
-        check_unused_ids(l, end) == 0 && initial_census(l, end) == 0 &&
-        claim_current(l) == 0 &&
-        count_check(l, end, 0) == 0 && check_signal_path(l, end) == 0 &&
-        spawn_custodian(l, end) == 0 && stage(&l->backup, l, 1, end, 0) == 0 &&
-        confirm_verifiers(l) == 0 && before(end) == 0) return 0;
+    if (read_enrollment(l) || descriptor_capacity() || enrollment_current(l) || before(end))
+        ptg_mac_failure(l, "enrollment");
+    else if (take_claim(l)) ptg_mac_failure(l, "claim");
+    else if (check_unused_ids(l, end)) ptg_mac_failure(l, "directory");
+    else if (initial_census(l, end)) ptg_mac_failure(l, "initial-census");
+    else if (claim_current(l)) ptg_mac_failure(l, "claim-readback");
+    else if (count_check(l, end, 0)) ptg_mac_failure(l, "initial-count");
+    else if (check_signal_path(l, end)) ptg_mac_failure(l, "signal-check");
+    else if (spawn_custodian(l, end)) ptg_mac_failure(l, "custodian");
+    else if (stage(&l->backup, l, 1, end, 0)) ptg_mac_failure(l, "reserves");
+    else if (confirm_verifiers(l) || before(end)) ptg_mac_failure(l, "verifiers");
+    else return 0;
 
     int err = errno;
     uint64_t until = drain_end(end, now_ns());
     /* Startup rollback precedes any launch. Narrow the wait only.
      * Waking a parked custodian here could start a sweep instead of C. */
     if (until) until = publish_stop(l, 0, until);
-    if (l->trigger >= 0) (void)send_byte(l->trigger, 'C');
-    (void)retire(l, &l->backup, until);
-    if (l->custodian > 1) (void)successful_wait(l, &l->custodian, until);
+    rollback_helpers(l, until);
     ptg_lease_close(l);
     return fail(err ? err : EIO);
 }
@@ -1360,6 +1403,7 @@ static int release_claim(ptg_lease *l, uint64_t *until_ns) {
      * or failed clock read still prevents reporting a timely result. */
     if (before(end) || unlinkat(l->dirfd, CLAIM, 0) != 0) return -1;
     l->claimed = 0;
+    l->diagnostic.claim_unlinked = 1;
     return before(end);
 }
 
@@ -1381,13 +1425,17 @@ int ptg_lease_drain(ptg_lease *l, uint64_t *until_ns, pid_t *primary, int *statu
         bad = 1;
         /* Even if the holder is stopped, keep half the budget for the
          * already-forked rescue. Both exclude their pinned peer. */
-        if (!sealed_without_stub(l) && before(wait_limit(l, end, NULL)) == 0)
+        if (!sealed_without_stub(l) && before(wait_limit(l, end, NULL)) == 0) {
+            l->diagnostic.rescue_attempted = 1;
             (void)activate(l, &l->backup, end, primary, status, -1);
+        }
         (void)send_byte(l->trigger, 'X');
         if (l->custodian > 1) (void)successful_wait(l, &l->custodian, end);
     }
     if (retire(l, &l->backup, end)) bad = 1;
     if (*primary && exact_wait(l, primary, status, end)) bad = 1;
     if (bad || l->custodian) return fail(EIO);
-    return release_claim(l, until_ns);
+    const int released = release_claim(l, until_ns);
+    if (released) ptg_mac_failure(l, "release");
+    return released;
 }
