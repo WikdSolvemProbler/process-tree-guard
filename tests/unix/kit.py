@@ -515,6 +515,7 @@ def audit(plan, header, launches, receipts, *, files=None):
     bad, previous, gap, tokens = {}, 0, False, set()
     first = receipts[0]["armed"] if receipts else None
     timings = defaultdict(list)
+    ordered_timings = []
     for slot, run, proof in zip(slots, launches, receipts):
         i = slot["slot"]
         try:
@@ -544,10 +545,6 @@ def audit(plan, header, launches, receipts, *, files=None):
                     for v in (source[k] for k in keys) if integer(v)]
         if observed and min(observed) < previous:
             problems.append("overlap")
-        if timing is not None and slot["phase"] == "primary":
-            # A previous warmup/primary receipt always exists for a complete study.
-            timing["idle"] = proof["armed"] - previous
-            timing["dispatch"] = run["launch"] - proof["armed"]
         if observed:
             previous = max(previous, max(observed))
         if not integer(proof["finish"]):
@@ -562,6 +559,12 @@ def audit(plan, header, launches, receipts, *, files=None):
             diagnostics[i] = dict(trial=diagnostic(run, True), outer=diagnostic(proof, False))
             reasons.update(problems)
             continue
+        # Include every accepted pair, even if a later failure vetoes ranking.
+        # Use the actual prior finish, never the chronology high-water mark.
+        timing["idle"] = proof["armed"] - receipts[i - 1]["finish"] if i else None
+        timing["dispatch"] = run["launch"] - proof["armed"]
+        labels = {k: slot[k] for k in ("phase", "round", "block", "task", "arm", "probe")}
+        ordered_timings.append(dict(labels, **timing))
         reasons["ok"] += 1
         key = (slot["task"], slot["arm"])
         if slot["phase"] == "primary":
@@ -577,7 +580,7 @@ def audit(plan, header, launches, receipts, *, files=None):
                   planned=n, launches=len(launches), receipts=len(receipts), matched_prefix=matched,
                   unpaired=list(range(matched, max(len(launches), len(receipts)))),
                   unrecorded=n - max(len(launches), len(receipts)), rejected=bad,
-                  counts=dict(reasons), eligible=False)
+                  counts=dict(reasons), ordered_timings_ns=ordered_timings, eligible=False)
     report["unpaired_results"] = {
         key: [row["result"] for row in seq[matched:]]
         for key, seq in (("trial", launches), ("outer", receipts))}
@@ -629,6 +632,8 @@ def audit(plan, header, launches, receipts, *, files=None):
         k: dict(early_median=twice_median(ds[:8]) / 2, late_median=twice_median(ds[8:]) / 2,
                 max_abs=max(map(abs, ds)), exceedances=sum(abs(d) > plan["probe_limit_ns"] for d in ds))
         for k, ds in report["probe_differences_ns"].items()}
+    for window in report["probe_windows_ns"].values():
+        window["early_minus_late"] = window["early_median"] - window["late_median"]
     if excessive(pooled):
         report["stop"] = "observer sensitivity"
         return report

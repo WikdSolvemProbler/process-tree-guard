@@ -302,6 +302,26 @@ class Audit(unittest.TestCase):
             self.assertNotIn("sample", report)
             self.assertFalse(report["eligible"])
 
+    def test_ordered_timings(self):
+        for system in kit.OS:
+            plan, header, runs, proofs = fixture(system)
+            rows = kit.audit(plan, header, runs, proofs)["ordered_timings_ns"]
+            self.assertEqual(len(rows), len(plan["slots"]))
+            for i, (slot, run, proof, row) in enumerate(zip(plan["slots"], runs, proofs, rows)):
+                labels = {k: slot[k] for k in ("slot", "phase", "round", "block", "task", "arm", "probe")}
+                self.assertEqual(row, dict(
+                    labels, elapsed=run["wait"] - run["launch"], capture=run["end"] - run["start"],
+                    outside=run["end"] - run["start"] - row["elapsed"],
+                    observation_lag=proof["snapshot"] - run["wait"],
+                    drain_gap=proof["begin"] - run["end"], drain=proof["finish"] - proof["begin"],
+                    idle=proof["armed"] - proofs[i - 1]["finish"] if i else None,
+                    dispatch=run["launch"] - proof["armed"]))
+            runs[1]["result"] = "failure"
+            partial = kit.audit(plan, header, runs[:4], proofs[:3])
+            self.assertFalse(partial["eligible"])
+            self.assertEqual(partial["ordered_timings_ns"], [rows[0], rows[2]])
+            self.assertEqual(set(partial["diagnostics"]), {1, 3})
+
     def test_stats_arithmetic(self):
         # An in-memory lab-shaped control exercises the reporting path, never exported.
         for system in kit.OS:
@@ -535,7 +555,9 @@ class Audit(unittest.TestCase):
         shift(slots[-1], -4_000_000)
         for n in slots:
             shift(n, 400_000 if n < min(primary) else -400_000)
-        self.assertEqual(kit.audit(p, h, r, f)["stop"], "probe window sensitivity")
+        report = kit.audit(p, h, r, f)
+        self.assertEqual(report["stop"], "probe window sensitivity")
+        self.assertEqual(report["probe_windows_ns"]["true/auto"]["early_minus_late"], 800_000)
 
     def test_order_and_window_effects_can_cancel_together(self):
         p, h, r, f = fixture("darwin")

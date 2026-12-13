@@ -356,6 +356,13 @@ mechanical checks. The auditor cannot authenticate the adapter or prove that
 a claimed outer deadline was enforced. Inspect the original evidence before
 any use. Synthetic data must remain labeled fixture.
 
+The auditor emits `ordered_timings_ns` in plan order for every accepted
+pair across sensitivity, warmup and primary slots. The first idle interval
+is unknown (`null`). Rejected and unpaired observations retain their own
+diagnostics. A partial timing table does not qualify a study. The signed
+`early_minus_late` field in `probe_windows_ns` compares the two medians
+of paired probe differences for each cell.
+
 ### Interpretation and open challenges
 
 Each primary cell has 128 observations, enough for a descriptive p95 at
