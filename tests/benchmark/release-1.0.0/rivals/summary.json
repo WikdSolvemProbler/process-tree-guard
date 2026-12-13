@@ -1,0 +1,508 @@
+{
+  "arch": "x64",
+  "complete": true,
+  "scheduled": 6228,
+  "observed": 6228,
+  "counts": [
+    {
+      "context": "DETACHED",
+      "arm": "guard",
+      "phase": "warmup",
+      "planned": 6,
+      "observed": 6,
+      "valid": 6,
+      "outcomes": {
+        "ok": 6
+      },
+      "post_endpoint_forced": 0,
+      "job_unverified": 0
+    },
+    {
+      "context": "DETACHED",
+      "arm": "guard",
+      "phase": "measured",
+      "planned": 1032,
+      "observed": 1032,
+      "valid": 1032,
+      "outcomes": {
+        "ok": 1032
+      },
+      "post_endpoint_forced": 0,
+      "job_unverified": 0
+    },
+    {
+      "context": "DETACHED",
+      "arm": "sysprims",
+      "phase": "warmup",
+      "planned": 6,
+      "observed": 6,
+      "valid": 6,
+      "outcomes": {
+        "ok": 6
+      },
+      "post_endpoint_forced": 0,
+      "job_unverified": 0
+    },
+    {
+      "context": "DETACHED",
+      "arm": "sysprims",
+      "phase": "measured",
+      "planned": 1032,
+      "observed": 1032,
+      "valid": 1032,
+      "outcomes": {
+        "ok": 1032
+      },
+      "post_endpoint_forced": 0,
+      "job_unverified": 0
+    },
+    {
+      "context": "DETACHED",
+      "arm": "processkit",
+      "phase": "warmup",
+      "planned": 6,
+      "observed": 6,
+      "valid": 6,
+      "outcomes": {
+        "ok": 6
+      },
+      "post_endpoint_forced": 0,
+      "job_unverified": 0
+    },
+    {
+      "context": "DETACHED",
+      "arm": "processkit",
+      "phase": "measured",
+      "planned": 1032,
+      "observed": 1032,
+      "valid": 1032,
+      "outcomes": {
+        "ok": 1032
+      },
+      "post_endpoint_forced": 0,
+      "job_unverified": 0
+    },
+    {
+      "context": "NO_WINDOW",
+      "arm": "guard",
+      "phase": "warmup",
+      "planned": 6,
+      "observed": 6,
+      "valid": 6,
+      "outcomes": {
+        "ok": 6
+      },
+      "post_endpoint_forced": 0,
+      "job_unverified": 0
+    },
+    {
+      "context": "NO_WINDOW",
+      "arm": "guard",
+      "phase": "measured",
+      "planned": 1032,
+      "observed": 1032,
+      "valid": 1032,
+      "outcomes": {
+        "ok": 1032
+      },
+      "post_endpoint_forced": 22,
+      "job_unverified": 0
+    },
+    {
+      "context": "NO_WINDOW",
+      "arm": "sysprims",
+      "phase": "warmup",
+      "planned": 6,
+      "observed": 6,
+      "valid": 6,
+      "outcomes": {
+        "ok": 6
+      },
+      "post_endpoint_forced": 0,
+      "job_unverified": 0
+    },
+    {
+      "context": "NO_WINDOW",
+      "arm": "sysprims",
+      "phase": "measured",
+      "planned": 1032,
+      "observed": 1032,
+      "valid": 1032,
+      "outcomes": {
+        "ok": 1032
+      },
+      "post_endpoint_forced": 29,
+      "job_unverified": 0
+    },
+    {
+      "context": "NO_WINDOW",
+      "arm": "processkit",
+      "phase": "warmup",
+      "planned": 6,
+      "observed": 6,
+      "valid": 6,
+      "outcomes": {
+        "ok": 6
+      },
+      "post_endpoint_forced": 0,
+      "job_unverified": 0
+    },
+    {
+      "context": "NO_WINDOW",
+      "arm": "processkit",
+      "phase": "measured",
+      "planned": 1032,
+      "observed": 1032,
+      "valid": 1032,
+      "outcomes": {
+        "ok": 1032
+      },
+      "post_endpoint_forced": 17,
+      "job_unverified": 0
+    }
+  ],
+  "cells": [
+    {
+      "context": "DETACHED",
+      "arm": "guard",
+      "n": 1032,
+      "eligible": true,
+      "elapsed_median_ms": 21.5711,
+      "elapsed_p95_ms": 24.4426,
+      "launch_wait_median_ms": 17.8807,
+      "launch_wait_p95_ms": 20.5048,
+      "cycles_median_megacycles": 12.142863,
+      "cycles_p95_megacycles": 14.162018,
+      "sample_p95_place": 1
+    },
+    {
+      "context": "DETACHED",
+      "arm": "sysprims",
+      "n": 1032,
+      "eligible": true,
+      "elapsed_median_ms": 28.8991,
+      "elapsed_p95_ms": 30.8807,
+      "launch_wait_median_ms": 25.11235,
+      "launch_wait_p95_ms": 26.9902,
+      "cycles_median_megacycles": 20.909397,
+      "cycles_p95_megacycles": 23.132841,
+      "sample_p95_place": 2
+    },
+    {
+      "context": "DETACHED",
+      "arm": "processkit",
+      "n": 1032,
+      "eligible": true,
+      "elapsed_median_ms": 37.50465,
+      "elapsed_p95_ms": 41.858,
+      "launch_wait_median_ms": 33.88695,
+      "launch_wait_p95_ms": 37.7858,
+      "cycles_median_megacycles": 55.1981815,
+      "cycles_p95_megacycles": 59.180798,
+      "sample_p95_place": 3
+    },
+    {
+      "context": "NO_WINDOW",
+      "arm": "guard",
+      "n": 1032,
+      "eligible": true,
+      "elapsed_median_ms": 34.2589,
+      "elapsed_p95_ms": 38.8446,
+      "launch_wait_median_ms": 30.4736,
+      "launch_wait_p95_ms": 34.6587,
+      "cycles_median_megacycles": 15.0232935,
+      "cycles_p95_megacycles": 17.264602,
+      "sample_p95_place": 1
+    },
+    {
+      "context": "NO_WINDOW",
+      "arm": "sysprims",
+      "n": 1032,
+      "eligible": true,
+      "elapsed_median_ms": 41.6309,
+      "elapsed_p95_ms": 45.1953,
+      "launch_wait_median_ms": 37.82455,
+      "launch_wait_p95_ms": 41.1091,
+      "cycles_median_megacycles": 23.996607,
+      "cycles_p95_megacycles": 26.762764,
+      "sample_p95_place": 2
+    },
+    {
+      "context": "NO_WINDOW",
+      "arm": "processkit",
+      "n": 1032,
+      "eligible": true,
+      "elapsed_median_ms": 50.34595,
+      "elapsed_p95_ms": 56.6256,
+      "launch_wait_median_ms": 46.7086,
+      "launch_wait_p95_ms": 52.8045,
+      "cycles_median_megacycles": 58.447369,
+      "cycles_p95_megacycles": 62.840066,
+      "sample_p95_place": 3
+    }
+  ],
+  "paired_intervals": [
+    {
+      "context": "DETACHED",
+      "rival": "sysprims",
+      "quantile": "median",
+      "guard_minus_rival_ms": -7.328,
+      "simultaneous_95_ms": [
+        -7.4522,
+        -7.19705
+      ],
+      "guard_over_rival": 0.746428089456073,
+      "simultaneous_95_ratio": [
+        0.7423909361758017,
+        0.7506038615839694
+      ],
+      "direction": "guard lower"
+    },
+    {
+      "context": "DETACHED",
+      "rival": "sysprims",
+      "quantile": "p95",
+      "guard_minus_rival_ms": -6.4381,
+      "simultaneous_95_ms": [
+        -6.9826,
+        -5.8503
+      ],
+      "guard_over_rival": 0.7915170316735048,
+      "simultaneous_95_ratio": [
+        0.7755400201205954,
+        0.8100116209802639
+      ],
+      "direction": "guard lower"
+    },
+    {
+      "context": "DETACHED",
+      "rival": "processkit",
+      "quantile": "median",
+      "guard_minus_rival_ms": -15.93355,
+      "simultaneous_95_ms": [
+        -16.1455,
+        -15.7666
+      ],
+      "guard_over_rival": 0.5751580137396296,
+      "simultaneous_95_ratio": [
+        0.5712255291339127,
+        0.5785193381951018
+      ],
+      "direction": "guard lower"
+    },
+    {
+      "context": "DETACHED",
+      "rival": "processkit",
+      "quantile": "p95",
+      "guard_minus_rival_ms": -17.4154,
+      "simultaneous_95_ms": [
+        -19.6385,
+        -16.0866
+      ],
+      "guard_over_rival": 0.5839409431888767,
+      "simultaneous_95_ratio": [
+        0.5520312646153636,
+        0.6049079149984601
+      ],
+      "direction": "guard lower"
+    },
+    {
+      "context": "NO_WINDOW",
+      "rival": "sysprims",
+      "quantile": "median",
+      "guard_minus_rival_ms": -7.372,
+      "simultaneous_95_ms": [
+        -7.5592,
+        -7.1638
+      ],
+      "guard_over_rival": 0.8229199945232988,
+      "simultaneous_95_ratio": [
+        0.8187589626074612,
+        0.827908314951568
+      ],
+      "direction": "guard lower"
+    },
+    {
+      "context": "NO_WINDOW",
+      "rival": "sysprims",
+      "quantile": "p95",
+      "guard_minus_rival_ms": -6.3507,
+      "simultaneous_95_ms": [
+        -8.6866,
+        -4.5606
+      ],
+      "guard_over_rival": 0.8594831763479831,
+      "simultaneous_95_ratio": [
+        0.8152853171765722,
+        0.8979739378393744
+      ],
+      "direction": "guard lower"
+    },
+    {
+      "context": "NO_WINDOW",
+      "rival": "processkit",
+      "quantile": "median",
+      "guard_minus_rival_ms": -16.08705,
+      "simultaneous_95_ms": [
+        -16.3032,
+        -15.86415
+      ],
+      "guard_over_rival": 0.6804698292514095,
+      "simultaneous_95_ratio": [
+        0.6769707288870699,
+        0.6846087813563094
+      ],
+      "direction": "guard lower"
+    },
+    {
+      "context": "NO_WINDOW",
+      "rival": "processkit",
+      "quantile": "p95",
+      "guard_minus_rival_ms": -17.781,
+      "simultaneous_95_ms": [
+        -21.5526,
+        -15.3335
+      ],
+      "guard_over_rival": 0.6859900822242944,
+      "simultaneous_95_ratio": [
+        0.6404444653071626,
+        0.7232632819066187
+      ],
+      "direction": "guard lower"
+    }
+  ],
+  "secondary_cycle_intervals": [
+    {
+      "context": "DETACHED",
+      "rival": "sysprims",
+      "quantile": "median",
+      "guard_minus_rival_megacycles": -8.766534,
+      "simultaneous_95_megacycles": [
+        -8.907949,
+        -8.5720255
+      ],
+      "guard_over_rival": 0.5807371202526788,
+      "simultaneous_95_ratio": [
+        0.5755832800692564,
+        0.5893489369059863
+      ],
+      "direction": "guard lower"
+    },
+    {
+      "context": "DETACHED",
+      "rival": "sysprims",
+      "quantile": "p95",
+      "guard_minus_rival_megacycles": -8.970823,
+      "simultaneous_95_megacycles": [
+        -9.394975,
+        -8.640888
+      ],
+      "guard_over_rival": 0.6122040090103935,
+      "simultaneous_95_ratio": [
+        0.598825000308646,
+        0.6240119792088018
+      ],
+      "direction": "guard lower"
+    },
+    {
+      "context": "DETACHED",
+      "rival": "processkit",
+      "quantile": "median",
+      "guard_minus_rival_megacycles": -43.0553185,
+      "simultaneous_95_megacycles": [
+        -43.2361535,
+        -42.7770765
+      ],
+      "guard_over_rival": 0.21998664937901985,
+      "simultaneous_95_ratio": [
+        0.2179077055793175,
+        0.22375735952530146
+      ],
+      "direction": "guard lower"
+    },
+    {
+      "context": "DETACHED",
+      "rival": "processkit",
+      "quantile": "p95",
+      "guard_minus_rival_megacycles": -45.01878,
+      "simultaneous_95_megacycles": [
+        -45.914391,
+        -44.522377
+      ],
+      "guard_over_rival": 0.23930089621299125,
+      "simultaneous_95_ratio": [
+        0.2343710485330759,
+        0.2434156708504683
+      ],
+      "direction": "guard lower"
+    },
+    {
+      "context": "NO_WINDOW",
+      "rival": "sysprims",
+      "quantile": "median",
+      "guard_minus_rival_megacycles": -8.9733135,
+      "simultaneous_95_megacycles": [
+        -9.2280075,
+        -8.799671
+      ],
+      "guard_over_rival": 0.6260590716012476,
+      "simultaneous_95_ratio": [
+        0.6173439038480792,
+        0.6320535625274172
+      ],
+      "direction": "guard lower"
+    },
+    {
+      "context": "NO_WINDOW",
+      "rival": "sysprims",
+      "quantile": "p95",
+      "guard_minus_rival_megacycles": -9.498162,
+      "simultaneous_95_megacycles": [
+        -9.867825,
+        -9.155251
+      ],
+      "guard_over_rival": 0.6450978680677377,
+      "simultaneous_95_ratio": [
+        0.6348130026274801,
+        0.6563622101334222
+      ],
+      "direction": "guard lower"
+    },
+    {
+      "context": "NO_WINDOW",
+      "rival": "processkit",
+      "quantile": "median",
+      "guard_minus_rival_megacycles": -43.4240755,
+      "simultaneous_95_megacycles": [
+        -43.6583095,
+        -43.1864555
+      ],
+      "guard_over_rival": 0.25703968813378064,
+      "simultaneous_95_ratio": [
+        0.2536083812238705,
+        0.25973625004670703
+      ],
+      "direction": "guard lower"
+    },
+    {
+      "context": "NO_WINDOW",
+      "rival": "processkit",
+      "quantile": "p95",
+      "guard_minus_rival_megacycles": -45.575464,
+      "simultaneous_95_megacycles": [
+        -46.151717,
+        -44.705008
+      ],
+      "guard_over_rival": 0.2747387630051184,
+      "simultaneous_95_ratio": [
+        0.27055355736625536,
+        0.2801037386355812
+      ],
+      "direction": "guard lower"
+    }
+  ],
+  "finish_line": {
+    "sysprims": "pass",
+    "processkit": "pass"
+  }
+}

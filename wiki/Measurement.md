@@ -36,7 +36,16 @@ The counted totals of the principal paths stand here, as counted from the source
 
 The measured speed results of version 1.0.0 stand in the release speed record:
 
-[FINAL SET: figures and link]
+The final set of 1.0.0 ran on Saturday, 12DEC2026, on one Windows 11 x64 laptop on mains power, with 1,032 blocks per context, and passed every condition of the registered release rule: the identical-build control, no slowdown against the previous shipping guard, the budget against Nuewframe 1.0.0, and a demonstrated lead over SysPrims 0.5.1 and ProcessKit 0.3.4. The contingent rule for 1.x was not applied, because no release session failed the Nuewframe budget. The two release sessions measured the guard against Nuewframe as follows.
+
+| Session | Context | Guard median (ms) | Nuewframe median (ms) | Guard minus Nuewframe, median (ms) | Simultaneous 95% | Guard minus Nuewframe, 95th percentile (ms) | Simultaneous 95% |
+|---|---|---:|---:|---:|---|---:|---|
+| release-1 | `DETACHED` | 22.13 | 23.20 | -1.072 | [-1.241, -0.901] | -1.175 | [-2.079, 0.223] |
+| release-1 | `NO_WINDOW` | 34.90 | 35.79 | -0.892 | [-1.093, -0.698] | 1.037 | [-1.311, 3.549] |
+| release-2 | `DETACHED` | 21.63 | 22.86 | -1.236 | [-1.434, -1.031] | -1.593 | [-2.219, -0.846] |
+| release-2 | `NO_WINDOW` | 34.26 | 35.54 | -1.277 | [-1.480, -1.047] | -1.872 | [-4.628, 1.432] |
+
+Against the previous shipping guard the guard's median was lower by 2.260 to 2.581 ms, every interval below zero. Against SysPrims its median was lower by 7.328 ms (`DETACHED`) and 7.372 ms (`NO_WINDOW`), and against ProcessKit by 15.934 and 16.087 ms. Every session, with its rows, its intervals and the SHA-256 of every program, is in [the release 1.0.0 review record](https://github.com/WikdSolvemProbler/process-tree-guard/blob/main/tests/benchmark/release-1.0.0/data-room/README.md).
 
 Open the dropdown for the full results tables.
 
