@@ -33,6 +33,7 @@ def fixture(system):
                   identities={key: kit.digest(key) for key in kit.contract(system)})
     binding = kit.digest(header)
     trials, observations = [], []
+    generations = iter(range(1, 100_000))
     for slot in plan["slots"]:
         task, arm, n = slot["task"], slot["arm"], slot["slot"]
         common = dict(binding=binding, epoch=header["session"], slot=n, treatment=kit.digest(slot), result="ok")
@@ -42,17 +43,23 @@ def fixture(system):
         executable = {"gnu": "gnu", "direct": task}.get(arm, "guard")
         paths = {k: b"/bin/" + k.encode() for k in ("guard", "gnu", "true", "false")}
         argv = [paths.get(k, k.encode()) for k in slot["argv"]]
+        names = kit.roles(system, arm) if slot["probe"] else ()
+        ledger = {role: kit.digest(["fixture", next(generations)]) for role in sorted(names)}
+        root = {"direct": "payload", "gnu": "wrapper"}.get(arm, "cli")
         trials.append(dict(**common, **kit.submitted(argv, paths), executable=header["identities"][executable],
+                           root_generation=ledger.get(root),
                            payload=header["identities"][task],
                            start=start, launch=start + 2000,
                            wait=wait, end=wait + 500, status=int(task == "false"), out=kit.EMPTY, err=kit.EMPTY))
-        names = kit.roles(system, arm) if slot["probe"] else ()
-        members = {role: kit.digest([n, role]) for role in sorted(names)}
+        roster = sorted(ledger.values())
         observations.append(dict(**common, armed=armed, cutoff=armed + 15 * kit.NS, begin=wait + 800,
+                                 roster_sha256=kit.digest(roster) if slot["probe"] else None,
+                                 probe_complete=True if slot["probe"] else None,
+                                 lost_events=0 if slot["probe"] else None,
                                  snapshot=wait + 150, finish=wait + 900, deadline=True, admitted=True,
                                  at_return="empty", remaining=0, forced=False, empty=True, complete=True,
                                  clock="monotonic_ns", observer=slot["probe"],
-                                 members=members, terminal=list(members.values())))
+                                 members=ledger.copy(), terminal=list(ledger.values())))
     return plan, header, trials, observations
 
 
@@ -118,7 +125,8 @@ class Coverage(unittest.TestCase):
         for system in kit.OS:
             unit = kit.extract(system)
             controls = {kit.challenge(system, name) for name in kit.CHALLENGES[system]}
-            self.assertEqual(len(controls), 3)
+            self.assertEqual(len(controls), len(kit.CHALLENGES[system]))
+            self.assertGreaterEqual(len(controls), 5)
             self.assertNotIn(unit, controls)
             for control in controls:
                 self.assertEqual(control[control.index("int run_cases(void)"):],
@@ -177,7 +185,10 @@ class Coverage(unittest.TestCase):
 class Audit(unittest.TestCase):
     def test_synthetic_never_ranks(self):
         for system in kit.OS:
-            report = kit.audit(*fixture(system))
+            data = fixture(system)
+            self.assertEqual(data[0]["version"], 2)
+            self.assertIn("test_model.py", data[0]["sources"])
+            report = kit.audit(*data)
             self.assertEqual(report["stop"], "synthetic")
             self.assertNotIn("sample", report)
             self.assertFalse(report["eligible"])
@@ -190,8 +201,7 @@ class Audit(unittest.TestCase):
             binding = kit.digest(header)
             for row in runs + proof:
                 row["binding"] = binding
-            with patch.object(kit, "DRAWS", 240):
-                report = kit.audit(plan, header, runs, proof)
+            report = kit.audit(plan, header, runs, proof)
             self.assertTrue(report["eligible"])
             for task in ("true", "false"):
                 for row in report["sample"][task]:
@@ -200,6 +210,28 @@ class Audit(unittest.TestCase):
                     self.assertEqual(row["drain_gap_ns"]["p95"], 300)
                     for slow in row["slowest_seven_ns"]:
                         self.assertEqual(slow["elapsed"] + slow["outside"], slow["capture"])
+
+    def test_arm_dependent_idle(self):
+        p, h, r, f = fixture("darwin")
+        h["origin"] = "lab"
+        binding = kit.digest(h)
+        delay = 0
+        for slot, run, receipt in zip(p["slots"], r, f):
+            if slot["phase"] == "primary" and slot["arm"] == "auto":
+                delay += kit.NS
+            run["binding"] = receipt["binding"] = binding
+            for record, keys in ((run, ("start", "launch", "wait", "end")),
+                                 (receipt, ("armed", "cutoff", "snapshot", "begin", "finish"))):
+                for key in keys:
+                    record[key] += delay
+        report = kit.audit(p, h, r, f)
+        for task, rows in report["sample"].items():
+            for row in rows:
+                self.assertEqual(row["dispatch_ns"]["p95"], 3000)
+                self.assertEqual(row["idle_ns"]["median"] > kit.NS, row["arm"] == "auto")
+                for slow in row["slowest_seven_ns"]:
+                    i = slow["slot"]
+                    self.assertEqual(slow["idle"], f[i]["armed"] - f[i - 1]["finish"])
 
     def test_irregular_results(self):
         plan, header, runs, proof = fixture("linux")
@@ -296,6 +328,82 @@ class Audit(unittest.TestCase):
         f[j]["terminal"][index] = f[j]["members"][key] = f[i]["members"][key]
         self.assertIn("identity-gap", kit.audit(p, h, r, f)["rejected"][j])
 
+    def test_probe_binds_independent_root_and_roster(self):
+        for system in kit.OS:
+            p, h, r, f = fixture(system)
+            i, j = [s["slot"] for s in p["slots"] if s["arm"] == "manual"
+                    and s["task"] == "true" and s["probe"]][:2]
+            # Both ledgers remain internally complete, distinct and fully retired.
+            for key in ("members", "terminal", "roster_sha256"):
+                f[i][key], f[j][key] = f[j][key], f[i][key]
+            report = kit.audit(p, h, r, f)
+            for n in (i, j):
+                self.assertIn("wrong-generation", report["rejected"][n])
+            self.assertNotIn("sample", report)
+
+            # Restore the records, then lose a transient from both probe lists.
+            for key in ("members", "terminal", "roster_sha256"):
+                f[i][key], f[j][key] = f[j][key], f[i][key]
+            token = kit.digest(["extra", i])
+            f[i]["roster_sha256"] = kit.digest(sorted(f[i]["terminal"] + [token]))
+            self.assertIn("probe-coverage", kit.audit(p, h, r, f)["rejected"][i])
+            f[i]["members"]["extra-1"] = token
+            f[i]["terminal"].append(token)
+            self.assertEqual(kit.audit(p, h, r, f)["stop"], "synthetic")
+            f[i]["members"]["extra-1"] = f[i]["terminal"][-1] = kit.digest("replacement")
+            self.assertIn("probe-coverage", kit.audit(p, h, r, f)["rejected"][i])
+
+    def test_probe_loss_and_contamination(self):
+        p, h, r, f = fixture("linux")
+        i, j = sorted((0, 1), key=lambda n: not p["slots"][n]["probe"])
+        for field, value in (("lost_events", 1), ("lost_events", False), ("lost_events", None),
+                             ("probe_complete", False), ("probe_complete", 1), ("roster_sha256", kit.EMPTY)):
+            with self.subTest(field=field, value=value):
+                bad = list(f)
+                bad[i] = dict(f[i], **{field: value})
+                self.assertIn("probe-coverage", kit.audit(p, h, r, bad)["rejected"][i])
+        for row, field in ((r, "root_generation"), (f, "probe_complete"), (f, "lost_events"), (f, "roster_sha256")):
+            row[j][field] = row[i][field]
+            self.assertIn("observer-contamination", kit.audit(p, h, r, f)["rejected"][j])
+            row[j][field] = None
+
+    def test_failed_slot_retains_clock_evidence(self):
+        p, h, r, f = fixture("linux")
+        r[0]["result"] = "failure"
+        f[0]["finish"] = f[2]["armed"] + 1
+        result = kit.audit(p, h, r[:3], f[:3])
+        self.assertIn("trial-failure", result["rejected"][0])
+        for i in (1, 2):
+            self.assertIn("overlap", result["rejected"][i])
+        f[0]["finish"] = f[0]["cutoff"]
+        self.assertIn("timing", kit.audit(p, h, r[:1], f[:1])["rejected"][0])
+        f[0].update(armed=None, finish=None, result="interrupted")
+        result = kit.audit(p, h, r[:2], f[:2])
+        self.assertTrue({"chronology-gap", "budget"} <= set(result["rejected"][1]))
+        self.assertFalse(result["eligible"])
+
+    def test_overlap_and_expiry_with_missing_endpoints(self):
+        p, h, r, f = fixture("darwin")
+        f[1].update(result="interrupted", armed=None, finish=None, begin=f[1]["cutoff"])
+        r[1]["start"] = f[0]["finish"] - 1
+        bad = kit.audit(p, h, r[:3], f[:3])["rejected"]
+        self.assertTrue({"outer-interrupted", "overlap", "timing"} <= set(bad[1]))
+        self.assertTrue({"overlap", "chronology-gap"} <= set(bad[2]))
+
+    def test_rebound_plan_cannot_omit_warmups(self):
+        p, h, r, f = fixture("darwin")
+        keep = [s["slot"] for s in p["slots"] if s["phase"] != "warmup"]
+        p["slots"] = [dict(p["slots"][old], slot=i) for i, old in enumerate(keep)]
+        h["protocol"] = kit.digest(p)
+        binding = kit.digest(h)
+
+        def rebind(rows):
+            return [dict(rows[old], slot=i, binding=binding, treatment=kit.digest(p["slots"][i]))
+                    for i, old in enumerate(keep)]
+
+        with self.assertRaisesRegex(ValueError, "frozen study"):
+            kit.audit(p, h, rebind(r), rebind(f))
+
     def test_campaign_requires_full_slot(self):
         p, h, r, f = fixture("linux")
         delay = 3590 * kit.NS
@@ -305,6 +413,24 @@ class Audit(unittest.TestCase):
                 row[key] += delay
         report = kit.audit(p, h, r[:2], f[:2])
         self.assertIn("budget", report["rejected"][1])
+        f[1].update(cutoff=None, result="interrupted")
+        self.assertIn("budget", kit.audit(p, h, r[:2], f[:2])["rejected"][1])
+
+    def test_probe_pair_order_cannot_cancel(self):
+        for system in kit.OS:
+            # Every second trial is slower. Balanced signs hide this in the pooled median.
+            for delay in (250_000, 250_001, 2_000_000):
+                p, h, r, f = fixture(system)
+                for s in p["slots"]:
+                    i = s["slot"]
+                    if s["phase"] == "sensitivity" and i % 2:
+                        for row, keys in ((r[i], ("wait", "end")), (f[i], ("snapshot", "begin", "finish"))):
+                            for key in keys:
+                                row[key] += delay
+                report = kit.audit(p, h, r, f)
+                self.assertEqual(set(report["probe_minus_off_median_ns"].values()), {0})
+                self.assertEqual(set(report["probe_order_gap_ns"].values()), {-2 * delay})
+                self.assertEqual(report["stop"], "synthetic" if delay == 250_000 else "probe order sensitivity")
 
     def test_excess_probe_cost(self):
         p, h, r, f = fixture("darwin")

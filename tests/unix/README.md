@@ -16,6 +16,7 @@ standard streams for every attempt, including interrupted or refused attempts.
 
 ```sh
 python3 -I -B tests/unix/test_kit.py
+python3 -I -B tests/unix/test_model.py
 python3 -I -B tests/unix/model.py
 python3 -I -B tests/unix/kit.py extract linux "$out/linux.c"
 python3 -I -B tests/unix/kit.py extract darwin "$out/darwin.c"
@@ -47,6 +48,19 @@ not count. The expected failure for each Linux variant is the early cutoff
 (`oversize`), a restored binding (`restored-claim`) or a mixed owner event
 (`mixed-note`). These controls never change the source tree.
 
+| Additional control | Required rejection |
+| --- | --- |
+| Linux `missed-recovery` | Watchdog fails to retry after the midpoint event despite unresolved transient pressure and no current fence authority |
+| Linux `lost-reaper` | Another blocking wait after a terminal reaper failed to publish completion |
+| Linux `late-intake` | Missed intervention before the intake holds the group |
+| Linux `single-attempt` | Failure to retry a transient write while another attempt is possible |
+| Linux `stale-stop` | Suppressed retry because a stop before a delayed birth was credited to that birth |
+| Darwin `missing-count` | Supervisor loses an exact privileged-child wait but would allow the holder's claim to be released |
+| Darwin `missed-seal` | Supervisor waits for a socket notification after a general drain seal |
+| Darwin `uncapped-count` | Paused count child consumes the original command budget after a shorter cutoff |
+| Darwin `cached-release` | Final proof ignores the custodian's earlier published sample |
+| Darwin `full-reserve-wait` | Stalled reservation consumes the backup's full recovery window |
+
 The C templates insert production ranges from unique line anchors and replace
 selected observations with scripts. Inspect the generated source after any
 source change. A change within an anchored function can still extract cleanly.
@@ -55,12 +69,14 @@ The protocol hashes the expanded unit and the kit sources with LF endings.
 | Challenge | Expected observation |
 | --- | --- |
 | Linux creator still in flight, delayed birth, stale receipt, timer race | No credit for a stale generation. A late clone needs a second stop after the creator barrier. Earlier publication can shorten recovery even when timer rearming fails. |
-| Linux transient write pressure, permanent error, missing watchdog, reaper or payload retirement | Bounded retries use the inspection timer only on the failure path. A failed write alone cannot fence the remaining stop authorities. Recovery never certifies success. |
+| Linux transient write pressure, permanent error, missing watchdog, reaper or payload retirement | After a transient write error, the intake uses its inspection timer and controllers use their own reserved timers. A failed write alone cannot fence the remaining stop authorities. Recovery never certifies success. |
 | Darwin sparse descriptors, capacity shortfall, altered lease or oversized short read | Preflight before persistent claim. Held and named objects, metadata and IDs must agree at launch and release. A sampled mismatch remains disqualifying after restoration. Physical cleanup still runs. |
 | Darwin owner reuse, mixed notifications, expiry coinciding with original exit, exhausted witnesses | Require the registered owner and correct note. Check independent seal, gate, exact status and remaining sweep time separately. Rescue alone cannot authorize release. |
 | Missing, malformed or swapped evidence and observer cost | Retain failures and unpaired tails. Withhold a sample ranking on any invalid slot, history mismatch, fixture origin or failed overhead screen. |
 
-`model.py` explores one finite abstraction with two sets of platform labels.
+### Model limits and falsifications
+
+The original receipt search in `model.py` shares its abstraction across OSes.
 It starts after trusted launch with one exited original, one possible extra
 birth and an immutable observation. Evaluate both a still-reserved birth
 and its later publication. It compares the acceptance predicate with
@@ -70,6 +86,37 @@ subsets of unavailable actors with and without identity and kernel progress.
 Paths count potential stop authority only. They can share kernel resources.
 The search cannot establish arbitrary tree size, liveness of a pending birth,
 correct syscall implementation or the probability of a scheduling order.
+
+The separate population search starts with two live members and no external
+entry. Members can reserve births, publish or cancel, exit and be reaped.
+A reservation can outlive the last visible creator in this deliberately broad
+model. At capacities two through eight, `test_model.py` enumerates every
+reachable labelled configuration and compares **every** successor set with
+the counts-only graph. Slot reuse permits cycles. This checks merging for
+these transitions. It does not check process identities across reuse.
+
+Each reservation adds one outstanding obligation. Cancellation or reap
+removes one, while publication and exit transfer one. The initial count
+plus reservations minus cancellations and reaps must match the sum of
+live, pending and unreaped obligations on every incoming edge. Zero is
+absorbing only if external entry is closed and every birth is accounted
+for. A missing kernel charge or a creator outside that boundary would
+invalidate the inference. Linux needs the creator barrier and kernel
+exclusion as well as visible emptiness. Darwin's eight-charge witness
+alone can confuse one missing hold with one residual member. The model
+separately applies the fresh zero-hold release probe to that same residual
+population. A birth hidden from both observations defeats this abstraction.
+The model tests counting assumptions, not the real scheduler or UID ledger.
+
+The publication search enumerates all six legal orders of two samples
+and their two publications. Linux uses the first committed observation.
+Darwin takes the earlier bound. The cached variant deliberately omits
+the last read after publication. Its late acceptances are negative controls.
+The pressure search crosses every authority-loss subset with three possible
+start times per path and four shared resource-availability times. Four
+abstract ticks separate immediate, transient and persistent failures.
+A tick represents no particular duration. Counts describe test coverage,
+never failure probabilities or a claim that a runnable path will succeed.
 
 ## Enrolled behavior lane
 
@@ -113,8 +160,10 @@ of unobserved members.
 
 ## Headless speed study
 
-Freeze one plan per OS, architecture and build before collecting any data.
-The kit supplies ordering, contracts and offline analysis. A lab must supply
+Freeze one version 2 plan per OS, architecture and build before collecting
+any data. Version 1 evidence keeps its original protocol. Do not backfill
+missing observations or combine versions. The kit supplies ordering,
+contracts and offline analysis. A lab must supply
 the independent launch adapter, clock, process observer and whole-guest
 deadline. No unqualified fallback runner is provided. Before admission, verify
 the native behavior lane for that build, test the outer cutoff with a benign
@@ -144,9 +193,14 @@ Within each round each arm occupies all positions equally and every ordered
 predecessor pair within blocks occurs equally. Execute once, in order. Keep
 all attempted slots, with no reseeding, replacement or extension. Stop on
 unsafe conditions, unresolved containment, observer loss or insufficient time.
-The sensitivity screen rejects an absolute median paired on-minus-off effect
-over 500 µs in any cell or a spread over 500 µs across arms of one task. This
-is a prespecified practical screen. Sixteen pairs cannot exclude tail effects.
+The pooled sensitivity screen rejects an absolute median paired on-minus-off
+effect over 500 µs in any cell or a spread over 500 µs across arms of one
+task. Version 2 also prespecifies a separate order screen. Apply the same
+limits within the eight on-first and eight off-first pairs per cell. Reject
+an absolute difference over 500 µs between those two signed medians in any
+cell. A slower second trial can cancel in the pooled median. Report the
+paired differences, medians by order and signed on-first minus off-first
+median gaps. Neither screen excludes tail effects or identifies their cause.
 
 ### Observation contract
 
@@ -168,7 +222,10 @@ published package. Verify the source of both streams independently.
   `result` to ok, failure, unsupported, invalid, infrastructure, interrupted
   or unknown. Use the exact field lists in `kit.RUN` and `kit.PROOF`.
   Retain incomplete records as failures, with nulls for unavailable readings
-  and a non-ok outcome. Preserve any malformed tail verbatim.
+  and a non-ok outcome. Preserve any malformed tail verbatim. Failed trials
+  still contribute known clock readings. The auditor flags overlapping slots,
+  unknown prior finish times and missing campaign origins in later records.
+  A subsequent valid row cannot restore eligibility.
 * Launch records hash the actual executable, payload, stdout and stderr as
   `executable`, `payload`, `out` and `err`. Record the actual status.
   Compute `argv_sha256` from the argument vector submitted, replacing only
@@ -177,6 +234,10 @@ published package. Verify the source of both streams independently.
   bindings. Require the exact qualified guard path and `guard_auto_alias`
   false for both guard arms, null for peers. A basename ending in `-auto`
   changes mode before argument dispatch even for identical binary bytes.
+  With the probe on, record `root_generation` from the exact process created
+  and waited for, independently of the observer. It must match the probe's
+  `payload` for direct, `wrapper` for GNU timeout or `cli` for either guard.
+  Use null for this field with the probe off.
 * Both streams use the same `monotonic_ns` clock and origin. The outer
   controller arms a 15 s slot with at least 10 s left at launch. Reserve the
   full slot inside a 3,600 s campaign from first arming. The guard deadline
@@ -192,14 +253,33 @@ published package. Verify the source of both streams independently.
   never an atomic view of kernel exit. Report wait minus launch as primary,
   end minus start as capture, their difference as outside time, and report
   snapshot lag, gap to drain and duration of drain separately for each slot.
+  Inspect previous finish to arming (`idle`) and arming to launch
+  (`dispatch`) by arm before interpreting a result. A one-sided pause can
+  change a host's condition without changing any measured interval. Report
+  it as a possible confound. These diagnostics have no calibrated veto.
+  Dispatch overlaps capture. Never sum the two.
 * The independent receipt records `admitted`, `deadline` (outer protection
   verified), `complete` (outer coverage), `at_return` (empty, live or
   unknown), `remaining`, `forced` and final `empty`. Require complete proof
   of an empty boundary with no forced cleanup even when `observer` is false.
-  With the extra probe off use an empty `members` map and `terminal` list.
-  With it on, bind the roles in `kit.roles` and any additional actors to
-  distinct session-local hashes of original process generations. Independently
-  account for every terminal generation exactly once. Never use a PID alone.
+  With the probe off use an empty `members` map and `terminal` list, and
+  null for `probe_complete`, `lost_events` and `roster_sha256`.
+* With the probe on, bind the roles in `kit.roles` and all additional actors
+  (`extra-1`, `extra-2`, …) to distinct session-local generation tokens.
+  Use HMAC-SHA-256 with a private random session key over the same canonical
+  original generation identity across the launcher, outer ledger and probe.
+  Never use a PID alone or include the slot in a token. Keep raw identifiers,
+  source evidence and the key private. Count each terminal generation exactly
+  once. Record `probe_complete` true only for uninterrupted coverage from
+  before launch through the final event flush, with zero `lost_events`.
+  Unknown loss, ambiguous identity or missing coverage disqualifies the study.
+* Independently collect all original generations inside the outer boundary,
+  including brief helpers. Set `roster_sha256` to `kit.digest(sorted(tokens))`
+  from this independent ledger of unique generations, never from the probe
+  lists. Both probe lists must match the ledger. This catches omissions from
+  both lists and equal-count substitutions when the ledger is intact. If
+  independent acquisition is unavailable the probe is unsupported. Matching
+  hashes cannot rule out common omissions across all sources.
 
 ```sh
 python3 -I -B tests/unix/kit.py audit linux "$out/header.jsonl" "$out/launches.jsonl" "$out/receipts.jsonl"

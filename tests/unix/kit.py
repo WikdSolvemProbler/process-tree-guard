@@ -89,11 +89,26 @@ def extract(system):
 # Each edit has a distinct expected rejection in the unmodified test body.
 CHALLENGES = {
     "linux": {
+        "missed-recovery": ("if (!expired || !deferred) return 0;", "if (expired || !deferred) return 0;"),
+        "stale-stop": ("return released ? RETRY_RELEASED : RETRY_UNRELEASED;",
+                       "return released ? RETRY_RELEASED : RETRY_INITIAL;"),
+        "lost-reaper": ("h->watch_reaper < 0 &&", "h->watch_reaper < -1 &&"),
+        "late-intake": ("if (!h->terminal) return 0;", "if (h->rescue.kill < 0) return 0;"),
+        "single-attempt": ("if (!transient_stop_error(error) || cutoff < PTG220_SETTLEMENT_NS)",
+                           "if (error || cutoff < PTG220_SETTLEMENT_NS)"),
         "inclusive-cutoff": ("now >= h->cutoff ? -ETIMEDOUT", "now > h->cutoff ? -ETIMEDOUT"),
         "stale-retry": ("limit_rescue(h, cutoff);\n    uint64_t first;", "uint64_t first;"),
         "stale-join": ("limit_rescue(h, &cutoff);\n    uint64_t now;", "uint64_t now;"),
     },
     "darwin": {
+        "missed-seal": ("if (ptg_lease_drain_wake(&r->lease))", "if (0)"),
+        "uncapped-count": ("int result = successful_wait(l, &p, end);",
+                           "int result = successful_wait(NULL, &p, end);"),
+        "missing-count": ("if (p > 1) l->settlement->missing_count_wait = 1;",
+                          "if (p > 1) l->settlement->missing_count_wait = 0;"),
+        "cached-release": ("if (within_settlement(l, until_ns)) return -1;",
+                           "if (before(*until_ns)) return -1;"),
+        "full-reserve-wait": ("fence, primary ? &start : NULL", "fence, NULL"),
         "oversize": ("held->st_size != (off_t)(sizeof bytes - 1) ||",
                      "held->st_size < (off_t)(sizeof bytes - 1) ||"),
         "restored-claim": ("l->settlement->stale_binding || enrollment_current(l)", "enrollment_current(l)"),
@@ -177,14 +192,15 @@ def schedule(system):
 def protocol(system):
     slots = schedule(system)
     files = ["kit.py", "behavior.py", "README.md", "model.py",
-             system + "_replay.c", "test_kit.py"]
+             system + "_replay.c", "test_kit.py", "test_model.py"]
     fingerprint = {name: hashlib.sha256(source(HERE / name).encode()).hexdigest() for name in files}
-    return dict(version=1, system=system, sources=fingerprint, replay_sha256=hashlib.sha256(
+    return dict(version=2, system=system, sources=fingerprint, replay_sha256=hashlib.sha256(
         extract(system).encode()).hexdigest(), seed=SEED, bootstrap_seed=SEED + 1, draws=DRAWS,
         deadline_ns=5 * NS, slot_budget_ns=15 * NS, campaign_budget_ns=3600 * NS,
         cwd="/", stdin_sha256=EMPTY, environment={"PATH": "/usr/bin:/bin",
         "HOME": "/var/empty", "TMPDIR": "/private/tmp" if system == "darwin" else "/tmp"},
-        round_pairs=16, rounds=32, scope="exploratory-headless-cli", slots=slots)
+        round_pairs=16, rounds=32, probe_limit_ns=500_000, order_gap_limit_ns=500_000,
+        scope="exploratory-headless-cli", slots=slots)
 
 
 def contract(system):
@@ -261,10 +277,11 @@ def differences(system, cells):
     return result
 
 # Streams are separate so a subject's own "success" cannot supply the independent receipt.
-RUN = ("binding", "epoch", "slot", "treatment", "executable", "payload", "argv_sha256", "guard_auto_alias", "start", "launch", "wait", "end",
-       "status", "out", "err", "result")
-PROOF = ("binding", "epoch", "armed", "cutoff", "complete", "slot", "treatment", "begin", "finish", "deadline", "admitted", "clock",
-         "snapshot", "remaining", "at_return", "members", "terminal", "forced", "empty", "observer", "result")
+RUN = ("binding", "epoch", "slot", "treatment", "executable", "payload", "argv_sha256",
+       "guard_auto_alias", "root_generation", "start", "launch", "wait", "end", "status", "out", "err", "result")
+PROOF = ("binding", "epoch", "armed", "cutoff", "complete", "slot", "treatment", "begin", "finish",
+         "deadline", "admitted", "clock", "snapshot", "remaining", "at_return", "members", "terminal",
+         "forced", "empty", "observer", "probe_complete", "lost_events", "roster_sha256", "result")
 OUTCOMES = ("ok", "failure", "unsupported", "invalid", "infrastructure", "interrupted", "unknown")
 
 
@@ -283,18 +300,31 @@ def roles(system, arm):
         f"{bank}-{i}" for bank in ("primary", "backup") for i in range(9))}
 
 
-def identify(system, arm, proof, tokens):
+def root_role(arm):
+    return {"direct": "payload", "gnu": "wrapper"}.get(arm, "cli")
+
+
+def identify(system, arm, run, proof, tokens):
     admitted, retired = proof["members"], proof["terminal"]
     if proof["complete"] is not True:
         return "missing-census"
     if not proof["observer"]:
-        return None if admitted == {} and retired == [] else "observer-contamination"
-    if not (type(admitted) is dict and type(retired) is list and
-            roles(system, arm) <= admitted.keys() and all(map(sha, admitted.values())) and
-            all(map(sha, retired)) and len(set(admitted.values())) == len(admitted) == len(retired)
+        probe = (run["root_generation"], proof["probe_complete"], proof["lost_events"], proof["roster_sha256"])
+        return None if admitted == {} and retired == [] and all(x is None for x in probe) else "observer-contamination"
+    required = roles(system, arm)
+    if not (type(admitted) is dict and type(retired) is list and required <= admitted.keys()
+            and all(re.fullmatch(r"extra-[1-9][0-9]*", key) for key in admitted.keys() - required)
+            and all(map(sha, admitted.values())) and all(map(sha, retired))
+            and len(set(admitted.values())) == len(admitted) == len(retired)
             and set(admitted.values()) == set(retired) and not tokens.intersection(retired)):
         return "identity-gap"
     tokens.update(retired)
+    if run["root_generation"] != admitted[root_role(arm)]:
+        return "wrong-generation"
+    # The outer ledger supplies this digest independently of the probe's two lists.
+    if (proof["probe_complete"] is not True or not integer(proof["lost_events"], 0)
+            or proof["roster_sha256"] != digest(sorted(retired))):
+        return "probe-coverage"
     return None
 
 
@@ -305,7 +335,7 @@ def align(slot, row, keys, binding, session):
     need(row["result"] in OUTCOMES, "undeclared outcome")
 
 
-def adjudicate(system, slot, run, proof, header, previous, tokens):
+def adjudicate(system, slot, run, proof, header, tokens):
     arm, task = slot["arm"], slot["task"]
     ids = header["identities"]
     binary = {"direct": task, "gnu": "gnu"}.get(arm, "guard")
@@ -327,35 +357,50 @@ def adjudicate(system, slot, run, proof, header, previous, tokens):
         problems.append("status-or-output")
     if proof["result"] != "ok" and all(proof[k] is None for k in
             proof.keys() - {"binding", "epoch", "slot", "treatment", "result"}):
-        return problems, None
+        return problems
     if proof["empty"] is not True or proof["forced"] is not False:
         problems.append("outer-cleanup")
     if proof["at_return"] != "empty" or not integer(proof["remaining"]) or proof["remaining"]:
         problems.append("survivor" if proof["at_return"] == "live" else "unconfirmed")
     if proof["observer"] is not slot["probe"]:
         problems.append("wrong-observer")
-    error = identify(system, arm, proof, tokens)
+    error = identify(system, arm, run, proof, tokens)
     if error:
         problems.append(error)
     if not (proof["admitted"] is True and proof["deadline"] is True):
         problems.append("infrastructure")
-    if run["result"] != "ok" or proof["result"] != "ok":
-        return problems, None
+    return problems
+
+
+def measure(slot, run, proof, header, problems):
+    failed = run["result"] != "ok" or proof["result"] != "ok"
     start, launch, wait, end = (run[key] for key in ("start", "launch", "wait", "end"))
     snap, begin, finish = (proof[key] for key in ("snapshot", "begin", "finish"))
     armed, cutoff = proof["armed"], proof["cutoff"]
-    need(all(map(integer, (armed, start, launch, wait, snap, end, begin, finish, cutoff))) and
-         previous <= armed <= start <= launch < wait <= snap <= end <= begin <= finish, "clock/order mismatch")
-    if (proof["clock"] != "monotonic_ns" or wait - launch < header["resolution_ns"]
-            or snap - wait > 500_000 or wait - launch >= 5 * NS
-            or finish >= cutoff or cutoff - armed != 15 * NS or cutoff - launch < 10 * NS):
+    clocks = [armed, start, launch, wait, snap, end, begin, finish]
+    known = [t for t in clocks if t is not None]
+    ordered = ((cutoff is None or integer(cutoff)) and all(map(integer, known)) and known == sorted(known)
+               and (launch is None or wait is None or launch < wait))
+    if not failed:
+        need(ordered and clocks == known and cutoff is not None, "clock/order mismatch")
+    # Retain partial failures and check every interval whose endpoints survived.
+    if (not ordered or (proof["clock"] != "monotonic_ns" and (not failed or proof["clock"] is not None))
+            or (launch is not None and wait is not None and not header["resolution_ns"] <= wait - launch < 5 * NS)
+            or (snap is not None and wait is not None and snap - wait > 500_000)
+            or (cutoff is not None and any(t >= cutoff for t in known))
+            or (cutoff is not None and armed is not None and cutoff - armed != 15 * NS)
+            or (cutoff is not None and launch is not None and cutoff - launch < 10 * NS)):
         problems.append("timing")
-    return problems, dict(slot=slot["slot"], elapsed=wait - launch, capture=end - start,
-                          outside=(launch - start) + (end - wait), drain=finish - begin,
-                          observation_lag=snap - wait, drain_gap=begin - end)
+    if failed:
+        return None
+    return dict(slot=slot["slot"], elapsed=wait - launch, capture=end - start,
+                outside=(launch - start) + (end - wait), drain=finish - begin,
+                observation_lag=snap - wait, drain_gap=begin - end)
 
 
 def audit(plan, header, launches, receipts):
+    need(plan.get("system") in OS and digest(plan) == digest(protocol(plan["system"])),
+         "expected the complete frozen study")
     binding = manifest(plan, header)
     slots = plan["slots"]
     for records, fields in ((launches, RUN), (receipts, PROOF)):
@@ -363,16 +408,33 @@ def audit(plan, header, launches, receipts):
         for slot, record in zip(slots, records):
             align(slot, record, fields, binding, header["session"])
     reasons, primary, sensitivity = Counter(), defaultdict(lambda: [[] for _ in range(32)]), defaultdict(dict)
-    bad, previous, first, tokens = {}, 0, None, set()
+    bad, previous, gap, tokens = {}, 0, False, set()
+    first = receipts[0]["armed"] if receipts else None
     timings = defaultdict(list)
     for slot, run, proof in zip(slots, launches, receipts):
-        problems, timing = adjudicate(plan["system"], slot, run, proof, header, previous, tokens)
-        if first is None:
-            first = proof["armed"]
-        if timing is not None:
-            previous = proof["finish"]
-            if not integer(first) or proof["cutoff"] - first > plan["campaign_budget_ns"]:
-                problems.append("budget")
+        problems = adjudicate(plan["system"], slot, run, proof, header, tokens)
+        timing = measure(slot, run, proof, header, problems)
+        # Never restart the campaign clock or forget a known finish after failure.
+        if gap:
+            problems.append("chronology-gap")
+        observed = [v for source, keys in ((proof, ("armed", "snapshot", "begin", "finish")),
+                                           (run, ("start", "launch", "wait", "end")))
+                    for v in (source[k] for k in keys) if integer(v)]
+        if observed and min(observed) < previous:
+            problems.append("overlap")
+        if timing is not None and slot["phase"] == "primary":
+            # A previous warmup/primary receipt always exists for a complete study.
+            timing["idle"] = proof["armed"] - previous
+            timing["dispatch"] = run["launch"] - proof["armed"]
+        if observed:
+            previous = max(previous, max(observed))
+        if not integer(proof["finish"]):
+            gap = True
+        limits = [proof["cutoff"]] if integer(proof["cutoff"]) else []
+        if integer(proof["armed"]):
+            limits.append(proof["armed"] + plan["slot_budget_ns"])
+        if limits and (not integer(first) or max(limits) - first > plan["campaign_budget_ns"]):
+            problems.append("budget")
         if problems:
             bad[slot["slot"]] = problems
             reasons.update(problems)
@@ -383,7 +445,7 @@ def audit(plan, header, launches, receipts):
             primary[key][slot["round"]].append(timing["elapsed"])
             timings[key].append(timing)
         if slot["phase"] == "sensitivity":
-            sensitivity[key][slot["round"], slot["probe"]] = timing["elapsed"]
+            sensitivity[key][slot["round"], slot["probe"]] = timing
     n = len(slots)
     matched = min(len(launches), len(receipts))
     report = dict(scope=plan["scope"], source=header["origin"], binding=binding,
@@ -396,18 +458,38 @@ def audit(plan, header, launches, receipts):
         for key, seq in (("trial", launches), ("outer", receipts))}
     if bad or matched != n:
         return report
-    sensitivity_ns = {}
+    pooled, by_order = {}, {"on_first": {}, "off_first": {}}
     report["probe_differences_ns"] = {}
     for (task, arm), values in sensitivity.items():
-        diffs = [values[i, True] - values[i, False] for i in range(16)]
-        report["probe_differences_ns"][task + "/" + arm] = diffs
-        sensitivity_ns[task + "/" + arm] = twice_median(diffs) / 2
-    report["probe_minus_off_median_ns"] = sensitivity_ns
-    for task in ("true", "false"):
-        values = [v for k, v in sensitivity_ns.items() if k.startswith(task + "/")]
-        if max(map(abs, values)) > 500_000 or max(values) - min(values) > 500_000:
-            report["stop"] = "observer sensitivity"
-            return report
+        key = task + "/" + arm
+        pairs = [(values[i, True], values[i, False]) for i in range(16)]
+        diffs = [on["elapsed"] - off["elapsed"] for on, off in pairs]
+        report["probe_differences_ns"][key] = diffs
+        pooled[key] = twice_median(diffs) / 2
+        for group, estimates in by_order.items():
+            subset = [d for d, (on, off) in zip(diffs, pairs)
+                      if (on["slot"] < off["slot"]) == (group == "on_first")]
+            need(len(subset) == 8, "unbalanced probe order")
+            estimates[key] = twice_median(subset) / 2
+    gaps = {k: by_order["on_first"][k] - by_order["off_first"][k] for k in pooled}
+    report["probe_minus_off_median_ns"] = pooled
+    report["probe_order_median_ns"] = by_order
+    report["probe_order_gap_ns"] = gaps
+
+    def excessive(estimates):
+        for task in ("true", "false"):
+            values = [v for k, v in estimates.items() if k.startswith(task + "/")]
+            if max(max(map(abs, values)), max(values) - min(values)) > plan["probe_limit_ns"]:
+                return True
+        return False
+
+    if excessive(pooled):
+        report["stop"] = "observer sensitivity"
+        return report
+    if (any(excessive(v) for v in by_order.values())
+            or max(map(abs, gaps.values())) > plan["order_gap_limit_ns"]):
+        report["stop"] = "probe order sensitivity"
+        return report
     if header["origin"] == "fixture":
         report["stop"] = "synthetic"
         return report
@@ -422,7 +504,7 @@ def audit(plan, header, launches, receipts):
             row = dict(arm=arm, n=len(data), median_ns=twice_median(data) / 2, p95_ns=quantile(data, 95))
             linked = timings[task, arm]
             row["slowest_seven_ns"] = sorted(linked, key=lambda r: -r["elapsed"])[:7]
-            for metric in ("capture", "outside", "drain_gap", "drain", "observation_lag"):
+            for metric in ("capture", "outside", "drain_gap", "drain", "observation_lag", "idle", "dispatch"):
                 samples = [r[metric] for r in linked]
                 row[metric + "_ns"] = dict(median=twice_median(samples) / 2, p95=quantile(samples, 95))
             if arm == "direct":
