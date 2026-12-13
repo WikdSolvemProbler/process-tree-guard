@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-This page teaches the programs and roles of process-tree-guard: the four programs and the role of each program. A role is one of the four program forms: full, deadline, gate, and contain. The program names, their earlier aliases and the roles are fixed for the 1.x releases.
+This page answers which program to use. A role is one of the four program forms: full, deadline, gate and contain. The program names, their earlier aliases and the roles are fixed for the 1.x releases.
 
 ## Contents
 
@@ -16,14 +16,14 @@ This page teaches the programs and roles of process-tree-guard: the four program
 
 | Program | Role | Job |
 |---|---|---|
-| `process-tree-guard` | Full | Every form runs in this program. |
-| `process-tree-guard-deadline` | Deadline | The deadline form, the `extend` subcommand, and automatic mode. |
+| `process-tree-guard` | Full | Every form runs in this program. Use it when you want one program with every form: deadline runs, `extend`, `hook` and `auto`. |
+| `process-tree-guard-deadline` | Deadline | The deadline form, the `extend` subcommand and automatic mode. It has no hook form. |
 | `process-tree-guard-gate` | Gate | The hook form. The gate answers a payload and never runs a command. |
-| `process-tree-guard-contain` | Contain | A run inside an extendable run. The contain role asks that run for its deadline. |
+| `process-tree-guard-contain` | Contain | A run inside an [extendable run](Extendable-Runs.md). The contain role asks that run for its deadline. |
 
 Install the full program when you need one program. Install a role when a host needs only that role.
 
-`ptg` is the short name of the full program. The release ships `ptg.exe`, built as its own executable, and a copy of `process-tree-guard.exe` named `ptg.exe` behaves the same way. It has the full role and behaves exactly as `process-tree-guard.exe`. The role belongs to the program itself and the file name only selects automatic mode, so the copy needs no other change.
+`ptg` is the short name of the full program. The release ships `ptg.exe`, built as its own executable. A copy of `process-tree-guard.exe` named `ptg.exe` behaves the same way. It has the full role and behaves exactly as `process-tree-guard.exe`. The role belongs to the program itself, and the file name only selects automatic mode, so the copy needs no other change.
 
 [↑ Back to Contents](#contents)
 
@@ -45,7 +45,7 @@ Write the gate as `process-tree-guard-gate VENDOR`. Do not write `process-tree-g
 
 Copy a program to a name that ends in `-auto`. That copy selects automatic mode in the full program and in the deadline role. The gate has no automatic mode of its own. The gate rewrites to the automatic copy of the deadline role. The contain role has no automatic mode under any name.
 
-The earlier names `process-guard` and `process-guard-auto` are accepted as aliases. The short names `ptg` and `ptg-auto` are the names of the full program in the same way: `ptg-auto.exe` behaves exactly as `process-tree-guard-auto.exe`, and a hook installed as `ptg.exe` rewrites to the `ptg-auto.exe` beside it. A role keeps its rules under any file name. The gate keeps the gate rules when a user copies it to another name.
+The earlier names `process-guard` and `process-guard-auto` are accepted as aliases. The short names `ptg` and `ptg-auto` are names of the full program in the same way. `ptg-auto.exe` behaves exactly as `process-tree-guard-auto.exe`. A hook installed as `ptg.exe` rewrites to the `ptg-auto.exe` beside it. A role keeps its rules under any file name. The gate keeps the gate rules when a user copies it to another name.
 
 [↑ Back to Contents](#contents)
 

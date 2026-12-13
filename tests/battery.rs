@@ -3,7 +3,7 @@
 
 #![cfg(windows)]
 
-//! Edge case and efficiency battery for the process guard (checks B1 to B149):
+//! Edge case and efficiency battery for the process guard (checks B1 to B150):
 //! exit codes across the 32 bit range, timeout precision, wide and deep process
 //! trees, escape attempts, nested guards, missing standard handles, bulk output,
 //! argument and shell quoting, concurrency, launch overhead, hook mode attacks,
@@ -1356,7 +1356,7 @@ fn b138_a_process_in_the_job_that_asks_in_a_loop_cannot_flood_standard_error_or_
     checks.finish();
 }
 
-// ---------------- 19. stalls, short-lived requesters and what the documents say (B139 to B142)
+// ---------------- 19. stalls, short-lived requesters and what the documents say (B139 to B150)
 
 #[test]
 fn b139_repeated_stalls_from_outside_and_from_inside_the_job_do_not_keep_a_client_from_being_served() {
@@ -1412,20 +1412,285 @@ fn b140_more_short_lived_requesters_than_the_table_holds_are_all_granted() {
     checks.finish();
 }
 
+// The strings below are pinned to one page each, the home of the statement. A required string stands on its home page. A forbidden string
+// stands in no kept file and on no wiki page. B150 reads the whole set and fails when a required phrase of four or more words stands in
+// a second file, so that one statement has one home and no two documents can disagree about it.
+
+const LOG_PAGE: &str = "wiki/Extension-Log-and-Holds.md";
+const APPROVAL_PAGE: &str = "wiki/Approval-Above-the-Cap.md";
+const MANUAL_CHECK_PAGE: &str = "wiki/Manual-Prompt-Check.md";
+const TESTING_PAGE: &str = "wiki/Testing.md";
+
+/// One check of the documentation: `present` strings stand on `page`, `absent` strings stand in no file of the set.
+struct Pins {
+    id: &'static str,
+    page: &'static str,
+    what: &'static str,
+    present: &'static [&'static str],
+    absent: &'static [&'static str],
+    /// Compare in lower case, for a statement that a page may start with a capital.
+    lowercase: bool,
+}
+
+const DOCUMENT_PINS: &[Pins] = &[
+    Pins { id: "B141", page: LOG_PAGE, lowercase: false,
+        what: "the log page says that a process in the job can turn the log file over within minutes, so that the file is evidence only if copied off promptly, and no document says that the log is pushed out only slowly",
+        present: &["turn the log file over", "copied off the machine"],
+        absent: &["pushed out of its file only slowly", "better part of an hour"] },
+    Pins { id: "B142", page: LOG_PAGE, lowercase: false,
+        what: "the log page says that the log file may not be turned over (a follower without FILE_SHARE_DELETE), that the earlier lines go to PATH.1, and that it then grows to twice the limit with a notice",
+        present: &["PATH.1", "notice", "twice", "FILE_SHARE_DELETE"], absent: &[] },
+    Pins { id: "B142", page: LOG_PAGE, lowercase: false,
+        what: "the log page says that the hold of a library call inside a run ends when the call returns, and the limit of 12 in 10 seconds",
+        present: &["ended when the call returns", "12 per process in"], absent: &[] },
+    Pins { id: "B143", page: LOG_PAGE, lowercase: false,
+        what: "the log page says that each call has a hold of its own, so that calls that overlap do not replace or release one another's, and no document says that a call replaces the hold that `extend` made",
+        present: &["a hold of its own", "overlap"], absent: &["replaces any hold the process asked for"] },
+    Pins { id: "B143", page: LOG_PAGE, lowercase: false,
+        what: "the log page tells a collector to share FILE_SHARE_WRITE as well as FILE_SHARE_DELETE, and says the guard holds the file open for appending and reports a failed write",
+        present: &["FILE_SHARE_WRITE", "FILE_SHARE_DELETE", "open for appending", "tries again every half second"], absent: &[] },
+    Pins { id: "B143", page: "wiki/Building-From-Source.md", lowercase: false,
+        what: "the build page says that a source install does not build or install the test helper",
+        present: &["A source install builds and installs the four programs, not the test helper `testkit`."], absent: &[] },
+    Pins { id: "B145", page: LOG_PAGE, lowercase: false,
+        what: "the log page says that one process cannot hold more than 8 deadlines and gives the reason a ninth is refused",
+        present: &["this process holds too many deadlines (8 for one process)"], absent: &[] },
+    Pins { id: "B145", page: LOG_PAGE, lowercase: false,
+        what: "the log page says that a grant whose reply the client does not take is withdrawn, and the log says so",
+        present: &["withdraw", "decision=withdrawn"], absent: &[] },
+    Pins { id: "B145", page: LOG_PAGE, lowercase: true,
+        what: "the log page says that every request and every grant is a line, and that refusals are within stated limits",
+        present: &["every request and every grant is a line"],
+        absent: &["every request, grant and refusal is a line"] },
+    Pins { id: "B145", page: LOG_PAGE, lowercase: false,
+        what: "the log page says that a refusal is a line as a stated decision of the guard",
+        present: &["a stated decision"], absent: &[] },
+    Pins { id: "B146", page: LOG_PAGE, lowercase: false,
+        what: "the log page says that the file is evidence only against a process that cannot open it, does not offer a folder that the job cannot write to as a mitigation, and does not call the file the record to rely on",
+        present: &["evidence only against a process that cannot open it", "same account"],
+        absent: &["in a folder that the processes in the job cannot write to", "is the record to rely on",
+            "a folder that the processes in the job cannot write to prevents", "a folder that the processes in the job cannot write to does not prevent"] },
+    Pins { id: "B147", page: LOG_PAGE, lowercase: false,
+        what: "the log page says that without an audit file standard error is the only record, and what the run does about it",
+        present: &["standard error is the only record", "null device", "only once its line has been written"], absent: &[] },
+    Pins { id: "B147", page: LOG_PAGE, lowercase: false,
+        what: "no document gives a count of differences from an earlier version",
+        present: &[], absent: &["Three things differ", "three things differ"] },
+    Pins { id: "B147", page: "wiki/Hook-Integrations.md", lowercase: false,
+        what: "the hook page says that the hook modes keep exit code 2 for a denial whatever the state of their streams",
+        present: &["Hook modes keep exit code 2 for a denial: a denial exits with 2 whether or not the guard can write its output and its reason."], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that a cap over the default needs the signed-in user's password, with --authenticate, and what the log records",
+        present: &["signed-in user's password", "--authenticate", "exception-approved"], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that there are 3 attempts, that a prompt waits 300 seconds, that session 0 is refused, and spells out the Personal Identification Number (PIN)",
+        present: &["3 attempts", "300 seconds", "session 0", "Personal Identification Number (PIN)"], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that a run that is refused is an exception-refused line and that the console prompt needs a real console",
+        present: &["exception-refused", "real console"], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the exception resists accidents and agents without the password, not a process of the same user that can tamper with the guard, and cites the standard",
+        present: &["resists accidents and agents that do not have the password", "tamper with the guard process", "800-63B", "verifier impersonation resistance", "The prompt itself is in scope"],
+        absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the run's own deadline starts after the approval and that the wait for the prompt is bounded at 300 seconds for each of at most 3 attempts",
+        present: &["starts when the command starts, after the approval", "300 seconds for each of at most 3 attempts"], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that an empty password never approves and that the log has the hours",
+        present: &["empty password", "hours="], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "no document says that a guard under automatic mode, a hook or a guard that is not extendable never prompts, or that the dialog goes with the process",
+        present: &[],
+        absent: &["a nested guard, the contain role, automatic mode and the hook envelope never prompt", "the dialog goes with the process", "agents cannot cause a prompt"] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that a guard that another guard started is refused before any prompt, that the owner is watched, that an empty password never approves, that a pseudo console passes the test of the console, and that some runs need no password",
+        present: &["was started by a guard and is refused before any prompt, lock or logon", "watched while any wait goes on", "an empty password is never accepted", "pseudo console", "1385", "need no password"],
+        absent: &["not yet watching its owner"] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the console test is also passed by a pseudo console",
+        present: &["a pseudo console, which a process of the same user can create, also passes this test"], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that a run may wait up to 1095 seconds, a little over 18 minutes, and gives each part of that wait, not 15",
+        present: &["up to 1095 seconds, a little over 18 minutes", "3 prompts of 300 seconds", "3 checks of at most 60 seconds", "2 waits of 2 seconds",
+            "5 seconds for the name of the account", "5 seconds for the write of the message, with the console method",
+            "half a second for the record of the approval on standard error"],
+        absent: &["up to 15 minutes", "up to 18 minutes"] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that a smart card cannot approve, and that the look up of a name in another form may contact a domain controller",
+        present: &["a smart card", "domain controller", "may contact a domain controller"], absent: &["needs no network"] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the hours are rounded up and does not say that they are rounded to the nearest or limited to at most two decimals",
+        present: &["rounded up to two decimals", "rounded up"], absent: &["at most two decimals"] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the lock name can be held by a program of the session and that a program that drives a console can guess the password",
+        present: &["holds that name", "can supply password guesses"], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page documents the cross-run password budget and Windows account lockout",
+        present: &["three slots per Windows account", "15 minutes", "shared retry budget", "Windows account lockout"], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the guard must stay with the person: if the agent runs as the account or can obtain its password, the exception gives no protection against it",
+        present: &["the guard must run as the person", "the guard itself must stay with the signed-in person", "gives no protection against that agent"], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the hook program does not ask: it denies a line that carries the options or wraps it whole, and no document says that the hook envelope refuses them",
+        present: &["denies a line that carries the options, or wraps it whole as the command text of the automatic wrapper"],
+        absent: &["they refuse the options and do not ask"] },
+    Pins { id: "B148", page: TESTING_PAGE, lowercase: false,
+        what: "the testing page points to the manual check, and says that the tests never show a prompt to the person who runs them and what they do not assert",
+        present: &["Manual-Prompt-Check", "The tests never show a prompt to the person who runs them", "Not asserted by the tests:"], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the console prompt is not known to have a cancel key, that what Esc, Ctrl+C and Ctrl+Z with Enter do has not been tried, how to refuse, and that the user name cannot be changed there; it does not state the behaviour of those keys as fact",
+        present: &["is not known to have a cancel key", "has not been tried", "Ctrl+C may end the guard", "closing the console", "the name cannot be changed there"],
+        absent: &["has no cancel key", "Esc and Ctrl+C leave it waiting", "Ctrl+Z with Enter is an empty answer", "A name typed over it", "a name typed over it", "Any name typed over it"] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the record names the account and the command line, that the errors given only for a correct password are 1327, 1328, 1329, 1330, 1331, 1380, 1385, 1793 and 1907, that a panic hook zeroes the buffers, and that the console prompt is always shown",
+        present: &["account=", "command=", "1327, 1328, 1329, 1330, 1331", "1380, 1385, 1793", "panic hook", "CREDUI_FLAGS_ALWAYS_SHOW_UI"],
+        absent: &["best effort", "Neither the password nor the user name"] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page names the form of the user name for an Azure Active Directory (Azure AD) account among what is not asserted",
+        present: &["Azure Active Directory (Azure AD)"], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the command line is in the line, that a secret passed as an argument is therefore written to the audit file and to standard error, that the failed-logon (4625) and lockout (4740) events are the cost of a wrong password, and that a run that was approved and did not start says so",
+        present: &["cut to the first 140 characters once written out", "secret passed as an argument is therefore written to the audit file and to standard error",
+            "pass secrets by environment variable or file, not by argument", "failed-logon event (4625)", "lockout event (4740)", "the approved run did not start"],
+        absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page calls the parent process what the system reports, information and not proof, and shows the deadline the run starts with and the note on characters outside basic Latin",
+        present: &["the parent process as the system reports it", "information, not proof", "deadline the run starts with", "outside basic Latin", "Cyrillic"],
+        absent: &["Started by"] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the approval is of the text shown and not of the content of the program, and that a run inside a job with a shorter deadline that the guard did not recognise ends with that deadline; no document says that a guard inside the automatic wrapper ends with the wrapper's own deadline",
+        present: &["The approval is of the text shown, not of the content of the program", "ends with that deadline, whatever cap was approved"],
+        absent: &["ends with that wrapper's own deadline"] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the refusal is by file name (the programs of the guard and any name ending in -auto, as far as the search of the parents reaches, which a parent that has exited ends) and by job (every job of a guard kills on close), that an agent outside a guard job, one that puts itself in a job of its own, or one that sets its own parent can still summon a prompt, and does not say that no agent can",
+        present: &["any file name ending in `-auto`", "a parent that has already exited ends it", "for at most 32 levels", "kills its processes when it closes",
+            "can still summon a prompt; the approval is still required", "that has put itself in a job of its own",
+            "at its system path (`explorer.exe` in the Windows folder, the other five in `System32`"],
+        absent: &["no way to summon a prompt", "looks at every live process above the guard", "Every live process above the guard is looked at",
+            "a copy of the guard under another file name is not recognised, which only"] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that a starter that cannot be watched refuses the run before any prompt, and that the console command history is not established to be free of the password",
+        present: &["the process that started the run cannot be watched", "command history"], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the refusal of a cap that was not approved includes the runs where nobody could be asked, and counts four refusals before any attempt",
+        present: &["or nobody could be asked (see \"Nobody could be asked\")", "except for the last four items"], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page does not say that the automatic wrapper refuses a line that carries the options (the guard that the wrapper runs is refused as a run that a guard started), and does not say that the envelope check refuses them",
+        present: &["the guard that the wrapper then runs was started by a guard and is refused before anything is shown", "the envelope check does not accept a line that carries them as an envelope"],
+        absent: &["automatic wrapper, which refuses them", "the envelope check refuse the options themselves"] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that a refusal after a prompt keeps the right to a prompt for 10 seconds, and the reason of the lock says so",
+        present: &["10 seconds", "less than 10 seconds ago"], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page lists what Esc, Ctrl+C and Ctrl+Z with Enter do at the console prompt among what the tests do not assert, says that a run that another guard started is not asked for an exception above the cap, and that automatic mode refuses a leading --authenticate",
+        present: &["what Esc, Ctrl+C and Ctrl+Z with Enter do at the console prompt (the manual check, step 6, records it)", "Automatic mode refuses a leading `--authenticate`",
+            "an exception above the cap is not asked for by a run that another guard started"],
+        absent: &["Apart from the one change"] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "no document says that a run that another guard started asks",
+        present: &[],
+        absent: &["is a top-level run and asks like any other", "is a top-level run and does ask", "and the guard that this starts asks", "which is a top-level run and is asked like any other"] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that three attempts can equal the lockout threshold of a hardened machine, that the setting is 3 or fewer in the Defense Information Systems Agency (DISA) Windows Security Technical Implementation Guide (STIG), and what to set instead",
+        present: &["Three attempts per run can equal the lockout threshold",
+            "Defense Information Systems Agency (DISA) Windows Security Technical Implementation Guide (STIG)", "at least 5"], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that a smart card is not expected to unpack to a password and does not say that it does not, and that what unpacks under the account's own name is sent to the logon",
+        present: &["is not expected to unpack to a password", "under the account's own name"], absent: &["does not unpack to a password"] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page does not say that a PIN is not expected to unpack to a password, and says that a PIN may be answered with the password in a protected form",
+        present: &["A PIN may be answered by the dialog with the password of the account in a protected form"],
+        absent: &["A PIN, a fingerprint, a face or a smart card is not expected"] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that a refusal line is queued and given 500 milliseconds, and that the refusal is also the error and the exit code",
+        present: &["A refusal line is queued and the guard gives the file 500 milliseconds to take it before it returns",
+            "the refusal itself is also the error on standard error and the exit code 125"], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the line names the method, the deadline the run starts with and the process that started the guard",
+        present: &["method=", "timeout=", "started_by="], absent: &[] },
+    Pins { id: "B148", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page states one bound for the whole message, under 1,024 characters, the limit of the dialog",
+        present: &["under 1,024 characters, the limit of the dialog"], absent: &["3.7 thousand"] },
+    Pins { id: "B148", page: "wiki/Command-Reference.md", lowercase: false,
+        what: "the command reference lists --authenticate with --max-extension and --extension-log among the options that need --extendable",
+        present: &["`--max-extension`, `--extension-log` and `--authenticate` without `--extendable` are refused with a message of their own."], absent: &[] },
+    Pins { id: "B149", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the default method asks Windows Hello first, that only `Verified` approves, and that a consent that was asked for and not given is not answered by the password",
+        present: &["Windows Hello", "`Verified`", "RetriesExhausted", "no password is asked for instead"], absent: &[] },
+    Pins { id: "B149", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that Windows Hello verifies the user signed in to the session and that a guard started as another account (runas) is refused, by security identifier",
+        present: &["signed in to the session", "runas", "security identifier"], absent: &[] },
+    Pins { id: "B149", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the request is cancelled (IAsyncInfo::Cancel), that the guard exits at once, and that what the system does with a prompt that is open is recorded by the manual check",
+        present: &["IAsyncInfo::Cancel", "300 seconds", "exits at once", "steps 5 and 12"], absent: &[] },
+    Pins { id: "B149", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the request is made only on the desktop that receives the input of the user (OpenInputDesktop), so that a locked screen or another desktop is refused before any request",
+        present: &["OpenInputDesktop", "asks only when the desktop it runs on is the desktop that receives the input of the user", "locked"], absent: &[] },
+    Pins { id: "B149", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the credential dialog asks where Windows Hello is not available, with the reason in every line of the record, and that the clear password is held in memory for a short time",
+        present: &["The record says why in every line. The reason of each line ends with `(Windows Hello was not available: NAME)`.", "CredUnprotectW", "clear password"], absent: &[] },
+    Pins { id: "B149", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page no longer says that there is no consent path of Windows Hello or that a protected form of the password is refused, and names the method hello of the log",
+        present: &["method=\"hello\""], absent: &["no consent path of Windows Hello", "which the guard does not unprotect"] },
+    Pins { id: "B149", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page says that the TPM limits the guessing of a PIN, that the prompt is not known to be on the secure desktop, that a program of the same user that can tamper with the guard is out of scope, and that console and desktop password checks share a budget across runs",
+        present: &["the TPM limits the guessing of a PIN", "not known to be on the secure desktop", "tamper with the guard", "Console and desktop password checks share three slots", "account lockout policy"],
+        absent: &[] },
+    Pins { id: "B149", page: APPROVAL_PAGE, lowercase: false,
+        what: "the approval page gives the limits of the message of Windows Hello and says that the clipping by the system is not established",
+        present: &["512 16-bit units", "(100 characters once written out)", "is not established; step 12"], absent: &[] },
+];
+
+/// Name and text of every kept documentation file and every wiki page, with line ends normalised.
+fn documentation_set() -> Vec<(String, String)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let read = |name: &str| std::fs::read_to_string(root.join(name)).unwrap_or_default().replace("\r\n", "\n");
+    let mut set: Vec<(String, String)> = ["README.md", "SECURITY.md", "POLICY.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "CHANGELOG.md", "MEASUREMENT.md", "SPEC_Benchmark.md", "NOTICE", "LICENSE",
+        "src/sys/linux/deployment/README.md", "assets/sponsors/SOURCES.md"].iter().map(|name| (name.to_string(), read(name))).collect();
+    let mut pages: Vec<String> = std::fs::read_dir(root.join("wiki")).map(|dir| dir.filter_map(|entry| entry.ok()).map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".md")).collect()).unwrap_or_default();
+    pages.sort();
+    for page in pages {
+        let path = format!("wiki/{}", page);
+        let text = read(&path);
+        set.push((path, text));
+    }
+    set
+}
+
+/// The text of one wiki page, by its name without the folder and the extension.
+fn documentation_page(name: &str) -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(root.join("wiki").join(format!("{}.md", name))).unwrap_or_default().replace("\r\n", "\n")
+}
+
+/// Run the checks of one identifier from the table of pins.
+fn check_document_pins(checks: &mut Checks, id: &str) {
+    let set = documentation_set();
+    for row in DOCUMENT_PINS.iter().filter(|row| row.id == id) {
+        let fold = |text: &str| if row.lowercase { text.to_lowercase() } else { text.to_string() };
+        let home = set.iter().find(|(name, _)| name == row.page).map(|(_, text)| fold(text)).unwrap_or_default();
+        let missing: Vec<&str> = row.present.iter().copied().filter(|phrase| !home.contains(phrase)).collect();
+        let mut found: Vec<String> = Vec::new();
+        for phrase in row.absent {
+            for (name, text) in &set {
+                if fold(text).contains(phrase) {
+                    found.push(format!("{:?} in {}", phrase, name));
+                }
+            }
+        }
+        let ok = (row.present.is_empty() || !home.is_empty()) && missing.is_empty() && found.is_empty();
+        checks.check(row.id, row.what, ok, format!("{} missing {:?} forbidden {:?}", row.page, missing, found));
+    }
+}
+
 #[test]
 fn b141_the_documents_say_that_a_process_in_the_job_can_turn_the_log_file_over() {
     let mut checks = Checks::new("log retention");
     // Grants are always lines of their own, so a process in the job that starts many short-lived processes, each
     // asking once, can fill the file and its one rotation within minutes and push every earlier line out. The
     // documents must say so, and must not claim that the file keeps its lines for long.
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for name in ["README.md", "SECURITY.md", "CHANGELOG.md"] {
-        let body = std::fs::read_to_string(root.join(name)).unwrap_or_default();
-        checks.check("B141", &format!("{} says that the log file can be turned over within minutes, so it is evidence only if copied off promptly", name),
-            body.contains("turn the log file over") && body.contains("copied off the machine"), name);
-        checks.check("B141", &format!("{} does not say that the log is pushed out only slowly", name),
-            !body.contains("pushed out of its file only slowly") && !body.contains("better part of an hour"), name);
-    }
+    check_document_pins(&mut checks, "B141");
     checks.finish();
 }
 
@@ -1435,14 +1700,7 @@ fn b142_the_documents_say_what_a_failed_turn_over_does_and_what_a_library_call_i
     // A follower that holds the audit file open without sharing delete stops its rename, and the guard then copies
     // the earlier lines instead of discarding them; a library call inside a run holds it only while the call lasts.
     // The documents must say both, and the follower's part in the first.
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for name in ["README.md", "SECURITY.md", "CHANGELOG.md"] {
-        let body = std::fs::read_to_string(root.join(name)).unwrap_or_default();
-        checks.check("B142", &format!("{} says that the log file may not be turned over (a follower without FILE_SHARE_DELETE), that the earlier lines go to PATH.1, and that it then grows to twice the limit with a notice", name),
-            body.contains("PATH.1") && body.contains("notice") && body.contains("twice") && body.contains("FILE_SHARE_DELETE"), name);
-        checks.check("B142", &format!("{} says that the hold of a library call inside a run ends when the call returns, and the limit of 12 in 10 seconds", name),
-            body.contains("ended when the call returns") && body.contains("12 per process in"), name);
-    }
+    check_document_pins(&mut checks, "B142");
     checks.finish();
 }
 
@@ -1452,18 +1710,7 @@ fn b143_the_documents_say_what_overlapping_calls_hold_what_collectors_must_share
     // Calls of the library that overlap in one process each have a hold of their own; a collector of the audit file must
     // share writing as well as deleting, and the guard holds the file and says when a write fails; the test helper is
     // built for a test run only. The documents must say so, and must not say that a call replaces the hold of `extend`.
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for name in ["README.md", "SECURITY.md", "CHANGELOG.md"] {
-        let body = std::fs::read_to_string(root.join(name)).unwrap_or_default();
-        checks.check("B143", &format!("{} says that each call has a hold of its own, so that calls that overlap do not replace or release one another's", name),
-            body.contains("a hold of its own") && body.contains("overlap"), name);
-        checks.check("B143", &format!("{} does not say that a call replaces the hold that `extend` made", name),
-            !body.contains("replaces any hold the process asked for"), name);
-        checks.check("B143", &format!("{} tells a collector to share FILE_SHARE_WRITE as well as FILE_SHARE_DELETE, and says the guard holds the file open for appending and reports a failed write", name),
-            body.contains("FILE_SHARE_WRITE") && body.contains("FILE_SHARE_DELETE") && body.contains("open for appending") && body.contains("tries again every half second"), name);
-    }
-    let readme = std::fs::read_to_string(root.join("README.md")).unwrap_or_default();
-    checks.check("B143", "the README says that a source install does not build or install the test helper", readme.contains("not the test helper `testkit`"), "README.md");
+    check_document_pins(&mut checks, "B143");
     checks.finish();
 }
 
@@ -1471,23 +1718,10 @@ fn b143_the_documents_say_what_overlapping_calls_hold_what_collectors_must_share
 fn b145_the_documents_state_the_log_the_hold_limit_and_the_reply_that_is_not_taken() {
     let mut checks = Checks::new("log, hold limit and reply");
     // The log is a line for every request and every grant, and refusals within stated limits (a decision); one process can
-    // hold at most 8 deadlines; a reply that the client does not take in half a second withdraws the grant; and the changelog
-    // entry for 0.5.0 describes what the release does without recording an earlier state.
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for name in ["README.md", "SECURITY.md", "CHANGELOG.md"] {
-        let body = std::fs::read_to_string(root.join(name)).unwrap_or_default();
-        checks.check("B145", &format!("{} says that one process cannot hold more than 8 deadlines and gives the reason a ninth is refused", name),
-            body.contains("this process holds too many deadlines") && body.contains("8 for one process"), name);
-        checks.check("B145", &format!("{} says that a grant whose reply the client does not take is withdrawn, and the log says so", name),
-            body.contains("withdraw") && body.contains("decision=withdrawn"), name);
-    }
-    for name in ["README.md", "CHANGELOG.md"] {
-        let body = std::fs::read_to_string(root.join(name)).unwrap_or_default();
-        checks.check("B145", &format!("{} says that every request and every grant is a line, and that refusals are within stated limits", name),
-            body.to_lowercase().contains("every request and every grant is a line") && !body.to_lowercase().contains("every request, grant and refusal is a line")
-                && (body.contains("a stated decision") || body.contains("This is a decision")), name);
-    }
-    let changelog = std::fs::read_to_string(root.join("CHANGELOG.md")).unwrap_or_default();
+    // hold at most 8 deadlines; and a reply that the client does not take in half a second withdraws the grant.
+    check_document_pins(&mut checks, "B145");
+    // The changelog entry for 0.5.0 describes what the release does without recording an earlier state.
+    let changelog = documentation_set().into_iter().find(|(name, _)| name == "CHANGELOG.md").map(|(_, text)| text).unwrap_or_default();
     let section = changelog.split("\n## ").find(|section| section.starts_with("0.5.0")).unwrap_or("");
     let history: Vec<&str> = ["Before this", "Before, ", "before, ", "earlier text", "An earlier", "was wrong"].into_iter().filter(|phrase| section.contains(phrase)).collect();
     checks.check("B145", "the entry for 0.5.0 is found and describes what the release does, and records no earlier state that no release had", !section.is_empty() && history.is_empty(), format!("{:?}", history));
@@ -1500,16 +1734,7 @@ fn b146_the_documents_say_the_audit_file_is_evidence_only_against_a_process_that
     // The guard and the processes in the job run as the same account, so a folder that the job cannot write to is a folder the
     // guard cannot write to either, and a process in the job can append a line in the form of a grant. The documents must say
     // that the file is evidence only against a process that cannot open it, and must not offer that folder as a mitigation.
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for name in ["README.md", "SECURITY.md", "CHANGELOG.md"] {
-        let body = std::fs::read_to_string(root.join(name)).unwrap_or_default();
-        checks.check("B146", &format!("{} says that the file is evidence only against a process that cannot open it", name),
-            body.contains("evidence only against a process that cannot open it") && body.contains("same account"), name);
-        checks.check("B146", &format!("{} does not offer a folder that the job cannot write to as a mitigation, or call the file the record to rely on", name),
-            !body.contains("in a folder that the processes in the job cannot write to") && !body.contains("is the record to rely on")
-                && !body.contains("a folder that the processes in the job cannot write to prevents")
-                && !body.contains("a folder that the processes in the job cannot write to does not prevent"), name);
-    }
+    check_document_pins(&mut checks, "B146");
     checks.finish();
 }
 
@@ -1519,20 +1744,10 @@ fn b147_the_documents_say_standard_error_is_the_only_record_without_an_audit_fil
     // The policy says a deadline moves only by a logged request. Without --extension-log the log is the guard's standard error, so
     // the documents must say that it is then the only record, that a run does not start when it cannot be one, and that a grant
     // stands only once its line is written; and they must not say that the changes to every run are fewer than they are.
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for name in ["README.md", "SECURITY.md", "CHANGELOG.md"] {
-        let body = std::fs::read_to_string(root.join(name)).unwrap_or_default();
-        checks.check("B147", &format!("{} says that without an audit file standard error is the only record, and what the run does about it", name),
-            body.contains("standard error is the only record") && body.contains("null device") && body.contains("only once its line has been written"), name);
-    }
-    for name in ["README.md", "CHANGELOG.md", "src/lib.rs"] {
-        let body = std::fs::read_to_string(root.join(name)).unwrap_or_default();
-        checks.check("B147", &format!("{} does not give a count of differences from an earlier version", name),
-            !body.contains("Three things differ") && !body.contains("three things differ"), name);
-    }
-    let readme = std::fs::read_to_string(root.join("README.md")).unwrap_or_default();
-    checks.check("B147", "the README says that the hook modes keep exit code 2 for a denial whatever the state of their streams",
-        readme.contains("a denial exits with 2 whether or not the guard can write its output and its reason"), "README.md");
+    check_document_pins(&mut checks, "B147");
+    let library = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs")).unwrap_or_default();
+    checks.check("B147", "src/lib.rs does not give a count of differences from an earlier version",
+        !library.contains("Three things differ") && !library.contains("three things differ"), "src/lib.rs");
     checks.finish();
 }
 
@@ -1541,204 +1756,67 @@ fn b148_the_documents_say_what_the_exception_above_the_cap_asks_refuses_and_resi
     let mut checks = Checks::new("the exception above the cap");
     // A cap over six hours needs the signed-in user's approval at the start of the run: Windows Hello, which B149 checks, or the
     // password. The documents must say how the password is asked for, when a run is refused, how many attempts there are and how
-    // long a prompt waits, that a PIN is spelled out, and (in SECURITY.md) that it resists accidents and
-    // agents without the password and not a process of the same user that can tamper with the guard; the policy gets its one
-    // sentence, and the manual check of the prompts is written as steps.
+    // long a prompt waits, that a PIN is spelled out, and that it resists accidents and agents without the password and not a
+    // process of the same user that can tamper with the guard; the policy gets its one sentence, and the manual check of the
+    // prompts is written as steps.
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let read = |name: &str| std::fs::read_to_string(root.join(name)).unwrap_or_default();
-    for name in ["README.md", "SECURITY.md", "CHANGELOG.md"] {
-        let body = read(name);
-        checks.check("B148", &format!("{} says that a cap over the default needs the signed-in user's password, with --authenticate, and what the log records", name),
-            body.contains("signed-in user's password") && body.contains("--authenticate") && body.contains("exception-approved"), name);
-        checks.check("B148", &format!("{} says that there are 3 attempts, that a prompt waits 300 seconds, that session 0 is refused, and spell out the Personal Identification Number (PIN)", name),
-            body.contains("3 attempts") && body.contains("300 seconds") && body.contains("session 0") && body.contains("Personal Identification Number (PIN)"), name);
-    }
-    for name in ["README.md", "CHANGELOG.md"] {
-        let body = read(name);
-        checks.check("B148", &format!("{} says that a run that is refused is an exception-refused line and that the console prompt needs a real console", name),
-            body.contains("exception-refused") && (body.contains("real interactive console") || body.contains("real console")), name);
-    }
-    let security = read("SECURITY.md");
-    checks.check("B148", "SECURITY.md says that the exception resists accidents and agents without the password, not a process of the same user that can tamper with the guard, and cites the standard",
-        security.contains("resists accidents and agents that do not have the password") && security.contains("tamper with the guard process")
-            && security.contains("800-63B") && security.contains("verifier impersonation resistance") && security.contains("The prompt itself is in scope"), "SECURITY.md");
+    check_document_pins(&mut checks, "B148");
     let policy = read("POLICY.md");
     checks.check("B148", "POLICY.md has the sentence: a `--max-extension` above six hours needs the signed-in user's approval at the start of the run, by Windows Hello or by password, \
         and a run where nobody can give it is refused, and so is a run that another guard started, so the person starts such a run from a terminal that is not under a guard",
         policy.contains("A `--max-extension` above six hours needs the signed-in user's approval at the start of the run, by Windows Hello or by password, \
             and a run where nobody can give it is refused, and so is a run that another guard started, so the person starts such a run from a terminal that is not under a guard."), "POLICY.md");
-    let contributing = read("CONTRIBUTING.md");
-    let steps = contributing.split("## Manual check of the prompts").nth(1).unwrap_or("");
-    checks.check("B148", "CONTRIBUTING.md has the manual check of the prompts as twelve numbered steps: step 9 for a scheduled task and a remote shell, \
+    let manual_check = documentation_page("Manual-Prompt-Check");
+    let steps = manual_check.split("\n## Steps\n").nth(1).unwrap_or("");
+    checks.check("B148", "Manual-Prompt-Check has the manual check of the prompts as twelve numbered steps: step 9 for a scheduled task and a remote shell, \
         step 10 for a domain machine away from its controller, step 11 for the tests on a window station that is not visible, watched, step 12 for Windows Hello",
         (1..=12).all(|n| steps.lines().any(|line| line.starts_with(&format!("{}. ", n)))) && !steps.lines().any(|line| line.starts_with("13. "))
             && steps.lines().any(|line| line.starts_with("9. ") && line.contains("scheduled task") && line.contains("Windows Remote Management (WinRM)"))
             && steps.lines().any(|line| line.starts_with("10. ") && line.contains("domain controller"))
             && steps.lines().any(|line| line.starts_with("11. ") && line.contains("G95") && line.contains("G103") && line.contains("screen"))
             && steps.lines().any(|line| line.starts_with("12. ") && line.contains("Windows Hello")), steps.chars().take(200).collect::<String>());
-    // What the documents must say about the wait, the empty password, the hours in the log and the pseudo console, and what they must not claim.
-    let (readme_text, changelog_text) = (read("README.md"), read("CHANGELOG.md"));
-    for (name, body) in [("README.md", &readme_text), ("CHANGELOG.md", &changelog_text)] {
-        checks.check("B148", &format!("{} says that the run's own deadline starts after the approval and that the wait for the prompt is bounded at 300 seconds for each of at most 3 attempts", name),
-            body.contains("starts when the command starts, after the approval") && body.contains("300 seconds for each of at most 3 attempts"), name);
-        checks.check("B148", &format!("{} says that an empty password never approves and that the log has the hours", name),
-            body.contains("empty password") && body.contains("hours="), name);
-        checks.check("B148", &format!("{} does not say that a guard under automatic mode, a hook or a guard that is not extendable never prompts, or that the dialog goes with the process", name),
-            !body.contains("a nested guard, the contain role, automatic mode and the hook envelope never prompt")
-                && !body.contains("the dialog goes with the process") && !body.contains("agents cannot cause a prompt"), name);
+    checks.check("B148", "the manual check says to write down what the dialog does", steps.contains("write down whether the dialog is gone"), "Manual-Prompt-Check.md");
+    // The first mention of the Common Weakness Enumeration on a page that uses it is spelled out.
+    for name in ["Extension-Log-and-Holds", "Approval-Above-the-Cap"] {
+        let body = documentation_page(name);
+        checks.check("B148", &format!("{} spells out the first mention of the Common Weakness Enumeration as term (acronym)", name),
+            body.find("CWE").map_or(false, |at| body[..at].ends_with("Common Weakness Enumeration (") || body[..at].ends_with("Common Weakness Enumeration, ")), name);
     }
-    let security_text = read("SECURITY.md");
-    checks.check("B148", "SECURITY.md says that a guard that another guard started (under automatic mode, a hook's rewritten line or a guard that is not extendable) is refused before any prompt, \
-        that the owner is watched, that an empty password never approves and that a pseudo console passes the test of the console",
-        security_text.contains("was started by a guard and is refused before any prompt, lock or logon") && security_text.contains("watched while any wait goes on") && security_text.contains("an empty password is never accepted")
-            && security_text.contains("pseudo console") && security_text.contains("1385") && !security_text.contains("not yet watching its owner")
-            && security_text.contains("need no password"), "SECURITY.md");
-    checks.check("B148", "the README says that the console test is also passed by a pseudo console, and the manual check says to write down what the dialog does",
-        readme_text.contains("a pseudo console, which a process of the same user can create, also passes this test") && steps.contains("write down whether the dialog is gone"), "README.md / CONTRIBUTING.md");
-    // What the three documents say about the wait, the figure of the hours, the accounts that cannot approve, the lock and the guessing of a password.
-    for (name, body) in [("README.md", &readme_text), ("SECURITY.md", &security_text), ("CHANGELOG.md", &changelog_text)] {
-        checks.check("B148", &format!("{} says that a run may wait up to 1095 seconds, a little over 18 minutes (3 prompts of 300 seconds, 3 checks of at most 60 seconds, 2 waits of 2 seconds, and the record of the approval), not 15", name),
-            body.contains("up to 1095 seconds, a little over 18 minutes (3 prompts of 300 seconds, 3 checks of at most 60 seconds, 2 waits of 2 seconds, \
-                5 seconds each for the name of the account and, with the console method, for the write of the message, \
-                and half a second for the record of the approval on standard error)")
-                && !body.contains("up to 15 minutes") && !body.contains("up to 18 minutes"), name);
-        checks.check("B148", &format!("{} says that a smart card cannot approve, and that the look up of a name in another form may contact a domain controller", name),
-            body.contains("a smart card") && body.contains("domain controller") && body.contains("may contact a domain controller") && !body.contains("needs no network"), name);
-        checks.check("B148", &format!("{} says that the hours are rounded up and does not say that they are rounded to the nearest or limited to at most two decimals", name),
-            (body.contains("rounded up to two decimals") || body.contains("rounded up")) && !body.contains("at most two decimals"), name);
-    }
-    for (name, body) in [("README.md", &readme_text), ("SECURITY.md", &security_text)] {
-        checks.check("B148", &format!("{} says that the lock name can be held by a program of the session and that a program that drives a console can guess the password", name),
-            (body.contains("holds the name of the lock") || body.contains("holds that name")) && body.contains("can supply password guesses"), name);
-        checks.check("B148", &format!("{} documents the cross-run password budget and Windows account lockout", name),
-            body.contains("three slots per Windows account") && body.contains("15 minutes")
-                && body.contains("shared retry budget") && body.contains("Windows account lockout"), name);
-    }
-    checks.check("B148", "the README and SECURITY.md say that the guard must stay with the person: if the agent runs as the account or can obtain its password, the exception gives no protection against it",
-        readme_text.contains("the guard must run as the person") && security_text.contains("the guard itself must stay with the signed-in person")
-            && readme_text.contains("gives no protection against that agent") && security_text.contains("gives no protection against that agent"), "README.md / SECURITY.md");
-    checks.check("B148", "SECURITY.md and the documentation of the library say that the hook program does not ask: it denies a line that carries the options or wraps it whole, and do not say that the hook envelope refuses them",
-        security_text.contains("denies a line that carries the options, or wraps it whole as the command text of the automatic wrapper") && !security_text.contains("they refuse the options and do not ask")
-            && include_str!("../src/auth.rs").contains("(the automatic wrapper, or a hook that wraps a line whole) is") && include_str!("../src/auth.rs").contains("refused before anything is shown") && !include_str!("../src/auth.rs").contains("the hook envelope do not ask"), "SECURITY.md / src/auth.rs");
-    let readme = read("README.md");
-    checks.check("B148", "the README points to the manual check, and says that the tests never show a prompt to the person who runs them and what they do not assert",
-        readme.contains("CONTRIBUTING.md") && readme.contains("The tests never show a prompt to the person who runs them") && readme.contains("Not asserted by the tests"), "README.md");
-    // What the console prompt can and cannot do, as the code and the documents say it.
+    // What the console prompt can and cannot do, as the code says it.
     let auth_source = [include_str!("../src/auth.rs"), include_str!("../src/auth/refusal.rs"), include_str!("../src/auth/desktop.rs"), include_str!("../src/auth/hello.rs"), include_str!("../src/auth/console.rs"),
         include_str!("../src/auth/message.rs"), include_str!("../src/auth/names.rs"), include_str!("../src/auth/secrets.rs"), include_str!("../src/auth/verify.rs"),
         include_str!("../src/auth/hello/operation.rs"), include_str!("../src/auth/hello/text.rs")].concat();
     let auth_tests = include_str!("../src/auth/tests.rs");
+    checks.check("B148", "the hook program does not ask: the documentation of the library says that a line that wraps the guard whole is refused before anything is shown",
+        include_str!("../src/auth.rs").contains("(the automatic wrapper, or a hook that wraps a line whole) is") && include_str!("../src/auth.rs").contains("refused before anything is shown")
+            && !include_str!("../src/auth.rs").contains("the hook envelope do not ask"), "src/auth.rs");
     checks.check("B148", "the prompt text for the console says to leave the prompt unanswered or close the console, and does not tell the user to cancel: the console prompt has no cancel key",
         auth_source.contains("leave the prompt unanswered for {} seconds, or close this console, to refuse the run") && auth_source.contains("\"cancel to refuse the run\""), "src/auth.rs");
-    for (name, body) in [("README.md", &readme_text), ("SECURITY.md", &security_text), ("CHANGELOG.md", &changelog_text)] {
-        checks.check("B148", &format!("{} says that the console prompt is not known to have a cancel key and that what Esc, Ctrl+C and Ctrl+Z with Enter do has not been tried, \
-            says how to refuse, and says that the user name cannot be changed there; it does not state the behaviour of those keys as fact", name),
-            body.contains("is not known to have a cancel key") && body.contains("has not been tried") && body.contains("Ctrl+C may end the guard") && body.contains("closing the console")
-                && !body.contains("has no cancel key") && !body.contains("Esc and Ctrl+C leave it waiting") && !body.contains("Ctrl+Z with Enter is an empty answer")
-                && body.contains("the name cannot be changed there") && !body.contains("A name typed over it") && !body.contains("a name typed over it") && !body.contains("Any name typed over it"), name);
-        checks.check("B148", &format!("{} says that the record names the account and the command line, that the errors given only for a correct password are 1327, 1328, 1329, 1330, 1331, 1380, 1385, 1793 \
-            and 1907, that a panic hook zeroes the buffers, and that the console prompt is always shown", name),
-            body.contains("account=") && body.contains("command=") && body.contains("1327, 1328, 1329, 1330, 1331") && body.contains("1380, 1385, 1793") && body.contains("panic hook")
-                && body.contains("CREDUI_FLAGS_ALWAYS_SHOW_UI") && !body.contains("best effort") && !body.contains("Neither the password nor the user name"), name);
-        checks.check("B148", &format!("{} spells out the first mention of the Common Weakness Enumeration as term (acronym)", name),
-            body.find("CWE").map_or(false, |at| body[..at].ends_with("Common Weakness Enumeration (") || body[..at].ends_with("Common Weakness Enumeration, ")), name);
-        checks.check("B148", &format!("{} names the form of the user name for an Azure Active Directory (Azure AD) account among what is not asserted", name),
-            body.contains("Azure Active Directory (Azure AD)"), name);
-    }
-    for (name, body) in [("README.md", &readme_text), ("SECURITY.md", &security_text), ("CHANGELOG.md", &changelog_text)] {
-        checks.check("B148", &format!("{} says that the command line is in the line, that a secret passed as an argument is therefore written to the audit file and to standard error, \
-            that the failed-logon (4625) and lockout (4740) events are the cost of a wrong password, and that a run that was approved and did not start says so", name),
-            body.contains("The command line is in the line (the first 140 characters once written out, as the prompt shows them), so a secret passed as an argument is written to the audit file and to standard error")
-                && body.contains("pass secrets by environment variable or file, not by argument")
-                && body.contains("failed-logon event (4625)") && body.contains("lockout event (4740)")
-                && body.contains("the approved run did not start"), name);
-        checks.check("B148", &format!("{} calls the parent process what the system reports, information and not proof, and shows the deadline the run starts with and the note on characters outside basic Latin", name),
-            body.contains("the parent process as the system reports it") && (body.contains("information, not proof") || body.contains("information and not proof")) && !body.contains("Started by")
-                && body.contains("deadline the run starts with") && body.contains("outside basic Latin") && body.contains("Cyrillic"), name);
-    }
-    checks.check("B148", "the README and SECURITY.md say that the approval is of the text shown and not of the content of the program, and that a run inside a job with a \
-        shorter deadline that the guard did not recognise ends with that deadline; no document says that a guard inside the automatic wrapper ends with the \
-        wrapper's own deadline, which no approval can reach",
-        readme_text.contains("The approval is of the text shown, not of the content of the program") && security_text.contains("The approval is of the text shown, not of the content of the program")
-            && readme_text.contains("ends with that deadline, whatever cap was approved") && security_text.contains("ends with that deadline, whatever cap was approved")
-            && changelog_text.contains("ends with that deadline, whatever cap was approved")
-            && ![&readme_text, &security_text, &changelog_text].iter().any(|body| body.contains("ends with that wrapper's own deadline")), "README.md / SECURITY.md / CHANGELOG.md");
-    // The refusal of a run that another guard started is made by two tests, and the documents say what each reaches and what it does not.
-    for (name, body) in [("README.md", &readme_text), ("SECURITY.md", &security_text), ("CHANGELOG.md", &changelog_text)] {
-        checks.check("B148", &format!("{} says that the refusal is by file name (the programs of the guard and any name ending in -auto, as far as the search of the parents reaches, \
-            which a parent that has exited ends) and by job (every job of a guard kills on close), that an agent outside a guard job, one that puts itself in a job of its own, or \
-            one that sets its own parent can still summon a prompt, and does not say that no agent can", name),
-            body.contains("any file name ending in `-auto`") && body.contains("a parent that has already exited ends it") && body.contains("for at most 32 levels")
-                && body.contains("kills its processes when it closes") && (body.contains("can still summon a prompt; the password is still required") || body.contains("can still summon a prompt; the approval is still required"))
-                && body.contains("job of its own") && body.contains("at its system path (`explorer.exe` in the Windows folder, the other five in `System32`")
-                && !body.contains("no way to summon a prompt") && !body.contains("looks at every live process above the guard") && !body.contains("Every live process above the guard is looked at")
-                && !body.contains("a copy of the guard under another file name is not recognised, which only"), name);
-    }
-    // The refusal of a starter that cannot be watched, and the console history, are in the documents.
-    for (name, body) in [("README.md", &readme_text), ("SECURITY.md", &security_text), ("CHANGELOG.md", &changelog_text)] {
-        checks.check("B148", &format!("{} says that a starter that cannot be watched refuses the run before any prompt, and that the console command history is not established to be free of the password", name),
-            body.contains("the process that started the run cannot be watched") && body.contains("command history"), name);
-    }
-    checks.check("B148", "the README says that the refusal of a cap that was not approved includes the runs where nobody could be asked, and counts four refusals before any attempt",
-        readme_text.contains("or nobody could be asked (see \"The exception above the cap\")") && readme_text.contains("except for the last four items"), "README.md");
-    checks.check("B148", "SECURITY.md does not say that the automatic wrapper refuses a line that carries the options (the guard that the wrapper runs is refused as a run that \
-        a guard started), and the changelog does not say that the envelope check refuses them",
-        !security_text.contains("automatic wrapper, which refuses them") && security_text.contains("the guard that the wrapper then runs was started by a guard and is refused before anything is shown")
-            && !changelog_text.contains("the envelope check refuse the options themselves") && changelog_text.contains("the envelope check does not accept a line that carries them as an envelope"), "SECURITY.md / CHANGELOG.md");
-    checks.check("B148", "the README, SECURITY.md and CHANGELOG.md say that a refusal after a prompt keeps the right to a prompt for 10 seconds, and the reason of the lock says so",
-        [&readme_text, &security_text, &changelog_text].iter().all(|body| body.contains("10 seconds") && body.contains("less than 10 seconds ago"))
-            && auth_source.contains("was refused less than 10 seconds ago"), "README.md / SECURITY.md / CHANGELOG.md");
+    checks.check("B148", "the lock refuses a prompt for 10 seconds after a refusal, and the reason says so",
+        auth_source.contains("was refused less than 10 seconds ago"), "src/auth.rs");
     checks.check("B148", "the log reason for an approval says the password of the account the guard runs as was given, not that the signed-in user gave it",
         auth_source.contains("the password of the account the guard runs as was given at the {} prompt") && !auth_source.contains("the signed-in user gave the password at the"), "src/auth.rs");
-    let contributing_steps = steps.to_string();
-    checks.check("B148", "CONTRIBUTING.md: the console step asks for the password alone, tries Esc, Ctrl+C and Ctrl+Z with Enter and a stored generic credential, \
+    checks.check("B148", "the manual check: the console step asks for the password alone, tries Esc, Ctrl+C and Ctrl+Z with Enter and a stored generic credential, \
         and step 1 says what passes (the command line fully visible) and records each type of account; step 7 names Azure AD; step 8 gives the command that runs at the cap",
-        contributing_steps.contains("asks for the password alone") && contributing_steps.contains("Esc, then Ctrl+C, then Ctrl+Z and Enter") && !contributing_steps.contains("Type the name of another account")
-            && contributing_steps.contains("Command line field is fully visible") && contributing_steps.contains("a local account, a Microsoft account, a domain account")
-            && contributing_steps.contains("Azure AD") && contributing_steps.contains("cmdkey /generic:\"Process Tree Guard\"") && contributing_steps.contains("cmdkey /delete:\"Process Tree Guard\"")
-            && contributing_steps.contains("`process-tree-guard --extendable --max-extension 21600 --timeout 20 -- cmd /c echo ran`"), "CONTRIBUTING.md");
-    checks.check("B148", "the README and the changelog list what Esc, Ctrl+C and Ctrl+Z with Enter do at the console prompt among what the tests do not assert, \
-        and the changelog says that a run that another guard started is not asked for an exception above the cap and that automatic mode refuses a leading --authenticate",
-        readme_text.contains("what Esc, Ctrl+C and Ctrl+Z with Enter do at the console prompt (the manual check, step 6, records it)")
-            && changelog_text.contains("what Esc, Ctrl+C and Ctrl+Z with Enter do at the console prompt (the manual check, step 6, records it)")
-            && !changelog_text.contains("Apart from the one change")
-            && changelog_text.contains("Automatic mode refuses a leading `--authenticate`")
-            && changelog_text.contains("an exception above the cap is not asked for by a run that another guard started"), "README.md / CHANGELOG.md");
-    // A guard that another guard started is not asked, and the documents say so wherever they say who is asked.
-    for (name, body) in [("README.md", &readme_text), ("SECURITY.md", &security_text), ("CHANGELOG.md", &changelog_text)] {
-        checks.check("B148", &format!("{} says that a run that another guard started is refused before any prompt, lock or logon, with the reason, and does not say that such a run asks", name),
-            body.contains("an exception above the cap is not asked for by a run that another guard started")
-                && !body.contains("is a top-level run and asks like any other") && !body.contains("is a top-level run and does ask") && !body.contains("and the guard that this starts asks")
-                && !body.contains("which is a top-level run and is asked like any other"), name);
-        checks.check("B148", &format!("{} says that three attempts can equal the lockout threshold of a hardened machine, that the setting is 3 or fewer in the Defense Information Systems Agency (DISA) Windows \
-            Security Technical Implementation Guide (STIG), and what to set instead", name),
-            body.contains("Three attempts per run can equal the lockout threshold") && body.contains("Defense Information Systems Agency (DISA) Windows Security Technical Implementation Guide (STIG)")
-                && body.contains("at least 5"), name);
-        checks.check("B148", &format!("{} says that a smart card is not expected to unpack to a password and does not say that it does not, and that what unpacks under the account's own name is sent to the logon", name),
-            body.contains("is not expected to unpack to a password") && !body.contains("does not unpack to a password") && body.contains("under the account's own name"), name);
-        checks.check("B148", &format!("{} does not say that a PIN is not expected to unpack to a password, and says that a PIN may be answered with the password in a protected form", name),
-            !body.contains("A PIN, a fingerprint, a face or a smart card is not expected") && body.contains("A PIN may be answered by the dialog with the password of the account in a protected form"), name);
-        checks.check("B148", &format!("{} says that a refusal line is queued and given 500 milliseconds, and that the refusal is also the error and the exit code", name),
-            body.contains("A refusal line is queued and the guard gives the file 500 milliseconds to take it before it returns") && body.contains("the refusal itself is also the error on standard error and the exit code 125"), name);
-        checks.check("B148", &format!("{} says that the line names the method, the deadline the run starts with and the process that started the guard", name),
-            body.contains("method=") && body.contains("timeout=") && body.contains("started_by="), name);
-    }
-    checks.check("B148", "SECURITY.md states one bound for the whole message, under 1,024 characters, the limit of the dialog; the desktop prompt refuses a longer message and the unit test proves the bound",
-        security_text.contains("under 1,024 characters, the limit of the dialog") && !security_text.contains("3.7 thousand")
-            && auth_source.contains("if text.encode_utf16().count() >= CREDUI_MAX_MESSAGE_LENGTH {")
-            && auth_tests.contains("assert!(text.encode_utf16().count() < CREDUI_MAX_MESSAGE_LENGTH"), "SECURITY.md / src/auth/desktop.rs / src/auth/tests.rs");
-    // `CI` alone does not switch on the checks that need a window station or a pseudo console, and the README says so for each variable.
+        steps.contains("asks for the password alone") && steps.contains("Esc, then Ctrl+C, then Ctrl+Z and Enter") && !steps.contains("Type the name of another account")
+            && steps.contains("Command line field is fully visible") && steps.contains("a local account, a Microsoft account, a domain account")
+            && steps.contains("Azure AD") && steps.contains("cmdkey /generic:\"Process Tree Guard\"") && steps.contains("cmdkey /delete:\"Process Tree Guard\"")
+            && steps.contains("`process-tree-guard --extendable --max-extension 21600 --timeout 20 -- cmd /c echo ran`"), "Manual-Prompt-Check.md");
+    checks.check("B148", "the desktop prompt refuses a message of 1,024 characters or more, and the unit test proves the bound",
+        auth_source.contains("if text.encode_utf16().count() >= CREDUI_MAX_MESSAGE_LENGTH {")
+            && auth_tests.contains("assert!(text.encode_utf16().count() < CREDUI_MAX_MESSAGE_LENGTH"), "src/auth/desktop.rs / src/auth/tests.rs");
+    // `CI` alone does not switch on the checks that need a window station or a pseudo console, and the testing page says so for each variable.
+    let testing = documentation_page("Testing");
     for variable in ["PROCESS_TREE_GUARD_RUN_DESKTOP_PROMPT_TEST", "PROCESS_TREE_GUARD_REQUIRE_WINDOW_STATION", "PROCESS_TREE_GUARD_REQUIRE_PSEUDO_CONSOLE"] {
-        let entries: Vec<&str> = readme_text.lines().filter(|line| line.starts_with(&format!("- `{}`", variable))).collect();
-        checks.check("B148", &format!("the README entry for {} says that it takes non-empty text and that `CI` alone does not set it, and does not say that `CI` sets it", variable),
+        let entries: Vec<&str> = testing.lines().filter(|line| line.starts_with(&format!("- `{}`", variable))).collect();
+        checks.check("B148", &format!("the testing page entry for {} says that it takes non-empty text and that `CI` alone does not set it, and does not say that `CI` sets it", variable),
             entries.len() == 1 && entries[0].contains("any non-empty text") && entries[0].contains("`CI` alone does not")
                 && !entries[0].contains("when `CI` is set"), format!("{:?}", entries));
         let guard_source = include_str!("guard.rs");
         checks.check("B148", &format!("the code reads {} as a variable that is set and not empty, and `CI` is not read for it", variable),
             guard_source.contains(&format!("variable_set(\"{}\")", variable)) && !guard_source.contains("var_os(\"CI\")"), variable.to_string());
     }
-    checks.check("B148", "the README lists --authenticate with --max-extension and --extension-log among the options that need --extendable",
-        readme_text.contains("`--max-extension`, `--extension-log` and `--authenticate` without `--extendable` are refused with a message of their own"), "README.md");
     checks.finish();
 }
 
@@ -1748,49 +1826,52 @@ fn b149_the_documents_say_what_windows_hello_verifies_whose_it_is_how_long_it_wa
     // The desktop method asks Windows Hello first. The documents must say what it verifies and what it does not, that the guard must run as
     // the user signed in to the session, how the wait ends, what the record says, and when the credential dialog asks instead; they must
     // spell out the acronyms they use, and must not still say that there is no consent path of Windows Hello or that a protected form is refused.
+    check_document_pins(&mut checks, "B149");
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let read = |name: &str| std::fs::read_to_string(root.join(name)).unwrap_or_default().replace("\r\n", "\n");
-    let (readme, security, changelog, contributing, policy) = (read("README.md"), read("SECURITY.md"), read("CHANGELOG.md"), read("CONTRIBUTING.md"), read("POLICY.md"));
-    // The entry of the changelog for 0.5.0 is found by its heading, as B145 finds its own, so that a later entry
-    // does not make this check read the wrong one.
-    let entry = changelog.split("\n## ").find(|section| section.starts_with("0.5.0")).unwrap_or("").to_string();
-    for (name, body, whole) in [("README.md", &readme, &readme), ("SECURITY.md", &security, &security), ("CHANGELOG.md", &entry, &changelog)] {
-        checks.check("B149", &format!("{} says that the default method asks Windows Hello first, that only `Verified` approves, and that a consent that was asked for and not given is not answered by the password", name),
-            body.contains("Windows Hello") && body.contains("`Verified`") && body.contains("RetriesExhausted")
-                && (body.contains("never answered by the password dialog") || body.contains("no password is asked for instead")), name);
-        checks.check("B149", &format!("{} says that Windows Hello verifies the user signed in to the session and that a guard started as another account (runas) is refused, by security identifier", name),
-            body.contains("signed in to the session") && body.contains("runas") && body.contains("security identifier"), name);
-        checks.check("B149", &format!("{} says that the request is cancelled (IAsyncInfo::Cancel), that the guard exits at once, and that what the system does with a prompt that is open is recorded by the manual check", name),
-            body.contains("IAsyncInfo::Cancel") && body.contains("300 seconds") && body.contains("exits at once") && body.contains("steps 5 and 12"), name);
-        checks.check("B149", &format!("{} says that the request is made only on the desktop that receives the input of the user (OpenInputDesktop), so that a locked screen or another desktop is refused before any request", name),
-            body.contains("OpenInputDesktop") && body.contains("desktop that receives the input of the user") && body.contains("locked"), name);
-        checks.check("B149", &format!("{} says that the credential dialog asks where Windows Hello is not available, with the reason in every line of the record, and that the clear password is held in memory for a short time", name),
-            body.contains("Windows Hello was not available") && body.contains("CredUnprotectW") && body.contains("clear password"), name);
-        checks.check("B149", &format!("{} spells out the Trusted Platform Module (TPM) and the Personal Identification Number (PIN) at their first use", name),
-            whole.find("TPM").map_or(false, |at| whole[..at].ends_with("Trusted Platform Module ("))
-                && whole.find("PIN").map_or(false, |at| whole[..at].ends_with("Personal Identification Number (")), name);
-        checks.check("B149", &format!("{} no longer says that there is no consent path of Windows Hello or that a protected form of the password is refused, and names the word hello of the log", name),
-            !body.contains("no consent path of Windows Hello") && !body.contains("which the guard does not unprotect") && (body.contains("`hello`") || body.contains("method=\"hello\"")), name);
-    }
-    checks.check("B149", "SECURITY.md says that the TPM limits the guessing of a PIN, that the prompt is not known to be on the secure desktop, that a program of the same user that can tamper with the guard is out of scope, \
-        and that console and desktop password checks share a budget across runs",
-        security.contains("the TPM limits the guessing of a PIN") && security.contains("not known to be on the secure desktop") && security.contains("tamper with the guard")
-            && security.contains("Console and desktop password checks share three slots") && security.contains("account lockout policy"), "SECURITY.md");
-    checks.check("B149", "the README gives the limits of the message of Windows Hello and says that the clipping by the system is not established",
-        readme.contains("512 16-bit units") && readme.contains("(100 characters once written out)") && readme.contains("is not established; step 12"), "README.md");
-    checks.check("B149", "the changelog has an entry for 0.5.0, and it does not use dashes in prose",
-        !entry.is_empty() && !entry.contains(" - ") && !entry.contains('\u{2014}') && !entry.contains('\u{2013}'), "CHANGELOG.md");
+    let approval = documentation_page("Approval-Above-the-Cap");
+    checks.check("B149", "Approval-Above-the-Cap spells out the Trusted Platform Module (TPM) and the Personal Identification Number (PIN) at their first use",
+        approval.find("TPM").map_or(false, |at| approval[..at].ends_with("Trusted Platform Module ("))
+            && approval.find("PIN").map_or(false, |at| approval[..at].ends_with("Personal Identification Number (")), "Approval-Above-the-Cap.md");
+    // Every entry of the changelog is free of dashes in prose.
+    let changelog = read("CHANGELOG.md");
+    let entries: Vec<&str> = changelog.split("\n## ").skip(1).collect();
+    checks.check("B149", "the changelog has at least one entry, and no entry uses dashes in prose",
+        !entries.is_empty() && entries.iter().all(|entry| !entry.contains(" - ") && !entry.contains('\u{2014}') && !entry.contains('\u{2013}')), format!("{} entries", entries.len()));
+    let policy = read("POLICY.md");
     checks.check("B149", "the policy says that the approval is by Windows Hello or by password", policy.contains("approval at the start of the run, by Windows Hello or by password"), "POLICY.md");
-    let steps = contributing.split("## Manual check of the prompts").nth(1).unwrap_or("");
+    let manual_check = documentation_page("Manual-Prompt-Check");
+    let steps = manual_check.split("\n## Steps\n").nth(1).unwrap_or("");
     let twelve = steps.split("\n12. ").nth(1).unwrap_or("").split("\n## ").next().unwrap_or("");
     for (what, words) in [("approve", "Approve:"), ("the whole message", "Read the whole message"), ("a long command", "A long command"), ("placement", "Placement:"), ("cancel", "Cancel:"),
         ("a wrong PIN until RetriesExhausted", "RetriesExhausted"), ("no answer for 300 seconds", "300 seconds"), ("the guard ended from outside", "The guard ended from outside"),
         ("Windows Hello not set up", "Windows Hello not set up"), ("not the desktop in front", "Not the desktop in front"), ("a PIN-only account in the fallback", "A PIN-only account in the fallback"), ("another account", "runas /user:OTHER"),
         ("a Remote Desktop session", "A Remote Desktop session")] {
-        checks.check("B149", &format!("CONTRIBUTING.md step 12 has the case: {}", what), twelve.contains(words), what);
+        checks.check("B149", &format!("Manual-Prompt-Check step 12 has the case: {}", what), twelve.contains(words), what);
     }
     // The marker of a list item is not a dash in prose.
     let prose: String = twelve.lines().map(|line| line.trim_start().strip_prefix("- ").unwrap_or(line.trim_start())).collect::<Vec<&str>>().join("\n");
-    checks.check("B149", "CONTRIBUTING.md step 12 does not use dashes in prose", !prose.contains(" - ") && !prose.contains('\u{2014}') && !prose.contains('\u{2013}'), "CONTRIBUTING.md");
+    checks.check("B149", "Manual-Prompt-Check step 12 does not use dashes in prose", !prose.contains(" - ") && !prose.contains('\u{2014}') && !prose.contains('\u{2013}'), "Manual-Prompt-Check.md");
+    checks.finish();
+}
+
+#[test]
+fn b150_each_pinned_sentence_has_one_home_in_the_documentation() {
+    let mut checks = Checks::new("one home for each pinned sentence");
+    // A statement that a test pins stands in one file, the page that owns the subject, so that no two documents can disagree about it.
+    // A required phrase of four or more words that is not the spelling out of an acronym must stand in its home page and in no other
+    // file of the documentation set. A shorter phrase is a term and may stand wherever its subject comes up, and a spelling out of an
+    // acronym stands on every page that uses the acronym (the style rule), so both are checked in their home page only.
+    let set = documentation_set();
+    for row in DOCUMENT_PINS {
+        for phrase in row.present {
+            let fold = |text: &str| if row.lowercase { text.to_lowercase() } else { text.to_string() };
+            let spelled_out = phrase.split(" (").skip(1).any(|rest| rest.chars().next().map_or(false, |first| first.is_uppercase()));
+            let one_home = phrase.split_whitespace().count() >= 4 && !spelled_out;
+            let homes: Vec<&str> = set.iter().filter(|(_, text)| fold(text).contains(phrase)).map(|(name, _)| name.as_str()).collect();
+            let ok = if one_home { homes == [row.page] } else { homes.contains(&row.page) };
+            checks.check("B150", &format!("{:?} stands {}", phrase, if one_home { "in its home page only" } else { "in its home page" }), ok, format!("home {} found in {:?}", row.page, homes));
+        }
+    }
     checks.finish();
 }

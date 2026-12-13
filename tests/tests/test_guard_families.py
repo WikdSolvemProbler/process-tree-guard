@@ -27,7 +27,7 @@ import guard_driver as drv  # noqa: E402
 
 PRESENT = drv.guard_present()
 needs_guard = unittest.skipUnless(
-    PRESENT, "guard binaries not built here (Windows package); see README tiers")
+    PRESENT, "guard binaries not built here (Windows package); see the wiki page Platform-Support")
 
 # ------------------------------------------------------- F2 partial output
 

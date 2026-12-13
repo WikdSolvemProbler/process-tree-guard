@@ -14,7 +14,7 @@ pub enum Json {
 }
 
 // The accessors of the value tree are compiled for the tests only:
-// they serve the tests that hold the parsed verdict (MEASUREMENT
+// they serve the tests that hold the parsed verdict (the wiki page Measurement,
 // section 3's differential reference implementation) against the
 // streaming scanner, while production code reads payloads through
 // the scanner and builds its answers with `write_json`.

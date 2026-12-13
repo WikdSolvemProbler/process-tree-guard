@@ -84,7 +84,7 @@ Direct platform calls. For each production file, the count is the number of call
 | `src/main.rs` | 13 | 0 | `process-tree-guard`: the full command. Every mode runs in this process, with no extra process hop. The engine is in the library crate. |
 | `src/plugins/antigravity.rs` | 581 | 0 | The Antigravity vendor: rewriting a run_command call into the automatic wrapper, or denying it. |
 | `src/plugins/powershell_auto.rs` | 338 | 0 | The powershell-auto vendor: rewriting a PowerShell tool call into the automatic wrapper, or denying it. |
-| `src/plugins/verdict.rs` | 88 | 0 | The verdict family: the check-only hook vendors: one scan, one verdict, answered in each vendor's shape. |
+| `src/plugins/verdict.rs` | 88 | 0 | The verdict family: the check-only hook vendors, one scan, one verdict, answered in each vendor's shape. |
 | `src/plugins.rs` | 847 | 0 | `process-tree-guard hook VENDOR`: the command envelope check for agent shell tools. |
 | `src/sys/mod.rs` | 14 | n/a | This module selects the backend; it declares nothing; a declaration found here is a defect by definition. |
 | `src/sys/windows/encoding.rs` | 8 | n/a | n/a |

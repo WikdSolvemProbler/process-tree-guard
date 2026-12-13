@@ -12,7 +12,7 @@ cap	noun (term)	The largest value that a rule allows.	limit; ceiling
 carriage	noun (term)	A wrapper inside a value from the construction of that value.	storage
 census	noun (term)	The counting that tests reach, file by file, channel by channel.	audit; profile
 check	noun (term, hook kind)	A hook kind that reads a payload and answers allow or deny.	kind (alone, for this)
-checksum	noun (term)	A Secure Hash Algorithm 256 (SHA-256) value that a user compares against a file before first use. The files `SHA256SUMS` list them.	hash (alone, for this value)
+checksum	noun (term)	A Secure Hash Algorithm (SHA) 256 value that a user compares against a file before first use. The files `SHA256SUMS` list them.	hash (alone, for this value)
 client	noun (amendment)	The client part of an extendable run: the code that asks the server for a hold.	host (for this part)
 command	noun (term)	The program and its arguments that a run executes.	job; task; workload
 context	noun (term, hook kind)	A hook kind that prints the installed policy and reads no payload.	kind (alone, for this)
@@ -34,23 +34,23 @@ job object	noun phrase (term)	The Windows object that holds the processes of a r
 kill on close	noun phrase (term)	The job object flag that ends every process in the job when the last job handle closes.	none
 mint	noun (term)	The closed set of names from which reach is judged.	source set
 mode	noun (amendment)	A form of operation inside a role, such as automatic mode.	role (for this)
-named place	noun phrase (term)	A folder that holds only a README that names the place, states its tier and states its revival condition.	stub; placeholder (for this)
+named place	noun phrase (term)	A folder that holds only a `README.md` file that names the place, states its tier and states its revival condition.	stub; placeholder (for this)
 notice	noun (term)	A line on standard error that reports the end of a run: `PROCESS_TIMEOUT` for a deadline end and `PROCESS_OWNER_EXITED` for an owner end.	none
-opt-in component	noun phrase (term)	A Linux component, the ordinary library or the separate service, that is built only with an explicit Cargo feature on a native GNU Linux host. It is not a default backend.	none
+opt-in component	noun phrase (term)	A Linux component, the ordinary library or the separate service, that is built only with an explicit Cargo feature on a native Linux host that uses the `gnu` target environment. It is not a default backend.	none
 owner	noun (term)	A process whose exit ends a run.	parent (for this role)
 parent	noun (amendment)	A process or file that another process or file directly comes from, as a fact of birth or structure.	owner (for this fact)
 payload	noun (term)	The data that a host sends to a hook on standard input.	input; request; body (for this)
 pin	noun (term)	A recorded SHA-256 value that a supplied artefact must match exactly.	lock; freeze (for this)
 platform mechanism	noun phrase (term)	A capability that only one operating system provides, in the terms of that system.	feature (for this)
 plugin	noun (amendment)	The whole four-part artefact of one integration: adapter, wiring, examples, and tests.	adapter (for the whole artefact)
-policy file	noun phrase (term)	POLICY.md as the program reads it at run time.	config (for this file)
+policy file	noun phrase (term)	`POLICY.md` as the program reads it at run time.	config (for this file)
 process group	noun phrase (term)	The Unix mechanism that holds a process and the processes it starts as one group, named only as a contrast to a process tree or a job object.	process tree; job object (for this)
 process tree	noun phrase (term)	A process and every process that starts from it, at any depth.	process group; children (for the whole set)
 professor test	noun phrase (term)	The shape test of anchor A1: a professor, shown the shape alone, can call that shape perfect.	none
 pure file	noun phrase (term)	A production file with a census count of zero on every channel.	clean file
 pure set	noun phrase (term)	The set of pure files that `src/lib.rs` names.	none
 reach	noun (term)	The fact that code uses a declaration, or uses a thing that itself uses a declaration in one step.	dependence (for this fact)
-revival	noun (term)	The named condition under which a named place becomes a backend, or under which a claim of purity for a file is judged again.	TODO; future work (for this)
+revival	noun (term)	The named condition under which a named place becomes a backend, or under which a claim of purity for a file is judged again.	`TODO`; future work (for this)
 rewrite	noun (term, hook kind)	A hook kind that reads a payload and answers with a rewritten command or a denial.	kind (alone, for this)
 role	noun (term)	One of the four program forms: full, deadline, gate, or contain.	mode (for a program form)
 run	noun (term)	One guarded execution of one command.	job; session; invocation (for a run)

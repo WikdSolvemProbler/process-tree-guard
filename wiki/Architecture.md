@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-This page teaches the architecture of process-tree-guard: the shape of its source tree. The tree has three axes: the core, the `sys/` platform axis, and the `plugins/` integrations axis. A reader can learn the shape from this page before the source.
+This page answers what shape the source tree of process-tree-guard has. The tree has three axes: the core, the `sys/` platform axis, and the `plugins/` integrations axis. A reader can learn the shape from this page before the source. [Source Tree](Source-Tree.md) lists each folder and file.
 
 ## Contents
 
@@ -22,7 +22,9 @@ The core holds the logic that varies with no platform and no host. The platform 
 
 ## The variance test
 
-Change one value of an axis. Ask one question. Does the change move code to a different file? A level passes only when the answer is yes. The code in that answer must stand today. A level that fails the test is a label. A label belongs in documentation, not in the folder tree.
+Change one value of an axis. Ask one question. Does the change move code to a different file? A level passes only when the answer is yes. The code in that answer must stand today.
+
+A level that fails the test is a label. A label belongs in documentation, not in the folder tree.
 
 [↑ Back to Contents](#contents)
 
@@ -50,7 +52,9 @@ The generated map of the tree stands in [Dependency Graph](Dependency-Graph.md).
 
 `src/sys/` holds one folder level for the operating system. `src/sys/mod.rs` selects the backend and refuses other targets. That module declares nothing else. `src/sys/windows.rs` is the one declaration module of the proven backend. `src/sys/windows/` holds its logic files: `rng.rs` for the system random generator and `encoding.rs` for the encoding of operating system text.
 
-`src/sys/linux/` holds the opt-in Linux components: the ordinary library and the separate service, with their native helpers and deployment files. Neither is a default backend, and a default Linux build is refused at compile time. [src/sys/macos/](../src/sys/macos/README.md) is a named place with one README and no code.
+`src/sys/linux/` holds the opt-in Linux components: the ordinary library and the separate service, with their native helpers and deployment files. Neither is a default backend, and a default Linux build is refused at compile time.
+
+`src/sys/macos/` is a named place with one `README.md` and no code. [Platform Support](Platform-Support.md#named-places-and-revival-conditions) states its tier.
 
 No silicon level stands in the tree. No architecture level stands in the tree. Width changes no file placement today, so width fails the variance test.
 
@@ -58,21 +62,25 @@ No silicon level stands in the tree. No architecture level stands in the tree. W
 
 ## The integrations axis
 
-`src/plugins/` is flat by vendor family. Three family files stand beside the shared entry in `src/plugins.rs`. `verdict.rs` serves `pretooluse`, `cursor`, and `cursor-context`. `antigravity.rs` serves `antigravity` and `antigravity-context`. `powershell_auto.rs` serves `powershell-auto`. No host-kind level stands in the tree. Host kind predicts no code fact. Protocol kind predicts the code shape.
+`src/plugins/` is flat by vendor family. Three family files stand beside the shared entry in `src/plugins.rs`. The file `verdict.rs` serves `pretooluse`, `cursor`, and `cursor-context`. The file `antigravity.rs` serves `antigravity` and `antigravity-context`. The file `powershell_auto.rs` serves `powershell-auto`. 
 
-Wiring examples stand outside the source, at [integrations/](../integrations/README.md). Each vendor folder holds `hooks.json`, `hooks-gate.json`, and a README.
+No host-kind level stands in the tree. Host kind predicts no code fact. Protocol kind predicts the code shape.
+
+Wiring examples stand outside the source, at `integrations/`. Each vendor folder holds `hooks.json`, `hooks-gate.json`, and a `README.md`. [Hook Integrations](Hook-Integrations.md#wiring-examples) states the wiring.
 
 [↑ Back to Contents](#contents)
 
 ## Rules for a new file
 
-A new file follows these rules. One file states one subject in one sentence with no "and". The file name states that subject. No empty or whitespace-only source file stands. A test stands with the code that the test covers: a `tests.rs` file beside its module for a unit test, and a file under `tests/` for a program test. A claim that a new file is pure needs the seam check of [The Seam Criterion](The-Seam-Criterion.md).
+A new file follows these rules. One file states one subject in one sentence with no "and". The file name states that subject. No empty or whitespace-only source file stands.
+
+A test stands with the code that the test covers. A unit test stands in a `tests.rs` file beside its module. A program test stands in a file under `tests/`. A claim that a new file is pure needs the seam check of [The Seam Criterion](The-Seam-Criterion.md).
 
 [↑ Back to Contents](#contents)
 
 ## Tests and development tools
 
-Product code stands under `src/`. The test code stands under `tests/`, outside the product claim. The test programs `testkit` and `testkit-headless` stand at `tests/support/` and build only with the `testkit` feature, so a normal build and `cargo install` do not build them. [Testing and Benchmark](Testing-and-Benchmark.md) states how to run the suites.
+Product code stands under `src/`. The test code stands under `tests/`, outside the product claim. The test programs `testkit` and `testkit-headless` stand at `tests/support/` and build only with the `testkit` feature. A normal build and `cargo install` do not build them. [Testing](Testing.md) states how to run the suites.
 
 The generated map stands in [Dependency Graph](Dependency-Graph.md). That map shows each module and each edge.
 

@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 Peter Shiller -->
 
-This glossary holds the product terms of process-tree-guard version 1.0.0. Each term stands here with its one approved word and its one meaning, and with the words that the pages of this wiki do not use for that meaning. The machine-readable source stands in the wiki set at `wiki/dictionary.tsv`.
+This glossary holds the product terms of process-tree-guard version 1.0.0. Each term stands here with its one approved word and its one meaning. The row also lists the words that the pages of this wiki do not use for that meaning. The machine-readable source stands in the wiki set at `wiki/dictionary.tsv`.
 
 ## Contents
 
@@ -12,7 +12,7 @@ This glossary holds the product terms of process-tree-guard version 1.0.0. Each 
 
 ## The dictionary
 
-The wiki file `wiki/dictionary.tsv` and this page hold the same terms. A difference between this page and that file is a defect. The pages of this wiki use one word for one meaning and use the same term for the same thing on every page. A code span, a file path, a vendor string, a flag spelling and an exit code are artefacts, not terms.
+The wiki file `wiki/dictionary.tsv` and this page hold the same terms. A difference between this page and that file is a defect. The pages of this wiki use one word for one meaning and use the same term for the same thing on every page. For example, an Application Programming Interface (API) set contract is one term. A code span, a file path, a vendor string, a flag spelling and an exit code are artefacts, not terms.
 
 [↑ Back to Contents](#contents)
 
@@ -35,7 +35,7 @@ Each row gives one approved word and its one meaning. Each row gives the words t
 | carriage | A wrapper inside a value from the construction of that value. | storage |
 | census | The counting that tests reach, file by file, channel by channel. | audit; profile |
 | check | A hook kind that reads a payload and answers allow or deny. | kind (alone, for this) |
-| checksum | A Secure Hash Algorithm 256 (SHA-256) value that a user compares against a file before first use. The files `SHA256SUMS` list them. | hash (alone, for this value) |
+| checksum | A Secure Hash Algorithm (SHA) 256 value that a user compares against a file before first use. The files `SHA256SUMS` list them. | hash (alone, for this value) |
 | client | The client part of an extendable run: the code that asks the server for a hold. | host (for this part) |
 | command | The program and its arguments that a run executes. | job; task; workload |
 | context | A hook kind that prints the installed policy and reads no payload. | kind (alone, for this) |
@@ -57,23 +57,23 @@ Each row gives one approved word and its one meaning. Each row gives the words t
 | kill on close | The job object flag that ends every process in the job when the last job handle closes. | none |
 | mint | The closed set of names from which reach is judged. | source set |
 | mode | A form of operation inside a role, such as automatic mode. | role (for this) |
-| named place | A folder that holds only a README that names the place, states its tier and states its revival condition. | stub; placeholder (for this) |
+| named place | A folder that holds only a `README.md` file that names the place, states its tier and states its revival condition. | stub; placeholder (for this) |
 | notice | A line on standard error that reports the end of a run: `PROCESS_TIMEOUT` for a deadline end and `PROCESS_OWNER_EXITED` for an owner end. | none |
-| opt-in component | A Linux component, the ordinary library or the separate service, that is built only with an explicit Cargo feature on a native GNU Linux host. It is not a default backend. | none |
+| opt-in component | A Linux component, the ordinary library or the separate service, that is built only with an explicit Cargo feature on a native Linux host that uses the `gnu` target environment. It is not a default backend. | none |
 | owner | A process whose exit ends a run. | parent (for this role) |
 | parent | A process or file that another process or file directly comes from, as a fact of birth or structure. | owner (for this fact) |
 | payload | The data that a host sends to a hook on standard input. | input; request; body (for this) |
 | pin | A recorded SHA-256 value that a supplied artefact must match exactly. | lock; freeze (for this) |
 | platform mechanism | A capability that only one operating system provides, in the terms of that system. | feature (for this) |
 | plugin | The whole four-part artefact of one integration: adapter, wiring, examples, and tests. | adapter (for the whole artefact) |
-| policy file | POLICY.md as the program reads it at run time. | config (for this file) |
+| policy file | `POLICY.md` as the program reads it at run time. | config (for this file) |
 | process group | The Unix mechanism that holds a process and the processes it starts as one group, named only as a contrast to a process tree or a job object. | process tree; job object (for this) |
 | process tree | A process and every process that starts from it, at any depth. | process group; children (for the whole set) |
 | professor test | The shape test of anchor A1: a professor, shown the shape alone, can call that shape perfect. | none |
 | pure file | A production file with a census count of zero on every channel. | clean file |
 | pure set | The set of pure files that `src/lib.rs` names. | none |
 | reach | The fact that code uses a declaration, or uses a thing that itself uses a declaration in one step. | dependence (for this fact) |
-| revival | The named condition under which a named place becomes a backend, or under which a claim of purity for a file is judged again. | TODO; future work (for this) |
+| revival | The named condition under which a named place becomes a backend, or under which a claim of purity for a file is judged again. | `TODO`; future work (for this) |
 | rewrite | A hook kind that reads a payload and answers with a rewritten command or a denial. | kind (alone, for this) |
 | role | One of the four program forms: full, deadline, gate, or contain. | mode (for a program form) |
 | run | One guarded execution of one command. | job; session; invocation (for a run) |
@@ -91,6 +91,10 @@ Each row gives one approved word and its one meaning. Each row gives the words t
 
 ## Link colors
 
-Internal links go to a section on the same page. External links go to a different page or file. The convention states internal links in red and external links in blue. The specification stands in the wiki set at `wiki/link-colors.css`. GitHub removes inline styles on its pages. The convention therefore does not apply on github.com today. The set states the convention honestly and does not fake it.
+Internal links go to a section on the same page. External links go to a different page or file. The convention states internal links in red and external links in blue. The rule is `a[href^="#"] { color: #C0392B; }` for internal links. The rule is `a:not([href^="#"]) { color: #1A5276; }` for external links.
+
+The specification stands in the wiki set at `wiki/link-colors.css`. GitHub removes inline styles on its pages.
+
+The convention therefore does not apply on github.com today. The set states the convention honestly and does not fake it.
 
 [↑ Back to Contents](#contents)
