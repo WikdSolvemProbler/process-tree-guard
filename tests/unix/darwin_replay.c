@@ -326,14 +326,14 @@ static int reservation_observation(pid_t pid, siginfo_t *info) {
     }
     return 0;
 }
-static int cancellations;
+static int cancellations, shorten_at;
 static int log_dispatch(ptg_reserves *bank, int slot, int cmd) {
     bank->gate[slot] = -1;
     if (cmd == 'C') {
         ++cancellations;
     } else if (slot < PTG_MAC_LIMIT) {
         if (cmd != 'D' || slot != reservations) return -1;
-        ++reservations;
+        if (++reservations == shorten_at) atomic_store(&shared.cutoff, tick);
     } else {
         dispatched = cmd;
         dispatch_tick = tick;
@@ -492,6 +492,18 @@ static int recovery_cases(const ptg_lease *l) {
     atomic_store(&shared.cutoff, tick + 1000 * NS_PER_MS);
     stalled = 1;
     CHECK(retained(l, 40, tick + 1000 * NS_PER_MS, NULL) < 0 && tick == late_cutoff);
+    /* A shorter C can arrive before, during or just after transfer.
+     * The remaining gates get cancellation, never late activation. */
+    for (shorten_at = 0; shorten_at <= PTG_MAC_LIMIT; ++shorten_at) {
+        ptg_reserves bank = {0};
+        for (int j = 0; j <= PTG_MAC_LIMIT; ++j) bank.child[j] = 40 + j;
+        tick = NS;
+        atomic_store(&shared.cutoff, shorten_at ? 2 * NS : NS);
+        reservations = dispatched = cancellations = stalled = 0;
+        CHECK(activate(l, &bank, 2 * NS, NULL, NULL, -1) < 0);
+        CHECK(!dispatched && reservations == shorten_at && cancellations == PTG_MAC_LIMIT + 1 - shorten_at);
+    }
+    shorten_at = 0;
     for (int i = 0; i < 4; ++i) {
         ptg_reserves bank = {0};
         for (int j = 0; j <= PTG_MAC_LIMIT; ++j) bank.child[j] = 40 + j;
@@ -576,13 +588,42 @@ static int owner_cases(struct run *r) {
     return 0;
 }
 
+static uint64_t arm_resume;
+static int set_alarm(const struct itimerval *timer) {
+    if (timer->it_value.tv_sec || timer->it_value.tv_usec != 1) return fail(EINVAL);
+    tick = arm_resume;
+    return 0;
+}
+#define setitimer(which,timer,old) set_alarm(timer)
+// PTG_EXTRACT lease.c|static int arm_until(|/* The helper has no payload streams
+#undef setitimer
+
 enum batch { SEALED, INTERRUPTED, UNKNOWN_PID, BAD_EVENT, WRONG_NOTE,
-             DRAIN_BYTE, PEER_EOF, ORIGINAL, OWNER_ONLY, OWNER_LAST, OWNER_FIRST, BAD_TAIL };
+             DRAIN_BYTE, PEER_EOF, ORIGINAL, OWNER_ONLY, OWNER_LAST, OWNER_FIRST, BAD_TAIL,
+             CONTROL_ONLY, MIXED_EOF, FINAL_HARVEST, FINAL_ERROR, NO_EVENT, WRONG_FD, HEALTH_EXPIRY, READ_EXPIRY };
 static enum batch batch;
 static int attempts, samples, message;
-static int next_batch(struct kevent *events, int slots) {
-    if (++samples > 1 || slots != 3) return fail(EINVAL);
+static int next_batch(struct kevent *events, int slots, const struct timespec *timeout) {
+    if (++samples > 2 || slots != 4 || timeout->tv_sec) return fail(EINVAL);
+    if (batch == HEALTH_EXPIRY || (batch == READ_EXPIRY && samples == 2)) {
+        if (timeout->tv_nsec) return fail(EINVAL);
+    } else if (batch == FINAL_HARVEST || batch == FINAL_ERROR || batch == NO_EVENT) {
+        if (samples == 1) {
+            if (timeout->tv_nsec != 300) return fail(EINVAL);
+            tick = 300;
+            return 0;
+        }
+        if (timeout->tv_nsec || batch == FINAL_ERROR) return fail(EINTR);
+        if (batch == NO_EVENT) return 0;
+    } else if (samples != 1 || timeout->tv_nsec != 300) return fail(EINVAL);
     events[0] = (struct kevent){.filter = EVFILT_PROC, .ident = PRIMARY, .fflags = NOTE_EXIT};
+    if (batch == CONTROL_ONLY || batch == MIXED_EOF || batch == WRONG_FD ||
+        (batch == READ_EXPIRY && samples == 1)) {
+        const int index = batch == MIXED_EOF;
+        events[index] = (struct kevent){.filter = EVFILT_READ,
+            .ident = batch == WRONG_FD ? 8 : 3, .flags = EV_EOF};
+        return 1 + index;
+    }
     if (batch == UNKNOWN_PID) events[0].ident = 8;
     if (batch == BAD_EVENT) events[0].flags = EV_ERROR;
     if (batch == WRONG_NOTE) events[0].fflags = NOTE_EXEC;
@@ -596,7 +637,8 @@ static int next_batch(struct kevent *events, int slots) {
     return 1;
 }
 static int control_poll(struct pollfd *p, int ms) {
-    if (++attempts > 3) return fail(EIO);
+    if (++attempts > 3 || ((batch == CONTROL_ONLY || batch == MIXED_EOF) && ms))
+        return fail(EIO);
     if (attempts == 1 && batch == INTERRUPTED) return fail(EINTR);
     if (!message) {
         tick += (uint64_t)ms * NS_PER_MS;
@@ -607,16 +649,17 @@ static int control_poll(struct pollfd *p, int ms) {
 }
 static int reparent_on_read;
 static ssize_t control_read(unsigned char *b) {
+    if (batch == READ_EXPIRY) tick = 300;
     if (reparent_on_read) parent_id = 1;
     if (message < 0) return 0;
     *b = (unsigned char)message;
     return 1;
 }
 #define root_live(p,q) ((void)(p), (void)(q), 0)
-#define bank_ready(b) ((void)(b), 0)
+#define bank_ready(b) ((void)(b), (batch == HEALTH_EXPIRY ? (tick = 300) : 0), 0)
 #define poll(p,n,t) control_poll(p,t)
 #define recv(fd,b,n,f) control_read(b)
-#define kevent(k,c,n,e,m,t) ((void)(t), next_batch(e,m))
+#define kevent(k,c,n,e,m,t) ((k) == 9 ? next_batch(e,m,t) : fail(EINVAL))
 // PTG_EXTRACT lease.c|enum { CUSTODY_WAKE =|static int receive_command(
 // PTG_EXTRACT lease.c|static int confirm_wake(|/* The independent custodian remains root
 #undef kevent
@@ -629,7 +672,7 @@ static ssize_t control_read(unsigned char *b) {
 
 enum expiry { FIRST_EXIT, LATE_KILL, ONLY_EXEC, FINAL_EXIT, NO_EXEC, REFUSAL,
               LATE_STATUS, LOST_OWNER, QUEUE_ERROR, DIRTY_GATE, CUSTODY_EXIT,
-              UNREGISTERED_PID, MIXED_OWNER, EARLY_SEAL, EXIT_SEAL, OWNER_SEAL, SEAL_AT_EXPIRY };
+              UNREGISTERED_PID, MIXED_OWNER, EARLY_SEAL, EXIT_SEAL, OWNER_SEAL, SEAL_AT_EXPIRY, MISSING_EXIT, MISSING_OWNER };
 static enum expiry step;
 static int polls;
 static int supervisor_event(struct kevent *e, const struct timespec *wait) {
@@ -640,6 +683,13 @@ static int supervisor_event(struct kevent *e, const struct timespec *wait) {
     *e = (struct kevent){.ident = PRIMARY, .filter = EVFILT_PROC, .fflags = NOTE_EXIT};
     ptg_lease l = {.settlement = &shared};
     if (polls == 2) {
+        if (step == MISSING_EXIT || step == MISSING_OWNER) {
+            seal_once(&l, step == MISSING_EXIT ? SEALED_AFTER_EXIT : SEALED_FOR_OWNER);
+            if (step == MISSING_OWNER) atomic_store(&shared.cutoff, 70);
+            tick = 40;
+            e->fflags = NOTE_EXEC;
+            return 1;
+        }
         if (step == EARLY_SEAL || step == EXIT_SEAL || step == OWNER_SEAL || step == SEAL_AT_EXPIRY) {
             tick = 40;
             seal_once(&l, (step == EARLY_SEAL || step == SEAL_AT_EXPIRY) ? SEALED_FOR_DRAIN :
@@ -654,6 +704,10 @@ static int supervisor_event(struct kevent *e, const struct timespec *wait) {
         if (step != REFUSAL && step != NO_EXEC) e->fflags |= NOTE_EXEC;
         if (step == ONLY_EXEC || step == FINAL_EXIT) e->fflags = NOTE_EXEC;
         return 1;
+    }
+    if (polls == 3 && (step == MISSING_EXIT || step == MISSING_OWNER)) {
+        tick += (uint64_t)wait->tv_nsec;
+        return 0;
     }
     if (polls == 3 && (step == EXIT_SEAL || step == OWNER_SEAL)) {
         tick = 50;
@@ -700,15 +754,40 @@ static int custody_cases(struct run *r) {
     parent_id = SUPERVISOR;
     atomic_store(&shared.primary_pid, PRIMARY);
     atomic_store(&shared.cutoff, 500);
-    for (int i = SEALED; i <= BAD_TAIL; ++i) {
+    tick = 0;
+    arm_resume = 299;
+    CHECK(!arm_until(300));
+    tick = 0;
+    arm_resume = 300;
+    CHECK(arm_until(300) < 0 && errno == ETIMEDOUT);
+    for (int i = SEALED; i <= READ_EXPIRY; ++i) {
         batch = (enum batch)i;
         attempts = samples = 0;
         tick = 0;
-        message = batch == DRAIN_BYTE ? 'D' : batch == PEER_EOF ? -1 : 0;
+        message = (batch == READ_EXPIRY || batch == DRAIN_BYTE || batch == CONTROL_ONLY || batch == MIXED_EOF)
+            ? 'D' : batch == PEER_EOF ? -1 : 0;
         atomic_store(&shared.sealed, 0);
         if (batch == SEALED) seal_launch(l);
         int rc = receive_watched(3, 300, l, &bank, SUPERVISOR, 0, 9);
-        if (batch == BAD_EVENT || batch == UNKNOWN_PID || batch == WRONG_NOTE ||
+        if (batch == HEALTH_EXPIRY || batch == READ_EXPIRY) {
+            CHECK(samples == 1 + (batch == READ_EXPIRY) && attempts == (batch == READ_EXPIRY));
+            CHECK(rc < 0 && errno == ETIMEDOUT);
+            seal_launch(l);
+            CHECK(ptg_lease_exit_before_drain(l));
+            continue;
+        }
+        if (batch == FINAL_HARVEST || batch == NO_EVENT || batch == FINAL_ERROR) {
+            CHECK(samples == 2 && !attempts && rc < 0 && errno == (batch == FINAL_ERROR ? EIO : ETIMEDOUT));
+            seal_launch(l);
+            CHECK(ptg_lease_exit_before_drain(l) == (batch == FINAL_HARVEST));
+            continue;
+        }
+        if (batch == CONTROL_ONLY || batch == MIXED_EOF) {
+            CHECK(rc == 'D' && samples == 1 && attempts == 1);
+            CHECK((ptg_lease_check_launch(l) < 0) == (batch == MIXED_EOF));
+            continue;
+        }
+        if (batch == WRONG_FD || batch == BAD_EVENT || batch == UNKNOWN_PID || batch == WRONG_NOTE ||
             batch == BAD_TAIL) {
             CHECK(rc < 0 && errno == EPROTO && !ptg_lease_check_launch(l));
             continue;
@@ -733,6 +812,8 @@ static int custody_cases(struct run *r) {
             CHECK(after_drain(r, OWNER_ENDED) == OWNER_ENDED);
         }
     }
+    batch = SEALED;
+    tick = 0;
     /* A prior wake must not manufacture the second read's drain byte. */
     seal_launch(l);
     message = 'D';
@@ -764,19 +845,24 @@ static int custody_cases(struct run *r) {
 static int expiry_cases(struct run *r) {
     const int expected[] = {SIGNALED, TIMED_OUT, TIMED_OUT, EXITED, UNCONFIRMED,
                             EXEC_REFUSED, EXITED, OWNER_ENDED, UNCONFIRMED, UNCONFIRMED, SIGNALED,
-                            UNCONFIRMED, UNCONFIRMED, UNCONFIRMED, EXITED, OWNER_ENDED, TIMED_OUT};
+                            UNCONFIRMED, UNCONFIRMED, UNCONFIRMED, EXITED, OWNER_ENDED, TIMED_OUT,
+                            UNCONFIRMED, UNCONFIRMED};
     parent_id = OWNER;
-    for (int i = FIRST_EXIT; i <= SEAL_AT_EXPIRY; ++i) {
+    for (int i = FIRST_EXIT; i <= MISSING_OWNER; ++i) {
         step = (enum expiry)i;
         atomic_store(&shared.sealed, 0);
         atomic_store(&shared.cutoff, 500);
         tick = 0;
         polls = 0;
+        r->deadline = step >= MISSING_EXIT ? 10 * NS : 100;
+        if (step >= MISSING_EXIT) atomic_store(&shared.cutoff, 15 * NS);
         r->value = 0;
         r->status = step == REFUSAL ? 125 << 8 : (step == FINAL_EXIT || step == EXIT_SEAL) ? 0 :
                     step == LATE_STATUS ? 7 << 8 : SIGKILL;
         int cause = monitor(r, GATE);
         CHECK(polls == (step == EARLY_SEAL ? 2 : 3) && after_drain(r, cause) == expected[i]);
+        if (step == MISSING_EXIT) CHECK(tick == 40 + 100 * NS_PER_MS);
+        if (step == MISSING_OWNER) CHECK(tick == 70);
         if (step == FIRST_EXIT || step == CUSTODY_EXIT) CHECK(r->value == SIGKILL);
         if (step == LATE_STATUS) CHECK(r->value == 7);
         if (step == REFUSAL) CHECK(r->value == ENOENT);

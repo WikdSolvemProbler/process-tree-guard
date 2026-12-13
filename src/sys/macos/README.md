@@ -30,7 +30,7 @@ The [Unix entry](../../unix_cli.rs) preserves ordinary exits including 124 and 1
 
 ## What the code checks
 
-1. [lease.c](lease.c) checks the process census, creates an exclusive on-disk claim, checks UID accounting and requires a dropped sibling to terminate a controlled probe with an exact SIGKILL wait. Two holders pre-stage eight reservation children and one verifier each. The supervisor holds the backup. Both verifiers publish their identities before launch. The supervisor checks its own reserve bank and requires a fresh acknowledgment from the custodian after the custodian checks its bank. The custodian checks the original supervisor independently of socket EOF.
+1. [lease.c](lease.c) checks descriptor capacity, creates an exclusive on-disk claim, verifies directory and process census results, checks UID accounting and requires a dropped sibling to terminate a controlled probe with an exact SIGKILL wait. Two holders pre-stage eight reservation children and one verifier each. The supervisor holds the backup. Both verifiers publish their identities before launch. The supervisor checks its own reserve bank and requires a fresh acknowledgment from the custodian after the custodian checks its bank. The custodian checks the original supervisor independently of socket EOF.
 2. [supervise.c](supervise.c) watches owner and original-process events with kqueue. A trusted stub drops credentials, closes control descriptors and reads back both `RLIMIT_NPROC` limits at eight. A second verifier checks for exactly one charge while the stub waits for permission to exec. This cap can change valid workload behavior. An uncertain owner snapshot allows at most 20 ms for an original exit event within the deadline. During this interval the supervisor cannot authorize execution or certify a normal exit. Timeout requires both permission to exec and an observed exec event.
 3. The supervisor requests cleanup on original exit, deadline or owner loss. [XNU can report exit before waitability](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/kern_exit.c#L2353-L2428), so a notification initiates drainage. Only the exact child wait supplies status. Before release the custodian independently registers for the gated child's exit and each captured owner's exit. It checks the child's PID, birth time, parent and credentials. For owners it rechecks PID, birth and the captured parent links, starting from the supervisor. Manual covers the direct owner. Auto covers the captured chain. It also watches the launch seal, the absolute deadline and supervisor disconnection. The independent custodian transfers the eight parked children to the leased UID and retains their exact exits with `waitid(WNOWAIT)`. Under the [XNU accounting assumptions](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/kern_prot.c#L697-L727), those eight charges block new workload forks even after a double fork or session change.
 4. The nonroot verifier enumerates the leased real UID. It checks each candidate's identity and credentials between matching kernel audit tokens and requests [version-checked signaling](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/proc_info.c#L3330-L3416). A changing [exec identity](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/kern_exec.c#L6633-L6638) requires fresh samples. The verifier allows three attempts per target per pass and requires a complete pass before a positive witness can count. A permanent fault remains disqualifying. The supervisor reaps the original child if still owed. With all eight retained charges, the verifier must see rejection at nine and a successful, reaped fork at ten. The latter accounts for the eight charges, verifier and new fork. This test depends on every in-flight creation remaining charged.
@@ -56,14 +56,31 @@ calls and suspension can cross a cutoff. Late evidence still vetoes success.
 
 ### Admission and expiry races
 
+Every helper fork, including the directory lookup, now follows the
+exclusive claim. A directory error therefore leaves quarantine too.
+A helper stopped before its first instruction cannot read a cancellation
+or install its own alarm. Neither privileged holder signals it. A lost
+wait blocks reuse, and the outside controller must end the guest.
+After setting a relative alarm the helper rechecks the absolute end.
+This detects an arm that finished too late, but cannot bound a suspension
+inside a later call.
+
 A general drain seal before expiry can wake the supervisor even if the
 custodian stalls before notifying its socket. Owner and original-exit
-seals still require independent observations. If the deadline passes
+seals still require independent observations. After noticing a seal
+the supervisor permits at most one more 100 ms health interval for
+corroboration, capped by both absolute limits. Missing evidence gives
+125. A peer note alone cannot authorize an exit. If the deadline passes
 during health checks the supervisor preserves its final event harvest.
 
 The custodian closes launch permission before cleanup, even if the clock or notification fails. The supervisor checks the shared flag before sending permission. The trusted child checks it once more after receiving permission and must unmap the read-only page before exec. A later stop still owns cleanup of an already authorized launch.
 
-The custodian samples its exit queue and the shared seal at each control check, normally at most 100 ms apart plus scheduling and system-call delays. A matching owner or child exit or a seal can start the sweep while the supervisor is paused. Owner exit takes precedence over child exit in a single returned event batch. The first committed seal wins across batches. A custodian owner wake vetoes a conflicting result unless the supervisor independently confirms owner loss. Neither event certifies the result. A sweep started by this wake still requires the actual drain command and the original live supervisor. The first seal records whether the custodian already observed the original exit. A later seal cannot overwrite that fact.
+The custodian waits on its control socket and registered exits together.
+[Apple's kevent interface](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/kevent.2.html)
+supports both filters. Read readiness never substitutes for the control
+byte. The custodian checks the shared seal at most 100 ms apart plus
+scheduling and system-call delays. It samples pending events once more
+without blocking on expiry before starting a sweep. A matching owner or child exit or a seal can start the sweep while the supervisor is paused. Owner exit takes precedence over child exit in a single returned event batch. The first committed seal wins across batches. A custodian owner wake vetoes a conflicting result unless the supervisor independently confirms owner loss. Neither event certifies the result. A sweep started by this wake still requires the actual drain command and the original live supervisor. The first seal records whether the custodian already observed the original exit. A later seal cannot overwrite that fact.
 
 After observing expiry the supervisor takes a final nonblocking event sample if necessary. It retains the first original exit indication and whether exit was observed before cleanup by either holder. With confirmed exec, a clean gate and a successful drain, an observed terminal child keeps its waited status. A `SIGKILL` first observed after a drain seal can come from the custodian. In this ambiguous case expiry takes precedence and the guard returns 124. A self-sent kill can produce the same evidence. Event observation cannot establish the exact exit time or sender.
 

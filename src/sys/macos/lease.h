@@ -60,6 +60,7 @@ int ptg_lease_exit_before_drain(const ptg_lease *lease);
 int ptg_lease_owner_wake(const ptg_lease *lease);
 /* A general drain, distinct from owner and original-exit notifications. */
 int ptg_lease_drain_wake(const ptg_lease *lease);
+uint64_t ptg_lease_monitor_limit(const ptg_lease *lease, uint64_t now, uint64_t limit);
 int ptg_lease_finish_gate(const ptg_lease *lease);
 /* While the direct child is blocked waiting for GO, bracket its UID charge. */
 int ptg_lease_confirm_stub(const ptg_lease *lease, pid_t child, uint64_t until_ns);

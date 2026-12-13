@@ -207,12 +207,13 @@ static int after_drain(struct run *r, int cause) {
 static int monitor(struct run *r, int gate) {
     int released = 0, executed = 0, exited = 0;
     int exit_observed_open = 0;
-    uint64_t owner_grace = 0;
+    uint64_t owner_grace = 0, harvest_end = r->deadline;
     for (;;) {
         uint64_t now = now_ns();
         if (now == UINT64_MAX) return UNCONFIRMED;
         /* Even at expiry, harvest any pending owner, exec and error evidence. */
-        uint64_t until = owner_grace ? owner_grace : r->deadline;
+        harvest_end = ptg_lease_monitor_limit(&r->lease, now, harvest_end);
+        uint64_t until = owner_grace && owner_grace < harvest_end ? owner_grace : harvest_end;
         uint64_t left = now < until ? until - now : 0;
         /* Recheck identities even when NOTE_EXIT delivery is delayed. */
         if (left > NS / 10) left = NS / 10;
@@ -265,7 +266,7 @@ static int monitor(struct run *r, int gate) {
                 owner_grace = now < r->deadline && r->deadline - now > NS / 50
                     ? now + NS / 50 : r->deadline;
             }
-            if (now >= owner_grace) return UNCONFIRMED;
+            if (now >= owner_grace || now >= harvest_end) return UNCONFIRMED;
             continue;
         }
         if (now >= r->deadline) {
@@ -284,6 +285,7 @@ static int monitor(struct run *r, int gate) {
         }
         if (ptg_lease_healthy(&r->lease)) return UNCONFIRMED;
         if (exited) return terminal(r, gate, executed);
+        if (now >= harvest_end) return UNCONFIRMED;
         /* A custodian in trouble can seal then stall before writing '!'.
          * During monitoring the supervisor has not requested a drain yet.
          * Do not wait out a long command budget. If D passed since the
