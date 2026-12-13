@@ -89,6 +89,8 @@ def extract(system):
 # Each edit has a distinct expected rejection in the unmodified test body.
 CHALLENGES = {
     "linux": {
+        "prebirth-credit": ("const int stopped = h->payload.pidfd >= 0 &&", "const int stopped ="),
+        "skip-midpoint": ("if (first >= end) {\n        if (deferred)", "if (first >= cutoff) {\n        if (deferred)"),
         "missed-recovery": ("if (!expired || !deferred) return 0;", "if (expired || !deferred) return 0;"),
         "stale-stop": ("return released ? RETRY_RELEASED : RETRY_UNRELEASED;",
                        "return released ? RETRY_RELEASED : RETRY_INITIAL;"),
@@ -101,6 +103,16 @@ CHALLENGES = {
         "stale-join": ("limit_rescue(h, &cutoff);\n    uint64_t now;", "uint64_t now;"),
     },
     "darwin": {
+        "lost-reservation": ("(offset << 3) | (old & STUB_RESERVED) |", "(offset << 3) |"),
+        "overwritten-seal": ("(first ? first : reason)", "(reason ? reason : first)"),
+        "late-publication": ("(void)publish_stop(l, reason, observed + CLEANUP_NS);",
+                             "(void)publish_stop(l, reason, UINT64_MAX);"),
+        "stale-alarm": ("It is only a backstop. */\n    return before(end);",
+                        "It is only a backstop. */\n    return 0;"),
+        "skip-harvest": ("if (now >= end) break;\n            limit = wait_limit",
+                         "if (now >= end) return fail(ETIMEDOUT);\n            limit = wait_limit"),
+        "late-dispatch": ("if (!fence || before(wait_limit(l, end, NULL))) goto cancel;",
+                          "if (!fence || before(end)) goto cancel;"),
         "missed-seal": ("if (ptg_lease_drain_wake(&r->lease))", "if (0)"),
         "uncapped-count": ("int result = successful_wait(l, &p, end);",
                            "int result = successful_wait(NULL, &p, end);"),
@@ -173,19 +185,24 @@ def schedule(system):
                           task=task, arm=arm, probe=probe, argv=command(system, arm, task)))
 
     # Counterbalance the phase observer separately. No probe-on slot enters the ranking.
-    for r in range(16):
+    def sensitivity(r):
         pairs = [(task, arm) for task in ("true", "false") for arm in arms(system)]
         rng.shuffle(pairs)
         for block, (task, arm) in enumerate(pairs):
             first = bool((r + arms(system).index(arm) + (task == "true")) % 2)
             for probe in (first, not first):
                 append("sensitivity", r, block, task, arm, probe)
+    # Bracket the timed phase without interposing probes between ranked rounds.
+    for r in range(8):
+        sensitivity(r)
     for r in range(-2, 32):
         blocks = [(task, order) for task in ("true", "false") for order in treatment_order(system, rng)]
         rng.shuffle(blocks)
         for i, (task, order) in enumerate(blocks):
             for arm in order:
                 append("warmup" if r < 0 else "primary", r, i, task, arm)
+    for r in range(8, 16):
+        sensitivity(r)
     return slots
 
 
@@ -194,7 +211,7 @@ def protocol(system):
     files = ["kit.py", "behavior.py", "README.md", "model.py",
              system + "_replay.c", "test_kit.py", "test_model.py"]
     fingerprint = {name: hashlib.sha256(source(HERE / name).encode()).hexdigest() for name in files}
-    return dict(version=2, system=system, sources=fingerprint, replay_sha256=hashlib.sha256(
+    return dict(version=3, system=system, context="headless-pipes", sources=fingerprint, replay_sha256=hashlib.sha256(
         extract(system).encode()).hexdigest(), seed=SEED, bootstrap_seed=SEED + 1, draws=DRAWS,
         deadline_ns=5 * NS, slot_budget_ns=15 * NS, campaign_budget_ns=3600 * NS,
         cwd="/", stdin_sha256=EMPTY, environment={"PATH": "/usr/bin:/bin",
@@ -211,7 +228,8 @@ def contract(system):
 
 
 def manifest(plan, record):
-    exact(record, ("protocol", "session", "revision", "identities", "resolution_ns", "origin"))
+    exact(record, ("protocol", "architecture", "session", "revision", "identities", "resolution_ns", "origin"))
+    need(record["architecture"] in ("x86_64", "aarch64"), "unqualified architecture")
     need(record["protocol"] == digest(plan), "plan mismatch")
     need(record["origin"] in ("fixture", "lab"), "missing provenance")
     need(sha(record["session"]), "expected opaque session hash")
@@ -224,7 +242,7 @@ def manifest(plan, record):
     return digest(record)
 
 
-def load_lines(path, maximum):
+def load_lines(path, maximum, *, offsets=None):
     with path.open("rb") as stream:
         for i in range(maximum + 1):
             line = stream.readline(16385)
@@ -232,7 +250,34 @@ def load_lines(path, maximum):
                 break
             need(i < maximum and line.endswith(b"\n") and len(line) <= 16384,
                  "extra, oversized or interrupted record")
-            yield parse(line.decode("utf-8"))
+            row = parse(line.decode("utf-8"))
+            if offsets is not None:
+                offsets.append(offsets[-1] + len(line))
+            yield row
+
+
+class AuditFiles:
+    """Keep bounded prefixes. Only the first invalid record of each input is relevant."""
+
+    def __init__(self):
+        self.offsets = {}
+        self.errors = {}
+
+    def invalid(self, name, index, reason):
+        if name not in self.errors or index + 1 < self.errors[name]["line"]:
+            self.errors[name] = dict(line=index + 1, byte_offset=self.offsets[name][index], reason=reason)
+
+    def read(self, name, path, limit):
+        self.offsets[name] = [0]
+        records = []
+        try:
+            for row in load_lines(path, limit, offsets=self.offsets[name]):
+                records.append(row)
+        except (ValueError, RecursionError):
+            self.invalid(name, len(records), "invalid-record")
+        except OSError:
+            self.invalid(name, len(records), "read-error")
+        return records
 
 
 def quantile(data, num, den=100):
@@ -248,7 +293,8 @@ def twice_median(data):
 def contrasts(system):
     pairs = [("manual", "auto")]
     if system == "linux":
-        pairs += [("manual", "gnu"), ("auto", "gnu")]
+        pairs += [("manual", "gnu"), ("auto", "gnu"), ("manual", "direct"),
+                  ("auto", "direct"), ("gnu", "direct")]
     return [(task, a, b) for task in ("true", "false") for a, b in pairs]
 
 
@@ -262,7 +308,7 @@ def differences(system, cells):
             i = rng.randrange(32)
             selected.extend((i, (i + 1) % 32))
         q = {key: quantile([x for i in selected for x in blocks[i]], 95)
-             for key, blocks in cells.items() if key[1] != "direct"}
+             for key, blocks in cells.items()}
         for task, a, b in pairs:
             boot[task, a, b].append(q[task, a] - q[task, b])
     result = []
@@ -280,8 +326,8 @@ def differences(system, cells):
 RUN = ("binding", "epoch", "slot", "treatment", "executable", "payload", "argv_sha256",
        "guard_auto_alias", "root_generation", "start", "launch", "wait", "end", "status", "out", "err", "result")
 PROOF = ("binding", "epoch", "armed", "cutoff", "complete", "slot", "treatment", "begin", "finish",
-         "deadline", "admitted", "clock", "snapshot", "remaining", "at_return", "members", "terminal",
-         "forced", "empty", "observer", "probe_complete", "lost_events", "roster_sha256", "result")
+         "deadline", "admitted", "clock", "snapshot", "remaining", "at_snapshot", "members", "terminal",
+         "forced", "empty", "observer", "probe_complete", "lost_events", "roster_sha256", "outer_members", "exit_order", "retired_before_root", "result")
 OUTCOMES = ("ok", "failure", "unsupported", "invalid", "infrastructure", "interrupted", "unknown")
 
 
@@ -304,27 +350,47 @@ def root_role(arm):
     return {"direct": "payload", "gnu": "wrapper"}.get(arm, "cli")
 
 
+def inventory(required, members, exits):
+    return (type(members) is dict and type(exits) is list and required <= members.keys()
+            and all(re.fullmatch(r"extra-[1-9][0-9]*", key) for key in members.keys() - required)
+            and all(map(sha, members.values())) and all(map(sha, exits))
+            and len(set(members.values())) == len(members) == len(exits)
+            and set(members.values()) == set(exits))
+
+
 def identify(system, arm, run, proof, tokens):
-    admitted, retired = proof["members"], proof["terminal"]
+    # The always-on boundary ledger establishes relative exit order. A delayed
+    # wait, a snapshot and even a complete yet unordered census cannot do this.
+    required, root = roles(system, arm), root_role(arm)
+    ledger, exits = proof["outer_members"], proof["exit_order"]
     if proof["complete"] is not True:
         return "missing-census"
-    if not proof["observer"]:
-        probe = (run["root_generation"], proof["probe_complete"], proof["lost_events"], proof["roster_sha256"])
-        return None if admitted == {} and retired == [] and all(x is None for x in probe) else "observer-contamination"
-    required = roles(system, arm)
-    if not (type(admitted) is dict and type(retired) is list and required <= admitted.keys()
-            and all(re.fullmatch(r"extra-[1-9][0-9]*", key) for key in admitted.keys() - required)
-            and all(map(sha, admitted.values())) and all(map(sha, retired))
-            and len(set(admitted.values())) == len(admitted) == len(retired)
-            and set(admitted.values()) == set(retired) and not tokens.intersection(retired)):
-        return "identity-gap"
-    tokens.update(retired)
-    if run["root_generation"] != admitted[root_role(arm)]:
+    if not inventory(required, ledger, exits) or tokens.intersection(exits):
+        return "outer-identity"
+    tokens.update(exits)
+    if run["root_generation"] != ledger[root]:
         return "wrong-generation"
-    # The outer ledger supplies this digest independently of the probe's two lists.
+    if exits[-1] != ledger[root]:
+        return "late-retirement"
+    # Exit and wait custody are different obligations. A terminal process
+    # can still be a zombie at root exit and disappear before the snapshot.
+    done = proof["retired_before_root"]
+    if not (type(done) is list and all(map(sha, done)) and len(done) == len(exits) - 1
+            and set(done) == set(exits[:-1])):
+        return "retirement-gap"
+    admitted, retired = proof["members"], proof["terminal"]
+    if not proof["observer"]:
+        probe = (proof["probe_complete"], proof["lost_events"], proof["roster_sha256"])
+        return None if admitted == {} and retired == [] and all(x is None for x in probe) else "observer-contamination"
+    if not inventory(required, admitted, retired):
+        return "identity-gap"
+    if run["root_generation"] != admitted[root]:
+        return "wrong-generation"
     if (proof["probe_complete"] is not True or not integer(proof["lost_events"], 0)
-            or proof["roster_sha256"] != digest(sorted(retired))):
+            or proof["roster_sha256"] != digest(sorted(exits))):
         return "probe-coverage"
+    if admitted != ledger:
+        return "identity-gap"
     return None
 
 
@@ -360,8 +426,8 @@ def adjudicate(system, slot, run, proof, header, tokens):
         return problems
     if proof["empty"] is not True or proof["forced"] is not False:
         problems.append("outer-cleanup")
-    if proof["at_return"] != "empty" or not integer(proof["remaining"]) or proof["remaining"]:
-        problems.append("survivor" if proof["at_return"] == "live" else "unconfirmed")
+    if proof["at_snapshot"] != "empty" or not integer(proof["remaining"]) or proof["remaining"]:
+        problems.append("survivor" if proof["at_snapshot"] == "live" else "unconfirmed")
     if proof["observer"] is not slot["probe"]:
         problems.append("wrong-observer")
     error = identify(system, arm, run, proof, tokens)
@@ -398,22 +464,76 @@ def measure(slot, run, proof, header, problems):
                 observation_lag=snap - wait, drain_gap=begin - end)
 
 
-def audit(plan, header, launches, receipts):
+def diagnostic(row, trial):
+    """Include only typed readings, never raw output, identifiers or exception text."""
+    data = {"result": row["result"]}  # Already checked against OUTCOMES by align.
+    if trial:
+        numbers = ("start", "launch", "wait", "end")
+        intervals = (("elapsed_ns", "launch", "wait"), ("capture_ns", "start", "end"))
+        if type(row["status"]) is int and -255 <= row["status"] <= 255:
+            data["status"] = row["status"]
+    else:
+        numbers = ("armed", "cutoff", "snapshot", "begin", "finish", "remaining", "lost_events")
+        intervals = (("drain_ns", "begin", "finish"),)
+        for key in ("complete", "deadline", "admitted", "forced", "empty", "observer", "probe_complete"):
+            if type(row[key]) is bool:
+                data[key] = row[key]
+        if row["at_snapshot"] in ("empty", "live", "unknown"):
+            data["at_snapshot"] = row["at_snapshot"]
+        if row["clock"] == "monotonic_ns":
+            data["clock"] = row["clock"]
+    data.update((key, row[key]) for key in numbers if integer(row[key]))
+    for key, start, end in intervals:
+        if start in data and end in data and data[start] <= data[end]:
+            data[key] = data[end] - data[start]
+    return data
+
+
+def audit(plan, header, launches, receipts, *, files=None):
     need(plan.get("system") in OS and digest(plan) == digest(protocol(plan["system"])),
          "expected the complete frozen study")
     binding = manifest(plan, header)
     slots = plan["slots"]
-    for records, fields in ((launches, RUN), (receipts, PROOF)):
+    def prefix(name, records, fields):
         need(len(records) <= len(slots), "extra observations")
         for slot, record in zip(slots, records):
-            align(slot, record, fields, binding, header["session"])
+            try:
+                align(slot, record, fields, binding, header["session"])
+            except ValueError:
+                if files is None:
+                    raise
+                files.invalid(name, slot["slot"], "invalid-binding-or-schema")
+                return records[:slot["slot"]]
+        return records
+
+    launches = prefix("launches", launches, RUN)
+    receipts = prefix("receipts", receipts, PROOF)
+    diagnostics = {}
     reasons, primary, sensitivity = Counter(), defaultdict(lambda: [[] for _ in range(32)]), defaultdict(dict)
     bad, previous, gap, tokens = {}, 0, False, set()
     first = receipts[0]["armed"] if receipts else None
     timings = defaultdict(list)
     for slot, run, proof in zip(slots, launches, receipts):
-        problems = adjudicate(plan["system"], slot, run, proof, header, tokens)
-        timing = measure(slot, run, proof, header, problems)
+        i = slot["slot"]
+        try:
+            problems = adjudicate(plan["system"], slot, run, proof, header, tokens)
+        except ValueError:
+            if files is None:
+                raise
+            files.invalid("launches", i, "invalid-binary")
+            launches = launches[:i]
+            break
+        try:
+            timing = measure(slot, run, proof, header, problems)
+        except ValueError:
+            if files is None:
+                raise
+            # Cross-stream order cannot establish which clock was wrong.
+            for name in ("launches", "receipts"):
+                files.invalid(name, i, "invalid-pair-clocks")
+            diagnostics[i] = dict(trial=diagnostic(run, True), outer=diagnostic(proof, False))
+            launches, receipts = launches[:i], receipts[:i]
+            break
         # Never restart the campaign clock or forget a known finish after failure.
         if gap:
             problems.append("chronology-gap")
@@ -436,7 +556,8 @@ def audit(plan, header, launches, receipts):
         if limits and (not integer(first) or max(limits) - first > plan["campaign_budget_ns"]):
             problems.append("budget")
         if problems:
-            bad[slot["slot"]] = problems
+            bad[i] = problems
+            diagnostics[i] = dict(trial=diagnostic(run, True), outer=diagnostic(proof, False))
             reasons.update(problems)
             continue
         reasons["ok"] += 1
@@ -449,6 +570,8 @@ def audit(plan, header, launches, receipts):
     n = len(slots)
     matched = min(len(launches), len(receipts))
     report = dict(scope=plan["scope"], source=header["origin"], binding=binding,
+                  system=plan["system"], architecture=header["architecture"], context=plan["context"],
+                  revision=header["revision"], protocol=header["protocol"],
                   planned=n, launches=len(launches), receipts=len(receipts), matched_prefix=matched,
                   unpaired=list(range(matched, max(len(launches), len(receipts)))),
                   unrecorded=n - max(len(launches), len(receipts)), rejected=bad,
@@ -456,9 +579,19 @@ def audit(plan, header, launches, receipts):
     report["unpaired_results"] = {
         key: [row["result"] for row in seq[matched:]]
         for key, seq in (("trial", launches), ("outer", receipts))}
+    for key, rows in (("trial", launches), ("outer", receipts)):
+        for i in report["unpaired"]:
+            if i < len(rows):
+                diagnostics[i] = {key: diagnostic(rows[i], key == "trial")}
+    if diagnostics:
+        report["diagnostics"] = diagnostics
+    if files is not None and files.errors:
+        report["invalid_input"] = files.errors
+        return report
     if bad or matched != n:
         return report
     pooled, by_order = {}, {"on_first": {}, "off_first": {}}
+    strata = {window + "_" + order: {} for window in ("early", "late") for order in by_order}
     report["probe_differences_ns"] = {}
     for (task, arm), values in sensitivity.items():
         key = task + "/" + arm
@@ -471,10 +604,14 @@ def audit(plan, header, launches, receipts):
                       if (on["slot"] < off["slot"]) == (group == "on_first")]
             need(len(subset) == 8, "unbalanced probe order")
             estimates[key] = twice_median(subset) / 2
+            # Each eight-round window contains four pairs of each order.
+            for period, sample in (("early", subset[:4]), ("late", subset[4:])):
+                strata[period + "_" + group][key] = twice_median(sample) / 2
     gaps = {k: by_order["on_first"][k] - by_order["off_first"][k] for k in pooled}
     report["probe_minus_off_median_ns"] = pooled
     report["probe_order_median_ns"] = by_order
     report["probe_order_gap_ns"] = gaps
+    report["probe_strata_ns"] = strata
 
     def excessive(estimates):
         for task in ("true", "false"):
@@ -483,6 +620,13 @@ def audit(plan, header, launches, receipts):
                 return True
         return False
 
+    # A single long disturbance can disappear from all medians. These
+    # paired diagnostics do not estimate a population p95 or isolate the
+    # cost of the always-on independent boundary ledger.
+    report["probe_windows_ns"] = {
+        k: dict(early_median=twice_median(ds[:8]) / 2, late_median=twice_median(ds[8:]) / 2,
+                max_abs=max(map(abs, ds)), exceedances=sum(abs(d) > plan["probe_limit_ns"] for d in ds))
+        for k, ds in report["probe_differences_ns"].items()}
     if excessive(pooled):
         report["stop"] = "observer sensitivity"
         return report
@@ -490,11 +634,29 @@ def audit(plan, header, launches, receipts):
             or max(map(abs, gaps.values())) > plan["order_gap_limit_ns"]):
         report["stop"] = "probe order sensitivity"
         return report
+    windows = report["probe_windows_ns"]
+    if any(v["exceedances"] for v in windows.values()):
+        report["stop"] = "probe excursion"
+        return report
+    if (any(abs(v["early_median"] - v["late_median"]) > plan["probe_limit_ns"] for v in windows.values())
+            or any(excessive({k: v[period] for k, v in windows.items()})
+                   for period in ("early_median", "late_median"))):
+        report["stop"] = "probe window sensitivity"
+        return report
+    for key in pooled:
+        col = [v[key] for v in strata.values()]
+        if max(col) - min(col) > plan["order_gap_limit_ns"]:
+            report["stop"] = "probe interaction"
+            return report
+    if any(excessive(v) for v in strata.values()):
+        report["stop"] = "probe interaction"
+        return report
     if header["origin"] == "fixture":
         report["stop"] = "synthetic"
         return report
     report["eligible"] = True
     report["sample"] = {}
+    report["all_arms"] = {}
     for task in ("true", "false"):
         stats = []
         for arm in arms(plan["system"]):
@@ -514,6 +676,11 @@ def audit(plan, header, launches, receipts):
         for row in stats:
             row["place"] = 1 + sum(r["p95_ns"] < row["p95_ns"] for r in stats)
         report["sample"][task] = sorted(stats, key=lambda v: v["place"])
+        all_rows = stats + ([report["control"][task]] if "control" in report else [])
+        report["all_arms"][task] = [
+            dict(arm=row["arm"], p95_ns=row["p95_ns"], n=row["n"], floor=row["arm"] == "direct",
+                 place=1 + sum(r["p95_ns"] < row["p95_ns"] for r in all_rows))
+            for row in sorted(all_rows, key=lambda r: r["p95_ns"])]
     report["contrasts"] = differences(plan["system"], primary)
     return report
 
@@ -534,11 +701,21 @@ def main():
     args = parser.parse_args()
     if args.command == "audit":
         study = protocol(args.system)
-        headers = list(load_lines(args.header, 1))
-        need(len(headers) == 1, "missing manifest")
-        records = [list(load_lines(p, len(study["slots"]))) for p in (args.launches, args.receipts)]
-        report = audit(study, headers[0], *records)
+        files = AuditFiles()
+        headers = files.read("header", args.header, 1)
+        try:
+            need(len(headers) == 1, "missing manifest")
+            manifest(study, headers[0])
+        except ValueError:
+            files.invalid("header", 0, "invalid-manifest")
+            print(encoded(dict(eligible=False, invalid_input=files.errors)))
+            return 1
+        records = [files.read(name, getattr(args, name), len(study["slots"]))
+                   for name in ("launches", "receipts")]
+        report = audit(study, headers[0], *records, files=files)
         print(encoded(report))
+        if files.errors:
+            return 1
         return 0 if report["eligible"] else 2
     if args.command == "plan":
         study = protocol(args.system)

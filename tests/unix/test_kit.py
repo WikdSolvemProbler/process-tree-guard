@@ -29,7 +29,7 @@ import model
 def fixture(system):
     plan = kit.protocol(system)
     header = dict(origin="fixture", protocol=kit.digest(plan), session=kit.digest("test-session"),
-                  revision="b" * 40, resolution_ns=50,
+                  revision="b" * 40, resolution_ns=50, architecture="x86_64",
                   identities={key: kit.digest(key) for key in kit.contract(system)})
     binding = kit.digest(header)
     trials, observations = [], []
@@ -43,7 +43,7 @@ def fixture(system):
         executable = {"gnu": "gnu", "direct": task}.get(arm, "guard")
         paths = {k: b"/bin/" + k.encode() for k in ("guard", "gnu", "true", "false")}
         argv = [paths.get(k, k.encode()) for k in slot["argv"]]
-        names = kit.roles(system, arm) if slot["probe"] else ()
+        names = kit.roles(system, arm)
         ledger = {role: kit.digest(["fixture", next(generations)]) for role in sorted(names)}
         root = {"direct": "payload", "gnu": "wrapper"}.get(arm, "cli")
         trials.append(dict(**common, **kit.submitted(argv, paths), executable=header["identities"][executable],
@@ -57,9 +57,13 @@ def fixture(system):
                                  probe_complete=True if slot["probe"] else None,
                                  lost_events=0 if slot["probe"] else None,
                                  snapshot=wait + 150, finish=wait + 900, deadline=True, admitted=True,
-                                 at_return="empty", remaining=0, forced=False, empty=True, complete=True,
+                                 at_snapshot="empty", remaining=0, forced=False, empty=True, complete=True,
                                  clock="monotonic_ns", observer=slot["probe"],
-                                 members=ledger.copy(), terminal=list(ledger.values())))
+                                 outer_members=ledger.copy(),
+                                 retired_before_root=sorted(v for k, v in ledger.items() if k != root),
+                                 exit_order=[v for k, v in ledger.items() if k != root] + [ledger[root]],
+                                 members=ledger.copy() if slot["probe"] else {},
+                                 terminal=list(ledger.values()) if slot["probe"] else []))
     return plan, header, trials, observations
 
 
@@ -159,11 +163,12 @@ class Coverage(unittest.TestCase):
         # Common drift cancels only when the same rounds are drawn in each arm.
         cells = {(task, arm): [[i * i * 500 + delta] * 4 for i in range(32)]
                  for task in ("true", "false")
-                 for arm, delta in (("manual", 100), ("auto", 98), ("gnu", 105))}
-        expected = {("manual", "auto"): 2, ("manual", "gnu"): -5, ("auto", "gnu"): -7}
+                 for arm, delta in (("manual", 100), ("auto", 98), ("gnu", 105), ("direct", 90))}
+        expected = {("manual", "auto"): 2, ("manual", "gnu"): -5, ("auto", "gnu"): -7,
+                    ("manual", "direct"): 10, ("auto", "direct"): 8, ("gnu", "direct"): 15}
         for system in kit.OS:
             rows = kit.differences(system, cells)
-            self.assertEqual(len(rows), 6 if system == "linux" else 2)
+            self.assertEqual(len(rows), 12 if system == "linux" else 2)
             for row in rows:
                 delta = expected[row["left"], row["right"]]
                 self.assertEqual(row["difference_ns"], delta)
@@ -182,11 +187,115 @@ class Coverage(unittest.TestCase):
             self.assertIn("pending-birth", oracle["counterexamples"][barrier]["hazards"])
 
 
+class PrefixAudit(unittest.TestCase):
+    @staticmethod
+    def lines(rows):
+        return b"".join(kit.encoded(row).encode() + b"\n" for row in rows)
+
+    def check_cli(self, plan, header, launches, receipts, status=1):
+        data = dict(header=header, launches=launches, receipts=receipts)
+
+        def reader(path, mode):
+            self.assertEqual(mode, "rb")
+            if data[path.name] is None:
+                raise OSError("private/path")
+            return io.BytesIO(data[path.name])
+
+        argv = ["kit.py", "audit", plan["system"], *data]
+        output = io.StringIO()
+        with patch.object(kit, "protocol", return_value=plan), patch.object(Path, "open", reader), \
+                patch.object(sys, "argv", argv), patch.object(sys, "stdout", output), \
+                patch.object(kit, "differences", side_effect=AssertionError("incomplete study")):
+            self.assertEqual(kit.main(), status)
+        self.assertNotIn("private", output.getvalue())
+        report = kit.parse(output.getvalue())
+        self.assertFalse(report["eligible"])
+        for key in ("sample", "control", "contrasts", "probe_differences_ns"):
+            self.assertNotIn(key, report)
+        self.assertEqual("invalid_input" in report, status == 1)
+        return report
+
+    def test_invalid_tail_vs_clean_short_prefix(self):
+        p, h, r, f = fixture("darwin")
+        r[1].update(result="interrupted", status=125, end=None, err="private/path")
+        f[1].update(at_snapshot="live", remaining=2, forced=True)
+        r[2].update(result="failure", status=False, wait="private/path", out="private/path")
+        header, runs, prefix = self.lines([h]), self.lines(r[:3]), self.lines(f[:2])
+        clean = self.check_cli(p, header, runs, prefix, status=2)
+        self.assertEqual(clean["matched_prefix"], 2)
+        self.assertEqual(clean["counts"]["ok"], 1)
+        self.assertIn("survivor", clean["rejected"]["1"])
+        self.assertEqual(clean["unpaired"], [2])
+        failed, unpaired = (clean["diagnostics"][key] for key in ("1", "2"))
+        self.assertEqual(failed["trial"]["status"], 125)
+        self.assertEqual(failed["trial"]["elapsed_ns"], r[1]["wait"] - r[1]["launch"])
+        self.assertNotIn("capture_ns", failed["trial"])
+        self.assertTrue(failed["outer"]["forced"])
+        self.assertEqual(failed["outer"]["remaining"], 2)
+        self.assertEqual(failed["outer"]["drain_ns"], 100)
+        self.assertEqual(unpaired["trial"], dict(result="failure", start=r[2]["start"],
+                                                launch=r[2]["launch"], end=r[2]["end"],
+                                                capture_ns=r[2]["end"] - r[2]["start"]))
+        for tail in (b'{"private":', b"\xff\n", b" " * 16384 + b"\n", b'{"x":1,"x":2}\n',
+                     self.lines([f[3], f[2]]) + b"{", b"[" * 3000 + b"\n"):
+            with self.subTest(size=len(tail)):
+                report = self.check_cli(p, header, runs, prefix + tail)
+                error = report.pop("invalid_input")["receipts"]
+                self.assertEqual((error["line"], error["byte_offset"]), (3, len(prefix)))
+                self.assertEqual(report, clean)
+
+    def test_unpaired_receipt_and_missing_inputs(self):
+        p, h, r, f = fixture("linux")
+        f[1].update(result="invalid", at_snapshot="private/path", forced=1, remaining=False,
+                    clock="private/path", terminal=["private/path"])
+        header, prefix, proofs = self.lines([h]), self.lines(r[:1]), self.lines(f[:2])
+        report = self.check_cli(p, header, prefix + b"{", proofs)
+        self.assertEqual(report["invalid_input"]["launches"]["byte_offset"], len(prefix))
+        outer = report["diagnostics"]["1"]["outer"]
+        self.assertEqual(outer["snapshot"], f[1]["snapshot"])
+        self.assertEqual(outer["result"], "invalid")
+        for key in ("at_snapshot", "forced", "remaining", "clock", "terminal"):
+            self.assertNotIn(key, outer)
+        self.assertEqual(self.check_cli(p, header, None, proofs)["unpaired"], [0, 1])
+        for invalid in (None, b"", b"{}\n", b'{"private":'):
+            error = self.check_cli(p, invalid, prefix, proofs)["invalid_input"]["header"]
+            self.assertEqual((error["line"], error["byte_offset"]), (1, 0))
+
+    def test_even_an_extra_byte_vetoes_a_complete_study(self):
+        p, h, r, f = fixture("darwin")
+        h["origin"] = "lab"
+        for row in r + f:
+            row["binding"] = kit.digest(h)
+        streams = [self.lines(rows) for rows in ([h], r, f)]
+        for i, name in enumerate(("header", "launches", "receipts")):
+            corrupted = streams.copy()
+            corrupted[i] += b"{"
+            report = self.check_cli(p, *corrupted)
+            self.assertEqual(report["matched_prefix"], len(r))
+            self.assertEqual(report["invalid_input"][name]["byte_offset"], len(streams[i]))
+
+    def test_pair_validation_preserves_earlier_rows(self):
+        p, h, r, f = fixture("darwin")
+        header = self.lines([h])
+        first = self.lines(r[:1])
+        runs = first + self.lines([dict(r[1], executable=kit.EMPTY)])
+        report = self.check_cli(p, header, runs, self.lines(f[:2]))
+        self.assertEqual(report["matched_prefix"], 1)
+        self.assertEqual(report["invalid_input"]["launches"]["byte_offset"], len(first))
+        self.assertEqual(report["unpaired"], [1])
+        f[1]["snapshot"] = r[1]["wait"] - 1
+        report = self.check_cli(p, header, self.lines(r[:3]), self.lines(f[:3]))
+        self.assertEqual(report["matched_prefix"], 1)
+        self.assertEqual(report["counts"], {"ok": 1})
+        self.assertEqual(set(report["invalid_input"]), {"launches", "receipts"})
+        self.assertEqual(report["diagnostics"]["1"]["outer"]["snapshot"], f[1]["snapshot"])
+
+
 class Audit(unittest.TestCase):
     def test_synthetic_never_ranks(self):
         for system in kit.OS:
             data = fixture(system)
-            self.assertEqual(data[0]["version"], 2)
+            self.assertEqual(data[0]["version"], 3)
             self.assertIn("test_model.py", data[0]["sources"])
             report = kit.audit(*data)
             self.assertEqual(report["stop"], "synthetic")
@@ -204,6 +313,12 @@ class Audit(unittest.TestCase):
             report = kit.audit(plan, header, runs, proof)
             self.assertTrue(report["eligible"])
             for task in ("true", "false"):
+                ordered = report["all_arms"][task]
+                self.assertEqual([r["arm"] for r in ordered], list(kit.arms(system)))
+                self.assertEqual([r["place"] for r in ordered], list(range(1, 1 + len(ordered))))
+                self.assertEqual(report["architecture"], "x86_64")
+                self.assertEqual(report["revision"], header["revision"])
+                self.assertEqual(report["context"], "headless-pipes")
                 for row in report["sample"][task]:
                     self.assertEqual(row["n"], 128)
                     self.assertEqual(row["outside_ns"]["median"], 2500)
@@ -266,7 +381,7 @@ class Audit(unittest.TestCase):
         first = f[i]
         for key, value in (("forced", True), ("empty", False), ("admitted", False),
                            ("members", {}), ("terminal", []), ("observer", False), ("remaining", False),
-                           ("remaining", 1), ("complete", False), ("at_return", "unknown"),
+                           ("remaining", 1), ("complete", False), ("at_snapshot", "unknown"),
                            ("cutoff", first["finish"]), ("cutoff", first["finish"] + 1), ("deadline", 1), ("result", "unsupported")):
             with self.subTest(key=key):
                 f[i] = dict(first, **{key: value})
@@ -275,7 +390,7 @@ class Audit(unittest.TestCase):
         del members["reaper"]
         f[i] = dict(first, members=members, terminal=list(members.values()))
         self.assertIn("identity-gap", kit.audit(p, h, r, f)["rejected"][i])
-        f[i] = dict(first, at_return="live", forced=True)
+        f[i] = dict(first, at_snapshot="live", forced=True)
         r[i]["status"] = 125
         self.assertEqual(set(kit.audit(p, h, r, f)["rejected"][i]),
                          {"survivor", "outer-cleanup", "status-or-output"})
@@ -289,7 +404,7 @@ class Audit(unittest.TestCase):
         report = kit.audit(p, h, r[:1], f[:1])
         self.assertEqual(report["rejected"][0], ["trial-interrupted", "outer-interrupted"])
         self.assertFalse(report["eligible"])
-        f[0].update(at_return="live", remaining=1, forced=True)
+        f[0].update(at_snapshot="live", remaining=1, forced=True)
         r[0]["status"] = 125
         problems = kit.audit(p, h, r[:1], f[:1])["rejected"][0]
         self.assertTrue({"survivor", "outer-cleanup", "status-or-output"} <= set(problems))
@@ -347,11 +462,14 @@ class Audit(unittest.TestCase):
             token = kit.digest(["extra", i])
             f[i]["roster_sha256"] = kit.digest(sorted(f[i]["terminal"] + [token]))
             self.assertIn("probe-coverage", kit.audit(p, h, r, f)["rejected"][i])
+            f[i]["outer_members"]["extra-1"] = token
+            f[i]["exit_order"].insert(0, token)
+            f[i]["retired_before_root"].append(token)
             f[i]["members"]["extra-1"] = token
             f[i]["terminal"].append(token)
             self.assertEqual(kit.audit(p, h, r, f)["stop"], "synthetic")
             f[i]["members"]["extra-1"] = f[i]["terminal"][-1] = kit.digest("replacement")
-            self.assertIn("probe-coverage", kit.audit(p, h, r, f)["rejected"][i])
+            self.assertIn("identity-gap", kit.audit(p, h, r, f)["rejected"][i])
 
     def test_probe_loss_and_contamination(self):
         p, h, r, f = fixture("linux")
@@ -362,10 +480,77 @@ class Audit(unittest.TestCase):
                 bad = list(f)
                 bad[i] = dict(f[i], **{field: value})
                 self.assertIn("probe-coverage", kit.audit(p, h, r, bad)["rejected"][i])
-        for row, field in ((r, "root_generation"), (f, "probe_complete"), (f, "lost_events"), (f, "roster_sha256")):
+        for row, field in ((f, "probe_complete"), (f, "lost_events"), (f, "roster_sha256")):
             row[j][field] = row[i][field]
             self.assertIn("observer-contamination", kit.audit(p, h, r, f)["rejected"][j])
             row[j][field] = None
+
+    def test_a_delayed_empty_snapshot_cannot_prove_exit_order(self):
+        for system in kit.OS:
+            p, h, r, f = fixture(system)
+            for probe in (True, False):
+                i = next(s["slot"] for s in p["slots"] if s["probe"] == probe and s["arm"] == "manual")
+                # All exits are in order and the snapshot is empty. One
+                # owed zombie can still be reaped only after root exit.
+                retired = f[i]["retired_before_root"]
+                for bad in (None, retired[1:], retired + retired[:1], [r[i]["root_generation"]] + retired[1:]):
+                    f[i]["retired_before_root"] = bad
+                    self.assertIn("retirement-gap", kit.audit(p, h, r, f)["rejected"][i])
+                f[i]["retired_before_root"] = retired
+                old = f[i]["exit_order"]
+                f[i]["exit_order"] = list(reversed(old))
+                self.assertEqual(f[i]["at_snapshot"], "empty")
+                self.assertIn("late-retirement", kit.audit(p, h, r, f)["rejected"][i])
+                f[i]["exit_order"] = old[:-1]
+                self.assertIn("outer-identity", kit.audit(p, h, r, f)["rejected"][i])
+                f[i]["exit_order"] = old
+                root = r[i]["root_generation"]
+                r[i]["root_generation"] = kit.digest("wrong")
+                self.assertIn("wrong-generation", kit.audit(p, h, r, f)["rejected"][i])
+                r[i]["root_generation"] = root
+            i = next(s["slot"] for s in p["slots"] if s["probe"] and s["arm"] == "manual")
+            members = f[i]["members"]
+            peer = "custodian" if system == "darwin" else "intake"
+            members["payload"], members[peer] = members[peer], members["payload"]
+            self.assertIn("identity-gap", kit.audit(p, h, r, f)["rejected"][i])
+            with self.assertRaises(ValueError):
+                kit.manifest(p, dict(h, architecture="unknown"))
+
+    def test_rare_and_late_probe_cost(self):
+        p, h, r, f = fixture("linux")
+        slots = [s["slot"] for s in p["slots"] if s["probe"] and s["task"] == "true"
+                 and s["arm"] == "auto"]
+        primary = [s["slot"] for s in p["slots"] if s["phase"] == "primary"]
+        self.assertTrue(slots[7] < min(primary) < max(primary) < slots[8])
+
+        def shift(n, amount):
+            for record, fields in ((r[n], ("wait", "end")), (f[n], ("snapshot", "begin", "finish"))):
+                for field in fields:
+                    record[field] += amount
+
+        shift(slots[-1], 4_000_000)
+        report = kit.audit(p, h, r, f)
+        self.assertEqual(report["stop"], "probe excursion")
+        self.assertEqual(report["probe_windows_ns"]["true/auto"]["exceedances"], 1)
+        shift(slots[-1], -4_000_000)
+        for n in slots:
+            shift(n, 400_000 if n < min(primary) else -400_000)
+        self.assertEqual(kit.audit(p, h, r, f)["stop"], "probe window sensitivity")
+
+    def test_order_and_window_effects_can_cancel_together(self):
+        p, h, r, f = fixture("darwin")
+        for s in p["slots"]:
+            if s["probe"]:
+                i = s["slot"]
+                shift = 400_000 if (s["round"] < 8) == (i % 2 == 0) else -400_000
+                for row, keys in ((r[i], ("wait", "end")), (f[i], ("snapshot", "begin", "finish"))):
+                    for k in keys:
+                        row[k] += shift
+        report = kit.audit(p, h, r, f)
+        self.assertEqual(report["stop"], "probe interaction")
+        for v in report["probe_windows_ns"].values():
+            self.assertEqual(v["early_median"], v["late_median"])
+        self.assertEqual(set(report["probe_order_gap_ns"].values()), {0})
 
     def test_failed_slot_retains_clock_evidence(self):
         p, h, r, f = fixture("linux")

@@ -50,6 +50,14 @@ not count. The expected failure for each Linux variant is the early cutoff
 
 | Additional control | Required rejection |
 | --- | --- |
+| Linux `prebirth-credit` | The intake credits a stop before an unobserved payload is born and postpones recovery |
+| Linux `skip-midpoint` | A failed write spans the midpoint and the watchdog writes again before checking the original reaper |
+| Darwin `lost-reservation` | A new stop forgets a possible pre-acknowledgment stub and drops sweep authority |
+| Darwin `overwritten-seal` | A later publication replaces the first committed cause |
+| Darwin `late-publication` | A delayed custody decision starts a fresh budget after a recorded exit |
+| Darwin `stale-alarm` | A relative timer finishes arming at the absolute cutoff yet the helper continues |
+| Darwin `skip-harvest` | Health readback spans expiry and a queued exit is missed |
+| Darwin `late-dispatch` | A reserve is told to change identity after an earlier shared cutoff |
 | Linux `missed-recovery` | Watchdog fails to retry after the midpoint event despite unresolved transient pressure and no current fence authority |
 | Linux `lost-reaper` | Another blocking wait after a terminal reaper failed to publish completion |
 | Linux `late-intake` | Missed intervention before the intake holds the group |
@@ -118,6 +126,29 @@ abstract ticks separate immediate, transient and persistent failures.
 A tick represents no particular duration. Counts describe test coverage,
 never failure probabilities or a claim that a runnable path will succeed.
 
+The joint search uses one fixed order to expose failures that separate
+graphs can miss. Tick 1 attempts a physical stop, tick 2 covers a Linux
+creator wait or delayed Darwin transfers, and tick 3 allows one remaining
+recovery path. Resource readiness varies across ticks 1, 3 and 9. A sample
+at 4 precedes a possible veto at 5. The final evidence check is at 6, 9 or
+10 with an exclusive cutoff of 9. A late check cannot be rescued by a
+cached clock. The cutoff concerns evidence, not eventual CLI delivery.
+
+Linux models one early or late birth and one remaining intake path.
+Darwin varies all 45 splits of eight held, pending or missing reservations.
+One workload can attempt a birth during either pass or keep one pending
+through the probes. A separate privileged standby child either has its
+exact wait or stays stopped. The grid distinguishes an empty workload
+from retirement of that child. Remove the last wait, the late veto or
+accounting for pending charges to see false acceptances. Reusing an early
+Linux stop instead leaves work behind despite refusal.
+
+Visible targets retire immediately after each successful modeled pass.
+The grid deliberately varies correlated failures but includes no arbitrary
+actor interleavings or kernel durations. Recovery and late-transfer vetoes
+are assumptions. The replay tests exercise actual selected C branches.
+No outcome count here estimates a probability.
+
 ## Enrolled behavior lane
 
 Read the [Linux](../../src/sys/linux/README.md) and
@@ -160,8 +191,8 @@ of unobserved members.
 
 ## Headless speed study
 
-Freeze one version 2 plan per OS, architecture and build before collecting
-any data. Version 1 evidence keeps its original protocol. Do not backfill
+Freeze one version 3 plan per OS, architecture and build before collecting
+any data. Keep versions 1 and 2 under their original protocols. Do not backfill
 missing observations or combine versions. The kit supplies ordering,
 contracts and offline analysis. A lab must supply
 the independent launch adapter, clock, process observer and whole-guest
@@ -184,7 +215,7 @@ respectively, with no output. Do not pool tasks or subtract a floor.
 
 | Phase | Design | Linux slots | Darwin slots |
 | --- | --- | ---: | ---: |
-| Sensitivity | 16 randomized rounds of on/off pairs per task and arm, alternating first condition | 256 | 128 |
+| Sensitivity | 8 randomized paired rounds before warmup and 8 after primary, alternating first condition | 256 | 128 |
 | Warmup | 2 complete rounds | 64 | 32 |
 | Primary | 32 rounds of 4 balanced orders per task with the extra probe off | 1,024 | 512 |
 
@@ -195,12 +226,22 @@ all attempted slots, with no reseeding, replacement or extension. Stop on
 unsafe conditions, unresolved containment, observer loss or insufficient time.
 The pooled sensitivity screen rejects an absolute median paired on-minus-off
 effect over 500 µs in any cell or a spread over 500 µs across arms of one
-task. Version 2 also prespecifies a separate order screen. Apply the same
+task. The plan also prespecifies a separate order screen. Apply the same
 limits within the eight on-first and eight off-first pairs per cell. Reject
 an absolute difference over 500 µs between those two signed medians in any
 cell. A slower second trial can cancel in the pooled median. Report the
 paired differences, medians by order and signed on-first minus off-first
-median gaps. Neither screen excludes tail effects or identifies their cause.
+median gaps. For each eight-round window report and screen its cell
+medians and within-task spread at the same 500 µs threshold. Reject an
+absolute early-minus-late median gap over 500 µs per cell. Even a single
+absolute paired excursion over 500 µs anywhere withholds the ranking.
+Show each cell's maximum absolute difference and exceedance count.
+Apply the same median and spread limits in all four window-by-order
+strata (four pairs each). Reject a within-cell range over 500 µs across
+their four medians. Interactions can disappear in both marginal screens.
+This conservative veto can suppress rankings under host noise. Sixteen
+pairs cannot establish negligible p95 interference. These screens concern
+the incremental probe. They do not measure common observer overhead.
 
 ### Observation contract
 
@@ -211,9 +252,16 @@ flags. SHA-256 values are lowercase hex. `kit.encoded` defines sorted compact
 ASCII JSON for object hashes, without a newline. `test_kit.fixture` is an
 in-memory schema example. Keep raw evidence and signatures outside the
 published package. Verify the source of both streams independently.
+For exit 1 inspect `invalid_input` for the first bad line (one-based)
+and byte offset (zero-based) per damaged stream. With a valid manifest,
+the CLI reports usable prefixes and allowlisted measurements from failed
+and unmatched rows in `diagnostics`. It never ranks a damaged study.
+A cross-stream clock contradiction stops both prefixes at that pair.
+Preserve the original suffixes separately, including unparsed bytes.
 
 * Header fields are `protocol` (printed plan digest), `session` (opaque clock
-  epoch and session hash), `revision` (40 hex), `origin` (fixture or lab),
+  epoch and session hash), `revision` (40 hex), `architecture` (`x86_64`
+  or `aarch64`), `origin` (fixture or lab),
   `resolution_ns` (1 to 100,000) and `identities`. Hash guard, true, false,
   controller, observer, build manifest, environment manifest and qualification
   record, plus Linux helper and gnu. Use the exact keys in `kit.contract`.
@@ -234,10 +282,10 @@ published package. Verify the source of both streams independently.
   bindings. Require the exact qualified guard path and `guard_auto_alias`
   false for both guard arms, null for peers. A basename ending in `-auto`
   changes mode before argument dispatch even for identical binary bytes.
-  With the probe on, record `root_generation` from the exact process created
-  and waited for, independently of the observer. It must match the probe's
+  In every slot record `root_generation` from the exact process created
+  and waited for, independently of the observer. It must match the ledger's
   `payload` for direct, `wrapper` for GNU timeout or `cli` for either guard.
-  Use null for this field with the probe off.
+  Keep the command and observer identities independent.
 * Both streams use the same `monotonic_ns` clock and origin. The outer
   controller arms a 15 s slot with at least 10 s left at launch. Reserve the
   full slot inside a 3,600 s campaign from first arming. The guard deadline
@@ -259,12 +307,26 @@ published package. Verify the source of both streams independently.
   it as a possible confound. These diagnostics have no calibrated veto.
   Dispatch overlaps capture. Never sum the two.
 * The independent receipt records `admitted`, `deadline` (outer protection
-  verified), `complete` (outer coverage), `at_return` (empty, live or
+  verified), `complete` (outer coverage), `at_snapshot` (empty, live or
   unknown), `remaining`, `forced` and final `empty`. Require complete proof
   of an empty boundary with no forced cleanup even when `observer` is false.
+  This delayed snapshot alone never establishes retirement by root exit.
   With the probe off use an empty `members` map and `terminal` list, and
   null for `probe_complete`, `lost_events` and `roster_sha256`.
-* With the probe on, bind the roles in `kit.roles` and all additional actors
+* In every slot the independent outer ledger must supply `outer_members`
+  (role to token) and `exit_order` (each token once in kernel terminal
+  order, earliest first). Require every other generation to have retired
+  before the original root's exit. Separately record `retired_before_root`
+  as one token per nonroot whose reap or disappearance and discharge of
+  wait custody the independent source establishes strictly before root
+  exit. Exclude the root, which the launcher waits for. A terminal but
+  unreaped generation fails this check even if absent by the snapshot. Preserve unknown order, event loss,
+  ties that cannot be resolved at source or a missing original as an
+  incomplete receipt with `complete` false. Neither delivery order nor
+  the order of userspace waits can resolve such cases. Do not guess a
+  total order or infer one from a later empty snapshot. Without a trusted
+  ordering source the study is unsupported, including probe-off slots.
+* In both ledgers bind the roles in `kit.roles` and all additional actors
   (`extra-1`, `extra-2`, …) to distinct session-local generation tokens.
   Use HMAC-SHA-256 with a private random session key over the same canonical
   original generation identity across the launcher, outer ledger and probe.
@@ -274,9 +336,11 @@ published package. Verify the source of both streams independently.
   before launch through the final event flush, with zero `lost_events`.
   Unknown loss, ambiguous identity or missing coverage disqualifies the study.
 * Independently collect all original generations inside the outer boundary,
-  including brief helpers. Set `roster_sha256` to `kit.digest(sorted(tokens))`
+  including brief helpers. With the probe on, set `roster_sha256` to
+  `kit.digest(sorted(tokens))`
   from this independent ledger of unique generations, never from the probe
-  lists. Both probe lists must match the ledger. This catches omissions from
+  lists. Both probe lists must match the ledger, including the role map.
+  Assign additional roles by the same original creation sequence. This catches omissions from
   both lists and equal-count substitutions when the ledger is intact. If
   independent acquisition is unavailable the probe is unsupported. Matching
   hashes cannot rule out common omissions across all sources.
@@ -299,7 +363,10 @@ linked slots, median, p95 and within-task sample place. Equal values share
 place. Report signed left-minus-right p95 differences using 20,000 paired
 circular block resamples (seed 61696), drawing 16 adjacent round pairs jointly
 across all tasks and arms. Report percentile 95% intervals and a Bonferroni
-family adjustment for six Linux or two Darwin contrasts. Dependence beyond
+family adjustment for twelve Linux or two Darwin contrasts. Linux
+includes three direct-floor contrasts per task. `all_arms` includes
+the unguarded floor for orientation. Only `sample` ranks the tools.
+The report records the target, headless context, protocol and revision. Dependence beyond
 adjacent rounds, host drift and the sparse tail limit coverage. This is an
 exploratory estimate. It does not establish a mechanism, superiority,
 equivalence, production improvement or timeout ranking.

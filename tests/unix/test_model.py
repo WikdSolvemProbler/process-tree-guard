@@ -99,6 +99,104 @@ class PopulationTests(unittest.TestCase):
             self.assertEqual(state, model.Population(2, 0, 0))
 
 
+class JointTests(unittest.TestCase):
+    def test_full_grid_and_delayed_decisions(self):
+        for system, total, control in (("linux", 4 * 2 * 27 * 2, "reuse-stop"),
+                                       ("darwin", 45 * 3 * 4 * 27 * 4, "hidden-charge")):
+            report = model.joint_search(system)
+            self.assertEqual(report["cases"], total)
+            self.assertEqual(set(report["outcomes"]),
+                             {"accepted", "refused-payload-empty", "refused-payload-survivor"})
+            samples = report["witnesses"]
+            hazards = {"cached-clock": "late", "ignore-late-veto": "late-veto",
+                       "hidden-charge": "payload-survivor", "skip-privileged-wait": "unreaped-helper"}
+            expected = {control, "cached-clock", "ignore-late-veto", "late-failed", "late-veto"}
+            if system == "darwin":
+                expected.add("skip-privileged-wait")
+                self.assertEqual(report["privileged_helper_due"], total // 2)
+                self.assertEqual(report["payload_empty_helper_due"], 4320)
+            self.assertEqual(set(samples), expected)
+            for key, example in samples.items():
+                case = model.JointCase(**example["case"])
+                baseline = example["baseline"]
+                self.assertEqual(baseline, model.joint_trace(case))
+                if key.startswith("late-"):
+                    self.assertGreater(case.final, model.CUTOFF)
+                    self.assertIn("recovery-unavailable", baseline["events"])
+                    self.assertIn("first-failed" if key == "late-failed" else "first-pass", baseline["events"])
+                    compound = {"late", "payload-survivor", "disqualified", "late-veto"}
+                    if system == "darwin":
+                        compound.add("unreaped-helper")
+                    self.assertEqual(set(baseline["hazards"]), compound)
+                    self.assertEqual(model.joint_trace(case, "cached-clock")["outcome"],
+                                     "refused-payload-survivor")
+                    continue
+                broken = example["mutant"]
+                self.assertEqual(broken, model.joint_trace(case, key))
+                if key == "reuse-stop":
+                    self.assertEqual((baseline["payload_remaining"], broken["payload_remaining"]), (0, 1))
+                    self.assertEqual(broken["outcome"], "refused-payload-survivor")
+                else:
+                    self.assertEqual(broken["outcome"], "unsafe-acceptance")
+                    self.assertEqual(broken["hazards"], [hazards[key]])
+                    self.assertEqual(baseline["events"], broken["events"])
+
+    def test_between_sample_and_commit(self):
+        for clean in (model.JointCase("linux", "early"), model.JointCase("darwin", "none", retained=8)):
+            self.assertEqual(model.joint_trace(clean)["outcome"], "accepted")
+            faults = {"ignore-late-veto": ("late-veto", dict(late_veto=True))}
+            if clean.system == "darwin":
+                faults["skip-privileged-wait"] = ("parker-stalled", dict(helper_wait=False))
+            for mutant, (fault, change) in faults.items():
+                case = clean._replace(**change)
+                trace = model.joint_trace(case)
+                events = trace["events"]
+                self.assertLess(events.index("sample"), events.index(fault))
+                self.assertLess(events.index(fault), events.index("commit-check"))
+                self.assertEqual(trace["outcome"], "refused-payload-empty")
+                self.assertEqual(trace["payload_remaining"], 0)
+                self.assertEqual(trace["privileged_helper_due"], int(fault == "parker-stalled"))
+                self.assertEqual(model.joint_trace(case, mutant)["outcome"], "unsafe-acceptance")
+                if clean.system == "darwin":
+                    both = clean._replace(late_veto=True, helper_wait=False)
+                    self.assertEqual(model.joint_trace(both, mutant)["outcome"], "refused-payload-empty")
+
+    def test_linux_stop_before_publication(self):
+        case = model.JointCase("linux", "late")
+        self.assertEqual(model.joint_trace(case)["events"],
+                         ["first-pass", "publish", "creator-wait", "rescue-pass", "exit", "reap",
+                          "sample", "commit-check"])
+        for missing in (dict(creator_wait=False), dict(unavailable=("intake",)), dict(ready=model.CUTOFF)):
+            trace = model.joint_trace(case._replace(**missing))
+            self.assertNotIn("rescue-pass", trace["events"])
+            self.assertEqual(trace["outcome"], "refused-payload-survivor")
+        for prior in ("ordinary", "failed", "veto"):
+            recovered = model.joint_trace(case._replace(prior=prior, ready=3))
+            self.assertEqual(recovered["outcome"], "refused-payload-empty")
+
+    def test_darwin_partial_transfers_and_a_second_reservation(self):
+        case = model.JointCase("darwin", "during")
+        for held in range(9):
+            for pending in range(9 - held):
+                trial = case._replace(retained=held, pending_transfers=pending)
+                trace = model.joint_trace(trial)
+                # One active target plus one verifier. Each fork needs one spare slot.
+                births = int(held < 6) + int(held + pending < 6)
+                self.assertEqual(trace["events"].count("reserve"), births)
+                self.assertEqual(trace["payload_remaining"], int(births == 2))
+                self.assertEqual(trace["outcome"] == "accepted", held == 8)
+        # Six stalled transfers eventually prevent another fork. Neither
+        # recovery actor can perform that last sweep on its own.
+        late = case._replace(pending_transfers=6)
+        self.assertEqual(model.joint_trace(late)["outcome"], "refused-payload-empty")
+        for actor in ("supervisor", "backup_verifier"):
+            unavailable = model.joint_trace(late._replace(unavailable=(actor,)))
+            self.assertEqual(unavailable["outcome"], "refused-payload-survivor")
+        hidden = case._replace(birth="precharged", retained=8)
+        self.assertEqual(model.joint_trace(hidden)["events"][-2:], ["publish", "commit-check"])
+        self.assertEqual(model.joint_trace(hidden)["outcome"], "refused-payload-survivor")
+
+
 class Timelines(unittest.TestCase):
     def test_late_publication(self):
         linux = model.cutoff_races("linux")

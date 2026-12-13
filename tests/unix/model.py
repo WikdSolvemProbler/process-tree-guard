@@ -386,10 +386,200 @@ def pressure(system):
     return {"paths": [sorted(p) for p in paths], "conditions": dict(counts), "examples": examples}
 
 
+class JointCase(NamedTuple):
+    system: str
+    birth: str
+    retained: int = 0
+    pending_transfers: int = 0
+    creator_wait: bool = True
+    prior: str = "ordinary"
+    unavailable: tuple = ()
+    ready: int = 1
+    final: int = 6
+    late_veto: bool = False
+    helper_wait: bool = True
+
+
+def joint_cases(system):
+    # One remaining recovery opportunity. Actors may miss that window
+    # without being permanently dead (in particular the Darwin supervisor).
+    if system == "linux":
+        bases = [JointCase(system, birth, creator_wait=wait)
+                 for birth, wait in product(("early", "late"), (True, False))]
+        backup = authority_paths(system)[0]  # intake after both controllers
+    elif system == "darwin":
+        bases = [JointCase(system, birth, held, pending)
+                 for held in range(9) for pending in range(9 - held)
+                 for birth in ("none", "precharged", "during")]
+        backup = authority_paths(system)[1]  # supervisor and backup verifier
+    else:
+        raise ValueError("unknown system")
+    missing = [tuple(a for a, down in zip(sorted(backup), bits) if down)
+               for bits in product((False, True), repeat=len(backup))]
+    waits = (True, False) if system == "darwin" else (True,)
+    for base, prior, absent, ready, final, veto, waited in product(
+            bases, ("ordinary", "failed", "veto"), missing, (1, 3, CUTOFF), (6, CUTOFF, CUTOFF + 1),
+            (False, True), waits):
+        yield base._replace(prior=prior, unavailable=absent, ready=ready, final=final,
+                            late_veto=veto, helper_wait=waited)
+
+
+def joint_trace(case, mutant=None):
+    """One fixed event order, varying admissions, authority, pressure and delays.
+    A successful pass retires and reaps its visible payload targets immediately.
+    One Darwin standby parker stays privileged, outside the leased UID. Track
+    it separately. All unrelated evidence is good. No external payload ingress.
+    """
+    linux = case.system == "linux"
+    p = Population(0, 1, 0) if linux else Population(1, 0, 0)
+    events = [] if linux else ["privileged-parker"]
+
+    def step(action):
+        nonlocal p
+        p = dict(population_steps(p, 8))[action]
+        events.append(action)
+
+    def sweep(label, held):
+        events.append(label)
+        # One verifier charge. On rescue assume no extra backup holds.
+        # A listed live target can fork between enumeration and its exit.
+        if case.birth == "during" and p.live and held + 1 + sum(p) < 8:
+            step("reserve")
+        while p.live:
+            step("exit")
+            step("reap")
+
+    if case.birth == "early":
+        step("publish")
+    if case.birth == "precharged":
+        step("reserve")  # before any transfers, hidden until after the probes
+    # Tick 1. A veto can coexist with an effective physical stop.
+    first = case.prior != "failed" and case.ready <= 1
+    if first:
+        sweep("first-pass", case.retained)
+    else:
+        events.append("first-failed")
+    if case.prior == "veto":
+        events.append("prior-veto")
+
+    # Tick 2. No post-adoption stop without exact original creator retirement.
+    # Late transfers can restrict the next fork but cannot repair custody.
+    if p.pending and case.birth != "precharged":
+        step("publish")
+    if linux:
+        events.append("creator-wait" if case.creator_wait else "creator-unconfirmed")
+        ordinary = case.creator_wait and case.birth == "early"
+    else:
+        events.append("full-bank" if case.retained == 8 else "broken-bank")
+        if case.pending_transfers:
+            events.append("late-transfers")
+        ordinary = case.retained == 8
+
+    # Tick 3. A rescue can reduce the actual population only.
+    ordinary = ordinary and first and case.prior == "ordinary"
+    if not ordinary:
+        if case.unavailable or not case.creator_wait:
+            events.append("recovery-unavailable")
+        elif case.ready > 3:
+            events.append("recovery-blocked")
+        elif mutant == "reuse-stop" and first:
+            events.append("reused-first-stop")
+        else:
+            sweep("rescue-pass", case.retained + case.pending_transfers)
+            if p.pending and case.birth == "during":
+                step("publish")
+
+    # Tick 4. Snapshot the payload. A rescue cannot issue a positive receipt.
+    def visible_charges():
+        return p.live + p.unreaped + (0 if mutant == "hidden-charge" else p.pending)
+
+    evidence = ordinary and (not p.live and not p.unreaped if linux else
+                             charge_probe(case.retained, visible_charges()))
+    events.append("sample")
+
+    # Tick 5. A separate controller can report a fault after the snapshot.
+    # The parked helper either exits and is exactly waited or remains stopped.
+    veto = False
+    if case.late_veto:
+        events.append("late-veto")
+        if mutant != "ignore-late-veto":
+            veto = True
+    if not linux:
+        events.append("parker-reaped" if case.helper_wait else "parker-stalled")
+        if mutant != "skip-privileged-wait" and not case.helper_wait:
+            evidence = False
+        # Fresh release probe after bank retirement. A root parker is
+        # invisible even if both UID probes account for every payload charge.
+        evidence = evidence and charge_probe(0, visible_charges(), expected=0)
+    if p.pending:
+        step("publish")
+    events.append("commit-check")
+    observed = 4 if mutant == "cached-clock" else case.final
+    accepted = evidence and not veto and observed < CUTOFF
+
+    # Count actual obligations from history even if absent from the sample.
+    due = 1 + events.count("reserve") - events.count("reap")
+    if due != sum(p):
+        raise ValueError(("lost joint obligation", case, events))
+    helper_due = events.count("privileged-parker") - events.count("parker-reaped")
+    hazards = []
+    if due:
+        hazards.append("payload-survivor")
+    if helper_due:
+        hazards.append("unreaped-helper")
+    if "late-veto" in events:
+        hazards.append("late-veto")
+    if case.final >= CUTOFF:
+        hazards.append("late")
+    if any(e in events for e in ("first-failed", "prior-veto", "rescue-pass",
+                                  "broken-bank", "creator-unconfirmed")):
+        hazards.append("disqualified")
+    if accepted:
+        outcome = "unsafe-acceptance" if hazards else "accepted"
+    else:
+        outcome = "refused-payload-survivor" if due else "refused-payload-empty"
+    return dict(events=events, payload_remaining=due, privileged_helper_due=helper_due,
+                outcome=outcome, hazards=hazards)
+
+
+def joint_search(system):
+    """Keep reproducible paired traces for physical and decision failures."""
+    counts = Counter()
+    witnesses = {}
+    controls = ("reuse-stop",) if system == "linux" else ("hidden-charge", "skip-privileged-wait")
+    helper_due = empty_with_helper_due = 0
+    for case in joint_cases(system):
+        trace = joint_trace(case)
+        counts[trace["outcome"]] += 1
+        if trace["privileged_helper_due"]:
+            helper_due += 1
+            empty_with_helper_due += not trace["payload_remaining"]
+        if trace["outcome"] == "unsafe-acceptance":
+            raise ValueError(("joint counterexample", case, trace))
+        if (case.final > CUTOFF and case.unavailable and trace["payload_remaining"] and case.creator_wait
+                and case.late_veto and (system == "linux" or not case.helper_wait)
+                and (case.prior, case.ready) in (("failed", 3), ("veto", 1))):
+            witnesses.setdefault("late-" + case.prior, dict(case=case._asdict(), baseline=trace))
+        # Seek isolated counterexamples for the individual changes. The
+        # unmodified checks above still run on every compound failure.
+        if len(trace["hazards"]) != 1:
+            continue
+        for mutation in (*controls, "cached-clock", "ignore-late-veto"):
+            if mutation in witnesses:
+                continue
+            broken = joint_trace(case, mutation)
+            if (broken["payload_remaining"] > trace["payload_remaining"]
+                    or broken["outcome"] == "unsafe-acceptance"):
+                witnesses[mutation] = dict(case=case._asdict(), baseline=trace, mutant=broken)
+    return dict(cases=sum(counts.values()), outcomes=dict(counts), witnesses=witnesses,
+                privileged_helper_due=helper_due, payload_empty_helper_due=empty_with_helper_due)
+
+
 def explore():
     return {s: {"receipt_oracle": receipts(s), "faults": failure_sets(s),
                 "orders": interleavings(s), "population": populations(s),
-                "publication": cutoff_races(s), "pressure": pressure(s)} for s in SYSTEMS}
+                "publication": cutoff_races(s), "pressure": pressure(s),
+                "joint": joint_search(s)} for s in SYSTEMS}
 
 
 if __name__ == "__main__":
