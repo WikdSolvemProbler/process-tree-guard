@@ -311,7 +311,9 @@ static int launch(struct run *r, char *const argv[]) {
     int result = UNCONFIRMED, yes = 1;
     if (fcntl(pair[1], F_SETFD, FD_CLOEXEC) == 0 &&
         setsockopt(pair[0], SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes) == 0 &&
-        setsockopt(pair[1], SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes) == 0) {
+        setsockopt(pair[1], SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes) == 0 &&
+        now_ns() < r->deadline && !ptg_lease_reserve_stub(&r->lease) &&
+        !ptg_lease_check_launch(&r->lease)) {
         pid_t child = fork();
         if (child == 0) {
             close(pair[0]);

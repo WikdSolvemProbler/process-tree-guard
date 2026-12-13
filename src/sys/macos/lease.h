@@ -48,6 +48,8 @@ int ptg_lease_open(ptg_lease *lease, uint64_t until_ns,
 int ptg_arm_custody_owners(const ptg_lease *lease, int queue, pid_t supervisor,
                            pid_t primary, uint64_t until_ns);
 
+/* Monotone reservation, required before the sole trusted stub fork. */
+int ptg_lease_reserve_stub(const ptg_lease *lease);
 /* Trusted, forked payload stub only. Drop before processing any caller input.
  * Closes internal lease descriptors, sets both NPROC limits and changes IDs. */
 int ptg_lease_drop(const ptg_lease *lease);

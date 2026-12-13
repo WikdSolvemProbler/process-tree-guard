@@ -33,6 +33,18 @@ static int script_error;
 // PTG_EXTRACT lease.c|#define STATE_DIR|/* The two verifiers
 // PTG_EXTRACT lease.c|struct ptg_settlement {|static uint64_t now_ns(
 static struct ptg_settlement shared;
+static void script_limit(uint64_t end) {
+    atomic_store(&shared.decision, (end << 3) | (atomic_load(&shared.decision) & 7u));
+}
+static uint64_t shorten(const ptg_lease *l, uint64_t end) {
+    return publish_stop(l, 0, end);
+}
+static void seal_once(const ptg_lease *l, unsigned int reason) {
+    (void)publish_stop(l, reason, UINT64_MAX);
+}
+static void seal_launch(const ptg_lease *l) {
+    seal_once(l, SEALED_FOR_DRAIN);
+}
 static uint64_t tick;
 static uint64_t now_ns(void) { return tick; }
 static long requested_delay;
@@ -217,7 +229,7 @@ static int sweep(const ptg_lease *l, uint64_t end) {
 static int scripted_witness(int n, uint64_t end) {
     ++witnesses;
     probe_end = end;
-    if (scenario == DURING_PROBE) atomic_store(&shared.cutoff, tick);
+    if (scenario == DURING_PROBE) script_limit(tick);
     return n == PTG_MAC_LIMIT && tick < end ? 0 : -1;
 }
 #define witness(l,m,e) scripted_witness(m,e)
@@ -232,7 +244,7 @@ static int verifier_cases(const ptg_lease *l) {
     CHECK(sweep_end(7, 7 + 5000 * NS_PER_MS, 1) == 7 + 4750 * NS_PER_MS);
     CHECK(sweep_end(7, UINT64_MAX, 0) == 7 + CLEANUP_NS);
     CHECK(sweep_end(UINT64_MAX - 1, UINT64_MAX, 1) == UINT64_MAX);
-    atomic_store(&shared.cutoff, 3);
+    script_limit(3);
     for (int i = COMPLETE; i <= RESCUE; ++i) {
         scenario = (enum pass_mode)i;
         passes = witnesses = 0;
@@ -247,7 +259,7 @@ static int verifier_cases(const ptg_lease *l) {
         scenario = (enum pass_mode)i;
         passes = witnesses = 0;
         tick = 1;
-        atomic_store(&shared.cutoff, scenario == BEFORE_SWEEP ? tick : 3);
+        script_limit(scenario == BEFORE_SWEEP ? tick : 3);
         int rc = verify_drained(l, 10, 0);
         CHECK((rc == 0) == (scenario == TIGHTER));
         CHECK(passes == (scenario != BEFORE_SWEEP));
@@ -293,7 +305,7 @@ static int release_cases(void) {
         l.claimed = 1;
         unlinks = 0;
         count_end = 0;
-        atomic_store(&shared.cutoff, 10 * NS);
+        script_limit(10 * NS);
         uint64_t until = shorten(&l, 6 * NS);
         CHECK(shorten(&l, 5 * NS) == 5 * NS);
         tick = 5 * NS - 1;
@@ -318,7 +330,7 @@ static int stalled, reservations, dispatched;
 static uint64_t dispatch_tick, late_cutoff;
 static int reservation_observation(pid_t pid, siginfo_t *info) {
     if (stalled) {
-        if (late_cutoff) atomic_store(&shared.cutoff, late_cutoff);
+        if (late_cutoff) script_limit(late_cutoff);
         tick += NS_PER_MS - 1;
     } else {
         info->si_pid = pid;
@@ -333,7 +345,7 @@ static int log_dispatch(ptg_reserves *bank, int slot, int cmd) {
         ++cancellations;
     } else if (slot < PTG_MAC_LIMIT) {
         if (cmd != 'D' || slot != reservations) return -1;
-        if (++reservations == shorten_at) atomic_store(&shared.cutoff, tick);
+        if (++reservations == shorten_at) script_limit(tick);
     } else {
         dispatched = cmd;
         dispatch_tick = tick;
@@ -348,7 +360,7 @@ static int wait_calls, forks, unexpected_low;
 static pid_t scripted_wait(pid_t pid, int *status) {
     ++wait_calls;
     if (waiting_mode != READY_CHILD) {
-        atomic_store(&shared.cutoff, 4);
+        script_limit(4);
         if (waiting_mode != STILL_PENDING) tick = 4;
         if (waiting_mode != LATE_CHILD) return 0;
     }
@@ -398,19 +410,19 @@ static int residual_cases(const ptg_lease *l) {
     for (unexpected_low = 0; unexpected_low <= 1; ++unexpected_low) {
         tick = 0;
         forks = wait_calls = 0;
-        atomic_store(&shared.cutoff, 10);
+        script_limit(10);
         CHECK(witness(l, PTG_MAC_LIMIT, 10) < 0);
         CHECK(forks == 2 - unexpected_low && wait_calls == 4 && tick == 4);
         CHECK(requested_delay == 1);
     }
     /* A custodian can publish during the pre-GO count check. */
     unexpected_low = 0;
-    atomic_store(&shared.sealed, 0);
+    atomic_fetch_and(&shared.decision, ~7ULL);
     for (count_parent = 0; count_parent <= 1; ++count_parent) {
         tick = 0;
         shared.missing_count_wait = 0;
         forks = count_calls = wait_calls = 0;
-        atomic_store(&shared.cutoff, 10);
+        script_limit(10);
         CHECK(count_check(l, 10, 1) < 0 && tick == 4 && wait_calls == 4);
         CHECK(count_calls == 1 && forks == (count_parent ? 0 : 2));
         CHECK(shared.missing_count_wait == count_parent);
@@ -418,7 +430,7 @@ static int residual_cases(const ptg_lease *l) {
         waiting_mode = READY_CHILD;
         tick = 0;
         forks = wait_calls = 0;
-        atomic_store(&shared.cutoff, 15);
+        script_limit(15);
         CHECK(count_check(l, 10, 1) == 0 && wait_calls == 1);
         if (count_parent) {
             /* A full fresh release budget and another successful count cannot
@@ -438,7 +450,7 @@ static int residual_cases(const ptg_lease *l) {
     ptg_reserves bank = {.child = {42, 43}};
     tick = 0;
     cancellations = wait_calls = 0;
-    atomic_store(&shared.cutoff, 10);
+    script_limit(10);
     CHECK(retire(l, &bank, 10) < 0);
     CHECK(tick == 4 && wait_calls == 4 && cancellations == PTG_MAC_LIMIT + 1);
     CHECK(retire(l, &bank, 10) < 0 && wait_calls == 4 && tick == 4);
@@ -448,7 +460,7 @@ static int residual_cases(const ptg_lease *l) {
         tick = 0;
         wait_calls = 0;
         pid_t pid = 42;
-        atomic_store(&shared.cutoff, 10);
+        script_limit(10);
         CHECK(successful_wait(l, &pid, 10) < 0 && tick == 4 && wait_calls == 1);
         CHECK(pid == (i == LATE_CHILD ? 0 : 42));
     }
@@ -465,7 +477,7 @@ static int residual_cases(const ptg_lease *l) {
 /* Neither child completes. The shorter cutoff is published during the
  * supervisor's first wait, before the backup is activated. */
 static pid_t pending_wait(void) {
-    atomic_store(&shared.cutoff, 10);
+    script_limit(10);
     return 0;
 }
 #define waitpid(p,s,f) ((void)(s), pending_wait())
@@ -477,7 +489,7 @@ static pid_t pending_wait(void) {
 #undef waitpid
 
 static int recovery_cases(const ptg_lease *l) {
-    atomic_store(&shared.cutoff, 20);
+    script_limit(20);
     tick = 0;
     pid_t child = 2;
     int wait_status = 0;
@@ -489,7 +501,7 @@ static int recovery_cases(const ptg_lease *l) {
      * its own primary bank. It must use the full shortened limit. */
     tick = NS;
     late_cutoff = tick + 200 * NS_PER_MS;
-    atomic_store(&shared.cutoff, tick + 1000 * NS_PER_MS);
+    script_limit(tick + 1000 * NS_PER_MS);
     stalled = 1;
     CHECK(retained(l, 40, tick + 1000 * NS_PER_MS, NULL) < 0 && tick == late_cutoff);
     /* A shorter C can arrive before, during or just after transfer.
@@ -498,7 +510,7 @@ static int recovery_cases(const ptg_lease *l) {
         ptg_reserves bank = {0};
         for (int j = 0; j <= PTG_MAC_LIMIT; ++j) bank.child[j] = 40 + j;
         tick = NS;
-        atomic_store(&shared.cutoff, shorten_at ? 2 * NS : NS);
+        script_limit(shorten_at ? 2 * NS : NS);
         reservations = dispatched = cancellations = stalled = 0;
         CHECK(activate(l, &bank, 2 * NS, NULL, NULL, -1) < 0);
         CHECK(!dispatched && reservations == shorten_at && cancellations == PTG_MAC_LIMIT + 1 - shorten_at);
@@ -510,7 +522,7 @@ static int recovery_cases(const ptg_lease *l) {
         /* Healthy custody, 200 ms rescue, shortened rescue, full rescue. */
         uint64_t start = NS;
         uint64_t end = start + (i < 2 ? 200 : 1000) * NS_PER_MS;
-        atomic_store(&shared.cutoff, end);
+        script_limit(end);
         late_cutoff = i == 2 ? start + 200 * NS_PER_MS : 0;
         tick = start;
         reservations = dispatched = 0;
@@ -685,7 +697,7 @@ static int supervisor_event(struct kevent *e, const struct timespec *wait) {
     if (polls == 2) {
         if (step == MISSING_EXIT || step == MISSING_OWNER) {
             seal_once(&l, step == MISSING_EXIT ? SEALED_AFTER_EXIT : SEALED_FOR_OWNER);
-            if (step == MISSING_OWNER) atomic_store(&shared.cutoff, 70);
+            if (step == MISSING_OWNER) script_limit(70);
             tick = 40;
             e->fflags = NOTE_EXEC;
             return 1;
@@ -752,8 +764,37 @@ static int custody_cases(struct run *r) {
     const ptg_lease *l = &r->lease;
     ptg_reserves bank = {0};
     parent_id = SUPERVISOR;
+    /* Nonzero epoch near wrap, every reason pair and both orders of
+     * shorter/longer updates. One load must carry both obligations. */
+    shared.origin = UINT64_MAX - 86405 * NS;
+    for (unsigned int first = 1; first <= 3; ++first) {
+        for (unsigned int second = 1; second <= 3; ++second) {
+            atomic_store(&shared.decision, (86405 * NS) << 3);
+            CHECK(cutoff(l) == UINT64_MAX && !ptg_lease_check_launch(l));
+            CHECK(shorten(l, shared.origin + 73) == shared.origin + 73);
+            CHECK(!seal_reason(l));
+            CHECK(publish_stop(l, first, shared.origin + 59) == shared.origin + 59);
+            CHECK(atomic_load(&shared.decision) == ((59ULL << 3) | first));
+            CHECK(ptg_lease_check_launch(l) < 0);
+            CHECK(publish_stop(l, second, UINT64_MAX) == shared.origin + 59);
+            CHECK(publish_stop(l, second, shared.origin + 27) == shared.origin + 27);
+            CHECK(atomic_load(&shared.decision) == ((27ULL << 3) | first));
+            CHECK(sealed_without_stub(l) && ptg_lease_reserve_stub(l) < 0);
+            /* Reverse the race. Even an interrupted fork or a missing
+             * Q/A exchange cannot cancel the last sweep authority. */
+            atomic_store(&shared.decision, (86405 * NS) << 3);
+            CHECK(!sealed_without_stub(l) && !ptg_lease_reserve_stub(l));
+            CHECK(ptg_lease_reserve_stub(l) < 0 && !ptg_lease_check_launch(l));
+            CHECK(publish_stop(l, first, shared.origin + 59) == shared.origin + 59);
+            CHECK(!sealed_without_stub(l) && ptg_lease_check_launch(l) < 0);
+            CHECK(publish_stop(l, second, shared.origin + 27) == shared.origin + 27);
+            CHECK(atomic_load(&shared.decision) == ((27ULL << 3) | STUB_RESERVED | first));
+            CHECK(!sealed_without_stub(l));
+        }
+    }
+    shared.origin = 0;
     atomic_store(&shared.primary_pid, PRIMARY);
-    atomic_store(&shared.cutoff, 500);
+    script_limit(500);
     tick = 0;
     arm_resume = 299;
     CHECK(!arm_until(300));
@@ -766,7 +807,7 @@ static int custody_cases(struct run *r) {
         tick = 0;
         message = (batch == READ_EXPIRY || batch == DRAIN_BYTE || batch == CONTROL_ONLY || batch == MIXED_EOF)
             ? 'D' : batch == PEER_EOF ? -1 : 0;
-        atomic_store(&shared.sealed, 0);
+        atomic_fetch_and(&shared.decision, ~7ULL);
         if (batch == SEALED) seal_launch(l);
         int rc = receive_watched(3, 300, l, &bank, SUPERVISOR, 0, 9);
         if (batch == HEALTH_EXPIRY || batch == READ_EXPIRY) {
@@ -812,8 +853,19 @@ static int custody_cases(struct run *r) {
             CHECK(after_drain(r, OWNER_ENDED) == OWNER_ENDED);
         }
     }
+    /* The event can precede the drain request or queue close by seconds.
+     * A delayed second publication must not restart the cleanup clock. */
+    batch = ORIGINAL;
+    samples = attempts = message = 0;
+    tick = 7;
+    atomic_fetch_and(&shared.decision, ~7ULL);
+    script_limit(60 * NS);
+    CHECK(custody_batch(l, 9, 3, 300) == 1 && cutoff(l) == 7 + CLEANUP_NS);
+    tick += 2 * NS;
+    CHECK(shorten(l, tick + CLEANUP_NS) == 7 + CLEANUP_NS);
     batch = SEALED;
     tick = 0;
+    script_limit(500);
     /* A prior wake must not manufacture the second read's drain byte. */
     seal_launch(l);
     message = 'D';
@@ -850,12 +902,12 @@ static int expiry_cases(struct run *r) {
     parent_id = OWNER;
     for (int i = FIRST_EXIT; i <= MISSING_OWNER; ++i) {
         step = (enum expiry)i;
-        atomic_store(&shared.sealed, 0);
-        atomic_store(&shared.cutoff, 500);
+        atomic_fetch_and(&shared.decision, ~7ULL);
+        script_limit(500);
         tick = 0;
         polls = 0;
         r->deadline = step >= MISSING_EXIT ? 10 * NS : 100;
-        if (step >= MISSING_EXIT) atomic_store(&shared.cutoff, 15 * NS);
+        if (step >= MISSING_EXIT) script_limit(15 * NS);
         r->value = 0;
         r->status = step == REFUSAL ? 125 << 8 : (step == FINAL_EXIT || step == EXIT_SEAL) ? 0 :
                     step == LATE_STATUS ? 7 << 8 : SIGKILL;

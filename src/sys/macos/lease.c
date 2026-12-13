@@ -62,8 +62,8 @@ _Static_assert(ATOMIC_INT_LOCK_FREE == 2, "verifier publication must be lock-fre
  * may shorten the cutoff, children only read it. Keep this on its own
  * mapping so the identity records stay sealed after publication. */
 struct ptg_settlement {
-    atomic_ullong cutoff;
-    atomic_uint sealed;
+    uint64_t origin;
+    atomic_ullong decision;
     /* Published once by the direct parent while the child is gated. */
     atomic_int primary_pid;
     struct timeval primary_born;
@@ -79,58 +79,91 @@ static int fail(int err) {
 
 enum { SEALED_FOR_DRAIN = 1, SEALED_AFTER_EXIT = 2, SEALED_FOR_OWNER = 3 };
 
-static void seal_once(const ptg_lease *l, unsigned int reason) {
-    unsigned int open = 0;
-    (void)atomic_compare_exchange_strong_explicit(&l->settlement->sealed, &open, reason,
-                                                   memory_order_acq_rel, memory_order_acquire);
+/* The checked command plus settlement spans at most 86,405 seconds.
+ * Store the full nanosecond offset from the immutable start above
+ * one irrevocable birth reservation and two reason bits. A paused writer can expose neither half of a new decision. */
+_Static_assert(UINT64_C(86405) * 1000000000 <= (UINT64_MAX >> 3), "settlement range");
+_Static_assert(SEALED_FOR_OWNER <= 3, "seal fits the decision");
+
+enum { STUB_RESERVED = 4 };
+
+/* The only payload fork must win this race before any seal. Never
+ * clear the reservation, even if the creator subsequently fails. */
+int ptg_lease_reserve_stub(const ptg_lease *l) {
+    if (!l || !l->settlement) return fail(EINVAL);
+    atomic_ullong *word = &l->settlement->decision;
+    unsigned long long old = atomic_load_explicit(word, memory_order_acquire);
+    do {
+        if (old & (3u | STUB_RESERVED)) return fail(ECANCELED);
+    } while (!atomic_compare_exchange_strong_explicit(
+        word, &old, old | STUB_RESERVED, memory_order_acq_rel, memory_order_acquire));
+    return 0;
 }
 
-static void seal_launch(const ptg_lease *l) {
-    seal_once(l, SEALED_FOR_DRAIN);
+/* The absence of Q or A cannot rule out a stopped UID-dropped stub.
+ * Only a committed seal with no reservation excludes a future fork. */
+static int sealed_without_stub(const ptg_lease *l) {
+    unsigned long long word = atomic_load_explicit(&l->settlement->decision, memory_order_acquire);
+    return (word & 3u) && !(word & STUB_RESERVED);
+}
+
+static unsigned int seal_reason(const ptg_lease *l) {
+    return atomic_load_explicit(&l->settlement->decision, memory_order_acquire) & 3u;
+}
+
+static uint64_t cutoff(const ptg_lease *l) {
+    return l->settlement->origin +
+        (atomic_load_explicit(&l->settlement->decision, memory_order_acquire) >> 3);
+}
+
+/* First reason wins. Either holder can still shorten the limit. A clock
+ * failure may revoke permission without supplying a new usable bound. */
+static uint64_t publish_stop(const ptg_lease *l, unsigned int reason, uint64_t end) {
+    atomic_ullong *word = &l->settlement->decision;
+    const uint64_t origin = l->settlement->origin;
+    const uint64_t requested = end > origin ? end - origin : 0;
+    unsigned long long old = atomic_load_explicit(word, memory_order_acquire);
+    for (;;) {
+        const uint64_t previous = old >> 3;
+        const uint64_t offset = requested < previous ? requested : previous;
+        const unsigned int first = old & 3u;
+        const unsigned long long next = (offset << 3) | (old & STUB_RESERVED) | (first ? first : reason);
+        if (next == old || atomic_compare_exchange_strong_explicit(
+                word, &old, next, memory_order_acq_rel, memory_order_acquire))
+            return origin + offset;
+    }
 }
 
 /* Called only after the supervisor's own NOTE_EXIT. The custodian may
  * have sealed on the same exit while this observer was descheduled. */
 int ptg_lease_exit_before_drain(const ptg_lease *l) {
     if (!l || !l->settlement) return 0;
-    const unsigned int reason = atomic_load_explicit(&l->settlement->sealed, memory_order_acquire);
+    const unsigned int reason = seal_reason(l);
     return !reason || reason == SEALED_AFTER_EXIT;
 }
 
 int ptg_lease_check_launch(const ptg_lease *l) {
     if (!l || !l->settlement ||
-        atomic_load_explicit(&l->settlement->sealed, memory_order_acquire))
+        seal_reason(l))
         return fail(ECANCELED);
     return 0;
 }
 
 int ptg_lease_owner_wake(const ptg_lease *l) {
     return l && l->settlement &&
-        atomic_load_explicit(&l->settlement->sealed, memory_order_acquire) == SEALED_FOR_OWNER;
+        seal_reason(l) == SEALED_FOR_OWNER;
 }
 
 int ptg_lease_drain_wake(const ptg_lease *l) {
     return l && l->settlement &&
-        atomic_load_explicit(&l->settlement->sealed, memory_order_acquire) == SEALED_FOR_DRAIN;
-}
-
-static uint64_t shorten(const ptg_lease *l, uint64_t end) {
-    atomic_ullong *p = &l->settlement->cutoff;
-    unsigned long long old = atomic_load_explicit(p, memory_order_acquire);
-    while (end < old && !atomic_compare_exchange_strong_explicit(
-        p, &old, end, memory_order_acq_rel, memory_order_acquire)) {}
-    return end < old ? end : old;
-}
-
-static uint64_t cutoff(const ptg_lease *l) {
-    return atomic_load_explicit(&l->settlement->cutoff, memory_order_acquire);
+        seal_reason(l) == SEALED_FOR_DRAIN;
 }
 
 /* A peer seal is a reason to bound the independent event harvest, never
  * a substitute for it. Keep at most one further health interval, even
- * if the custodian stalls before publishing its shortened cutoff. */
+ * if the custodian stalls after publishing its decision. */
 uint64_t ptg_lease_monitor_limit(const ptg_lease *l, uint64_t now, uint64_t limit) {
-    if (atomic_load_explicit(&l->settlement->sealed, memory_order_acquire)) {
+    if (seal_reason(l)) {
         uint64_t end = cutoff(l);
         if (end < limit) limit = end;
         if (limit > now && limit - now > 100 * NS_PER_MS) limit = now + 100 * NS_PER_MS;
@@ -231,7 +264,16 @@ static int custody_batch(const ptg_lease *l, int queue, int fd, uint64_t left) {
         if (i == l->owner_count) return fail(EPROTO);
         reason = SEALED_FOR_OWNER;
     }
-    if (reason) seal_once(l, reason);
+    if (reason) {
+        /* Retain the observation across descheduling after the seal.
+         * The original command limit already caps the shared minimum. */
+        uint64_t observed = now_ns();
+        if (observed > UINT64_MAX - CLEANUP_NS) {
+            (void)publish_stop(l, reason, UINT64_MAX);
+            return fail(EIO);
+        }
+        (void)publish_stop(l, reason, observed + CLEANUP_NS);
+    }
     return seen;
 }
 
@@ -258,7 +300,7 @@ static int receive_watched(int fd, uint64_t end, const ptg_lease *l,
          * before sending D. Prefer a queued command, EOF or socket error,
          * but do not spend the remaining sweep budget waiting for D. */
         wake |= parent && bank && l &&
-            atomic_load_explicit(&l->settlement->sealed, memory_order_acquire);
+            seal_reason(l);
         if (l && !wake && (parent || child || bank || exit_queue >= 0)) {
             /* Health readback can itself outlast a shortened cutoff. */
             now = now_ns();
@@ -271,7 +313,7 @@ static int receive_watched(int fd, uint64_t end, const ptg_lease *l,
             int seen = custody_batch(l, exit_queue, fd, limit - now);
             if (!seen || (seen < 0 && errno == EINTR)) continue;
             if (seen < 0) return -1;
-            wake = atomic_load_explicit(&l->settlement->sealed, memory_order_acquire) != 0;
+            wake = seal_reason(l) != 0;
         }
         uint64_t ms = (limit - now - 1) / NS_PER_MS + 1;
         int wait_ms = ms >= 100 ? 100 : (int)ms;
@@ -647,6 +689,7 @@ int ptg_lease_drop(const ptg_lease *l) {
     ptg_lease stripped = *l;
     stripped.verifiers = NULL;
     stripped.settlement = NULL;
+    if (ptg_lease_check_launch(l)) return -1;
     return enter_uid(&stripped, PTG_MAC_LIMIT);
 }
 
@@ -1142,23 +1185,26 @@ static int custody(const ptg_lease *l, int fd, uint64_t deadline, pid_t supervis
     }
     /* Revoke even if the clock or the trouble notification fails. A
      * previous A cannot authorize GO after a cleanup decision. */
-    seal_launch(l);
     int error = cmd < 0 ? errno : 0;
+    uint64_t now = now_ns();
+    if (now == UINT64_MAX) (void)publish_stop(l, SEALED_FOR_DRAIN, UINT64_MAX);
+    uint64_t end = drain_end(deadline, now);
+    if (end) end = publish_stop(l, SEALED_FOR_DRAIN, end);
     if (queue >= 0 && close(queue)) {
         cmd = -1;
         error = EIO;
     }
-    uint64_t now = now_ns();
     int expired = error == ETIMEDOUT && now != UINT64_MAX && now >= deadline;
     int authorized = now != UINT64_MAX && (cmd == 'D' || expired);
     int pending = now != UINT64_MAX && cmd == CUSTODY_WAKE;
-    uint64_t end = drain_end(deadline, now);
-    if (end) end = shorten(l, end);
     if (arm_until(end)) {
         authorized = 0;
         pending = 0;
     }
-    if (cmd == 'C') {
+    /* An explicit D still requires the normal sweep and witness. A
+     * lost startup cancellation or parent, with no possible stub, does
+     * not authorize UID transfers. Never give this branch a receipt. */
+    if (cmd != 'D' && sealed_without_stub(l)) {
         (void)retire(l, &r, end);
         return -1; /* Cancel is never a completed drain. */
     }
@@ -1233,8 +1279,8 @@ int ptg_lease_open(ptg_lease *l, uint64_t end, const struct ptg_mac_owner *owner
         return fail(err);
     }
     l->settlement = map;
-    atomic_init(&l->settlement->cutoff, end + CLEANUP_NS);
-    atomic_init(&l->settlement->sealed, 0);
+    l->settlement->origin = start;
+    atomic_init(&l->settlement->decision, (end + CLEANUP_NS - start) << 3);
     atomic_init(&l->settlement->primary_pid, 0);
     l->settlement->stale_binding = 0;
     l->settlement->missing_count_wait = 0;
@@ -1255,7 +1301,9 @@ int ptg_lease_open(ptg_lease *l, uint64_t end, const struct ptg_mac_owner *owner
 
     int err = errno;
     uint64_t until = drain_end(end, now_ns());
-    if (until) until = shorten(l, until);
+    /* Startup rollback precedes any launch. Narrow the wait only.
+     * Waking a parked custodian here could start a sweep instead of C. */
+    if (until) until = publish_stop(l, 0, until);
     if (l->trigger >= 0) (void)send_byte(l->trigger, 'C');
     (void)retire(l, &l->backup, until);
     if (l->custodian > 1) (void)successful_wait(l, &l->custodian, until);
@@ -1314,10 +1362,10 @@ static int release_claim(ptg_lease *l, uint64_t *until_ns) {
 int ptg_lease_drain(ptg_lease *l, uint64_t *until_ns, pid_t *primary, int *status) {
     if (!until_ns || !primary || !status || *primary < 0 || *primary == 1 ||
         ptg_lease_watch_fd(l) < 0 || getuid() || geteuid()) return fail(EINVAL);
-    seal_launch(l);
     int bad = 0;
     uint64_t end = *until_ns;
-    if (end) end = shorten(l, end);
+    if (end) end = publish_stop(l, SEALED_FOR_DRAIN, end);
+    else (void)publish_stop(l, SEALED_FOR_DRAIN, UINT64_MAX);
     /* The independent deadline can beat this request. A closed channel
      * still requires its exact custodian wait and a successful witness. */
     if (send_byte(l->trigger, 'D') != 0) {
@@ -1329,7 +1377,7 @@ int ptg_lease_drain(ptg_lease *l, uint64_t *until_ns, pid_t *primary, int *statu
         bad = 1;
         /* Even if the holder is stopped, keep half the budget for the
          * already-forked rescue. Both exclude their pinned peer. */
-        if (before(wait_limit(l, end, NULL)) == 0)
+        if (!sealed_without_stub(l) && before(wait_limit(l, end, NULL)) == 0)
             (void)activate(l, &l->backup, end, primary, status, -1);
         (void)send_byte(l->trigger, 'X');
         if (l->custodian > 1) (void)successful_wait(l, &l->custodian, end);

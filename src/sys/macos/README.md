@@ -73,6 +73,14 @@ corroboration, capped by both absolute limits. Missing evidence gives
 125. A peer note alone cannot authorize an exit. If the deadline passes
 during health checks the supervisor preserves its final event harvest.
 
+The supervisor reserves the stub before the sole payload fork. A seal
+that wins this race excludes the fork. Only a seal with no reservation
+permits cancellation without a sweep on startup loss. A failed fork
+keeps the reservation. Before acknowledgment a dropped stub can already
+exist, so loss of the control channel still requires a sweep in that
+case. An explicit drain still requires the regular witness. Reservation
+does not prove a birth or discharge an exact wait.
+
 The custodian closes launch permission before cleanup, even if the clock or notification fails. The supervisor checks the shared flag before sending permission. The trusted child checks it once more after receiving permission and must unmap the read-only page before exec. A later stop still owns cleanup of an already authorized launch.
 
 The custodian waits on its control socket and registered exits together.
@@ -80,7 +88,13 @@ The custodian waits on its control socket and registered exits together.
 supports both filters. Read readiness never substitutes for the control
 byte. The custodian checks the shared seal at most 100 ms apart plus
 scheduling and system-call delays. It samples pending events once more
-without blocking on expiry before starting a sweep. A matching owner or child exit or a seal can start the sweep while the supervisor is paused. Owner exit takes precedence over child exit in a single returned event batch. The first committed seal wins across batches. A custodian owner wake vetoes a conflicting result unless the supervisor independently confirms owner loss. Neither event certifies the result. A sweep started by this wake still requires the actual drain command and the original live supervisor. The first seal records whether the custodian already observed the original exit. A later seal cannot overwrite that fact.
+without blocking on expiry before starting a sweep. A validated exit
+batch samples the clock before sealing. A single lock-free word commits
+the first reason and the minimum bound together. Two bits encode the
+reason, one bit records the sole payload fork reservation, and the
+remaining bits encode nanoseconds from the immutable start. Later updates can only shorten the bound. A holder paused before
+publication has supplied no evidence to its peer. A delay before control readback or queue close cannot
+grant a new five seconds. A matching owner or child exit or a seal can start the sweep while the supervisor is paused. Owner exit takes precedence over child exit in a single returned event batch. The first committed seal wins across batches. A custodian owner wake vetoes a conflicting result unless the supervisor independently confirms owner loss. Neither event certifies the result. A sweep started by this wake still requires the actual drain command and the original live supervisor. The first seal records whether the custodian already observed the original exit. A later seal cannot overwrite that fact.
 
 After observing expiry the supervisor takes a final nonblocking event sample if necessary. It retains the first original exit indication and whether exit was observed before cleanup by either holder. With confirmed exec, a clean gate and a successful drain, an observed terminal child keeps its waited status. A `SIGKILL` first observed after a drain seal can come from the custodian. In this ambiguous case expiry takes precedence and the guard returns 124. A self-sent kill can produce the same evidence. Event observation cannot establish the exact exit time or sender.
 
