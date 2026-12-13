@@ -91,7 +91,7 @@ CHALLENGES = {
     "linux": {
         "prebirth-credit": ("const int stopped = h->payload.pidfd >= 0 &&", "const int stopped ="),
         "skip-midpoint": ("if (first >= end) {\n        if (deferred)", "if (first >= cutoff) {\n        if (deferred)"),
-        "missed-recovery": ("if (!expired || !deferred) return 0;", "if (expired || !deferred) return 0;"),
+        "missed-recovery": ("if (!expired || !deferred) return 0;", "if (!expired || deferred) return 0;"),
         "stale-stop": ("return released ? RETRY_RELEASED : RETRY_UNRELEASED;",
                        "return released ? RETRY_RELEASED : RETRY_INITIAL;"),
         "lost-reaper": ("h->watch_reaper < 0 &&", "h->watch_reaper < -1 &&"),
