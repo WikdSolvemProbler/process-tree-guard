@@ -4,10 +4,10 @@
 
 ## Contents
 
-- [Unreleased](#unreleased)
+- [1.0.0 (12DEC2026)](#100-12dec2026)
 - [0.5.0 (04NOV2026)](#050-04nov2026)
 
-## Unreleased
+## 1.0.0 (12DEC2026)
 
 - Version 1.0.0. The command forms, the exit codes 0, 2, 124 and 125, the notices, the environment variables, the program names and their earlier aliases, and the install layout are fixed; a later 1.x release only adds to them. The library's entry points for the programs are hidden from its documentation and are not part of that surface, and `Grant` and `DiagnosticStream` are marked non-exhaustive.
 - The Windows programs in the release ZIPs, and any build made from a checkout with no `RUSTFLAGS` set, link the C runtime statically and no longer need `VCRUNTIME140.dll`. A `cargo install` from crates.io does not read the repository's Cargo configuration and links the runtime dynamically unless `RUSTFLAGS` carries `-C target-feature=+crt-static`.

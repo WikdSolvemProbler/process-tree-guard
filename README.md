@@ -654,7 +654,7 @@ The test suites below run in [continuous integration](https://github.com/WikdSol
 
 The interactive prompt checks are not part of these suites; [CONTRIBUTING.md](CONTRIBUTING.md) describes the manual check.
 
-[FINAL SET: summary and link to the release speed record]
+The release speed set of 1.0.0 ran on Saturday, 12DEC2026, on one Windows 11 x64 laptop on mains power, 1,032 blocks per launch context, and passed every condition of the registered release rule. On the short command it times, the guard's median whole-command time was 21.6 to 22.1 ms in the `DETACHED` context and 34.3 to 34.9 ms in the `NO_WINDOW` context. Against Nuewframe 1.0.0, a timeout program that does not confirm cleanup, the guard's median was lower by 0.9 to 1.3 ms (2.5 to 5.4 percent), every median interval below zero. Against the previous shipping guard it was lower by 2.3 to 2.6 ms, and against SysPrims 0.5.1 and ProcessKit 0.3.4 by 7.3 to 7.4 ms and 15.9 to 16.1 ms. The review record, with every session's rows, intervals and program hashes, is in [tests/benchmark/release-1.0.0](tests/benchmark/release-1.0.0/data-room/README.md).
 
 [Measurement](wiki/Measurement.md) states the cost of each path as counted native calls above a floor.
 

@@ -1,0 +1,20 @@
+2026-12-12T19:25:16 control: fence holds 184 processes on 0xcccc
+2026-12-12T19:25:16 control: start, mains=True
+2026-12-12T19:29:04 control: exit 0, mains=True
+2026-12-12T19:29:04 fence released: moved 184, restored 173, returned 30 processes started inside the fence to the system mask
+2026-12-12T19:29:04 gap of 300 s
+2026-12-12T19:34:19 release-1: fence holds 202 processes on 0xcccc
+2026-12-12T19:34:19 release-1: start, mains=True
+2026-12-12T19:37:55 release-1: exit 0, mains=True
+2026-12-12T19:37:55 fence released: moved 204, restored 180, returned 27 processes started inside the fence to the system mask
+2026-12-12T19:37:55 gap of 300 s
+2026-12-12T19:43:10 release-2: fence holds 163 processes on 0xcccc
+2026-12-12T19:43:10 release-2: start, mains=True
+2026-12-12T19:46:43 release-2: exit 0, mains=True
+2026-12-12T19:46:43 fence released: moved 165, restored 163, returned 12 processes started inside the fence to the system mask
+2026-12-12T19:46:43 gap of 300 s
+2026-12-12T19:51:58 rivals: fence holds 174 processes on 0xcccc
+2026-12-12T19:51:58 rivals: start, mains=True
+2026-12-12T19:56:15 rivals: exit 0, mains=True
+2026-12-12T19:56:15 fence released: moved 175, restored 167, returned 6 processes started inside the fence to the system mask
+2026-12-12T19:58:53 review record: data-room\README.md
