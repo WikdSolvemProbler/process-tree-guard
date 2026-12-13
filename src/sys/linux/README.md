@@ -59,6 +59,11 @@ the creator reservation during pre-admission recovery. After admission it
 requires terminal controllers before repeating the stop to cover an
 in-flight clone, then checks for emptiness before removal. Neither a
 successful rescue nor an empty group permits a positive receipt.
+For transient write failures the intake may retry immediately and at
+50 ms intervals during the first half of its remaining recovery window.
+It resamples published cutoffs before retrying and after the creator wait.
+The local stop budget is separate from the caller's final adoption duties.
+See the [scripted challenges](../../../tests/unix/README.md).
 Qualification must interrupt each handoff, overlap controller stalls with
 owner loss and deadline expiry, and inject transient and persistent write
 errors. Loss of all active holders, uninterruptible kernel waits or repeated

@@ -36,6 +36,13 @@ The [Unix entry](../../unix_cli.rs) preserves ordinary exits including 124 and 1
 4. The nonroot verifier enumerates the leased real UID. It checks each candidate's identity and credentials between matching kernel audit tokens and requests [version-checked signaling](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/proc_info.c#L3330-L3416). A changing [exec identity](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/kern_exec.c#L6633-L6638) requires fresh samples. The verifier allows three attempts per target per pass and requires a complete pass before a positive witness can count. A permanent fault remains disqualifying. The supervisor reaps the original child if still owed. With all eight retained charges, the verifier must see rejection at nine and a successful, reaped fork at ten. The latter accounts for the eight charges, verifier and new fork. This test depends on every in-flight creation remaining charged.
 5. The helpers share an absolute cleanup cutoff that can only move earlier. The cleanup budget is five seconds. The backup can attempt rescue after a failure or half-budget cutoff. Rescue cannot certify success. Release requires confirmed custody, exact waits, a fresh two-slot emptiness check, final census and the original quarantine inode. Loss of the supervisor before release leaves the claim in place. A late clock failure after verified release can still produce 125.
 
+The supervisor preflights remaining descriptor slots before claiming the
+lease. It rechecks the enrolled directory, locked record, exact IDs and
+claim identity before GO and release. An observed mismatch vetoes release
+even if restored. This cannot detect every change between checks. Keep
+administrative changes out of the enrolled session. See the
+[scripted challenges](../../../tests/unix/README.md).
+
 ### Admission and expiry races
 
 The custodian closes launch permission before cleanup, even if the clock or notification fails. The supervisor checks the shared flag before sending permission. The trusted child checks it once more after receiving permission and must unmap the read-only page before exec. A later stop still owns cleanup of an already authorized launch.

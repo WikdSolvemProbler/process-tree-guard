@@ -1,0 +1,235 @@
+# Unix research kit
+
+The question is whether a short headless command returns its exact status and
+bytes, with the original processes retired, before comparing its latency.
+This is a scoped Unix experiment. Keep it separate from Windows, the published
+Linux API measurements and any release decision under SPEC_Benchmark.md.
+
+## Offline checks
+
+Use Python 3.10+ from the repository root under a finite independent whole-tree
+deadline. Allow 120 seconds for the tests or audit, 30 seconds per other
+offline action, 120 seconds per C build and 10 seconds per replay. Use a new
+private output directory each time. The planner and auditor launch no commands.
+Save the interpreter, compiler, flags, revision, exact generated plan and
+standard streams for every attempt, including interrupted or refused attempts.
+
+```sh
+python3 -I -B tests/unix/test_kit.py
+python3 -I -B tests/unix/model.py
+python3 -I -B tests/unix/kit.py extract linux "$out/linux.c"
+python3 -I -B tests/unix/kit.py extract darwin "$out/darwin.c"
+python3 -I -B tests/unix/kit.py plan linux "$out/linux.json"
+python3 -I -B tests/unix/kit.py plan darwin "$out/darwin.json"
+```
+
+Compile each generated file only for its corresponding target. In a matching
+supervised lab execute the resulting replay binary with no arguments. A zero
+exit means all scripted checks passed. Cross-compilation alone establishes no
+runtime result. Re-lowering pure compiler IR on another OS can exercise the
+decisions with mocks, but cannot validate native calls, timing or ABI behavior.
+
+```sh
+cc -std=c11 -O2 -Wall -Wextra -Werror -Isrc/sys/linux -Isrc/sys/linux/ordinary "$out/linux.c" -o "$out/linux"
+cc -std=c11 -O2 -Wall -Wextra -Werror -Isrc/sys/macos "$out/darwin.c" -o "$out/darwin"
+```
+
+For a falsification check, generate a deliberately incorrect copy of a
+mocked replay in a separate new file. For example, use
+`python3 -I -B tests/unix/kit.py challenge linux stale-join "$out/stale-join.c"`.
+Compile and run it with the same target and flags as its unchanged control.
+Use a separate 10 s deadline per replay. Each altered replay must exit 1
+through a failed check. Inspect the line returned by `run_cases` in an
+instrumented build if needed. Compilation errors, crashes and timeouts do
+not count. The expected failure for each Linux variant is the early cutoff
+(`inclusive-cutoff`), number of attempted writes (`stale-retry`) or join timer
+(`stale-join`). For Darwin require rejection of an overlong record
+(`oversize`), a restored binding (`restored-claim`) or a mixed owner event
+(`mixed-note`). These controls never change the source tree.
+
+The C templates insert production ranges from unique line anchors and replace
+selected observations with scripts. Inspect the generated source after any
+source change. A change within an anchored function can still extract cleanly.
+The protocol hashes the expanded unit and the kit sources with LF endings.
+
+| Challenge | Expected observation |
+| --- | --- |
+| Linux creator still in flight, delayed birth, stale receipt, timer race | No credit for a stale generation. A late clone needs a second stop after the creator barrier. Earlier publication can shorten recovery even when timer rearming fails. |
+| Linux transient write pressure, permanent error, missing watchdog, reaper or payload retirement | Bounded retries use the inspection timer only on the failure path. A failed write alone cannot fence the remaining stop authorities. Recovery never certifies success. |
+| Darwin sparse descriptors, capacity shortfall, altered lease or oversized short read | Preflight before persistent claim. Held and named objects, metadata and IDs must agree at launch and release. A sampled mismatch remains disqualifying after restoration. Physical cleanup still runs. |
+| Darwin owner reuse, mixed notifications, expiry coinciding with original exit, exhausted witnesses | Require the registered owner and correct note. Check independent seal, gate, exact status and remaining sweep time separately. Rescue alone cannot authorize release. |
+| Missing, malformed or swapped evidence and observer cost | Retain failures and unpaired tails. Withhold a sample ranking on any invalid slot, history mismatch, fixture origin or failed overhead screen. |
+
+`model.py` explores one finite abstraction with two sets of platform labels.
+It starts after trusted launch with one exited original, one possible extra
+birth and an immutable observation. Evaluate both a still-reserved birth
+and its later publication. It compares the acceptance predicate with
+history, searches for a shortest witness after deleting each individual gate,
+and enumerates ordered seven-event schedules. The custody graph enumerates
+subsets of unavailable actors with and without identity and kernel progress.
+Paths count potential stop authority only. They can share kernel resources.
+The search cannot establish arbitrary tree size, liveness of a pending birth,
+correct syscall implementation or the probability of a scheduling order.
+
+## Enrolled behavior lane
+
+Read the [Linux](../../src/sys/linux/README.md) and
+[macOS](../../src/sys/macos/README.md) prerequisites first. Use a fresh
+disposable guest per attempt with an independent outside controller able to
+stop the entire guest even if all local actors stall. Bound a suite at 900 s.
+Capture the guest state privately and stop on the first failure. Never reuse
+an unresolved lease or delete its claim to resume testing. Names, PIDs, UIDs,
+raw command lines and private paths stay out of published data.
+
+The acknowledgment flag checks operator intent only. The lab must supply
+actual containment, enrollment, credentials, a trusted interpreter accessible
+to the payload and capacity for the declared cohort. Choose one matching row.
+
+```sh
+python3 -I -B tests/unix/behavior.py --guard "$guard" --lab linux-enrolled --expanded --scale --independently-supervised
+python3 -I -B tests/unix/behavior.py --guard "$guard" --lab macos-leased --leased-uid "$uid" --expanded --independently-supervised
+```
+
+The unchanged default count is 57 per OS. Expanded adds a paired grandparent
+loss control (Manual continues with its parent alive, Auto returns 125) and
+seven-wide and four-deep detached trees on exit 23 and timeout 124. Check the
+binary stream tails after the retirement check. Linux scale adds 24- and
+72-child exit and 72-child timeout. Require every declared child plus its
+primary to be live and pinned before release. Linux cross-checks kernel
+parentage and the exact cgroup roster. Allow 148 simultaneous pidfds for the
+72-child timeout plus the driver's other open files. Darwin checks reported parentage,
+session and exit registrations within the eight-member lease limit.
+A 72-child Darwin launch is outside that contract.
+
+For timeout trees, observe liveness through a checkpoint 500 ms before
+the lower bound, then watch the CLI and all members with a separate set of
+registrations through that bound. Recheck the original pins after registration.
+Use the timestamp before creating the launcher plus the requested interval.
+This can catch premature exits only when observed early. A delayed observer
+cannot reconstruct kernel exit times. Inspect the original pins immediately
+upon CLI notification, before draining streams. Keep the stronger independent
+lab evidence separate. A quiet run or a pass count cannot certify absence
+of unobserved members.
+
+## Headless speed study
+
+Freeze one plan per OS, architecture and build before collecting any data.
+The kit supplies ordering, contracts and offline analysis. A lab must supply
+the independent launch adapter, clock, process observer and whole-guest
+deadline. No unqualified fallback runner is provided. Before admission, verify
+the native behavior lane for that build, test the outer cutoff with a benign
+control, verify the observer sees short-lived generations, and pin source,
+build flags, toolchain, binaries, environment, power policy, affinity where
+supported, enrollment and controller. Keep these fixed throughout. Missing
+prerequisites mean unsupported. Never infer lab provenance from hashes alone.
+
+Use an absolute executable for every symbolic binary in each slot's `argv`.
+Run without a shell or terminal, with the plan's working directory and
+environment, empty stdin and separate captured output pipes. Use the same
+launch chain. Linux compares an enrolled nonroot caller in Manual and Auto
+with GNU timeout and a direct floor. Darwin compares the two leased modes
+only. A root direct launch would change identity. The direct control has only
+the independent outer limit. GNU timeout is a speed comparator with a different
+protection contract. Use separate true and false binaries returning 0 and 1
+respectively, with no output. Do not pool tasks or subtract a floor.
+
+| Phase | Design | Linux slots | Darwin slots |
+| --- | --- | ---: | ---: |
+| Sensitivity | 16 randomized rounds of on/off pairs per task and arm, alternating first condition | 256 | 128 |
+| Warmup | 2 complete rounds | 64 | 32 |
+| Primary | 32 rounds of 4 balanced orders per task with the extra probe off | 1,024 | 512 |
+
+Seed 61695 assigns randomized labels to a balanced order and shuffles blocks.
+Within each round each arm occupies all positions equally and every ordered
+predecessor pair within blocks occurs equally. Execute once, in order. Keep
+all attempted slots, with no reseeding, replacement or extension. Stop on
+unsafe conditions, unresolved containment, observer loss or insufficient time.
+The sensitivity screen rejects an absolute median paired on-minus-off effect
+over 500 µs in any cell or a spread over 500 µs across arms of one task. This
+is a prespecified practical screen. Sixteen pairs cannot exclude tail effects.
+
+### Observation contract
+
+Write separate append-only header (one row), launch and independent receipt
+streams. Use UTF-8 JSON objects, one per LF-terminated line, at most 16,384
+bytes including LF. Use integers for times and counts and JSON booleans for
+flags. SHA-256 values are lowercase hex. `kit.encoded` defines sorted compact
+ASCII JSON for object hashes, without a newline. `test_kit.fixture` is an
+in-memory schema example. Keep raw evidence and signatures outside the
+published package. Verify the source of both streams independently.
+
+* Header fields are `protocol` (printed plan digest), `session` (opaque clock
+  epoch and session hash), `revision` (40 hex), `origin` (fixture or lab),
+  `resolution_ns` (1 to 100,000) and `identities`. Hash guard, true, false,
+  controller, observer, build manifest, environment manifest and qualification
+  record, plus Linux helper and gnu. Use the exact keys in `kit.contract`.
+* Both streams bind `binding` to the header digest, `epoch` to session,
+  `slot` to the zero-based index, `treatment` to the slot digest, and
+  `result` to ok, failure, unsupported, invalid, infrastructure, interrupted
+  or unknown. Use the exact field lists in `kit.RUN` and `kit.PROOF`.
+  Retain incomplete records as failures, with nulls for unavailable readings
+  and a non-ok outcome. Preserve any malformed tail verbatim.
+* Launch records hash the actual executable, payload, stdout and stderr as
+  `executable`, `payload`, `out` and `err`. Record the actual status.
+  Compute `argv_sha256` from the argument vector submitted, replacing only
+  verified executable paths by symbolic keys. Never copy it from the plan.
+  Use `kit.submitted` with the original argv bytes and pinned absolute path
+  bindings. Require the exact qualified guard path and `guard_auto_alias`
+  false for both guard arms, null for peers. A basename ending in `-auto`
+  changes mode before argument dispatch even for identical binary bytes.
+* Both streams use the same `monotonic_ns` clock and origin. The outer
+  controller arms a 15 s slot with at least 10 s left at launch. Reserve the
+  full slot inside a 3,600 s campaign from first arming. The guard deadline
+  is 5 s. Any wait minus launch of 5 s or more vetoes ranking the entire
+  study, including when timely command exit is followed by slow settlement.
+  Record the elapsed value. This veto alone cannot diagnose early expiry.
+  Stop a stalled guest independently even if its clock stops.
+* Require `armed ≤ start ≤ launch < wait ≤ snapshot ≤ end ≤ begin ≤ finish < cutoff`.
+  Start capture, enter process creation, timestamp the first exact child wait,
+  inspect independent membership within 500 µs, finish capture including both
+  pipes, then begin and finish the independent drain. Treat an ambiguous
+  snapshot as unknown. A snapshot after wait is an observation at a delay,
+  never an atomic view of kernel exit. Report wait minus launch as primary,
+  end minus start as capture, their difference as outside time, and report
+  snapshot lag, gap to drain and duration of drain separately for each slot.
+* The independent receipt records `admitted`, `deadline` (outer protection
+  verified), `complete` (outer coverage), `at_return` (empty, live or
+  unknown), `remaining`, `forced` and final `empty`. Require complete proof
+  of an empty boundary with no forced cleanup even when `observer` is false.
+  With the extra probe off use an empty `members` map and `terminal` list.
+  With it on, bind the roles in `kit.roles` and any additional actors to
+  distinct session-local hashes of original process generations. Independently
+  account for every terminal generation exactly once. Never use a PID alone.
+
+```sh
+python3 -I -B tests/unix/kit.py audit linux "$out/header.jsonl" "$out/launches.jsonl" "$out/receipts.jsonl"
+```
+
+Substitute `darwin` for its study. Exit 1 means invalid input, 2 means no
+eligible ranking and 0 means a complete declared lab sample passed the
+mechanical checks. The auditor cannot authenticate the adapter or prove that
+a claimed outer deadline was enforced. Inspect the original evidence before
+any use. Synthetic data must remain labeled fixture.
+
+### Interpretation and open challenges
+
+Each primary cell has 128 observations, enough for a descriptive p95 at
+nearest rank 122 with six values above that position. Show the slowest seven
+linked slots, median, p95 and within-task sample place. Equal values share
+place. Report signed left-minus-right p95 differences using 20,000 paired
+circular block resamples (seed 61696), drawing 16 adjacent round pairs jointly
+across all tasks and arms. Report percentile 95% intervals and a Bonferroni
+family adjustment for six Linux or two Darwin contrasts. Dependence beyond
+adjacent rounds, host drift and the sparse tail limit coverage. This is an
+exploratory estimate. It does not establish a mechanism, superiority,
+equivalence, production improvement or timeout ranking.
+
+Two independent source reviews challenged the cutoff, enrollment and
+witness assumptions. A permanently privileged extra Linux sentinel would
+broaden authority and still share the kernel. A Darwin verifier running as
+another UID cannot assume the same signaling rights. An administrative
+change between samples is still outside the lease contract. Loss of every
+stop authority, unbounded kernel stalls and resource exhaustion can still
+defeat physical cleanup. No finite model, replay or passing behavior suite
+removes those assumptions. Native pressure, suspension, concurrent failure,
+whole-tree CPU and independent cleanup measurements remain separate work.

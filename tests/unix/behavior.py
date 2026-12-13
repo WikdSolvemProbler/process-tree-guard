@@ -17,6 +17,12 @@ executable by the leased account. No workload reads this driver from disk.
 The direct-parent-loss case also requires Linux pidfd waits and child
 subreaping, or macOS permission to observe the CLI's kqueue exit status.
 No test installs a helper, changes policy, or clears quarantine.
+
+The default is 57 cases. Add --expanded for six owner and tree checks.
+Linux --expanded --scale adds three larger cases. Provision room for 73
+payload processes plus the helpers, their descriptors and all observer
+pidfds. Insufficient capacity fails the case. These are acceptance checks,
+not benchmark samples. Keep suspension disabled during the timing checks.
 """
 
 import argparse
@@ -107,8 +113,61 @@ os.read(0, 1)
 os._exit(92)
 """
 
-# For Auto the direct parent stays alive to collect the CLI's actual status.
-# For Manual this actor is the direct parent and reports the CLI's PID.
+
+# The two grandparent cases use identical actors and payload bytes. Every
+# descendant has its own session. The primary alone consumes the command
+# gate. On success the driver keeps stdin open through the retirement check.
+COHORT = r"""
+import os, signal, sys
+signal.pthread_sigmask(signal.SIG_UNBLOCK, (signal.SIGALRM,))
+signal.signal(signal.SIGALRM, signal.SIG_DFL)
+signal.alarm(30)
+uid, shape, count, stop = sys.argv[1:]
+if not int(uid) or os.getuid() != int(uid) or os.geteuid() != int(uid):
+    os._exit(88)
+root = os.getpid()
+os.write(1, f"ROOT {root}\n".encode())
+reader, writer = os.pipe()
+for index in range(1, int(count) + 1):
+    if os.fork():
+        if shape == "deep":
+            break
+        continue
+    signal.alarm(30)
+    if writer is not None:
+        os.close(writer)
+        writer = None
+    os.setsid()
+    os.write(1, f"MEMBER {index} {os.getpid()} {os.getppid()}\n".encode())
+    if shape == "wide":
+        break
+if os.getpid() != root:
+    # Only the primary holds the writer. After it exits, stay alive
+    # until killed by the guard or released by EOF on driver failure.
+    os.read(reader, 1)
+    os.read(0, 1)
+    os._exit(92)
+os.close(reader)
+if os.read(0, 1) != b"G":
+    os._exit(90)
+if stop == "ancestor":
+    os.write(1, b"HOLDING\n")
+    if os.read(0, 1) != b"X":
+        os._exit(91)
+    os.write(1, b"RESUMED\n")
+else:
+    # Small, unbuffered writes. Leave both tails unread until after
+    # the terminal check, including the prefix before a timeout notice.
+    os.write(2, b"\x80err\x00")
+    os.write(1, b"HOLDING\n\x00out\xff")
+    if stop == "timeout":
+        os.read(0, 1)
+        os._exit(93)
+os._exit(23)
+"""
+
+# For grandparent loss a waiter remains the CLI's direct parent and records
+# its status. For direct parent loss this actor reports the CLI PID itself.
 # Only this actor inherits the gate reader. EOF cancels on driver failure.
 ANCESTOR = r"""
 import os, signal, subprocess, sys
@@ -134,6 +193,7 @@ def require(condition, detail):
 
 def enrollment(options):
     guard = options.guard
+    require(not guard.name.endswith("-auto"), "Manual requires a guard path without the -auto alias")
     require(guard.is_absolute() and guard.is_file() and os.access(guard, os.X_OK),
             "supply a trusted absolute executable guard path")
     require(os.path.isabs(sys.executable), "Python must have an absolute executable path")
@@ -241,6 +301,51 @@ def observe(stack, pids, session, adopted_by, double_fork):
         verify_absent((session,))
     else:
         require(session == child and adopted_by == parent, "unexpected single-fork lineage")
+    return watch_members(stack, pids)
+
+
+def through_lower_bound(stack, pids, guard_pid, cli_live, fixture_live, until):
+    """Watch the last interval separately. Leave original exit observations intact."""
+    # Register before rechecking the original pins so a reused PID cannot pass.
+    # This lower bound starts before Popen, earlier than the internal deadline.
+    if sys.platform == "linux":
+        watch = select.poll()
+        for pid in (*pids, guard_pid):
+            fd = os.pidfd_open(pid)
+            stack.callback(os.close, fd)
+            watch.register(fd, select.POLLIN)
+
+        def wait(left):
+            return watch.poll(max(1, int(left * 1000)))
+    else:
+        watch = select.kqueue()
+        stack.callback(watch.close)
+        changes = [select.kevent(pid, filter=select.KQ_FILTER_PROC,
+                                 flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
+                                 fflags=select.KQ_NOTE_EXIT) for pid in (*pids, guard_pid)]
+        require(not watch.control(changes, len(changes), 0), "late observer registration failed")
+
+        def wait(left):
+            return watch.control(None, 1, left)
+    cli_live()
+    fixture_live()
+    require(monotonic() < until, "missed final predeadline observation")
+    while (left := until - monotonic()) > 0:
+        events = wait(left)
+        if events:
+            observed = monotonic()
+            if sys.platform == "linux":
+                require(all(mask & select.POLLIN and not mask & ~(select.POLLIN | select.POLLHUP)
+                            for _, mask in events), "unexpected pidfd readiness")
+            else:
+                require(all(not e.flags & select.KQ_EV_ERROR and e.fflags & select.KQ_NOTE_EXIT
+                            for e in events), "unexpected exit observation")
+            require(observed >= until, "exit observed before the deadline lower bound")
+            break
+
+
+def watch_members(stack, pids, *, census=False):
+    """Pin the entire admitted set before the primary can leave."""
     if sys.platform == "linux":
         watch = select.poll()
         for pid in pids:
@@ -250,15 +355,20 @@ def observe(stack, pids, session, adopted_by, double_fork):
         require(not watch.poll(0), "fixture was already exiting")
         owner = Path("/proc/self/cgroup").read_bytes().rstrip(b"\n")
         paths = [Path(f"/proc/{pid}/cgroup").read_bytes() for pid in pids]
-        require(paths[0] == paths[1] and re.fullmatch(
+        require(all(path == paths[0] for path in paths) and re.fullmatch(
             re.escape(owner) + rb"/ptg-ordinary-[0-9a-f]+(?:-[0-9a-f]+){3}\n", paths[0]),
-            f"unexpected or split fixture cgroup {paths!r}")
+            "unexpected or split fixture cgroup")
         leaf = Path("/sys/fs/cgroup") / os.fsdecode(paths[0][4:-1])
         require(leaf.is_dir(), "fixture cgroup absent at admission")
+        if census:
+            actual = (leaf / "cgroup.procs").read_bytes().splitlines()
+            require(sorted(map(int, actual)) == sorted(pids), "unexpected cgroup membership")
 
         def retired():
             events = watch.poll(0)
-            require(len(events) == 2 and all(mask & select.POLLIN for _, mask in events),
+            require(len(events) == len(pids) and
+                    all(mask & select.POLLIN and not mask & ~(select.POLLIN | select.POLLHUP)
+                        for _, mask in events),
                     f"pidfds still live at guard return {events!r}")
             absent(leaf)
     else:
@@ -267,28 +377,28 @@ def observe(stack, pids, session, adopted_by, double_fork):
         changes = [select.kevent(pid, filter=select.KQ_FILTER_PROC,
                                 flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
                                 fflags=select.KQ_NOTE_EXIT) for pid in pids]
-        require(not watch.control(changes, 2, 0), "fixture was already exiting or could not be observed")
+        require(not watch.control(changes, len(pids), 0), "fixture was already exiting or could not be observed")
 
         def retired():
-            events = watch.control(None, 2, 0)
+            events = watch.control(None, len(pids), 0)
             gone = {event.ident for event in events if event.fflags & select.KQ_NOTE_EXIT
                     and not event.flags & select.KQ_EV_ERROR}
             require(gone == set(pids), f"missing native exit events for {set(pids) - gone}")
 
     def fixture_live():
-        events = watch.poll(0) if sys.platform == "linux" else watch.control(None, 2, 0)
+        events = watch.poll(0) if sys.platform == "linux" else watch.control(None, len(pids), 0)
         require(not events, f"premature fixture exit {events!r}")
 
-    def still_live(start):
+    def still_live(start, seconds=3):
         # A delayed cleanup can conceal an early kill on the outer stopwatch.
-        # At 2.5 s neither pinned identity may have reported exit. If setup
+        # Half a second before D every pinned identity must be live. If setup
         # or scheduling consumes our margin, we cannot claim this check passed.
-        until = start + 2.5
+        until = start + seconds - 0.5
         require(monotonic() < until, "missed predeadline observation window")
         while (left := until - monotonic()) > 0:
             events = (watch.poll(max(1, int(left * 1000))) if sys.platform == "linux"
-                      else watch.control(None, 2, left))
-            require(monotonic() < start + 3, "predeadline observation ran late")
+                      else watch.control(None, len(pids), left))
+            require(monotonic() < start + seconds, "predeadline observation ran late")
             require(not events, f"premature fixture exit before deadline {events!r}")
 
     return retired, still_live, fixture_live
@@ -316,13 +426,13 @@ def lease_released():
         absent(MAC_STATE / "quarantine")
 
 
-def recover(proc):
+def recover(proc, *, diagnostics=True):
     if proc.stdin and not proc.stdin.closed:
         proc.stdin.close()
     proc.stdin = None
     try:
         _, err = proc.communicate(timeout=25)
-        if err:
+        if err and diagnostics:
             print(f"guard stderr {err[:1024]!r}", file=sys.stderr)
     except subprocess.TimeoutExpired:
         print("Settlement unconfirmed. Retain external supervision.", file=sys.stderr)
@@ -483,9 +593,7 @@ def tree(cli, fixture, mode):
                 require(line(proc.stdout, start + 6) == b"HOLDING", "fixture did not confirm hold")
             if mode == "timeout":
                 still_live(start)
-                cli_live()
-                fixture_live()
-                require(monotonic() < start + 3, "missed final predeadline observation")
+                through_lower_bound(stack, pids, guard_pid, cli_live, fixture_live, start + 3)
             if owner:
                 require(proc.poll() is None and not select.select([proc.stdout, proc.stderr], [], [], 0)[0],
                         "owner or CLI returned before the requested owner exit")
@@ -529,7 +637,107 @@ def tree(cli, fixture, mode):
             "elapsed_seconds": round(elapsed, 6)}
 
 
+def cohort(cli, uid, shape, count, stop):
+    """One bounded acceptance case, with a pin for every declared member."""
+    ancestor = stop in ("manual", "auto")
+    deadline = (6 if count > 7 else 3) if stop == "timeout" else 15
+    command = cli + (["auto"] if stop == "auto" else [])
+    command += ["--timeout", str(deadline), "--"] + PYTHON
+    command += [COHORT, str(uid), shape, str(count), "ancestor" if ancestor else stop]
+    with ExitStack() as stack:
+        inherited = ()
+        if ancestor:
+            read_gate, writer = os.pipe()
+            stack.callback(os.close, read_gate)
+            gate = stack.enter_context(os.fdopen(writer, "wb", buffering=0))
+            inherited = (read_gate,)
+            command = PYTHON + [ANCESTOR, str(read_gate), "owner"] + PYTHON + [WAITER] + command
+        start = monotonic()
+        proc = subprocess.Popen(command, pass_fds=inherited, **PIPES)
+        try:
+            admit = start + 6
+            guard_pid = proc.pid
+            if ancestor:
+                guard = re.fullmatch(rb"GUARD ([0-9]+)", line(proc.stderr, admit))
+                require(guard, "missing waiter report")
+                guard_pid = int(guard[1])
+            confirm, cli_live = watch_cli(stack, guard_pid, False)
+            root = re.fullmatch(rb"ROOT ([0-9]+)", line(proc.stdout, admit))
+            require(root, "missing root record")
+            members = {0: (int(root[1]), None)}
+            for _ in range(count):
+                record = re.fullmatch(rb"MEMBER ([0-9]+) ([0-9]+) ([0-9]+)", line(proc.stdout, admit))
+                require(record, "malformed member record")
+                index, pid, parent = map(int, record.groups())
+                require(1 <= index <= count and index not in members, "duplicate or extra member")
+                members[index] = pid, parent
+            pids = [members[i][0] for i in range(count + 1)]
+            require(min(pids) > 1 and len(set(pids)) == count + 1 and
+                    not set(pids).intersection({os.getpid(), proc.pid, guard_pid}), "invalid cohort")
+            for i, pid in enumerate(pids[1:], 1):
+                expected = pids[i - 1] if shape == "deep" else pids[0]
+                require(members[i][1] == expected and os.getsid(pid) == pid, "wrong parent or session")
+            retired, still_live, fixture_live = watch_members(stack, pids, census=True)
+            if sys.platform == "linux":
+                for i, pid in enumerate(pids[1:], 1):
+                    fields = Path(f"/proc/{pid}/stat").read_bytes().rpartition(b") ")[2].split()
+                    require(len(fields) > 1 and int(fields[1]) == members[i][1], "cohort parent mismatch")
+            cli_live()
+            fixture_live()
+            require(monotonic() < admit and proc.stdin.write(b"G") == 1, "cohort release failed")
+            require(line(proc.stdout, admit) == b"HOLDING", "missing hold marker")
+            if ancestor:
+                require(proc.poll() is None, "ancestor exited early")
+                cli_live()
+                fixture_live()
+                require(gate.write(b"X") == 1, "ancestor release failed")
+                if stop == "manual":
+                    # The true parent remains alive. Require a fresh workload
+                    # round trip after observing the grandparent's actual exit.
+                    require(proc.wait(timeout=2) == 0, "grandparent did not exit")
+                    require(not select.select([proc.stdout, proc.stderr], [], [], 0.3)[0],
+                            "unexpected response to grandparent loss")
+                    cli_live()
+                    fixture_live()
+                    require(proc.stdin.write(b"X") == 1, "manual continuation failed")
+            elif stop == "timeout":
+                still_live(start, deadline)
+                through_lower_bound(stack, pids, guard_pid, cli_live, fixture_live, start + deadline)
+            confirm(start + 12)
+            elapsed = monotonic() - start
+            retired()
+            verify_absent(pids)
+            lease_released()
+            status = proc.wait(timeout=2)
+            out, err = proc.communicate(timeout=3)
+            expected = {"manual": 23, "auto": 125, "exit": 23, "timeout": 124}[stop]
+            if ancestor:
+                require(status == 0, "grandparent exit mismatch")
+                expected_out = (b"RESUMED\n" if stop == "manual" else b"") + f"RESULT {expected}\n".encode()
+                expected_err = ERROR + b" owner exited\n" if stop == "auto" else b""
+            else:
+                require(status == expected, "cohort exit mismatch")
+                expected_out = b"\x00out\xff"
+                expected_err = b"\x80err\x00" + (TIMEOUT + b"\n" if stop == "timeout" else b"")
+            require(out == expected_out and err == expected_err, "unexpected cohort output or status")
+            require(stop != "timeout" or elapsed >= deadline, "early timeout")
+        except BaseException:
+            if ancestor:
+                gate.close()
+            recover(proc, diagnostics=False)
+            raise
+    return {"pids": pids, "members": len(pids), "guard_pid": guard_pid,
+            "member_ppids": [members[i][1] for i in range(1, count + 1)],
+            "terminal_members": len(pids), "stdout_tail_bytes": len(out), "stderr_tail_bytes": len(err),
+            "deadline_seconds": deadline, "elapsed_seconds": round(elapsed, 6),
+            "guard_status": expected, "shape": shape, "detached_sessions": count}
+
+
 def run(options):
+    expanded = getattr(options, "expanded", False)
+    scale = getattr(options, "scale", False)
+    require(not scale or (expanded and sys.platform == "linux" and options.lab == "linux-enrolled"),
+            "--scale requires --expanded in the enrolled Linux lab")
     cli, uid = enrollment(options)
     fixture = PYTHON + [FIXTURE, str(uid)]
     manual = ["--timeout", "9", "--"]
@@ -537,7 +745,18 @@ def run(options):
 
     def case(name, action, *args):
         nonlocal count
-        evidence = action(cli, *args)
+        try:
+            evidence = action(cli, *args)
+        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as failure:
+            if action is not cohort:
+                raise
+            # A TimeoutExpired repr can expose the full command and lab UID.
+            reason = type(failure).__name__
+            if isinstance(failure, RuntimeError) and re.fullmatch(r"[a-zA-Z -]+", str(failure)):
+                reason = str(failure)
+            elif isinstance(failure, OSError):
+                reason += f" errno {failure.errno}"
+            raise RuntimeError(f"{name} failed ({reason})") from None
         print(json.dumps({"pass": name, **(evidence or {})}), flush=True)
         count += 1
 
@@ -588,6 +807,15 @@ def run(options):
     case("owner-lost", tree, fixture, "owner")
     for number in range(1, 21):
         case(f"setsid-{number:02d}", tree, fixture, "exit")
+    if expanded:
+        for action in ("manual", "auto"):
+            case(f"grandparent-{action}", cohort, uid, "wide", 1, action)
+        for shape, size in (("wide", 7), ("deep", 4)):
+            for action in ("exit", "timeout"):
+                case(f"{shape}-{size}-{action}", cohort, uid, shape, size, action)
+        if scale:
+            for size, action in ((24, "exit"), (72, "exit"), (72, "timeout")):
+                case(f"wide-{size}-{action}", cohort, uid, "wide", size, action)
     case("manual-parent-loss-double-fork", tree, fixture, "parent")
     print(json.dumps({"lab": options.lab, "passed": count, "setsid_exit_trials": 20}))
 
@@ -597,6 +825,10 @@ if __name__ == "__main__":
     parser.add_argument("--guard", type=Path, required=True)
     parser.add_argument("--lab", choices=["linux-enrolled", "macos-leased"], required=True)
     parser.add_argument("--leased-uid", type=int, help="expected UID from macOS enrollment")
+    parser.add_argument("--expanded", action="store_true",
+                        help="also check grandparent loss and small wide and deep trees")
+    parser.add_argument("--scale", action="store_true",
+                        help="with --expanded on Linux also check 24 and 72 descendants")
     parser.add_argument("--independently-supervised", action="store_true", required=True,
                         help="confirm the disposable lab has a separate finite whole-tree deadline")
     args = parser.parse_args()

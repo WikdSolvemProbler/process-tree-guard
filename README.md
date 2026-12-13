@@ -425,6 +425,11 @@ the driver's monotonic clock. Exclude host suspension. The 300 ms timeout case
 requires setup and observable execution within that interval.
 A successful build or case enumeration supplies no runtime verdict.
 
+The [Unix research kit](tests/unix/README.md) includes offline cleanup
+replays and a finite model, opt-in native cases (63 per OS, 66 with Linux
+scale), and ordered CLI study plans with a separate receipt auditor. A native
+lab must provide independent containment and collect the measurements.
+
 ### Opt-in Linux separate-service components
 
 For the x86-64 GNU/Linux binaries, download the `process-tree-guard-x86_64-unknown-linux-gnu`
