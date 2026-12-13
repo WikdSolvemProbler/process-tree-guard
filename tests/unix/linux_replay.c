@@ -33,12 +33,12 @@ static struct ptg220_terminal_timer terminal;
 static struct ptg220_intake intake;
 static struct replay_trace {
     uint64_t now, wake, join_end, resume_at, published, failure_until;
-    uint64_t publish_in_write, publish_in_join, timer_request;
+    uint64_t publish_in_write, publish_in_join, timer_request, first_return;
     unsigned int signaled, terminal, stalled;
     int error, writes, successful, closes, removes, prebirth, invalid;
     int interrupted, arm_error, poll_error, clock_error, populated, notifications;
     int event, queued, probes, intake_waits, timer_ticks, samples;
-    int first_only, notify, peer_stopped;
+    int first_only, notify, peer_stopped, simultaneous, peeks;
 } trace;
 
 static void reset(int admitted) {
@@ -124,6 +124,7 @@ static ssize_t scripted_write(int fd, const char *command, size_t length) {
     if (fd != KILL_FILE || length != 1 || command[0] != '1' ||
         !(atomic_load(&scope.lease.phase) & SEALED)) trace.invalid = 1;
     ++trace.writes;
+    if (trace.writes == 1 && trace.first_return) trace.now = trace.first_return;
     if (trace.writes == 1 && trace.publish_in_write) {
         publish_cutoff(0, trace.publish_in_write);
         trace.now = trace.resume_at;
@@ -208,10 +209,15 @@ int ptg220_poll(struct pollfd *fds, unsigned int count, int block) {
         return 1;
     }
     if (count == 2 && block && fds[0].fd == RETRY_TIMER) {
-        if (fds[1].fd != R || trace.wake != START + 50 * TICK || trace.now > trace.wake)
-            trace.invalid = 1;
-        trace.now = trace.wake;
-        fds[0].revents = POLLIN;
+        if (fds[1].fd != R || trace.wake != START + 50 * TICK) trace.invalid = 1;
+        if (trace.simultaneous != 1) {
+            if (trace.now < trace.wake) trace.now = trace.wake;
+            fds[0].revents = POLLIN;
+        }
+        if (trace.simultaneous) {
+            fds[1].revents = POLLIN;
+            return trace.simultaneous;
+        }
         return 1;
     }
     if (count == 2 && block && fds[0].fd == JOIN) {
@@ -237,8 +243,11 @@ int ptg220_poll(struct pollfd *fds, unsigned int count, int block) {
 }
 
 int ptg220_record_original_peek(const struct ptg220_birth *birth, struct ptg220_wait_record *record) {
-    (void)birth;
-    (void)record;
+    if (trace.simultaneous && birth->pidfd == R) {
+        ++trace.peeks;
+        *record = (struct ptg220_wait_record){.before_ns = trace.now, .after_ns = trace.now};
+        return 1;
+    }
     trace.invalid = 1;
     return -ECHILD;
 }
@@ -503,6 +512,44 @@ static int watchdog_retry_cases(void) {
      * W runs just before its midpoint. A synthetic timeout error without
      * an actual timer event is not permission to continue retrying. */
     const uint64_t midpoint = START + 50 * TICK;
+    /* Test the branch into the original peek, not a synthetic wait
+     * receipt. A simultaneous timer cannot grant authority to fence. */
+    for (int ready = 1; ready <= 2; ++ready) {
+        reset(1);
+        trace.simultaneous = ready;
+        int expired;
+        CHECK(!observe_reaper(&intake.reaper, LIMIT, RETRY_TIMER, &scope.evidence.reaper_peek,
+                              &expired));
+        CHECK(!expired && trace.peeks == 1 && !trace.invalid);
+        CHECK(!watchdog_can_fence(&scope, &intake.rescue, RETRY_TIMER, LIMIT, expired, 0, -ENOMEM));
+        CHECK(!trace.writes && !trace.signaled);
+    }
+    /* R's stop is not a completion. Force W's first write to return at
+     * or after the midpoint, with and without an intervening R stop. */
+    for (int i = 0; i < 6; ++i) {
+        reset(1);
+        publish_cutoff(1, LIMIT);
+        trace.now = midpoint - TICK;
+        trace.error = -ENOMEM;
+        trace.first_only = 1;
+        trace.first_return = midpoint + (i % 3) * TICK;
+        uint64_t cutoff;
+        const int first = stop_scope(&scope, &intake.rescue, 0, PTG220_UNCONFIRMED,
+                                     trace.now, &cutoff, NOTIFICATION);
+        CHECK(first == -ENOMEM && cutoff == LIMIT);
+        CHECK(scope.evidence.controller_stop[0].kill.after_ns == trace.first_return);
+        if (i >= 3) atomic_store(&scope.kill_sent, 1);
+        int deferred, expired;
+        CHECK(!retry_controller_stop(&intake.rescue, first, RETRY_TIMER, cutoff, &scope,
+                                     RETRY_INITIAL, &deferred));
+        CHECK(trace.writes == 1 && deferred == -ENOMEM);
+        CHECK(observe_reaper(&intake.reaper, cutoff, RETRY_TIMER, &scope.evidence.reaper_peek,
+                             &expired) == -ETIMEDOUT && expired);
+        CHECK(trace.now == midpoint + (i % 3) * TICK);
+        CHECK(watchdog_can_fence(&scope, &intake.rescue, RETRY_TIMER, cutoff, expired, 0, deferred));
+        CHECK(trace.writes == 2 && trace.successful == 1 && !trace.invalid);
+        CHECK(scope.evidence.controller_stop[0].kill.native_errno == ENOMEM && !atomic_load(&scope.finished));
+    }
     for (int fault = 0; fault < 12; ++fault) {
         reset(1);
         publish_cutoff(1, LIMIT);
@@ -540,9 +587,9 @@ static int watchdog_retry_cases(void) {
         const int permitted = fault == 7;
         const int fence = watchdog_can_fence(&scope, &intake.rescue, RETRY_TIMER, cutoff,
                                               expired, permitted, deferred);
-        CHECK(fence == (!fault || fault == 6 || permitted || fault == 9));
-        CHECK(trace.successful == (!fault || fault == 9));
-        CHECK(trace.writes == (!fault ? 3 : fault == 9 ? 4 : fault == 10 ? 27 : fault == 11 ? 3 : 2));
+        CHECK(fence == (!fault || fault == 5 || fault == 6 || permitted || fault == 9));
+        CHECK(trace.successful == (!fault || fault == 5 || fault == 9));
+        CHECK(trace.writes == (!fault || fault == 5 ? 3 : fault == 9 ? 4 : fault == 10 ? 27 : fault == 11 ? 3 : 2));
         if (fault == 10) CHECK(trace.now == midpoint + 24 * TICK);
         CHECK(scope.evidence.controller_stop[0].kill.native_errno == ENOMEM);
         CHECK(atomic_load(&scope.stop_owner) == 2 && atomic_load(&scope.kill_sent) == (fault == 5));
@@ -722,6 +769,19 @@ static int decision_cases(void) {
         CHECK(inspect_progress(&intake, START, 1) == 0 && intake.stop_pending == START);
         CHECK(inspect_progress(&intake, START + TICK, 1) == -EUCLEAN);
     }
+
+    /* W stopped an empty group after the reservation but before the
+     * delayed birth. Both controllers now stall. Do not wait for 3/4. */
+    reset(1);
+    intake.payload.pidfd = -1;
+    CHECK(!stop_scope(&scope, &intake.rescue, 0, PTG220_UNCONFIRMED, START,
+                      &intake.cutoff, NOTIFICATION));
+    CHECK(intake.cutoff == LIMIT && atomic_load(&scope.kill_sent));
+    CHECK(inspect_progress(&intake, START + TICK, 1) == -EUCLEAN);
+    trace.now = START + TICK;
+    uint64_t selected = LIMIT;
+    ptg220_intake_abort(&intake, &selected);
+    CHECK(trace.writes == 2 && trace.signaled == BOTH && !trace.invalid);
 
     /* A successful physical write moves the next inspection. A queued
      * receipt gets decoded before the stall veto, unless C was reached. */

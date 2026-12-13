@@ -49,7 +49,8 @@ The intake checks the original owners, payload and clock on its existing
 inspection cadence. Two observations without a committed stop trigger
 recovery. Within the five-second settlement window, the intake checks for
 a physical stop after 50 ms and missing evidence after three quarters of
-the window. It checks queued messages before declaring a stall. The watchdog
+the window. A stop can predate a pending clone. Only a held payload pidfd
+lets the intake use the later check. It checks queued messages before declaring a stall. The watchdog
 reserves half the window for recovery if the reaper stalls. The final
 helper waits reserve the last eighth for fencing. These are decision points
 for scheduled code, not guarantees of kernel completion by a timestamp.
@@ -71,11 +72,21 @@ its existing inspection cadence. The boundary sentinel keeps its original role.
 A failed physical write stays in the receipt even if recovery succeeds.
 The watchdog reserves the original midpoint for its reaper wait. If a
 transient failure persists and the timer alone fires with no existing
-authority to fence, it can retry within half the remaining time.
+authority to fence, it can retry within half the remaining time. This
+also applies when a write spans the midpoint or a peer reports a stop
+but stalls before completion. The watchdog first checks the reaper
+and needs its own fresh stop to authorize this recovery fence.
 Once a payload has been created, the reaper reserves half its remaining
 window for joins. An unreleased payload can have appeared after an early
 watchdog stop. The reaper ignores that stale stop during recovery.
 After reaper adoption the watchdog likewise needs a fresh physical stop.
+The settlement cutoff bounds the evidence for success, including the
+caller's final child observation. Serializing those bytes and delivering
+the exit code can finish later. The independent observer must still time
+the whole return. First emergency stops and signals can remain necessary
+after expiry. They cannot rescue a late proof. Their recorded lower bounds
+can start at the earlier cause or adoption sample, so do not interpret
+those intervals as syscall durations.
 See the [scripted challenges](../../../tests/unix/README.md).
 Qualification must interrupt each handoff, overlap controller stalls with
 owner loss and deadline expiry, and inject transient and persistent write

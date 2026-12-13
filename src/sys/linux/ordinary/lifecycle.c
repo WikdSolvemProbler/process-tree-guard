@@ -230,13 +230,22 @@ static int retry_controller_stop(const struct ptg220_leaf *leaf, int error, int 
     if (ptg220_boottime(&first) < 0 || first >= cutoff) return 0;
     const uint64_t end = stage == RETRY_INITIAL ? cutoff - PTG220_SETTLEMENT_NS / 2
                                                 : first + (cutoff - first) / 2;
-    if (stage == RETRY_AFTER_WAIT &&
-        (first < cutoff - PTG220_SETTLEMENT_NS / 2 || first >= end)) return 0;
-    const _Atomic unsigned int *peer = stage == RETRY_UNRELEASED || stage == RETRY_ADOPTED
+    /* W's failed write itself may have crossed the midpoint. Inspect
+     * the original reaper before spending any of the reserved time. */
+    if (first >= end) {
+        if (deferred) *deferred = error;
+        return 0;
+    }
+    if (stage == RETRY_AFTER_WAIT && first < cutoff - PTG220_SETTLEMENT_NS / 2) return 0;
+    const _Atomic unsigned int *peer = stage == RETRY_UNRELEASED || stage == RETRY_ADOPTED ||
+        stage == RETRY_AFTER_WAIT
         ? NULL : &scope->kill_sent;
     int stop = ptg220_leaf_kill(leaf);
     while (transient_stop_error(stop)) {
-        if (peer && atomic_load_explicit(peer, memory_order_acquire)) break;
+        if (peer && atomic_load_explicit(peer, memory_order_acquire)) {
+            if (deferred) *deferred = stop;
+            break;
+        }
         uint64_t wake, now;
         const int ready = wait_retry_tick(timer, first, end, &wake);
         if (ready < 0 || (ready && (ptg220_boottime(&now) < 0 || now < wake))) break;
@@ -244,7 +253,10 @@ static int retry_controller_stop(const struct ptg220_leaf *leaf, int error, int 
             if (deferred) *deferred = stop;
             break;
         }
-        if (peer && atomic_load_explicit(peer, memory_order_acquire)) break;
+        if (peer && atomic_load_explicit(peer, memory_order_acquire)) {
+            if (deferred) *deferred = stop;
+            break;
+        }
         stop = ptg220_leaf_kill(leaf);
     }
     return stop == 0;
@@ -257,8 +269,9 @@ static int watchdog_can_fence(const struct scope *scope, const struct ptg220_lea
                               int timer, uint64_t cutoff, int expired, int permitted, int deferred) {
     if (permitted || atomic_load_explicit(&scope->finished, memory_order_acquire) == 1) return 1;
     if (!expired || !deferred) return 0;
-    if (!atomic_load_explicit(&scope->kill_sent, memory_order_acquire) &&
-        retry_controller_stop(leaf, deferred, timer, cutoff, scope, RETRY_AFTER_WAIT, NULL)) return 1;
+    /* R could have sent a stop and stalled before publishing finished.
+     * Only W's own fresh write can grant this recovery path a fence. */
+    if (retry_controller_stop(leaf, deferred, timer, cutoff, scope, RETRY_AFTER_WAIT, NULL)) return 1;
     return atomic_load_explicit(&scope->finished, memory_order_acquire) == 1;
 }
 
@@ -1082,7 +1095,11 @@ static int inspect_progress(struct ptg220_intake *h, uint64_t now, int due) {
     if (h->reaper.pidfd >= 0 && h->watch_reaper < 0 &&
         !atomic_load_explicit(&h->scope->finished, memory_order_acquire)) return -EUCLEAN;
     if (h->cutoff) {
-        const int stopped = atomic_load_explicit(&h->scope->kill_sent, memory_order_acquire);
+        /* W can stop an empty leaf while R still holds a birth reservation.
+         * Once H holds P's pidfd, W must have seen P before entering its
+         * stop path. R cannot stop and then clone. Only then credit either. */
+        const int stopped = h->payload.pidfd >= 0 &&
+            atomic_load_explicit(&h->scope->kill_sent, memory_order_acquire);
         const uint64_t check = ptg220_recovery_at(h->cutoff, stopped);
         if (now >= check) return -EUCLEAN;
         if (h->next_inspection == check) return 0;
