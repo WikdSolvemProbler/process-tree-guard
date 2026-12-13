@@ -1418,7 +1418,6 @@ fn b140_more_short_lived_requesters_than_the_table_holds_are_all_granted() {
 
 const LOG_PAGE: &str = "wiki/Extension-Log-and-Holds.md";
 const APPROVAL_PAGE: &str = "wiki/Approval-Above-the-Cap.md";
-const MANUAL_CHECK_PAGE: &str = "wiki/Manual-Prompt-Check.md";
 const TESTING_PAGE: &str = "wiki/Testing.md";
 
 /// One check of the documentation: `present` strings stand on `page`, `absent` strings stand in no file of the set.
