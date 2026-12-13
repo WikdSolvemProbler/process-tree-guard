@@ -43,6 +43,7 @@ include = ["/src/**/*.rs", "/build.rs", "/Cargo.toml", "/Cargo.lock", "/README.m
     "/tests/unix/kit.py",
     "/tests/unix/model.py",
     "/tests/unix/test_kit.py",
+    "/tests/unix/test_model.py",
     "/tests/unix/linux_replay.c",
     "/tests/unix/darwin_replay.c",
     "/tests/unix/README.md",

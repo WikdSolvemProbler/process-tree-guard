@@ -157,11 +157,15 @@ def receipts(system):
             "one_gate_mutants": sorted(witnesses), "counterexamples": witnesses}
 
 
+def authority_paths(system):
+    # No root signaling on Darwin. Each drain requires a holder and its nonroot sweeper.
+    return {"linux": ({"intake"}, {"watchdog"}, {"reaper"}),
+             "darwin": ({"custodian", "primary_verifier"}, {"supervisor", "backup_verifier"})}[system]
+
+
 def failure_sets(system):
     """Find minimal cuts in an idealized post-release custody graph."""
-    # No root signaling on Darwin. Each drain requires a holder and its nonroot sweeper.
-    paths = {"linux": ({"intake"}, {"watchdog"}, {"reaper"}),
-             "darwin": ({"custodian", "primary_verifier"}, {"supervisor", "backup_verifier"})}[system]
+    paths = authority_paths(system)
     actors = sorted(set.union(*paths))
     lost = []
     counts = Counter()
@@ -209,9 +213,183 @@ def interleavings(system):
     return {"schedules": dict(counts), "example_order": examples}
 
 
+
+# A second, cyclic model covers count conservation. No new external
+# admissions after the launch gate. An active workload may create more
+# work until the kernel fence is effective. Pending reservations can
+# publish after all visible creators exit (a deliberate overapproximation).
+class Population(NamedTuple):
+    live: int
+    pending: int
+    unreaped: int
+
+
+def population_steps(p, capacity):
+    live, pending, dead = p
+    if live and sum(p) < capacity:
+        yield "reserve", Population(live, pending + 1, dead)
+    if pending:
+        yield "publish", Population(live + 1, pending - 1, dead)
+        yield "cancel", Population(live, pending - 1, dead)
+    if live:
+        yield "exit", Population(live - 1, pending, dead + 1)
+    if dead:
+        yield "reap", Population(live, pending, dead - 1)
+
+
+def charge_probe(held, other, *, expected=8, lower_blocked=False, upper_blocked=False):
+    # Eight expected charges during custody and zero at final release,
+    # plus the verifier and its new fork. Unrelated EAGAIN can make
+    # the lower probe fail but cannot make the upper probe succeed.
+    proposed = held + other + 2
+    return (lower_blocked or proposed > expected + 1) and not upper_blocked and proposed <= expected + 2
+
+
+def populations(system, capacity=8):
+    """Explore a finite quotient with cycles, merging interchangeable members.
+    Test the necessary closure observations, conditional on their truth.
+    Other obligations (original status, ownership, deadlines) remain separate.
+    """
+    if system not in SYSTEMS or type(capacity) is not int or not 2 <= capacity <= 8:
+        raise ValueError("use a supported system and a capacity from 2 through 8")
+    initial = Population(2, 0, 0)
+    queue = deque([(initial, ())])
+    visited = set()
+    counts = Counter()
+    examples = {}
+    while queue:
+        p, path = queue.popleft()
+        # Check each incoming edge before merging equivalent populations.
+        due = 2 + path.count("reserve") - path.count("cancel") - path.count("reap")
+        if due != sum(p):
+            raise ValueError(("obligation lost", path))
+        if p in visited:
+            continue
+        visited.add(p)
+        next_steps = list(population_steps(p, capacity))
+        for action, successor in next_steps:
+            if min(successor) < 0 or sum(successor) > capacity:
+                raise ValueError("invalid population")
+            counts["edges"] += 1
+            queue.append((successor, path + (action,)))
+        if p.pending >= 2:
+            counts["overlapping"] += 1
+        empty_view = p.live == 0
+        if system == "linux":
+            # Logical obligations only. No kernel API exposes this pending
+            # count. Creator retirement, exclusion of ingress and kernel
+            # serialization must together rule out a future entrant.
+            certificate = empty_view and not p.unreaped and not p.pending
+            blind = empty_view and not p.unreaped
+        else:
+            # At the custodian's positive fork witness all eight held
+            # reservations must still be charged. Losing a held charge can
+            # substitute a workload charge without changing the probe result.
+            # The second probe is fresh after retiring the held bank.
+            # Compare the same remaining workload in this projection.
+            certificate = charge_probe(8, sum(p)) and charge_probe(0, sum(p), expected=0)
+            visible = p.live + p.unreaped
+            blind = charge_probe(8, visible) and charge_probe(0, visible, expected=0)
+            if due and charge_probe(7, sum(p)):
+                if charge_probe(0, sum(p), expected=0):
+                    raise ValueError("final probe failed to distinguish substitution")
+                examples.setdefault("substitution-at-first-probe-only", path)
+        if certificate:
+            counts["closed"] += 1
+            if due or next_steps:
+                raise ValueError(("false closure", path))
+        if empty_view and due:
+            counts["misleading-empty-views"] += 1
+        if blind and p.pending >= 2:
+            # A positive witness becomes unsafe if the kernel no longer
+            # accounts for in-flight admissions. Keep the late publication.
+            examples.setdefault("hidden-reservations", path + ("publish",))
+    return {"capacity": capacity, "states": len(visited), "counts": dict(counts),
+            "broken_assumptions": examples}
+
+
+def cutoff_races(system):
+    """Compare competing publications under the two actual selection rules.
+    Two actors sample then publish. Both publication steps complete before the final check.
+    A scheduled pause can move the final check across either cutoff.
+    """
+    if system not in SYSTEMS:
+        raise ValueError("unknown system")
+    counts = Counter()
+    witnesses = {}
+    for order in permutations(("sample-a", "publish-a", "sample-b", "publish-b")):
+        pos = {name: i for i, name in enumerate(order)}
+        if any(pos["sample-" + a] > pos["publish-" + a] for a in "ab"):
+            continue
+        counts["orders"] += 1
+        # Logical ticks. A represents W or the supervisor, B represents R
+        # or the custodian. Publication can lag the original observation.
+        for deadline in (0, 1, 4):
+            cap = {a: min(pos["sample-" + a], deadline) + 5 for a in "ab"}
+            first = min("ab", key=lambda a: pos["publish-" + a])
+            expected = cap[first] if system == "linux" else min(cap.values())
+            shared = cached = deadline + 5
+            selected = False
+            for event in order:
+                if not event.startswith("publish"):
+                    continue
+                if system == "darwin":
+                    shared = min(shared, cap[event[-1]])
+                elif not selected:
+                    shared = cap[event[-1]]
+                    selected = True
+                if event == "publish-a":
+                    cached = shared
+            if shared != expected:
+                raise ValueError("cutoff disagreement")
+            for final in range(4, 11):
+                counts["decisions"] += 1
+                if final < shared:
+                    counts["timely"] += 1
+                if expected <= final < cached:
+                    counts["cached-mutant-late-acceptance"] += 1
+                    witnesses.setdefault("cached", dict(order=order, deadline=deadline,
+                                                         cached=cached, final=final, shared=shared))
+    return {"counts": dict(counts), "counterexamples": witnesses}
+
+
+def pressure(system):
+    """What if the authorities share a transient or permanent failure?
+    Synthetic schedules, not controller simulations or native probabilities.
+    Actor loss is permanent. The time each path first runs is independent.
+    A retry has no power to turn a disqualified receipt into success.
+    """
+    paths = authority_paths(system)
+    actors = sorted(set.union(*paths))
+    counts = Counter()
+    examples = {}
+    for bits in product((False, True), repeat=len(actors)):
+        lost = {a for a, down in zip(actors, bits) if down}
+        for starts in product((0, 1, 4), repeat=len(paths)):
+            # Four opportunities before expiry. 4 means suspended through expiry.
+            ready = [s for s, path in zip(starts, paths) if path.isdisjoint(lost) and s < 4]
+            for available in (0, 1, 2, 4):
+                if not ready:
+                    reason = "no-runnable-path"
+                elif available == 4:
+                    reason = "shared-failure-through-expiry"
+                elif any(t >= available for t in ready):
+                    reason = "first-attempt-possible"
+                elif any(t + 1 >= available for t in ready):
+                    reason = "one-retry-suffices"
+                else:
+                    reason = "one-retry-insufficient"
+                counts[reason] += 1
+                if len(ready) == 1 and lost:
+                    examples.setdefault(reason, dict(lost=sorted(lost), starts=starts,
+                                                      resource_available=available))
+    return {"paths": [sorted(p) for p in paths], "conditions": dict(counts), "examples": examples}
+
+
 def explore():
     return {s: {"receipt_oracle": receipts(s), "faults": failure_sets(s),
-                "orders": interleavings(s)} for s in SYSTEMS}
+                "orders": interleavings(s), "population": populations(s),
+                "publication": cutoff_races(s), "pressure": pressure(s)} for s in SYSTEMS}
 
 
 if __name__ == "__main__":

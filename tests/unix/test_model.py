@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Independent labelled-state expansion and clock controls. No native commands."""
+
+from collections import deque
+from itertools import product
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import model
+
+
+def named_graph(n):
+    """Use distinct slots with arbitrary reuse instead of aggregate transitions."""
+    initial = "LL" + "." * (n - 2)
+    pending = deque([initial])
+    seen = set()
+    edges = {}
+    while pending:
+        state = pending.popleft()
+        if state in seen:
+            continue
+        seen.add(state)
+        key = model.Population(*(state.count(c) for c in "LPR"))
+        possible = set()
+        for index, old in enumerate(state):
+            if old == "." and "L" not in state:
+                continue
+            for new in {".": "P", "P": "L.", "L": "R", "R": "."}[old]:
+                nxt = state[:index] + new + state[index + 1:]
+                pending.append(nxt)
+                possible.add(model.Population(*(nxt.count(c) for c in "LPR")))
+        # Members in a given class must agree on the whole successor set.
+        if edges.setdefault(key, possible) != possible:
+            raise AssertionError(("unsafe merge", state, key))
+    return len(seen), edges
+
+
+class PopulationTests(unittest.TestCase):
+    def test_all_labelled_transitions(self):
+        for n in range(2, 9):
+            labelled, edges = named_graph(n)
+            self.assertGreater(labelled, len(edges))
+            for original, targets in edges.items():
+                self.assertEqual(targets, {p for _, p in model.population_steps(original, n)})
+            for system in model.SYSTEMS:
+                result = model.populations(system, n)
+                self.assertEqual(result["states"], len(edges))
+                self.assertEqual(result["counts"]["edges"], sum(map(len, edges.values())))
+                self.assertEqual(result["counts"]["closed"], 1)
+                self.assertEqual(edges[model.Population(0, 0, 0)], set())
+
+    def test_two_unseen_births_then_publication(self):
+        for system in model.SYSTEMS:
+            result = model.populations(system)
+            self.assertGreater(result["counts"]["overlapping"], 0)
+            actions = result["broken_assumptions"]["hidden-reservations"]
+            state = model.Population(2, 0, 0)
+            for action in actions[:-1]:
+                state = dict(model.population_steps(state, 8))[action]
+            self.assertEqual(state.live, 0)
+            self.assertEqual(state.unreaped, 0)
+            self.assertGreaterEqual(state.pending, 2)
+            self.assertEqual(dict(model.population_steps(state, 8))[actions[-1]].live, 1)
+
+    def test_charge_substitution_and_failure(self):
+        # A blocked low probe can never substitute for a successful higher one.
+        for lower, upper in product((False, True), repeat=2):
+            for extra in range(9):
+                observed = model.charge_probe(8, extra, lower_blocked=lower, upper_blocked=upper)
+                self.assertEqual(observed, not upper and extra == 0)
+        self.assertTrue(model.charge_probe(7, 1))
+        self.assertFalse(model.charge_probe(0, 1, expected=0))
+        self.assertTrue(model.charge_probe(0, 0, expected=0))
+        self.assertIn("substitution-at-first-probe-only", model.populations("darwin")["broken_assumptions"])
+        self.assertNotIn("substitution-at-first-probe-only", model.populations("linux")["broken_assumptions"])
+
+    def test_obligation_loss_on_a_revisited_node(self):
+        steps = model.population_steps
+
+        def broken(state, capacity):
+            for label, after in steps(state, capacity):
+                if state == (0, 1, 1) and label == "cancel":
+                    after = model.Population(0, 0, 0)
+                yield label, after
+
+        with patch.object(model, "population_steps", broken), self.assertRaisesRegex(ValueError, "obligation lost"):
+            model.populations("linux")
+
+    def test_overlap_not_a_one_shot_tree(self):
+        state = model.Population(2, 0, 0)
+        # Reuse slots more often than the peak capacity, including a cancellation.
+        for _ in range(100):
+            for action in ("reserve", "reserve", "cancel", "publish", "exit", "reap"):
+                state = dict(model.population_steps(state, 4))[action]
+            self.assertEqual(state, model.Population(2, 0, 0))
+
+
+class Timelines(unittest.TestCase):
+    def test_late_publication(self):
+        linux = model.cutoff_races("linux")
+        mac = model.cutoff_races("darwin")
+        for result in (linux, mac):
+            self.assertEqual(result["counts"]["orders"], 6)
+            self.assertEqual(result["counts"]["decisions"], 6 * 3 * 7)
+        self.assertNotIn("cached", linux["counterexamples"])
+        witness = mac["counterexamples"]["cached"]
+        self.assertEqual(witness["order"], ("sample-b", "sample-a", "publish-a", "publish-b"))
+        self.assertEqual(witness["final"], witness["shared"])
+        self.assertLess(witness["final"], witness["cached"])
+
+    def test_joint_stalls_and_resource_failures(self):
+        for system, actors, paths in (("linux", 3, 3), ("darwin", 4, 2)):
+            result = model.pressure(system)
+            counts = result["conditions"]
+            self.assertEqual(sum(counts.values()), 2 ** actors * 3 ** paths * 4)
+            self.assertEqual(len(result["paths"]), paths)
+            self.assertEqual(set(counts), {"first-attempt-possible", "one-retry-suffices",
+                                           "no-runnable-path", "shared-failure-through-expiry",
+                                           "one-retry-insufficient"})
+            for key in ("one-retry-suffices", "one-retry-insufficient"):
+                sample = result["examples"][key]
+                self.assertTrue(sample["lost"])
+                self.assertEqual(sample["resource_available"], 1 if key == "one-retry-suffices" else 2)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
