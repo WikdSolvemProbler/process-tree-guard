@@ -11,6 +11,9 @@ Linux has two opt-in execution paths. The default CLI remains disabled.
 
 [Manual and Auto](ordinary.rs) capture the original owner handles and a finite deadline.
 [Manual](../../../README.md#opt-in-linux-ordinary-component) watches the parent.
+During setup, Manual also verifies the captured parent's own parent ID.
+Reparenting during that check can refuse a launch. After admission, the
+grandparent is outside Manual's watch set.
 Auto watches the chain through PID 1. Both require an enrolled, single-threaded
 child subreaper with exclusive custody of its child waits.
 

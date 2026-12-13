@@ -120,6 +120,10 @@ timeout --signal=KILL 20s "$cc" -std=c11 -O2 -Wall -Wextra -Werror -Isrc/sys/lin
     tests/linux/ordinary/check_descriptor_limit.c "$native/libptg_ordinary_caller.a" -o "$release_target/check-descriptor-limit"
 timeout --signal=KILL 10s "$release_target/check-descriptor-limit"
 
+timeout --signal=KILL 20s "$cc" -std=c11 -O2 -Wall -Wextra -Werror -Isrc/sys/linux -Isrc/sys/linux/ordinary \
+    tests/linux/ordinary/check_exec_result.c "$native/libptg_ordinary_caller.a" -o "$release_target/check-exec-result"
+timeout --signal=KILL 10s "$release_target/check-exec-result"
+
 link_flags=(-C linker="$cc" -C lto=fat -C codegen-units=1 -C opt-level=2 -C panic=abort
     -C link-arg=-static -C link-arg=-no-pie -C link-arg=-Wl,--fatal-warnings -C link-arg=-Wl,--start-group)
 for archive in "${static_archives[@]}"; do
@@ -171,6 +175,7 @@ done
         Cargo.toml Cargo.lock build.rs "$consumer" "$probe" "$bootstrap" src/sys/linux/ordinary/caller.c \
         tests/linux/ordinary/check_scope.c src/sys/linux/ordinary/lifecycle.{c,h} \
         tests/linux/ordinary/check_descriptor_limit.c "$release_target/check-descriptor-limit" \
+        tests/linux/ordinary/check_exec_result.c "$release_target/check-exec-result" \
         src/sys/linux/ordinary/descriptors.{c,h} src/sys/linux/ordinary/request.c \
         "$release_target/check-scope" "$release_target"/"$target"/release/{process-tree-guard,ptg,process-tree-guard-deadline} \
         "$rlib" "$native/libptg_ordinary_caller.a" "${extra_cases[@]}"

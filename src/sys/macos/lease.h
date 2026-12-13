@@ -42,7 +42,7 @@ typedef struct ptg_lease {
 
 /* Single-threaded root supervisor, valid stdio, normal SIGCHLD disposition.
  * Deadlines are absolute CLOCK_MONOTONIC nanoseconds. Failed open self-closes.
- * Status functions return zero or -1 with errno. */
+ * Status functions return zero or -1. A failed identity check may leave errno unchanged. */
 int ptg_lease_open(ptg_lease *lease, uint64_t until_ns,
                    const struct ptg_mac_owner *owners, size_t count);
 int ptg_arm_custody_owners(const ptg_lease *lease, int queue, pid_t supervisor,

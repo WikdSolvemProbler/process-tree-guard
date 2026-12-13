@@ -17,7 +17,7 @@ const WNOHANG: c_int = 1;
 const WNOWAIT: c_int = 0x0100_0000;
 const WALL: c_int = 0x4000_0000;
 
-// Linux x86-64 siginfo_t, retained writable and never interpreted.
+// Linux x86-64 and AArch64 siginfo_t, retained writable and never interpreted.
 #[repr(C, align(8))]
 struct Siginfo([u8; 128]);
 
