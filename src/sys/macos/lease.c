@@ -235,7 +235,7 @@ static int bank_ready(const ptg_reserves *r) {
 }
 
 /* A local wakeup outside the byte range, never a drain receipt. */
-enum { CUSTODY_WAKE = 256 };
+enum { CUSTODY_WAKE = 256, CUSTODY_EXPIRED = 257 };
 
 /* Wait on the socket and the original process registrations together.
  * Readability, including EV_EOF with queued bytes, still needs recv.
@@ -278,13 +278,13 @@ static int custody_batch(const ptg_lease *l, int queue, int fd, uint64_t left) {
     return seen;
 }
 
-/* Return a byte, CUSTODY_WAKE or -1 with a specific error. Only a
- * zero-length receive is EOF. A failed read never authorizes a receipt. */
+/* Return a byte, a distinct custodian event, or -1 with a specific
+ * error. Even an I/O error of ETIMEDOUT is not a clock observation. */
 static int receive_watched(int fd, uint64_t end, const ptg_lease *l,
                            const ptg_reserves *bank, pid_t parent, pid_t child,
                            int exit_queue) {
     struct pollfd p = {fd, POLLIN, 0};
-    int expiry_error = ETIMEDOUT;
+    int malformed = 0;
     int wake = 0; /* Retain a consumed NOTE_EXIT across EINTR or EAGAIN. */
     for (;;) {
         uint64_t now = now_ns();
@@ -339,16 +339,19 @@ static int receive_watched(int fd, uint64_t end, const ptg_lease *l,
         }
         if (before(wait_limit(l, end, NULL)) == 0) return b;
         if (errno != ETIMEDOUT) return -1;
-        /* Once the queue is armed, only D is valid. Keep a malformed
-         * byte disqualifying even if the read straddled expiry. */
-        if (exit_queue >= 0 && b != 'D') expiry_error = EPROTO;
+        /* Before registration the custodian can receive Q, C or D.
+         * After acknowledgment only D is valid. Still harvest pending
+         * exits before rejecting a malformed byte at expiry. */
+        if (parent && bank && b != 'D')
+            malformed = exit_queue >= 0 || (b != 'Q' && b != 'C');
         break;
     }
     /* Check every expiry edge, including health readback and a receive
      * spanning D. Do not label an already queued exit as post-sweep. */
     if (exit_queue >= 0 && !wake && custody_batch(l, exit_queue, fd, 0) < 0)
         return fail(EIO);
-    return fail(expiry_error);
+    if (malformed) return fail(EPROTO);
+    return parent && bank ? CUSTODY_EXPIRED : fail(ETIMEDOUT);
 }
 
 static int receive_command(int fd, uint64_t end) {
@@ -767,7 +770,7 @@ static int still_live(const ptg_lease *l, const struct kinfo_proc *old) {
     return 1;
 }
 
-enum { RESAMPLE = 1, HAVE_TOKEN = 2 };
+enum { RESAMPLE = 1, HAVE_TOKEN = 2, SIGNAL_ACCEPTED = 3 };
 
 /* Return zero only for a retired candidate. A dead Mach right during
  * exec warrants a fresh observation, never reuse of a partial token. */
@@ -811,7 +814,9 @@ static int signal_bracket(const ptg_lease *l, const struct kinfo_proc *p, uint64
     if (before(end) || before(cutoff(l))) return -1;
     int err = proc_signal_with_audittoken(&second, SIGKILL);
     if (err == ESRCH) return RESAMPLE;
-    return err ? fail(err) : 0;
+    /* A sweep may also move past an already retired member. Only an
+     * accepted operation qualifies the dedicated startup probe. */
+    return err ? fail(err) : SIGNAL_ACCEPTED;
 }
 
 /* An exec may advance the PID version while leaving the process and its
@@ -995,7 +1000,7 @@ static int check_signal_path(const ptg_lease *l, uint64_t end) {
         pid_t sender = fork();
         if (!sender) _exit(isolate(-1, end) == 0 &&
                            enter_uid(l, PTG_MAC_LIMIT + 2) == 0 &&
-                           stop_one(l, &identity, end) == 0 ? 0 : 1);
+                           stop_one(l, &identity, end) == SIGNAL_ACCEPTED ? 0 : 1);
         if (sender < 0) error = errno;
         else if (successful_wait(NULL, &sender, end)) error = errno;
     }
@@ -1213,9 +1218,9 @@ static int confirm_wake(const ptg_lease *l, int fd, pid_t supervisor, uint64_t e
 /* An in-time peer wake still requires confirm_wake. An independently
  * confirmed expiry can initiate a drain even when the final read consumed
  * D at the boundary. Requiring a second byte then would lose the receipt. */
-static int drain_authorized(int cmd, int error, uint64_t observed, uint64_t deadline) {
+static int drain_authorized(int cmd, uint64_t observed, uint64_t deadline) {
     return observed != UINT64_MAX &&
-        (cmd == 'D' || (cmd < 0 && error == ETIMEDOUT && observed >= deadline));
+        (cmd == 'D' || (cmd == CUSTODY_EXPIRED && observed >= deadline));
 }
 
 /* The independent custodian remains root, performs no signaling, and
@@ -1244,16 +1249,12 @@ static int custody(const ptg_lease *l, int fd, uint64_t deadline, pid_t supervis
     }
     /* Revoke even if the clock or the trouble notification fails. A
      * previous A cannot authorize GO after a cleanup decision. */
-    int error = cmd < 0 ? errno : 0;
     uint64_t now = now_ns();
     if (now == UINT64_MAX) (void)publish_stop(l, SEALED_FOR_DRAIN, UINT64_MAX);
     uint64_t end = drain_end(deadline, now);
     if (end) end = publish_stop(l, SEALED_FOR_DRAIN, end);
-    if (queue >= 0 && close(queue)) {
-        cmd = -1;
-        error = EIO;
-    }
-    int authorized = drain_authorized(cmd, error, now, deadline);
+    if (queue >= 0 && close(queue)) cmd = -1;
+    int authorized = drain_authorized(cmd, now, deadline);
     int pending = now != UINT64_MAX && cmd == CUSTODY_WAKE;
     const int armed = arm_until(end) == 0;
     if (!armed) {

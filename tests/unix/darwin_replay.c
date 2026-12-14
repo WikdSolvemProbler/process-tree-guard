@@ -10,6 +10,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <libproc.h>
+#include <mach/mach.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdatomic.h>
@@ -449,6 +450,7 @@ static int charge_cases(const ptg_lease *l) {
     }
     return 0;
 }
+#undef memset
 #define memset(p,v,n) (*(p) = (siginfo_t){0})
 #define waitid(t,p,i,f) reservation_observation((pid_t)(p),i)
 #define dispatch_slot(r,i,b) log_dispatch(r,i,b)
@@ -528,15 +530,51 @@ static int mock_close(int fd) {
 // PTG_EXTRACT lease.c|static void rollback_helpers(|int ptg_lease_open(
 #undef send_byte
 
+/* Drive the production sender separately. Disappearance can end the
+ * sweep's work on a member, but cannot prove the probe's operation. */
+enum probe_case { SENDER_FAILED = 8, PROBE_ACCEPTED, PROBE_GONE_FIRST, PROBE_GONE_MIDDLE, PROBE_GONE_SECOND, PROBE_REFUSED, PROBE_CHANGED, PROBE_RETRY };
+static int token_calls, operations;
+static int mock_token(audit_token_t *token) {
+    ++token_calls;
+    if (signal_probe == PROBE_GONE_FIRST || (signal_probe == PROBE_GONE_SECOND && token_calls == 2)) return 0;
+    *token = (audit_token_t){0};
+    token->val[0] = (signal_probe == PROBE_CHANGED && token_calls % 2 == 0);
+    return HAVE_TOKEN;
+}
+static int mock_operation(void) {
+    ++operations;
+    if (signal_probe == PROBE_REFUSED) return EPERM;
+    return signal_probe == PROBE_RETRY && operations == 1 ? ESRCH : 0;
+}
+#define getpid() 43
+#define getuid() 62001
+#define geteuid() 62001
+#define audit_for(l,p,t) mock_token(t)
+#define one_process(pid,out) (*(out) = (struct kinfo_proc){0}, (out)->kp_proc.p_pid = (pid), signal_probe == PROBE_GONE_MIDDLE ? 0 : 1)
+#define ids_match(l,p) 1
+#define leaving(p) 0
+#define memcmp(a,b,n) compare_bytes((const char *)(a),(const char *)(b),n)
+#define proc_signal_with_audittoken(t,s) mock_operation()
+// PTG_EXTRACT lease.c|static int signal_bracket(|static int sweep(
+#undef proc_signal_with_audittoken
+#undef memcmp
+#undef leaving
+#undef ids_match
+#undef one_process
+#undef audit_for
+#undef geteuid
+#undef getuid
+#undef getpid
+
 /* The target remains waitable after a failed sender fork or handshake.
  * Deliberately make close and shutdown overwrite errno. */
 #define close(fd) mock_close(fd)
-#define fork() (signal_probe == 3 ? fail(EAGAIN) : 43)
-#define _exit(code) return -1
+#define fork() (signal_probe >= PROBE_ACCEPTED ? 0 : signal_probe == 3 ? fail(EAGAIN) : 43)
+#define _exit(code) return (code)
 #define isolate(fd,e) before(e)
 #define send_byte(fd,b) 0
 #define receive_command(fd,end) (signal_probe == 4 ? 'X' : 'R')
-#define gated_child(l,p,i) ((void)(l), (void)(i), 0)
+#define gated_child(l,p,i) (*(i) = (struct kinfo_proc){0}, (i)->kp_proc.p_pid = (p), 0)
 #define shutdown(fd,how) fail(EIO)
 // PTG_EXTRACT lease.c|static int check_signal_path(|/* The supervisor still owns the only GO writer.
 #undef shutdown
@@ -549,9 +587,11 @@ static int mock_close(int fd) {
 #undef close
 
 static int signal_probe_cases(const ptg_lease *l) {
-    const int errors[] = {0, ETIMEDOUT, EAGAIN, EPROTO, EPROTO, ECHILD, EIO};
-    for (signal_probe = 1; signal_probe <= 7; ++signal_probe) {
-        fork_index = closed_ends = channel_count = wait_calls = scripted_status = 0;
+    const int errors[] = {0, ETIMEDOUT, EAGAIN, EPROTO, EPROTO, ECHILD, EIO, EIO};
+    for (signal_probe = 1; signal_probe <= SENDER_FAILED; ++signal_probe) {
+        fork_index = closed_ends = channel_count = wait_calls = 0;
+        /* A matching target wait cannot rescue a failed sender. */
+        scripted_status = signal_probe == SENDER_FAILED ? 1 << 8 : 0;
         fork_failure = 2; /* The target fork succeeds. */
         waiting_mode = READY_CHILD;
         tick = setup_finish = 0;
@@ -560,6 +600,15 @@ static int signal_probe_cases(const ptg_lease *l) {
         int error = errors[signal_probe - 1];
         CHECK(rc == (error ? -1 : 0) && (!error || errno == error));
         CHECK(closed_ends == 3 && wait_calls == (signal_probe == 3 || signal_probe == 4 ? 1 : 2));
+    }
+    scripted_status = 0;
+    for (signal_probe = PROBE_ACCEPTED; signal_probe <= PROBE_RETRY; ++signal_probe) {
+        fork_index = closed_ends = channel_count = operations = token_calls = 0;
+        tick = 0;
+        CHECK(check_signal_path(l, 10) == (signal_probe == PROBE_ACCEPTED || signal_probe == PROBE_RETRY ? 0 : 1));
+        CHECK(operations == (signal_probe == PROBE_RETRY ? 2 : signal_probe == PROBE_ACCEPTED || signal_probe == PROBE_REFUSED));
+        if (signal_probe == PROBE_CHANGED) CHECK(token_calls == 6);
+        if (signal_probe == PROBE_RETRY) CHECK(token_calls == 4);
     }
     signal_probe = 0;
     return 0;
@@ -949,6 +998,7 @@ static int reparent_on_read;
 static ssize_t control_read(unsigned char *b) {
     if (batch == READ_EXPIRY) tick = 300;
     if (reparent_on_read) parent_id = 1;
+    if (message == -2) return fail(ETIMEDOUT);
     if (message < 0) return 0;
     *b = (unsigned char)message;
     return 1;
@@ -1012,15 +1062,25 @@ static int custody_sweep(const ptg_lease *l, uint64_t end) {
 #undef getppid
 
 static int drain_cases(const ptg_lease *l) {
-    CHECK(drain_authorized('D', 0, 299, 300));
-    CHECK(drain_authorized('D', 0, 300, 300));
-    CHECK(!drain_authorized('D', 0, UINT64_MAX, 300));
-    CHECK(!drain_authorized(-1, ETIMEDOUT, 299, 300));
-    CHECK(drain_authorized(-1, ETIMEDOUT, 300, 300));
-    CHECK(!drain_authorized(-1, ETIMEDOUT, UINT64_MAX, 300));
-    CHECK(!drain_authorized(-1, ENODATA, 301, 300));
-    CHECK(!drain_authorized(CUSTODY_WAKE, ETIMEDOUT, 301, 300));
-    CHECK(!drain_authorized('C', ETIMEDOUT, 301, 300));
+    CHECK(drain_authorized('D', 299, 300));
+    CHECK(drain_authorized('D', 300, 300));
+    CHECK(!drain_authorized('D', UINT64_MAX, 300));
+    CHECK(!drain_authorized(CUSTODY_EXPIRED, 299, 300));
+    CHECK(drain_authorized(CUSTODY_EXPIRED, 300, 300));
+    CHECK(!drain_authorized(CUSTODY_EXPIRED, UINT64_MAX, 300));
+    CHECK(!drain_authorized(-1, 301, 300));
+    CHECK(!drain_authorized(CUSTODY_WAKE, 301, 300));
+    CHECK(!drain_authorized('C', 301, 300));
+    for (int invalid = 0; invalid <= 1; ++invalid) {
+        ptg_reserves bank = {0};
+        atomic_store(&shared.decision, 500ULL << 3);
+        parent_id = SUPERVISOR;
+        tick = attempts = 0;
+        batch = READ_EXPIRY;
+        message = invalid ? 'X' : 'D';
+        int result = receive_watched(3, 300, l, &bank, SUPERVISOR, 0, -1);
+        CHECK(invalid ? (result < 0 && errno == EPROTO) : result == CUSTODY_EXPIRED);
+    }
     const struct {
         enum batch events;
         int command, confirmation, failed_sweep, failed_arm, authorized, alert;
@@ -1030,6 +1090,7 @@ static int drain_cases(const ptg_lease *l) {
         {DRAIN_BYTE, 'D', 0, 0, 0, 1, 0},
         {READ_EXPIRY, 'D', 0, 0, 0, 1, 0},
         {READ_EXPIRY, 'Q', 0, 0, 0, 0, 1},
+        {READ_EXPIRY, -2, 0, 0, 0, 0, 1},
         {NO_EVENT, 0, 0, 0, 0, 1, 0},
         {FINAL_HARVEST, 0, 0, 0, 0, 1, 0},
         {FINAL_ERROR, 0, 0, 0, 0, 0, 1},
@@ -1056,7 +1117,7 @@ static int drain_cases(const ptg_lease *l) {
         int rc = custody(l, 3, 300, SUPERVISOR);
         CHECK(acknowledgments == 1 && sweep_calls == 1 && alerts == paths[i].alert);
         CHECK((rc == 0) == paths[i].authorized);
-        if (post_ack == READ_EXPIRY || post_ack == FINAL_HARVEST)
+        if ((post_ack == READ_EXPIRY && after_ack >= 0) || post_ack == FINAL_HARVEST)
             CHECK(samples == 2 && ptg_lease_exit_wake(l));
     }
     return 0;
@@ -1316,13 +1377,14 @@ static int custody_cases(struct run *r) {
         int rc = receive_watched(3, 300, l, &bank, SUPERVISOR, 0, 9);
         if (batch == HEALTH_EXPIRY || batch == READ_EXPIRY) {
             CHECK(samples == 1 + (batch == READ_EXPIRY) && attempts == (batch == READ_EXPIRY));
-            CHECK(rc < 0 && errno == ETIMEDOUT);
+            CHECK(rc == CUSTODY_EXPIRED);
             seal_launch(l);
             CHECK(ptg_lease_exit_before_drain(l));
             continue;
         }
         if (batch == FINAL_HARVEST || batch == NO_EVENT || batch == FINAL_ERROR) {
-            CHECK(samples == 2 && !attempts && rc < 0 && errno == (batch == FINAL_ERROR ? EIO : ETIMEDOUT));
+            CHECK(samples == 2 && !attempts);
+            CHECK(batch == FINAL_ERROR ? (rc < 0 && errno == EIO) : rc == CUSTODY_EXPIRED);
             seal_launch(l);
             CHECK(ptg_lease_exit_before_drain(l) == (batch == FINAL_HARVEST));
             continue;

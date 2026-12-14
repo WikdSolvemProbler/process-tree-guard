@@ -128,10 +128,14 @@ class Coverage(unittest.TestCase):
                     return len(chunk)
                 raise BlockingIOError
 
+            def set_blocking(fd, value):
+                self.assertEqual(fd, 71)
+                flags.append(value)
+
             pipe = SimpleNamespace(pipe=lambda: (70, 71), write=write,
                                    fdopen=lambda fd, *a, **k: reader if fd == 70 else writer,
                                    get_blocking=lambda fd: flags[-1] and fd == 71,
-                                   set_blocking=lambda fd, value: flags.append(value))
+                                   set_blocking=set_blocking)
             proc = SimpleNamespace(
                 pid=19, stdin=io.BytesIO(), stdout=io.BytesIO(),
                 wait=lambda **kw: log.append("wait") or status,

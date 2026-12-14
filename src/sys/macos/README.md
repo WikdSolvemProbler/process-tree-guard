@@ -90,7 +90,10 @@ wait blocks reuse, and the outside controller must end the guest.
 The directory and signal probes recheck the deadline even after a
 successful exact wait. Late reaping clears the pending child but cannot
 authorize another startup step. The signal probe, custodian and reserve
-forks check the deadline again after their sockets are configured.
+forks check the live deadline and shared seal again after their sockets are configured.
+The signal probe requires both an accepted operation from the sender
+and the expected terminal wait on the original target. A target that
+already retired cannot by itself establish that capability.
 After setting a relative alarm the helper rechecks the absolute end.
 This detects an arm that finished too late, but cannot bound a suspension
 inside a later call.
@@ -124,7 +127,7 @@ the first reason and the minimum bound together. Two bits encode the
 reason, one bit records the sole payload fork reservation, and the
 remaining bits encode nanoseconds from the immutable start. Later updates can only shorten the bound. A holder paused before
 publication has supplied no evidence to its peer. A delay before control readback or queue close cannot
-grant a new five seconds. A matching owner or child exit or a seal can start the sweep while the supervisor is paused. Owner exit takes precedence over child exit in a single returned event batch. The first committed seal wins across batches. A custodian owner wake vetoes a conflicting result unless the supervisor independently confirms owner loss. Neither event certifies the result. An in-time wake requires confirmation by the actual drain command and the original live supervisor. At expiry a final poll may also record an exit. If a second clock sample independently confirms expiry, the custodian can certify its sweep without receiving another byte. A malformed control byte read across expiry still vetoes certification. Only the supervisor can authorize release after checking the waits and settlement evidence. The first seal records whether the custodian already observed the original exit. A later seal cannot overwrite that fact.
+grant a new five seconds. A matching owner or child exit or a seal can start the sweep while the supervisor is paused. Owner exit takes precedence over child exit in a single returned event batch. The first committed seal wins across batches. A custodian owner wake vetoes a conflicting result unless the supervisor independently confirms owner loss. Neither event certifies the result. An in-time wake requires confirmation by the actual drain command and the original live supervisor. At expiry a final poll may also record an exit. If a second clock sample independently confirms expiry, the custodian can certify its sweep without receiving another byte. A malformed control byte read across expiry still vetoes certification. A receive error alone cannot establish expiry, even when its error number is `ETIMEDOUT`. Only the supervisor can authorize release after checking the waits and settlement evidence. The first seal records whether the custodian already observed the original exit. A later seal cannot overwrite that fact.
 
 After observing expiry the supervisor takes a final nonblocking event sample if necessary. It retains the first original exit indication and whether exit was observed before cleanup by either holder. With confirmed exec, a clean gate and a successful drain, an observed terminal child keeps its waited status. A `SIGKILL` first observed after a drain seal can come from the custodian. In this ambiguous case expiry takes precedence and the guard returns 124. A self-sent kill can produce the same evidence. Event observation cannot establish the exact exit time or sender.
 

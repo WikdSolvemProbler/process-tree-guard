@@ -74,6 +74,9 @@ not count. The expected failure for each Linux variant is the early cutoff
 | Darwin `probe-errno` | A signal probe timeout is mislabeled as a permission error |
 | Darwin `late-bad-command` | A malformed control byte is treated as ordinary expiry |
 | Linux `wrong-sealed-stage` | The caller loses the original stage while preparing the receipt |
+| Darwin `retired-as-accepted` | Preflight credits disappearance without an accepted operation |
+| Darwin `early-bad-command` | A pre-registration invalid byte is mistaken for expiry |
+| Darwin `io-as-expiry` | A receive error is credited as a deadline observation |
 | Linux `lost-attempt` | A failed watchdog clone was never marked as attempted |
 | Linux `late-boundary` | Failed startup acts on the boundary after watchdog creation was attempted |
 | Linux `lost-setup-set` | A blocked request, descriptor or commit watches only the caller after owner verification |

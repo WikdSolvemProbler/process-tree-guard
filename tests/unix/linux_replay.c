@@ -385,12 +385,19 @@ static int replay_release(struct scope *scope, int *releases) {
     return status;
 }
 
+static int restore_descriptors(int fault, int *restores) {
+    ++*restores;
+    if (fault == 3) publish_cutoff(1, LIMIT);
+    if (fault == 4) trace.now = LIMIT;
+    return 0;
+}
+
 static int replay_payload(struct scope *scope, struct ptg220_helper_startup *start,
-                          int stop_during_restore, int *restores) {
+                          int fault, int *restores) {
     int result = 0;
     const int r_pidfd = R;
 #define next_event(s,c,a,b) ((a) == R ? trace.event : -EINVAL)
-#define ptg220_descriptor_restore(d) (++*restores, stop_during_restore ? (publish_cutoff(1, LIMIT), 0) : 0)
+#define ptg220_descriptor_restore(d) restore_descriptors(fault, restores)
 #define native(n,...) ((n) == SYS_execve ? -ENOENT : 0)
 #define leave(code) return (code)
 // PTG_EXTRACT lifecycle.c|    if (result == 0) result = expect(start, gate,|static enum ptg220_outcome event_cause(
@@ -410,8 +417,7 @@ static int published_stop_cases(void) {
         CHECK(releases == (fault != 1));
         if (!releases) continue;
         if (fault == 2) publish_cutoff(0, LIMIT);
-        if (fault == 4) trace.now = LIMIT;
-        CHECK(replay_payload(&scope, &startup, fault == 3, &restores) == 125);
+        CHECK(replay_payload(&scope, &startup, fault, &restores) == 125);
         CHECK(restores == (fault != 2));
         CHECK(atomic_load(&scope.exec_stage) == (fault ? 0 : 2));
         if (!fault) CHECK(scope.exec_errno == ENOENT);
