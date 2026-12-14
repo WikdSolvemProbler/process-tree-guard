@@ -52,6 +52,8 @@ enum ptg220_failure_stage {
     PTG220_FAILURE_A_INTAKE_JOIN,
     PTG220_FAILURE_H_CUTOFF_TRANSFER,
     PTG220_FAILURE_H_FINAL_JOIN,
+    PTG220_FAILURE_A_BOOTSTRAP_BEGIN,
+    PTG220_FAILURE_A_BOOTSTRAP_COMMIT,
 };
 
 struct ptg220_settlement_failure {
@@ -130,10 +132,14 @@ static inline int ptg220_note_settlement_failure(struct ptg220_settlement_failur
 struct ptg220_failure_details {
     uint32_t retirement_stage, watchdog_stage, intake_stage;
     int32_t watchdog_error, drain_error;
-    uint32_t primary_stop, removal, fence_reaper, post_adoption_stop;
-    int32_t stop_errno, removal_errno;
+    uint32_t reaper_stop, removal, fence_reaper, post_adoption_stop;
+    int32_t reaper_stop_errno, removal_errno;
+    uint32_t watchdog_stop;
+    int32_t watchdog_stop_errno;
 };
-_Static_assert(sizeof(struct ptg220_failure_details) == 44, "CLI failure details");
+_Static_assert(offsetof(struct ptg220_failure_details, reaper_stop) == 20, "CLI reaper stop offset");
+_Static_assert(offsetof(struct ptg220_failure_details, watchdog_stop) == 44, "CLI watchdog stop offset");
+_Static_assert(sizeof(struct ptg220_failure_details) == 52, "CLI failure details");
 int ptg220_failure_read(int fd, int error, struct ptg220_failure_details *out);
 
 int ptg220_evidence_seal(const struct ptg220_evidence *evidence);

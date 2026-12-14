@@ -29,8 +29,10 @@ struct ptg_mac_diagnostic {
     unsigned char stage[24];
     uint32_t claim_created, claim_unlinked, rollback_failed, rescue_attempted;
     uint32_t missing_count_wait, primary_pending, custodian_pending;
+    /* Provisional monitor outcome only. Never substitutes for an exact wait. */
+    uint32_t requested, drain_failed;
 };
-_Static_assert(sizeof(struct ptg_mac_diagnostic) == 52, "private CLI failure layout");
+_Static_assert(sizeof(struct ptg_mac_diagnostic) == 60, "private CLI failure layout");
 
 typedef struct ptg_lease {
     uid_t uid;

@@ -203,13 +203,10 @@ static int before(uint64_t end) {
 /* A nonblocking observation can still span a suspension. Recheck the
  * live limit before voluntarily sleeping, including the final fraction. */
 static int pause_briefly(const ptg_lease *l, uint64_t end, const uint64_t *split) {
-    uint64_t delay = NS_PER_MS;
-    if (l) {
-        uint64_t now = now_ns();
-        uint64_t stop = wait_limit(l, end, split);
-        if (now >= stop) return fail(now == UINT64_MAX ? EIO : ETIMEDOUT);
-        if (stop - now < delay) delay = stop - now;
-    }
+    uint64_t now = now_ns();
+    uint64_t stop = wait_limit(l, end, split);
+    if (now >= stop) return fail(now == UINT64_MAX ? EIO : ETIMEDOUT);
+    uint64_t delay = stop - now < NS_PER_MS ? stop - now : NS_PER_MS;
     const struct timespec tick = {0, (long)delay};
     (void)nanosleep(&tick, NULL);
     return 0;
@@ -287,6 +284,7 @@ static int receive_watched(int fd, uint64_t end, const ptg_lease *l,
                            const ptg_reserves *bank, pid_t parent, pid_t child,
                            int exit_queue) {
     struct pollfd p = {fd, POLLIN, 0};
+    int expiry_error = ETIMEDOUT;
     int wake = 0; /* Retain a consumed NOTE_EXIT across EINTR or EAGAIN. */
     for (;;) {
         uint64_t now = now_ns();
@@ -341,13 +339,16 @@ static int receive_watched(int fd, uint64_t end, const ptg_lease *l,
         }
         if (before(wait_limit(l, end, NULL)) == 0) return b;
         if (errno != ETIMEDOUT) return -1;
+        /* Once the queue is armed, only D is valid. Keep a malformed
+         * byte disqualifying even if the read straddled expiry. */
+        if (exit_queue >= 0 && b != 'D') expiry_error = EPROTO;
         break;
     }
     /* Check every expiry edge, including health readback and a receive
      * spanning D. Do not label an already queued exit as post-sweep. */
     if (exit_queue >= 0 && !wake && custody_batch(l, exit_queue, fd, 0) < 0)
         return fail(EIO);
-    return fail(ETIMEDOUT);
+    return fail(expiry_error);
 }
 
 static int receive_command(int fd, uint64_t end) {
@@ -367,6 +368,25 @@ static int channel(int pair[2]) {
         }
     }
     return 0;
+}
+
+static int setup_open(const ptg_lease *l, uint64_t deadline) {
+    if (before(wait_limit(l, deadline, NULL))) return -1;
+    return ptg_lease_check_launch(l);
+}
+
+/* Channel setup can itself consume the remaining startup budget. On
+ * either refusal or fork failure neither endpoint has an owner yet. */
+static pid_t fork_with_channel(const ptg_lease *l, int pair[2], uint64_t deadline) {
+    if (setup_open(l, deadline) || channel(pair)) return -1;
+    pid_t p = setup_open(l, deadline) ? -1 : fork();
+    if (p < 0) {
+        int error = errno;
+        close(pair[0]);
+        close(pair[1]);
+        return fail(error);
+    }
+    return p;
 }
 
 static int send_byte(int fd, char b) {
@@ -710,8 +730,10 @@ static int exact_wait(const ptg_lease *l, pid_t *pid, int *status, uint64_t end)
     while (before(wait_limit(l, end, NULL)) == 0) {
         pid_t rc = waitpid(*pid, status, WNOHANG);
         if (rc == *pid && (WIFEXITED(*status) || WIFSIGNALED(*status))) {
+            /* A late wait discharges the exact child even in preflight,
+             * but cannot authorize the next startup operation. */
             *pid = 0;
-            return l ? before(wait_limit(l, end, NULL)) : 0;
+            return before(wait_limit(l, end, NULL));
         }
         if (rc < 0 && errno != EINTR) return -1;
         if (pause_briefly(l, end, NULL)) return -1;
@@ -797,7 +819,7 @@ static int signal_bracket(const ptg_lease *l, const struct kinfo_proc *p, uint64
  * Limit retries per target so one changing image cannot starve its peers. */
 static int stop_one(const ptg_lease *l, const struct kinfo_proc *p, uint64_t end) {
     for (int i = 0; i < 3; ++i) {
-        if (before(end)) return -1;
+        if (before(wait_limit(l, end, NULL))) return -1;
         int rc = signal_bracket(l, p, end);
         if (rc != RESAMPLE) return rc;
     }
@@ -812,7 +834,7 @@ static int sweep(const ptg_lease *l, uint64_t end) {
     if (!size || size >= sizeof ps || size % sizeof ps[0]) return fail(EOVERFLOW);
     int bad = 0, self = 0, pending = 0;
     for (size_t i = 0; i < size / sizeof ps[0]; ++i) {
-        if (before(end) != 0) return -1;
+        if (before(wait_limit(l, end, NULL))) return -1;
         if (ps[i].kp_proc.p_pid == getpid()) {
             self = ids_match(l, &ps[i]);
             continue;
@@ -952,8 +974,8 @@ static int gated_child(const ptg_lease *l, pid_t child, struct kinfo_proc *p) {
  * alarm. Even a successful signal call needs a matching terminal wait. */
 static int check_signal_path(const ptg_lease *l, uint64_t end) {
     int pair[2];
-    if (before(end) || channel(pair)) return -1;
-    pid_t target = fork();
+    pid_t target = fork_with_channel(l, pair, end);
+    if (target < 0) return -1;
     if (!target) {
         if (isolate(pair[1], end) || enter_uid(l, PTG_MAC_LIMIT) ||
             send_byte(pair[1], 'R')) _exit(1);
@@ -962,21 +984,30 @@ static int check_signal_path(const ptg_lease *l, uint64_t end) {
     }
     close(pair[1]);
     struct kinfo_proc identity;
-    int ok = 0;
-    if (target > 1 && receive_command(pair[0], end) == 'R' &&
-        gated_child(l, target, &identity) == 0 && before(end) == 0) {
+    /* Preserve the first observed failure across shutdown, the required
+     * target wait and descriptor close. A failed probe is not necessarily
+     * a permission error. */
+    int ready = target > 1 ? receive_command(pair[0], end) : fail(EINVAL);
+    int error = 0;
+    if (ready != 'R') error = ready < 0 ? errno : EPROTO;
+    else if (gated_child(l, target, &identity) || before(end)) error = errno;
+    else {
         pid_t sender = fork();
         if (!sender) _exit(isolate(-1, end) == 0 &&
                            enter_uid(l, PTG_MAC_LIMIT + 2) == 0 &&
                            stop_one(l, &identity, end) == 0 ? 0 : 1);
-        ok = sender > 1 && successful_wait(NULL, &sender, end) == 0;
+        if (sender < 0) error = errno;
+        else if (successful_wait(NULL, &sender, end)) error = errno;
     }
-    if (!ok) (void)shutdown(pair[0], SHUT_WR);
+    if (error) (void)shutdown(pair[0], SHUT_WR);
     int status = 0;
-    int waited = target > 1 && exact_wait(NULL, &target, &status, end) == 0;
+    if (exact_wait(NULL, &target, &status, end)) {
+        if (!error) error = errno;
+    } else if (!error && (!WIFSIGNALED(status) || WTERMSIG(status) != SIGKILL)) {
+        error = EPROTO;
+    }
     close(pair[0]);
-    return ok && waited && WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL
-           ? 0 : fail(EPERM);
+    return error ? fail(error) : 0;
 }
 
 /* The supervisor still owns the only GO writer. It must recheck the
@@ -1039,23 +1070,13 @@ static int parked(const ptg_lease *l, int fd, int verifier, int slot, uint64_t h
     return verify_drained(l, end, cmd == 'E');
 }
 
-/* A failed fork created no peer. Do not publish a cancellation endpoint
- * for that slot or let a close error replace the original failure. */
-static int discard_unborn_pair(const int pair[2]) {
-    const int error = errno;
-    (void)close(pair[0]);
-    (void)close(pair[1]);
-    return fail(error);
-}
-
 static int stage(ptg_reserves *r, const ptg_lease *l, int slot, uint64_t deadline,
                  pid_t supervisor) {
     for (int i = 0; i <= PTG_MAC_LIMIT; ++i) {
         int pair[2];
-        if (before(deadline) || channel(pair) != 0) return -1;
-        pid_t p = fork();
+        pid_t p = fork_with_channel(l, pair, deadline);
+        if (p < 0) return -1;
         if (!p) _exit(parked(l, pair[1], i == PTG_MAC_LIMIT, slot, deadline + CLEANUP_NS) == 0 ? 0 : 1);
-        if (p < 0) return discard_unborn_pair(pair);
         close(pair[1]);
         r->gate[i] = pair[0];
         r->child[i] = p;
@@ -1189,6 +1210,14 @@ static int confirm_wake(const ptg_lease *l, int fd, pid_t supervisor, uint64_t e
         getppid() == supervisor && !root_live(supervisor, 0) && !within_settlement(l, &end);
 }
 
+/* An in-time peer wake still requires confirm_wake. An independently
+ * confirmed expiry can initiate a drain even when the final read consumed
+ * D at the boundary. Requiring a second byte then would lose the receipt. */
+static int drain_authorized(int cmd, int error, uint64_t observed, uint64_t deadline) {
+    return observed != UINT64_MAX &&
+        (cmd == 'D' || (cmd < 0 && error == ETIMEDOUT && observed >= deadline));
+}
+
 /* The independent custodian remains root, performs no signaling, and
  * never owns a payload descriptor. EOF from the supervisor or loss of the
  * wall-clock budget triggers the same action as an explicit request. */
@@ -1224,8 +1253,7 @@ static int custody(const ptg_lease *l, int fd, uint64_t deadline, pid_t supervis
         cmd = -1;
         error = EIO;
     }
-    int expired = error == ETIMEDOUT && now != UINT64_MAX && now >= deadline;
-    int authorized = now != UINT64_MAX && (cmd == 'D' || expired);
+    int authorized = drain_authorized(cmd, error, now, deadline);
     int pending = now != UINT64_MAX && cmd == CUSTODY_WAKE;
     const int armed = arm_until(end) == 0;
     if (!armed) {
@@ -1249,14 +1277,13 @@ static int custody(const ptg_lease *l, int fd, uint64_t deadline, pid_t supervis
 
 static int spawn_custodian(ptg_lease *l, uint64_t deadline) {
     int pair[2];
-    if (channel(pair)) return -1;
     pid_t supervisor = getpid();
-    pid_t p = fork();
+    pid_t p = fork_with_channel(l, pair, deadline);
+    if (p < 0) return -1;
     if (!p) {
         int result = custody(l, pair[1], deadline, supervisor);
         _exit(result == CUSTODY_CANCELLED ? CUSTODY_CANCELLED : result == 0 ? 0 : 1);
     }
-    if (p < 0) return discard_unborn_pair(pair);
     close(pair[1]);
     l->trigger = pair[0];
     l->custodian = p;
@@ -1380,6 +1407,9 @@ static int await_drain(ptg_lease *l, uint64_t start, uint64_t end,
         pid_t rc = waitpid(l->custodian, &result, WNOHANG);
         if (rc == l->custodian && (WIFEXITED(result) || WIFSIGNALED(result))) {
             l->custodian = 0;
+            /* The split reserves recovery time while custody is unresolved.
+             * Once reaped, only the live hard cutoff governs the receipt. */
+            if (before(wait_limit(l, end, NULL))) return -1;
             return WIFEXITED(result) && WEXITSTATUS(result) == 0 ? 0 : fail(ECHILD);
         }
         if (rc < 0 && errno != EINTR) return -1;

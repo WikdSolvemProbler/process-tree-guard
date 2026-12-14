@@ -18,6 +18,8 @@
 // PTG_EXTRACT lease.c|int ptg220_lease_before_birth(|int ptg220_lease_remove_sealed(
 // PTG_EXTRACT lifecycle.c|struct scope {|static void close_fd(
 // PTG_EXTRACT lifecycle.c|static int wait_creator_terminal(|static void notify_cutoff(
+// PTG_EXTRACT lifecycle.c|static int payload_gate(|static _Noreturn void run_payload(
+// PTG_EXTRACT bootstrap_wire.c|int ptg220_authenticate_sender(|int ptg220_bootstrap_creator(
 
 #define START UINT64_C(10000000000)
 #define TICK UINT64_C(50000000)
@@ -26,7 +28,8 @@
 #define BOTH (BIT(W) | BIT(R))
 #define CHECK(test) do { if (!(test) || trace.invalid) return __LINE__; } while (0)
 
-enum { W = 3, R, P, CONTROL, KILL_FILE, EVENTS_FILE, INSPECTION, JOIN, PARENT, RETRY_TIMER, NOTIFICATION, B };
+enum { W = 3, R, P, CONTROL, KILL_FILE, EVENTS_FILE, INSPECTION, JOIN, PARENT, RETRY_TIMER, NOTIFICATION, B,
+       H, W_CUSTODY, R_CUSTODY, B_CONTROL, H_REPORT };
 static struct scope scope;
 static struct ptg220_helper_startup startup;
 static struct ptg220_terminal_timer terminal;
@@ -43,6 +46,10 @@ static struct replay_trace {
     unsigned int setup_count, lost_slot;
     int setup_message, setup_timer, setup_reads, boundary_error;
     int first_only, notify, peer_stopped, simultaneous, peeks;
+    struct ptg220_bootstrap_packet receipts[3];
+    unsigned int sent, failed;
+    int receiver, receipt_reads, receipt_closes;
+    uint64_t closed_at;
 } trace;
 
 static void reset(int admitted) {
@@ -105,11 +112,17 @@ int ptg220_rearm_deadline_fd(int fd, uint64_t cutoff) {
 }
 
 int ptg220_pidfd_terminal(int fd) {
+    if (trace.receiver && fd == H) return 0;
     if (fd != W && fd != R && fd != P) return -EBADF;
     return (trace.terminal & BIT(fd)) != 0;
 }
 
 int ptg220_signal_original(int fd) {
+    if (trace.receiver && fd == H) {
+        if (trace.now < LIMIT || trace.signaled) trace.invalid = 1;
+        trace.signaled = BIT(H);
+        return 0;
+    }
     if (fd == B) {
         trace.signaled |= BIT(B);
         return trace.boundary_error;
@@ -172,6 +185,22 @@ int ptg220_lease_recover_sealed(const struct ptg220_lease *lease, int parent, in
 }
 
 int ptg220_poll(struct pollfd *fds, unsigned int count, int block) {
+    if (trace.receiver && block) {
+        const int boundary = startup.custody == B_CONTROL;
+        const int channel = boundary ? 0 : 3;
+        const int timer = boundary ? 3 : 2;
+        if (boundary) {
+            if (count != 8 || fds[1].fd != H || fds[timer].fd != INSPECTION ||
+                trace.wake != LIMIT) return -EINVAL;
+        } else if (count != 4 || fds[0].fd != H || fds[1].fd != B ||
+                   fds[timer].fd != JOIN || trace.join_end != LIMIT) return -EINVAL;
+        if (fds[channel].fd != (trace.receipt_reads ? -1 : startup.custody)) return -EINVAL;
+        if (trace.receipt_reads) {
+            trace.now = LIMIT;
+            fds[timer].revents = POLLIN;
+        } else fds[channel].revents = POLLIN;
+        return 1;
+    }
     if (trace.setup_count) {
         if (!block || count != 2 + trace.setup_count || fds[0].fd != CONTROL ||
             fds[1].fd != JOIN) return -EINVAL;
@@ -295,14 +324,36 @@ int ptg220_record_original_peek(const struct ptg220_birth *birth, struct ptg220_
 
 // PTG_EXTRACT lifecycle.c|static int observe_reaper(|static int receive_retirement_ack(
 
-/* A timer transfer is never due in the pre-published receipt scripts. */
+/* Each held endpoint has a private queue. Check the transport envelope
+ * here and leave the subject, cutoff and payload to the real decoder. */
 int ptg220_bootstrap_send(int fd, const struct ptg220_bootstrap_packet *packet, int donated) {
-    (void)fd;
-    (void)packet;
-    (void)donated;
-    trace.invalid = 1;
-    return -EPROTO;
+    if (fd < W_CUSTODY || fd > B_CONTROL || donated != -1 || packet->version != 1 ||
+        packet->reserved || terminal.cutoff_ns != LIMIT || intake.timer_verified_ns != START) {
+        trace.invalid = 1;
+        return -EPROTO;
+    }
+    const int slot = fd - W_CUSTODY;
+    if (trace.sent & BIT(slot)) trace.invalid = 1;
+    trace.sent |= BIT(slot);
+    if (trace.failed & BIT(slot)) return slot == 0 ? -EPIPE : -EIO;
+    trace.receipts[slot] = *packet;
+    return 0;
 }
+
+int ptg220_bind_pidfds(int original, int reported, uint32_t expected) {
+    return original == H && reported == H_REPORT && expected == 31 ? 0 : -EPROTO;
+}
+
+void ptg220_bootstrap_close(struct ptg220_bootstrap_message *msg) {
+    if (msg->sender_pidfd != H_REPORT) trace.invalid = 1;
+    ++trace.receipt_closes;
+    msg->sender_pidfd = msg->birth_pidfd = -1;
+    if (trace.closed_at) trace.now = trace.closed_at;
+}
+
+#define getpid() trace.receiver
+// PTG_EXTRACT lifecycle.c|static int consume_timer_receipt(|static _Noreturn void run_reaper(
+#undef getpid
 
 static int next_event(const struct ptg220_helper_startup *start, int channel, int actor, int block) {
     ++trace.samples;
@@ -311,8 +362,75 @@ static int next_event(const struct ptg220_helper_startup *start, int channel, in
 }
 
 // PTG_EXTRACT lifecycle.c|static uint64_t inspection_due(|static int take_birth(
+/* The boundary has already received its two birth records. Only the
+ * initial ready send and unrelated transfer operations are simulated. */
+#define getpid() trace.receiver
+#define notify(...) 0
+#define take_birth(...) (-EPROTO)
+// PTG_EXTRACT lifecycle.c|static int boundary_watch(|static int intake_receive(
+#undef take_birth
+#undef notify
+#undef getpid
 // PTG_EXTRACT caller.c|static int poll_intake_result(|static int read_intake_result(
 // PTG_EXTRACT lifecycle.c|static void limit_rescue(|int ptg220_intake_drain(
+
+/* Simulate only the handshake and the descriptor and native calls. The
+ * reaper decision and both checks in the payload are production slices. */
+static int replay_release(struct scope *scope, int *releases) {
+    int status = 0;
+#define expect(...) 0
+#define notify(...) (++*releases, 0)
+// PTG_EXTRACT lifecycle.c|    if (status == 0) status = expect(start, peer, w_pidfd, w, PTG220_P_HELD,|    const int released = status == 0;
+#undef notify
+    return status;
+}
+
+static int replay_payload(struct scope *scope, struct ptg220_helper_startup *start,
+                          int stop_during_restore, int *restores) {
+    int result = 0;
+    const int r_pidfd = R;
+#define next_event(s,c,a,b) ((a) == R ? trace.event : -EINVAL)
+#define ptg220_descriptor_restore(d) (++*restores, stop_during_restore ? (publish_cutoff(1, LIMIT), 0) : 0)
+#define native(n,...) ((n) == SYS_execve ? -ENOENT : 0)
+#define leave(code) return (code)
+// PTG_EXTRACT lifecycle.c|    if (result == 0) result = expect(start, gate,|static enum ptg220_outcome event_cause(
+#undef leave
+#undef native
+#undef ptg220_descriptor_restore
+#undef next_event
+#undef expect
+
+static int published_stop_cases(void) {
+    for (int fault = 0; fault < 5; ++fault) {
+        reset(1);
+        atomic_store(&scope.exec_stage, 0);
+        int releases = 0, restores = 0;
+        if (fault == 1) publish_cutoff(0, LIMIT);
+        CHECK(replay_release(&scope, &releases) == (fault == 1 ? -EUCLEAN : 0));
+        CHECK(releases == (fault != 1));
+        if (!releases) continue;
+        if (fault == 2) publish_cutoff(0, LIMIT);
+        if (fault == 4) trace.now = LIMIT;
+        CHECK(replay_payload(&scope, &startup, fault == 3, &restores) == 125);
+        CHECK(restores == (fault != 2));
+        CHECK(atomic_load(&scope.exec_stage) == (fault ? 0 : 2));
+        if (!fault) CHECK(scope.exec_errno == ENOENT);
+    }
+    reset(0);
+    CHECK(!payload_gate(&scope));
+    for (unsigned lane = 0; lane < 2; ++lane) {
+        reset(1);
+        CHECK(payload_gate(&scope));
+        /* Stop selection won, but its writer has not yet sealed the lease. */
+        publish_cutoff(lane, LIMIT);
+        CHECK(ptg220_lease_p_can_exec(&scope.lease) && !payload_gate(&scope));
+        CHECK(!trace.writes && !trace.notify && !atomic_load(&scope.kill_sent));
+    }
+    reset(1);
+    ptg220_lease_seal(&scope.lease);
+    CHECK(!atomic_load(&scope.stop_owner) && !payload_gate(&scope));
+    return 0;
+}
 
 static int reservation_cases(void) {
     uint64_t cutoff;
@@ -903,11 +1021,132 @@ static int lone_boundary_cases(void) {
 }
 
 int ptg220_bootstrap_receive(int fd, struct ptg220_bootstrap_message *msg) {
+    if (trace.receiver) {
+        if (fd != startup.custody || fd < W_CUSTODY || fd > B_CONTROL || ++trace.receipt_reads != 1)
+            return -EINVAL;
+        *msg = (struct ptg220_bootstrap_message){
+            .packet = trace.receipts[fd - W_CUSTODY], .sender = 31,
+            .real_gid = startup.original_ids.gid, .sender_pidfd = H_REPORT, .birth_pidfd = -1,
+        };
+        return 1;
+    }
     if (fd != CONTROL || !msg) trace.invalid = 1;
     return ++trace.setup_reads == 1 ? -EAGAIN : 1;
 }
 
 // PTG_EXTRACT helper_startup.c|static int intake_time(|static int caller_step(
+
+static void prepare_transfer(void) {
+    reset(1);
+    /* Keep the payload deadline distinct from the earlier selected cutoff. */
+    startup.deadline_ns = scope.evidence.deadline = LIMIT + 7 * TICK;
+    terminal.cutoff_ns = startup.deadline_ns + PTG220_SETTLEMENT_NS;
+    startup.intake = (struct ptg220_birth){.pid = 31, .pidfd = H};
+    startup.boundary = intake.boundary = (struct ptg220_birth){.pid = 23, .pidfd = B};
+    intake.watchdog.pid = 17;
+    intake.reaper.pid = 19;
+    intake.watchdog_custody = W_CUSTODY;
+    intake.reaper_custody = R_CUSTODY;
+    intake.boundary_control = B_CONTROL;
+    publish_cutoff(1, LIMIT);
+}
+
+static int timer_transfer_cases(void) {
+    const pid_t subjects[] = {17, 19, 23};
+    for (unsigned mask = 0; mask < 8; ++mask) {
+        prepare_transfer();
+        trace.failed = mask;
+        const int expected = (mask & 1) ? -EPIPE : mask ? -EIO : 0;
+        CHECK(inspect_cutoff(&intake, START) == expected);
+        CHECK(trace.sent == 7 && intake.cutoff == LIMIT && terminal.cutoff_ns == LIMIT);
+        CHECK(trace.wake == LIMIT && intake.timer_verified_ns == START);
+        /* The first failure survives a later poll, without duplicate sends. */
+        trace.failed = 0;
+        CHECK(inspect_cutoff(&intake, START + TICK) == expected && intake.cutoff_failure == expected);
+        for (unsigned i = 0; i < 3; ++i) {
+            if (mask & BIT(i)) continue;
+            struct ptg220_bootstrap_message msg = {
+                .packet = trace.receipts[i], .sender_pidfd = H_REPORT, .birth_pidfd = -1,
+            };
+            const int closed = trace.receipt_closes;
+            CHECK(!consume_timer_receipt(&msg, subjects[i], startup.deadline_ns, LIMIT));
+            CHECK(trace.receipt_closes == closed + 1 && msg.sender_pidfd == -1);
+        }
+    }
+    prepare_transfer();
+    trace.arm_error = -EIO;
+    CHECK(inspect_cutoff(&intake, START) == -EIO && !trace.sent && !intake.timer_verified_ns);
+    prepare_transfer();
+    intake.terminal = NULL; /* B observes C but cannot send a receipt on H's behalf. */
+    CHECK(!inspect_cutoff(&intake, START) && intake.cutoff == LIMIT && !trace.sent && !trace.timer_request);
+
+    /* A packet can be timely at poll but late after sender binding and close.
+     * All three recipients retain their own fence on rejection. */
+    for (int i = 0; i < 3; ++i) {
+        for (int fault = 0; fault < 8; ++fault) {
+            prepare_transfer();
+            CHECK(!inspect_cutoff(&intake, START));
+            trace.receiver = subjects[i];
+            startup.custody = W_CUSTODY + i;
+            trace.closed_at = LIMIT - 1;
+            if (fault == 1) trace.closed_at = LIMIT;
+            if (fault == 2) trace.closed_at = LIMIT + 1;
+            if (fault == 3) trace.receipts[i].pid = (uint32_t)subjects[(i + 1) % 3];
+            if (fault == 4) trace.receipts[i].cutoff_ns++;
+            if (fault == 5) trace.receipts[i].deadline_ns--;
+            if (fault == 6) trace.receipts[i].native_wait.called = 1;
+            if (fault == 7) startup.intake.pid++;
+            if (i == 2) {
+                struct ptg220_intake boundary = intake;
+                boundary.terminal = NULL;
+                boundary.cutoff = boundary.timer_verified_ns = 0;
+                const int status = boundary_watch(&boundary, B_CONTROL, &startup.intake);
+                CHECK(status == (fault ? -ETIMEDOUT : 0) && boundary.cutoff == LIMIT);
+            } else {
+                const int expected = !fault ? 0 : fault <= 2 ? -ETIME : -EPROTO;
+                CHECK(finish_intake_fence(&startup, LIMIT, JOIN) == expected);
+            }
+            CHECK(trace.receipt_reads == 1 && trace.receipt_closes == 1);
+            CHECK(trace.signaled == (fault ? BIT(H) : 0) && trace.now >= trace.closed_at);
+        }
+    }
+    return 0;
+}
+
+static int bootstrap_phase_cases(void) {
+    const enum ptg220_failure_stage stages[] = {
+        PTG220_FAILURE_A_BOOTSTRAP_BEGIN, PTG220_FAILURE_A_BOOTSTRAP_COMMIT, PTG220_FAILURE_A_INTAKE_RESULT,
+    };
+    reset(0);
+    for (int fail = 1; fail <= 3; ++fail) {
+        int status, calls = 0;
+#define ptg220_bootstrap_begin(...) (++calls == fail ? -EIO : 0)
+#define ptg220_bootstrap_commit(...) (++calls == fail ? -EIO : 0)
+#define read_intake_result(...) (++calls == fail ? -EIO : 0)
+#define close_fd(...) ((void)0)
+#define ptg220_descriptor_drop(...) ((void)0)
+// PTG_EXTRACT caller.c|    enum ptg220_failure_stage failure_stage =|    if (!state.granted && state.intake.pidfd
+#undef ptg220_descriptor_drop
+#undef close_fd
+#undef read_intake_result
+#undef ptg220_bootstrap_commit
+#undef ptg220_bootstrap_begin
+        CHECK(status == -EIO && calls == fail && failure_stage == stages[fail - 1]);
+        /* Run the caller's actual pre-seal projection. An earlier, more
+         * specific intake error must survive the generic failing step. */
+        const uint64_t cutoff = LIMIT;
+        for (int prior = 0; prior <= 1; ++prior) {
+            struct ptg220_evidence evidence = {.cutoff = cutoff};
+            if (prior) ptg220_note_settlement_failure(&evidence.intake_failure,
+                PTG220_FAILURE_A_RESULT_POLL, -ETIMEDOUT, cutoff, 0, NULL);
+// PTG_EXTRACT caller.c|    evidence.final_error = status|    const int sealed = ptg220_evidence_seal(&evidence);
+            CHECK(evidence.final_error == EIO && evidence.intake_failure.cutoff_ns == LIMIT);
+            CHECK(evidence.intake_failure.stage == (prior ? PTG220_FAILURE_A_RESULT_POLL : stages[fail - 1]));
+            CHECK(evidence.intake_failure.status == (prior ? -ETIMEDOUT : -EIO));
+        }
+    }
+    return 0;
+}
 
 static int setup_owner_cases(void) {
     reset(1);
@@ -996,7 +1235,15 @@ static int terminal_peer_cases(void) {
 }
 
 int run_cases(void) {
-    int result = reservation_cases();
+    /* Check equality before driving any poll loop with a frozen clock. */
+    reset(1);
+    intake.cutoff = LIMIT;
+    CHECK(!inspect_cutoff(&intake, LIMIT - 1));
+    CHECK(inspect_cutoff(&intake, LIMIT) == -ETIMEDOUT);
+    int result = published_stop_cases();
+    if (!result) result = timer_transfer_cases();
+    if (!result) result = bootstrap_phase_cases();
+    if (!result) result = reservation_cases();
     if (!result) result = stop_cases();
     if (!result) result = controller_stop_cases();
     if (!result) result = watchdog_retry_cases();

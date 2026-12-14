@@ -20,8 +20,10 @@
 
 #define NS UINT64_C(1000000000)
 enum outcome {
-    UNCONFIRMED = 0, EXITED, SIGNALED, TIMED_OUT, OWNER_ENDED, EXEC_REFUSED, NOT_STARTED,
-    PENDING_EXIT, PENDING_REFUSAL, PENDING_AT_EXPIRY
+    /* Private Rust ABI. Pending values occur only in failure details. */
+    UNCONFIRMED = 0, EXITED = 1, SIGNALED = 2, TIMED_OUT = 3, OWNER_ENDED = 4,
+    EXEC_REFUSED = 5, NOT_STARTED = 6, PENDING_EXIT = 7, PENDING_REFUSAL = 8,
+    PENDING_AT_EXPIRY = 9
 };
 
 struct run {
@@ -88,7 +90,8 @@ static int arm(struct run *r, int automatic) {
         struct ptg_mac_owner *here = &r->owners[r->count];
         if (identity(pid, here) || watch(r->queue, pid, EVFILT_PROC, NOTE_EXIT)) return -1;
         ++r->count;
-        if (!automatic || pid == 1) return owners_intact(r) ? 0 : -1;
+        if (!automatic || pid == 1)
+            return owners_intact(r) && now_ns() < r->deadline ? 0 : -1;
         pid = here->parent;
     }
     return -1;
@@ -345,12 +348,9 @@ static int launch(struct run *r, char *const argv[]) {
     return result;
 }
 
-int ptg_macos_supervise(char *const argv[], uint64_t budget, int automatic, int *value,
-                        struct ptg_mac_diagnostic *details) {
-    uint64_t start = now_ns();
-    if (!details || !value || !argv || !argv[0] || argv[0][0] != '/' || !budget ||
-        budget > 86400 * NS || start > UINT64_MAX - budget - 5 * NS) return UNCONFIRMED;
-    struct run r = {.deadline = start + budget, .queue = kqueue()};
+static int supervise(char *const argv[], uint64_t deadline, int automatic, int *value,
+                     struct ptg_mac_diagnostic *details) {
+    struct run r = {.deadline = deadline, .queue = kqueue()};
     if (r.queue < 0) {
         *value = errno;
         ptg_mac_failure(&r.lease, "queue");
@@ -358,9 +358,11 @@ int ptg_macos_supervise(char *const argv[], uint64_t budget, int automatic, int 
         return NOT_STARTED;
     }
     if (r.queue < 3 || arm(&r, automatic)) {
+        /* Identity, registration and deadline checks can fail without
+         * a syscall error. Do not invent a missing owner or reuse errno. */
         close(r.queue);
-        *value = ESRCH;
-        ptg_mac_failure(&r.lease, "owner-registration");
+        *value = 0;
+        ptg_mac_failure(&r.lease, r.queue < 3 ? "queue" : "owner-registration");
         *details = r.lease.diagnostic;
         return NOT_STARTED;
     }
@@ -372,6 +374,7 @@ int ptg_macos_supervise(char *const argv[], uint64_t budget, int automatic, int 
         return NOT_STARTED; /* Payload launch was never attempted. */
     }
     int result = launch(&r, argv);
+    r.lease.diagnostic.requested = (uint32_t)result;
     uint64_t stop = now_ns();
     if (stop == UINT64_MAX) {
         result = UNCONFIRMED;
@@ -381,6 +384,7 @@ int ptg_macos_supervise(char *const argv[], uint64_t budget, int automatic, int 
     uint64_t end = stop == UINT64_MAX ? 0 :
         (stop < r.deadline ? stop : r.deadline) + 5 * NS;
     if (ptg_lease_drain(&r.lease, &end, &r.primary, &r.status) || r.primary || now_ns() >= end) {
+        r.lease.diagnostic.drain_failed = 1;
         ptg_mac_failure(&r.lease, "drain");
         result = UNCONFIRMED;
     } else {
@@ -395,4 +399,12 @@ int ptg_macos_supervise(char *const argv[], uint64_t budget, int automatic, int 
     close(r.queue);
     *value = r.value;
     return result;
+}
+
+int ptg_macos_supervise(char *const argv[], uint64_t budget, int automatic, int *value,
+                        struct ptg_mac_diagnostic *details) {
+    uint64_t start = now_ns();
+    if (!details || !value || !argv || !argv[0] || argv[0][0] != '/' || !budget ||
+        budget > 86400 * NS || start > UINT64_MAX - budget - 5 * NS) return UNCONFIRMED;
+    return supervise(argv, start + budget, automatic, value, details);
 }

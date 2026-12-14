@@ -18,7 +18,7 @@ DRAWS = 20_000
 NS = 1_000_000_000
 OS = ("linux", "darwin")
 EMPTY = hashlib.sha256(b"").hexdigest()
-SECTIONS = {"linux": ("linux/ordinary", ("lease.c", "lifecycle.c", "caller.c", "native_control.c", "helper_startup.c")),
+SECTIONS = {"linux": ("linux/ordinary", ("lease.c", "lifecycle.c", "caller.c", "native_control.c", "helper_startup.c", "bootstrap_wire.c")),
             "darwin": ("macos", ("lease.c", "supervise.c"))}
 
 
@@ -89,6 +89,24 @@ def extract(system):
 # Each edit has a distinct expected rejection in the unmodified test body.
 CHALLENGES = {
     "linux": {
+        "wrong-sealed-stage": ("ptg220_note_settlement_failure(&evidence.intake_failure, failure_stage,",
+                               "ptg220_note_settlement_failure(&evidence.intake_failure, PTG220_FAILURE_A_INTAKE_JOIN,"),
+        "unchecked-release": ("if (status == 0 && !payload_gate(scope)) status = -EUCLEAN;",
+                              "if (status == 0 && !scope) status = -EUCLEAN;"),
+        "unchecked-restore": ("if (authority != 0 || !payload_gate(scope)) result = -ECANCELED;",
+                              "if (authority != 0) result = -ECANCELED;"),
+        "unchecked-exec": ("now >= start->deadline_ns || !payload_gate(scope)",
+                           "now >= start->deadline_ns"),
+        "published-stop": ("atomic_load_explicit(&scope->stop_owner, memory_order_acquire) == 0;",
+                           "1;"),
+        "late-timer-receipt": ("if (status == 0 && now >= cutoff) status = -ETIME;",
+                               "if (status == 0 && now > cutoff) status = -ETIME;"),
+        "missed-timer-recipient": ("send_timer_receipt(h, h->reaper_custody, h->reaper.pid)",
+                                   "send_timer_receipt(h, h->watchdog_custody, h->reaper.pid)"),
+        "lost-timer-error": ("return h->cutoff_failure = result;\n}",
+                             "return result;\n}"),
+        "wrong-commit-stage": ("failure_stage = PTG220_FAILURE_A_BOOTSTRAP_COMMIT;",
+                               "failure_stage = PTG220_FAILURE_A_INTAKE_RESULT;"),
         "lost-setup-set": ("step == PTG220_W_OWNER ? 1 : state->owner_count", "step == PTG220_W_OWNER ? 1 : 1"),
         "lost-attempt": ("h.watchdog_attempted = 1;", "h.watchdog_attempted = 0;"),
         "late-boundary": ("h->watchdog_attempted || h->boundary.pid <= 0", "h->boundary.pid <= 0"),
@@ -110,6 +128,36 @@ CHALLENGES = {
         "stale-join": ("limit_rescue(h, &cutoff);\n    uint64_t now;", "uint64_t now;"),
     },
     "darwin": {
+        "stale-setup": ("pid_t p = setup_open(l, deadline) ? -1 : fork();",
+                        "pid_t p = before(deadline) ? -1 : fork();"),
+        "probe-errno": ("return error ? fail(error) : 0;",
+                        "return error ? fail(EPERM) : 0;"),
+        "late-bad-command": ("if (exit_queue >= 0 && b != 'D') expiry_error = EPROTO;",
+                             "if (exit_queue >= 0 && b != 'D') expiry_error = ETIMEDOUT;"),
+        "false-empty": ("if (probe < 0) return errno == EAGAIN ? 1 : -1;",
+                        "if (probe < 0) return errno == EAGAIN ? 0 : -1;"),
+        "lost-request": ("r.lease.diagnostic.requested = (uint32_t)result;",
+                         "r.lease.diagnostic.requested = 0;"),
+        "invented-owner-errno": ("*value = 0;\n        ptg_mac_failure(&r.lease, r.queue",
+                                 "*value = ESRCH;\n        ptg_mac_failure(&r.lease, r.queue"),
+        "wake-as-drain": ("if (pending) authorized = confirm_wake(l, fd, supervisor, end, rc);",
+                          "if (pending) authorized = 1;"),
+        "lost-drain-failure": ("r.lease.diagnostic.drain_failed = 1;",
+                               "r.lease.diagnostic.drain_failed = 0;"),
+        "late-channel-fork": ("pid_t p = setup_open(l, deadline) ? -1 : fork();",
+                              "pid_t p = fork();"),
+        "late-preflight": ("*pid = 0;\n            return before(wait_limit(l, end, NULL));",
+                           "*pid = 0;\n            return l ? before(wait_limit(l, end, NULL)) : 0;"),
+        "late-custodian": ("if (before(wait_limit(l, end, NULL))) return -1;\n            return WIFEXITED(result)",
+                           "if (before(end)) return -1;\n            return WIFEXITED(result)"),
+        "loose-witness": ("limits(m + 2, m + 2) != 0",
+                          "limits(m + 3, m + 3) != 0"),
+        "early-witness": ("limits(m + 1, m + 2) != 0",
+                          "limits(m, m + 2) != 0"),
+        "unchecked-limit": ("return got.rlim_cur == soft && got.rlim_max == hard ? 0 : fail(EPERM);",
+                            "return got.rlim_max == hard ? 0 : fail(EPERM);"),
+        "missed-boundary-drain": ("error == ETIMEDOUT && observed >= deadline",
+                                  "error == ETIMEDOUT && observed > deadline"),
         "cancel-as-drain": ("WEXITSTATUS(result) == 0 ? 0 : fail(ECHILD)",
                             "WEXITSTATUS(result) <= 2 ? 0 : fail(ECHILD)"),
         "false-cancellation": ("cmd == 'C' && armed && !retired", "cmd == 'C' && armed && retired <= 0"),
@@ -228,7 +276,7 @@ def protocol(system):
     files = ["kit.py", "behavior.py", "README.md", "model.py",
              system + "_replay.c", "test_kit.py", "test_model.py"]
     fingerprint = {name: hashlib.sha256(source(HERE / name).encode()).hexdigest() for name in files}
-    return dict(version=4, system=system, context="headless-pipes", sources=fingerprint, replay_sha256=hashlib.sha256(
+    return dict(version=5, system=system, context="headless-pipes", sources=fingerprint, replay_sha256=hashlib.sha256(
         extract(system).encode()).hexdigest(), seed=SEED, bootstrap_seed=SEED + 1, draws=DRAWS,
         deadline_ns=5 * NS, slot_budget_ns=15 * NS, campaign_budget_ns=3600 * NS,
         cwd="/", stdin_sha256=EMPTY, environment={"PATH": "/usr/bin:/bin",
@@ -315,15 +363,24 @@ def contrasts(system):
     return [(task, a, b) for task in ("true", "false") for a, b in pairs]
 
 
-def differences(system, cells):
-    pairs = contrasts(system)
+def round_draws():
+    """Draw the same adjacent round pairs for every cell and endpoint."""
     rng = random.Random(SEED + 1)
-    boot = {p: [] for p in pairs}
     for _ in range(DRAWS):
         selected = []
         for _ in range(16):
             i = rng.randrange(32)
             selected.extend((i, (i + 1) % 32))
+        yield tuple(selected)
+
+
+def differences(system, cells, *, draws=None, family_endpoints=1):
+    pairs = contrasts(system)
+    boot = {p: [] for p in pairs}
+    for selected in (round_draws() if draws is None else draws):
+        need(len(selected) == 32 and all(integer(i, 31) for i in selected)
+             and all(b == (a + 1) % 32 for a, b in zip(selected[::2], selected[1::2])),
+             "invalid circular round pairs")
         q = {key: quantile([x for i in selected for x in blocks[i]], 95)
              for key, blocks in cells.items()}
         for task, a, b in pairs:
@@ -332,11 +389,12 @@ def differences(system, cells):
     for task, a, b in pairs:
         delta = [quantile([v for block in cells[task, arm] for v in block], 95) for arm in (a, b)]
         dist = sorted(boot[task, a, b])
+        need(len(dist) == DRAWS, "incomplete paired bootstrap")
 
         def interval(k):
             return [dist[ceil(DRAWS / (40 * k)) - 1], dist[DRAWS - 1 - DRAWS // (40 * k)]]
         result.append(dict(task=task, left=a, right=b, difference_ns=delta[0] - delta[1],
-                           paired_95_ns=interval(1), simultaneous_ns=interval(len(pairs))))
+                           paired_95_ns=interval(1), simultaneous_ns=interval(len(pairs) * family_endpoints)))
     return result
 
 # Streams are separate so a subject's own "success" cannot supply the independent receipt.
@@ -614,7 +672,6 @@ def audit(plan, header, launches, receipts, *, files=None):
     reasons, primary, sensitivity = Counter(), defaultdict(lambda: [[] for _ in range(32)]), defaultdict(dict)
     bad, previous, gap, tokens = {}, 0, False, set()
     first = receipts[0]["armed"] if receipts else None
-    timings = defaultdict(list)
     ordered_timings = []
     for slot, run, proof in zip(slots, launches, receipts):
         i = slot["slot"]
@@ -662,8 +719,7 @@ def audit(plan, header, launches, receipts, *, files=None):
         reasons["ok"] += 1
         key = (slot["task"], slot["arm"])
         if slot["phase"] == "primary":
-            primary[key][slot["round"]].append(timing["elapsed"])
-            timings[key].append(timing)
+            primary[key][slot["round"]].append(timing)
         if slot["phase"] == "sensitivity":
             sensitivity[key][slot["round"], slot["probe"]] = timing
     n = len(slots)
@@ -763,9 +819,9 @@ def audit(plan, header, launches, receipts, *, files=None):
         for arm in arms(plan["system"]):
             blocks = primary[task, arm]
             need(all(len(block) == 4 for block in blocks), "missing primary cell")
-            data = [v for b in blocks for v in b]
+            linked = [timing for block in blocks for timing in block]
+            data = [timing["elapsed"] for timing in linked]
             row = dict(arm=arm, n=len(data), median_ns=twice_median(data) / 2, p95_ns=quantile(data, 95))
-            linked = timings[task, arm]
             row["slowest_seven_ns"] = sorted(linked, key=lambda r: -r["elapsed"])[:7]
             for metric in ("capture", "outside", "drain_gap", "drain", "observation_lag", "idle", "dispatch"):
                 samples = [r[metric] for r in linked]
@@ -782,7 +838,19 @@ def audit(plan, header, launches, receipts, *, files=None):
             dict(arm=row["arm"], p95_ns=row["p95_ns"], n=row["n"], floor=row["arm"] == "direct",
                  place=1 + sum(r["p95_ns"] < row["p95_ns"] for r in all_rows))
             for row in sorted(all_rows, key=lambda r: r["p95_ns"])]
-    report["contrasts"] = differences(plan["system"], primary)
+
+    # A common draw selects the same physical slots for all three endpoints.
+    # Compute outside per slot. Subtracting two p95s need not give its p95.
+    draws = tuple(round_draws())
+
+    def compare(metric, family_endpoints):
+        cells = {key: [[row[metric] for row in block] for block in blocks]
+                 for key, blocks in primary.items()}
+        return differences(plan["system"], cells, draws=draws, family_endpoints=family_endpoints)
+
+    report["contrasts"] = compare("elapsed", 1)
+    descriptive = ("capture", "outside")
+    report["descriptive_contrasts"] = {key: compare(key, len(descriptive)) for key in descriptive}
     return report
 
 

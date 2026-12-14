@@ -608,13 +608,19 @@ int ptg220_run(const char *path, char *const argv[], char *const envp[],
     struct ptg220_evidence evidence = {
         .version = PTG220_EVIDENCE_VERSION, .deadline = deadline_ns, .cutoff = cutoff,
     };
+    enum ptg220_failure_stage failure_stage = PTG220_FAILURE_A_BOOTSTRAP_BEGIN;
     status = ptg220_bootstrap_begin(deadline_ns, original_owner_pidfds, owner_count, originals,
                                     owner_mode, request, &descriptors, hard, &state);
     close_fd(request);
     ptg220_descriptor_drop(&descriptors);
-    if (status == 0) status = ptg220_bootstrap_commit(&state);
-    enum ptg220_failure_stage failure_stage = PTG220_FAILURE_A_INTAKE_RESULT;
-    if (status == 0) status = read_intake_result(&state, hard, result, &evidence, &cutoff);
+    if (status == 0) {
+        failure_stage = PTG220_FAILURE_A_BOOTSTRAP_COMMIT;
+        status = ptg220_bootstrap_commit(&state);
+    }
+    if (status == 0) {
+        failure_stage = PTG220_FAILURE_A_INTAKE_RESULT;
+        status = read_intake_result(&state, hard, result, &evidence, &cutoff);
+    }
 
     if (!state.granted && state.intake.pidfd >= 0) {
         /* No protected birth is authorized. Signal only the exact original.

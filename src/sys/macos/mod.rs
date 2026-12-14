@@ -21,9 +21,11 @@ struct FailureDetails {
     missing_count_wait: u32,
     primary_pending: u32,
     custodian_pending: u32,
+    requested: u32,
+    drain_failed: u32,
 }
 
-const _: () = assert!(std::mem::size_of::<FailureDetails>() == 52);
+const _: () = assert!(std::mem::size_of::<FailureDetails>() == 60);
 
 impl FailureDetails {
     fn describe(&self) -> String {
@@ -38,11 +40,22 @@ impl FailureDetails {
             (1, 1) => "unlinked",
             _ => "release-unconfirmed",
         };
+        // These are provisional monitor observations from supervise.c.
+        // A missing wait must never turn them into a payload result.
+        let requested = match self.requested {
+            0 => "undetermined",
+            3 => "timeout",
+            4 => "owner-ended",
+            7 => "exit-pending",
+            8 => "exec-refusal-pending",
+            9 => "exit-at-expiry-pending",
+            _ => "unknown",
+        };
         format!(
             "stage={stage} claim={claim} rollback_failed={} rescue_attempted={} \
-             missing_count_wait={} primary_pending={} custodian_pending={}",
+             missing_count_wait={} primary_pending={} custodian_pending={} requested={requested} drain_failed={}",
             self.rollback_failed, self.rescue_attempted, self.missing_count_wait,
-            self.primary_pending, self.custodian_pending,
+            self.primary_pending, self.custodian_pending, self.drain_failed,
         )
     }
 }
@@ -64,6 +77,7 @@ fn decode(kind: i32, value: i32) -> Result<ResultCode, GuardError> {
         (3, 0) => Ok(ResultCode::TimedOut),
         (4, 0) => Ok(ResultCode::OwnerEnded),
         (5, 1..) => Err(GuardError(format!("exec failed (errno {value})"))),
+        (6, 0) => Err(GuardError("macOS preflight failed".into())),
         (6, 1..) => Err(GuardError(format!(
             "macOS preflight failed (errno {value})"
         ))),
@@ -71,6 +85,15 @@ fn decode(kind: i32, value: i32) -> Result<ResultCode, GuardError> {
             "macOS supervision or lease cleanup unconfirmed".into(),
         )),
     }
+}
+
+fn decode_detailed(
+    kind: i32,
+    value: i32,
+    details: &FailureDetails,
+) -> Result<ResultCode, GuardError> {
+    decode(kind, value)
+        .map_err(|GuardError(reason)| GuardError(format!("{reason} {}", details.describe())))
 }
 
 pub(crate) fn run(
@@ -100,14 +123,7 @@ pub(crate) fn run(
         ptg_macos_supervise(pointers.as_ptr(), budget, automatic.into(), &mut value, &mut details)
     };
     if matches!(kind, 0 | 6) && crate::unix_cli::detailed_failure() {
-        // Owner capture collapses several distinct failures into ESRCH.
-        // Do not present that compatibility code as a native observation.
-        let reason = if kind == 6 {
-            "macOS preflight failed"
-        } else {
-            "macOS supervision or lease cleanup unconfirmed"
-        };
-        return Err(GuardError(format!("{reason} {}", details.describe())));
+        return decode_detailed(kind, value, &details);
     }
     decode(kind, value)
 }
@@ -126,6 +142,31 @@ mod tests {
         assert!(d.describe().starts_with("stage=release claim=unlinked "));
         d.stage[0] = b'/';
         assert!(d.describe().starts_with("stage=unknown "));
+    }
+
+    #[test]
+    fn owner_preflight_without_errno_and_failed_drain_are_distinct() {
+        assert!(matches!(decode(6, 0), Err(GuardError(s)) if s == "macOS preflight failed"));
+        assert!(matches!(decode(6, 9), Err(GuardError(s)) if s == "macOS preflight failed (errno 9)"));
+        let details = FailureDetails::default();
+        assert!(matches!(decode_detailed(6, 0, &details), Err(GuardError(s))
+            if s.starts_with("macOS preflight failed stage=")));
+        assert!(matches!(decode_detailed(6, 9, &details), Err(GuardError(s))
+            if s.starts_with("macOS preflight failed (errno 9) stage=")));
+        for (requested, name) in [
+            (0, "undetermined"),
+            (3, "timeout"),
+            (4, "owner-ended"),
+            (7, "exit-pending"),
+            (8, "exec-refusal-pending"),
+            (9, "exit-at-expiry-pending"),
+            (u32::MAX, "unknown"),
+        ] {
+            let d = FailureDetails { requested, drain_failed: 1, ..FailureDetails::default() };
+            assert!(d.describe().ends_with(&format!("requested={name} drain_failed=1")));
+            assert!(matches!(decode_detailed(0, 0, &d), Err(GuardError(s))
+                if s.ends_with(&format!("requested={name} drain_failed=1"))));
+        }
     }
 
     #[test]

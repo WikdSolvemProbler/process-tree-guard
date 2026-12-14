@@ -43,7 +43,14 @@ while both controllers were off CPU.
 
 The intake pins the same cgroup before the first clone into it and the same
 payload pidfd before release. Success requires matching payload and leaf
-identities. The watchdog also wakes on payload exit. If the reaper stalls,
+identities. A controller can publish a stop and then stall before sealing
+the lease. The reaper checks both conditions before releasing the payload.
+The payload checks them when it receives the release and again after it
+restores the caller's descriptors and signal mask. The final check and
+`execve` are separate operations. A later stop still requires physical
+cleanup.
+
+The watchdog also wakes on payload exit. If the reaper stalls,
 the watchdog allows at most one 50 ms inspection interval before acting,
 subject to the original deadline and any earlier published stop. An early
 watchdog intervention alone cannot establish a natural exit.
@@ -57,6 +64,14 @@ lets the intake use the later check. It checks queued messages before declaring 
 reserves half the window for recovery if the reaper stalls. The final
 helper waits reserve the last eighth for fencing. These are decision points
 for scheduled code, not guarantees of kernel completion by a timestamp.
+
+Once the intake verifies its timer at the selected cutoff, it sends a
+separate receipt to the watchdog, reaper and boundary sentinel. It tries
+each held channel even if an earlier send failed. Any failure rules out
+success. Each recipient checks the sender, intended recipient, deadline
+and cutoff, releases the message descriptors, then checks time again.
+A missing, invalid or late receipt leaves that recipient responsible for
+watching the intake.
 
 The intake can seal and stop the pinned cgroup on failure. It preserves
 the creator reservation during pre-admission recovery. After admission it
@@ -72,7 +87,9 @@ after a check for queued data. This applies even if the watchdog has stalled
 before the group handoff. The intake checks for owner loss during setup on
 its existing inspection cadence. The boundary sentinel keeps its original role.
 
-A failed physical write stays in the receipt even if recovery succeeds.
+A retry cannot erase the controller's first failed physical write or
+restore success. If the controller never delivers its record, the final
+receipt may lack that detail.
 The watchdog reserves the original midpoint for its reaper wait. If a
 transient failure persists and the timer alone fires with no existing
 authority to fence, it can retry within half the remaining time. This
@@ -125,8 +142,15 @@ Set `PROCESS_TREE_GUARD_DIAGNOSTICS=1` to include a short receipt summary on
 unconfirmed cleanup. The CLI still returns 125. A program that itself exits
 125 retains its ordinary output. Stage numbers follow `ptg220_failure_stage`
 in [evidence.h](ordinary/evidence.h). Zero means no failure recorded at that
-stage. A call flag states only that a call was recorded. Missing records or
-zero errno do not prove cleanup. `receipt=unavailable` means the CLI could
+stage. The caller records an intake startup failure as stage 26 during
+bootstrap or 27 during commit. Stage 22 covers the subsequent result read.
+
+The watchdog and reaper each have a stop call flag and errno. The CLI
+uses `watchdog_stop_called` and `watchdog_stop_errno` for the watchdog, and
+`reaper_stop_called` and `reaper_stop_errno` for the reaper. The latter replaces
+the old `stop_errno` label. A call flag states only that a call was recorded.
+Missing records or zero errno do not prove cleanup.
+`receipt=unavailable` means the CLI could
 not read a sealed record matching the reported error. The CLI keeps the
 same bounded stderr write and never prints the raw record.
 

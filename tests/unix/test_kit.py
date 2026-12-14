@@ -87,7 +87,7 @@ class Coverage(unittest.TestCase):
             ast.parse(script)
         for os_name, expanded, scale, expected in [
                 ("linux", False, False, 57), ("darwin", False, False, 57),
-                ("linux", True, False, 63), ("darwin", True, False, 63), ("linux", True, True, 66)]:
+                ("linux", True, False, 65), ("darwin", True, False, 65), ("linux", True, True, 68)]:
             cases = []
             opts = SimpleNamespace(lab="linux-enrolled" if os_name == "linux" else "macos-leased",
                                    expanded=expanded, scale=scale)
@@ -104,8 +104,75 @@ class Coverage(unittest.TestCase):
                 behavior.run(opts)
             self.assertEqual(cases.pop()["passed"], expected)
             self.assertEqual(len({row["pass"] for row in cases}), expected)
+            for label in ("blocked", "closed"):
+                self.assertEqual(any(row["pass"] == f"{label}-timeout-with-descendant" for row in cases), expanded)
         with self.assertRaises(RuntimeError):
             behavior.run(SimpleNamespace(lab="macos-leased", expanded=True, scale=True))
+
+    def test_blocked_tree_retirement_precedes_stream_collection(self):
+        # Replay the real driver with an unread pipe and a simulated CLI.
+        # Waiting for EOF would let a surviving child retire too late.
+        for status, live, closed in ((124, False, False), (125, False, False),
+                                     (124, True, False), (124, False, True)):
+            log = []
+            reader, writer = io.BytesIO(), io.BytesIO()
+            mode = "closed-timeout-tree" if closed else "timeout-tree"
+            flags = [True]
+            fills = []
+
+            def write(fd, chunk):
+                self.assertEqual(fd, 71)
+                self.assertFalse(flags[-1] or reader.closed)
+                fills.append(len(chunk))
+                if fills == [4096]:
+                    return len(chunk)
+                raise BlockingIOError
+
+            pipe = SimpleNamespace(pipe=lambda: (70, 71), write=write,
+                                   fdopen=lambda fd, *a, **k: reader if fd == 70 else writer,
+                                   get_blocking=lambda fd: flags[-1] and fd == 71,
+                                   set_blocking=lambda fd, value: flags.append(value))
+            proc = SimpleNamespace(
+                pid=19, stdin=io.BytesIO(), stdout=io.BytesIO(),
+                wait=lambda **kw: log.append("wait") or status,
+                communicate=lambda **kw: log.append("collect") or (b"", None))
+
+            def start(*args, **kwargs):
+                self.assertEqual(kwargs["stderr"], 71)
+                self.assertEqual(reader.closed, closed)
+                self.assertEqual(fills, [] if closed else [4096, 4096, 1])
+                self.assertEqual(flags, [True] if closed else [True, False, True])
+                self.assertFalse(writer.closed)
+                self.assertEqual(args[0][-1], "timeout" if closed else "pressure")
+                return proc
+
+            def retired():
+                log.append("retired")
+                self.assertEqual(reader.closed, closed)
+                self.assertFalse(proc.stdin.closed)
+                if live:
+                    raise RuntimeError("live member")
+
+            records = iter([b"READY 21 22 22 21", b"HOLDING"])
+            clock = iter([0] * (1 if closed else 5) + [3.2])
+            with patch.multiple(behavior,
+                                subprocess=SimpleNamespace(Popen=start), monotonic=lambda: next(clock),
+                                os=pipe,
+                                line=lambda *a: next(records),
+                                watch_cli=lambda *a: (lambda t: log.append("cli"), lambda: None),
+                                observe=lambda *a: (retired, lambda t: None, lambda: None),
+                                through_lower_bound=lambda *a: log.append("pins"),
+                                lease_released=lambda: log.append("release"),
+                                verify_absent=lambda p: log.append("absent"),
+                                recover=lambda p: self.assertTrue(reader.closed)):
+                if live or status != 124:
+                    with self.assertRaisesRegex(RuntimeError, "live member" if live else "expected exit 124"):
+                        behavior.blocked_output(["guard"], mode, ["fixture"])
+                    self.assertNotIn("collect", log)
+                else:
+                    behavior.blocked_output(["guard"], mode, ["fixture"])
+                    self.assertEqual(log, ["pins", "cli", "retired", "absent", "release", "wait", "collect"])
+                self.assertTrue(reader.closed and writer.closed)
 
     def test_terminal_window(self):
         # Script both APIs. The calls must be registered before original pins
@@ -188,6 +255,24 @@ class Coverage(unittest.TestCase):
                 self.assertEqual(row["difference_ns"], delta)
                 self.assertEqual(row["simultaneous_ns"], [delta, delta])
 
+    def test_primary_and_descriptive_interval_families(self):
+        # The p95 of a repeated adjacent pair is its larger round number.
+        # Put three draws in each outer bin to distinguish the adjusted tails.
+        cells = {(task, arm): [[i if arm == "manual" else 0] * 4 for i in range(32)]
+                 for task in ("true", "false") for arm in ("manual", "auto")}
+        draws = [(i, i + 1) * 16 for i, count in enumerate((3, 3, 308, 3, 3)) for _ in range(count)]
+        with patch.object(kit, "DRAWS", len(draws)):
+            for endpoints, interval in ((1, [2, 4]), (2, [1, 5])):
+                rows = kit.differences("darwin", cells, draws=draws, family_endpoints=endpoints)
+                for row in rows:
+                    self.assertEqual(row["paired_95_ns"], [3, 3])
+                    self.assertEqual(row["simultaneous_ns"], interval)
+            for malformed in ((0,), (0, 2) * 16, (32, 1) * 16, (False, 1) * 16):
+                with self.assertRaisesRegex(ValueError, "invalid circular round pairs"):
+                    kit.differences("darwin", cells, draws=[malformed] * len(draws))
+            with self.assertRaisesRegex(ValueError, "incomplete paired bootstrap"):
+                kit.differences("darwin", cells, draws=draws[:-1])
+
     def test_missing_authority(self):
         for system, results in model.explore().items():
             cuts = results["faults"]["minimal_cuts"]
@@ -230,7 +315,7 @@ class PrefixAudit(unittest.TestCase):
         self.assertNotIn("private", output.getvalue())
         report = kit.parse(output.getvalue())
         self.assertFalse(report["eligible"])
-        for key in ("sample", "control", "contrasts", "probe_differences_ns"):
+        for key in ("sample", "control", "contrasts", "descriptive_contrasts", "probe_differences_ns"):
             self.assertNotIn(key, report)
         self.assertEqual("invalid_input" in report, status == 1)
         return report
@@ -369,11 +454,12 @@ class Audit(unittest.TestCase):
     def test_synthetic_never_ranks(self):
         for system in kit.OS:
             data = fixture(system)
-            self.assertEqual(data[0]["version"], 4)
+            self.assertEqual(data[0]["version"], 5)
             self.assertIn("test_model.py", data[0]["sources"])
             report = kit.audit(*data)
             self.assertEqual(report["stop"], "synthetic")
             self.assertNotIn("sample", report)
+            self.assertNotIn("descriptive_contrasts", report)
             self.assertFalse(report["eligible"])
 
     def test_ordered_timings(self):
@@ -393,6 +479,7 @@ class Audit(unittest.TestCase):
             runs[1]["result"] = "failure"
             partial = kit.audit(plan, header, runs[:4], proofs[:3])
             self.assertFalse(partial["eligible"])
+            self.assertNotIn("descriptive_contrasts", partial)
             self.assertEqual(partial["ordered_timings_ns"], [rows[0], rows[2]])
             self.assertEqual(set(partial["diagnostics"]), {1, 3})
 
@@ -404,8 +491,39 @@ class Audit(unittest.TestCase):
             binding = kit.digest(header)
             for row in runs + proof:
                 row["binding"] = binding
-            report = kit.audit(plan, header, runs, proof)
+            # Disjoint tails in true/manual. Eight long waits and eight long
+            # capture tails reverse the capture comparison alone. The two
+            # p95 increments cannot be added to recover the capture p95.
+            for slot, run, receipt in zip(plan["slots"], runs, proof):
+                if (slot["phase"], slot["task"], slot["arm"]) != ("primary", "true", "manual"):
+                    continue
+                if slot["round"] < 2:
+                    run["wait"] += 200_000
+                    receipt["snapshot"] += 200_000
+                    delay = 200_000
+                elif slot["round"] < 4:
+                    delay = 2_000_000
+                else:
+                    continue
+                run["end"] += delay
+                receipt["begin"] += delay
+                receipt["finish"] += delay
+            with patch.object(kit, "round_draws", wraps=kit.round_draws) as draws:
+                report = kit.audit(plan, header, runs, proof)
+            draws.assert_called_once_with()
             self.assertTrue(report["eligible"])
+            extra = report["descriptive_contrasts"]
+            self.assertEqual(set(extra), {"capture", "outside"})
+            for metric, rows in (("elapsed", report["contrasts"]), *extra.items()):
+                observed = {(row["task"], row["left"], row["right"]): row for row in rows}
+                self.assertEqual(set(observed), set(kit.contrasts(system)))
+                delta = {"elapsed": -800_000, "capture": 1_000_000, "outside": 2_000_000}[metric]
+                self.assertEqual(observed["true", "manual", "auto"]["difference_ns"], delta)
+                flat = 0 if metric == "outside" else -1_000_000
+                control = observed["false", "manual", "auto"]
+                self.assertEqual(control["difference_ns"], flat)
+                self.assertEqual(control["paired_95_ns"], [flat, flat])
+                self.assertEqual(control["simultaneous_ns"], [flat, flat])
             for task in ("true", "false"):
                 ordered = report["all_arms"][task]
                 self.assertEqual([r["arm"] for r in ordered], list(kit.arms(system)))
@@ -787,7 +905,9 @@ class Audit(unittest.TestCase):
                 for row, keys in ((r[i], ("wait", "end")), (f[i], ("snapshot", "begin", "finish"))):
                     for key in keys:
                         row[key] += 500_001
-        self.assertEqual(kit.audit(p, h, r, f)["stop"], "observer sensitivity")
+        report = kit.audit(p, h, r, f)
+        self.assertEqual(report["stop"], "observer sensitivity")
+        self.assertNotIn("descriptive_contrasts", report)
 
 
 if __name__ == "__main__":

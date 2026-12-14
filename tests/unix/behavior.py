@@ -18,7 +18,7 @@ The direct-parent-loss case also requires Linux pidfd waits and child
 subreaping, or macOS permission to observe the CLI's kqueue exit status.
 No test installs a helper, changes policy, or clears quarantine.
 
-The default is 57 cases. Add --expanded for six owner and tree checks.
+The default is 57 cases. Add --expanded for eight owner and tree checks.
 Linux --expanded --scale adds three larger cases. Provision room for 73
 payload processes plus the helpers, their descriptors and all observer
 pidfds. Insufficient capacity fails the case. These are acceptance checks,
@@ -93,6 +93,9 @@ if first == 0:
         os._exit(90)
     os.write(write_end, b"G")
     os.close(write_end)
+    if mode == "pressure":
+        os.write(2, b"x")  # Prefilled pipe, reader held open by the driver.
+        os._exit(96)  # Unexpected progress must fail the liveness check.
 else:
     os.close(write_end)
     os.close(sync_r)
@@ -491,10 +494,13 @@ def writable_output(cli, mode):
     return basic(inherited_alarm(cli, mode), [], 125, b"", expected)
 
 
-def blocked_output(cli, mode):
-    """Keep the read end open without consuming a byte until the guard exits."""
+def blocked_output(cli, mode, fixture=None):
+    """Leave the pipe unread through CLI exit, or close it before launch."""
     reader, writer = os.pipe()
     with os.fdopen(reader, "rb", buffering=0) as source, os.fdopen(writer, "wb", buffering=0):
+        if mode == "closed-timeout-tree":
+            source.close()
+            return tree(cli, fixture, "timeout", blocked=(source, writer))
         os.set_blocking(writer, False)
         fill_by = monotonic() + 2
         for chunk in (b"x" * 4096, b"x"):
@@ -505,6 +511,8 @@ def blocked_output(cli, mode):
                 except BlockingIOError:
                     break
         os.set_blocking(writer, True)
+        if mode == "timeout-tree":
+            return tree(cli, fixture, "timeout", blocked=(source, writer))
         streams = {**PIPES, ("stdout" if mode == "help" else "stderr"): writer}
         if mode == "help":
             command = [cli[0], "--help"]
@@ -548,13 +556,14 @@ def refused_overlap(cli):
     require(os.path.samestat(held, claim.lstat()), "competing launch changed the active quarantine")
 
 
-def tree(cli, fixture, mode):
+def tree(cli, fixture, mode, *, blocked=None):
     """Observe return before EOF. No cleanup wait or grace period hides a surviving child."""
     direct = mode == "parent"
     owner = mode in ("owner", "parent")
     seconds = {"timeout": "3", "exit": "9", "success": "9", "overlap": "15", "parent": "15"}
     command = cli + (["auto", "--"] if mode == "owner" else ["--timeout", seconds[mode], "--"])
-    command.extend(fixture + [mode])
+    pressure = blocked is not None and not blocked[0].closed
+    command.extend(fixture + ["pressure" if pressure else mode])
     with ExitStack() as stack:
         inherited = ()
         if owner:
@@ -567,8 +576,12 @@ def tree(cli, fixture, mode):
             if not direct:
                 command = PYTHON + [WAITER] + command
             command = PYTHON + [ANCESTOR, str(read_gate), mode] + command
+        streams = PIPES
+        if blocked is not None:
+            require(mode == "timeout", "only timeout uses a blocked diagnostic in the tree lane")
+            streams = dict(PIPES, stderr=blocked[1])
         start = monotonic()
-        proc = subprocess.Popen(command, pass_fds=inherited, **PIPES)
+        proc = subprocess.Popen(command, pass_fds=inherited, **streams)
         try:
             if owner:
                 guard = re.fullmatch(rb"GUARD ([0-9]+)", line(proc.stderr, start + 6))
@@ -621,6 +634,9 @@ def tree(cli, fixture, mode):
             if owner:
                 require(err == ERROR + b" owner exited\n",
                         f"wrong cause for owner loss {err!r}")
+            elif blocked is not None:
+                require(elapsed >= 3 and err is None and os.get_blocking(blocked[1]),
+                        "blocked timeout ended early or changed the shared writer")
             elif mode == "timeout":
                 require(elapsed >= 3 and err == TIMEOUT + b"\n",
                         f"early expiry or wrong timeout cause at {elapsed:.3f}s {err!r}")
@@ -629,6 +645,8 @@ def tree(cli, fixture, mode):
         except BaseException:
             # Release only the private fixture and the owner gate. No group or
             # unpinned PID kills. Abort the suite and retain external containment.
+            if blocked is not None:
+                blocked[0].close()
             if owner:
                 write_gate.close()
             recover(proc)
@@ -808,6 +826,8 @@ def run(options):
     for number in range(1, 21):
         case(f"setsid-{number:02d}", tree, fixture, "exit")
     if expanded:
+        case("blocked-timeout-with-descendant", blocked_output, "timeout-tree", fixture)
+        case("closed-timeout-with-descendant", blocked_output, "closed-timeout-tree", fixture)
         for action in ("manual", "auto"):
             case(f"grandparent-{action}", cohort, uid, "wide", 1, action)
         for shape, size in (("wide", 7), ("deep", 4)):
@@ -826,7 +846,7 @@ if __name__ == "__main__":
     parser.add_argument("--lab", choices=["linux-enrolled", "macos-leased"], required=True)
     parser.add_argument("--leased-uid", type=int, help="expected UID from macOS enrollment")
     parser.add_argument("--expanded", action="store_true",
-                        help="also check grandparent loss and small wide and deep trees")
+                        help="also check unread and closed stderr, grandparent loss and small wide and deep trees")
     parser.add_argument("--scale", action="store_true",
                         help="with --expanded on Linux also check 24 and 72 descendants")
     parser.add_argument("--independently-supervised", action="store_true", required=True,

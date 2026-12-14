@@ -42,19 +42,22 @@ int ptg220_failure_read(int fd, int error, struct ptg220_failure_details *out) {
     int rc = ptg220_evidence_read(fd, &e);
     if (rc < 0) return rc;
     if (e.final_error != error) return -EPROTO;
-    const struct ptg220_native_action *stop = &e.controller_stop[1].kill;
+    const struct ptg220_native_action *watchdog = &e.controller_stop[0].kill;
+    const struct ptg220_native_action *reaper = &e.controller_stop[1].kill;
     *out = (struct ptg220_failure_details){
         .retirement_stage = e.caller_retirement.failure.stage,
         .watchdog_stage = e.watchdog_failure.stage,
         .intake_stage = e.intake_failure.stage,
         .watchdog_error = e.watchdog_error,
         .drain_error = e.caller_drain_error,
-        .primary_stop = stop->called,
+        .reaper_stop = reaper->called,
         .removal = e.retire.called,
         .fence_reaper = e.fence_reaper.called,
         .post_adoption_stop = e.stop_after_reaper.called,
-        .stop_errno = stop->native_errno,
+        .reaper_stop_errno = reaper->native_errno,
         .removal_errno = e.retire.native_errno,
+        .watchdog_stop = watchdog->called,
+        .watchdog_stop_errno = watchdog->native_errno,
     };
     return 0;
 }

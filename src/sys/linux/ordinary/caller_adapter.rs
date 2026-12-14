@@ -115,15 +115,34 @@ struct FailureDetails {
     intake_stage: u32,
     watchdog_error: i32,
     drain_error: i32,
-    primary_stop: u32,
+    reaper_stop: u32,
     removal: u32,
     fence_reaper: u32,
     post_adoption_stop: u32,
-    stop_errno: i32,
+    reaper_stop_errno: i32,
     removal_errno: i32,
+    watchdog_stop: u32,
+    watchdog_stop_errno: i32,
 }
 
-const _: () = assert!(std::mem::size_of::<FailureDetails>() == 44);
+const _: () = assert!(std::mem::offset_of!(FailureDetails, reaper_stop) == 20);
+const _: () = assert!(std::mem::offset_of!(FailureDetails, watchdog_stop) == 44);
+const _: () = assert!(std::mem::size_of::<FailureDetails>() == 52);
+
+impl FailureDetails {
+    fn describe(&self, summary: &str) -> String {
+        format!(
+            "{summary} retirement_stage={} watchdog_stage={} intake_stage={} \
+             watchdog_error={} drain_error={} watchdog_stop_called={} watchdog_stop_errno={} \
+             reaper_stop_called={} reaper_stop_errno={} removal_called={} removal_errno={} \
+             fence_reaper_called={} post_adoption_stop_called={}",
+            self.retirement_stage, self.watchdog_stage, self.intake_stage,
+            self.watchdog_error, self.drain_error, self.watchdog_stop, self.watchdog_stop_errno,
+            self.reaper_stop, self.reaper_stop_errno, self.removal, self.removal_errno,
+            self.fence_reaper, self.post_adoption_stop,
+        )
+    }
+}
 
 impl OrdinaryRun {
     pub(super) fn failure_message(&self) -> Option<String> {
@@ -140,14 +159,7 @@ impl OrdinaryRun {
         }) {
             return Some(format!("{summary} receipt=unavailable"));
         }
-        Some(format!(
-            "{summary} retirement_stage={} watchdog_stage={} intake_stage={} \
-             watchdog_error={} drain_error={} reaper_stop_called={} stop_errno={} \
-             removal_called={} removal_errno={} fence_reaper_called={} post_adoption_stop_called={}",
-            details.retirement_stage, details.watchdog_stage, details.intake_stage,
-            details.watchdog_error, details.drain_error, details.primary_stop, details.stop_errno,
-            details.removal, details.removal_errno, details.fence_reaper, details.post_adoption_stop,
-        ))
+        Some(details.describe(&summary))
     }
 }
 
@@ -271,6 +283,20 @@ pub(super) fn run_ordinary(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failure_detail_keeps_controller_records_separate() {
+        let details = FailureDetails {
+            intake_stage: 27,
+            watchdog_stop: 1,
+            watchdog_stop_errno: 12,
+            ..FailureDetails::default()
+        };
+        let message = details.describe("unconfirmed");
+        assert!(message.contains(" intake_stage=27 "));
+        assert!(message.contains(" watchdog_stop_called=1 watchdog_stop_errno=12 "));
+        assert!(message.contains(" reaper_stop_called=0 reaper_stop_errno=0 "));
+    }
 
     // Only exercise the decoder. No descriptor is created or transferred.
     fn receipt(outcome: i32, value: i32, code: i32, status: i32) -> NativeResult {

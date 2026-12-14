@@ -356,33 +356,99 @@ static int log_dispatch(ptg_reserves *bank, int slot, int cmd) {
 }
 /* The peer shortens 10 to 4 during an exact wait. A late terminal
  * observation still discharges that child, never a timely receipt. */
-enum wait_mode { READY_CHILD, STILL_PENDING, LATE_CHILD, LATE_PENDING };
+enum wait_mode { READY_CHILD, STILL_PENDING, LATE_CHILD, LATE_PENDING, TIMED_CHILD };
 static enum wait_mode waiting_mode;
-static int wait_calls, forks, unexpected_low, scripted_status;
+static int wait_calls, forks, scripted_status, probe_owed;
+static uint64_t wait_finish;
+static int signal_probe;
 static pid_t scripted_wait(pid_t pid, int *status) {
     ++wait_calls;
-    if (waiting_mode != READY_CHILD) {
+    if (signal_probe && pid == 42) {
+        tick = wait_finish;
+        if (signal_probe == 6) return fail(ECHILD);
+        *status = signal_probe == 5 ? 0 : SIGKILL;
+        return pid;
+    }
+    if (waiting_mode == TIMED_CHILD) tick = wait_finish;
+    else if (waiting_mode != READY_CHILD) {
         script_limit(4);
         if (waiting_mode != STILL_PENDING) tick = 4;
         if (waiting_mode != LATE_CHILD) return 0;
     }
     *status = scripted_status;
+    if (pid == 42) probe_owed = 0;
     return pid;
 }
+
+/* Count the verifier itself and any held or in-flight charges. Model
+ * fork admission using the actual soft limit set by production code. */
+static struct rlimit nproc, attempted[2];
+static rlim_t charges;
+static int clamp_limit;
+static void prepare_probe(rlim_t expected, rlim_t present) {
+    forks = wait_calls = probe_owed = clamp_limit = 0;
+    charges = present + 1;
+    nproc = (struct rlimit){expected + 2, expected + 2};
+    attempted[0] = attempted[1] = (struct rlimit){0};
+}
+static int change_nproc(int resource, const struct rlimit *request) {
+    if (resource != RLIMIT_NPROC || request->rlim_cur > request->rlim_max ||
+        request->rlim_max > nproc.rlim_max) return fail(EPERM);
+    nproc = *request;
+    if (clamp_limit) --nproc.rlim_cur;
+    return 0;
+}
+static int read_nproc(int resource, struct rlimit *actual) {
+    if (resource != RLIMIT_NPROC) return fail(EINVAL);
+    *actual = nproc;
+    return 0;
+}
 static pid_t scripted_fork(void) {
-    if (++forks == 1 && !unexpected_low) return fail(EAGAIN);
+    if (forks >= 2) return fail(EIO);
+    attempted[forks++] = nproc;
+    if (charges + probe_owed >= nproc.rlim_cur) return fail(EAGAIN);
+    probe_owed = 1;
     return 42;
 }
 #define waitpid(p,s,f) scripted_wait(p,s)
 // PTG_EXTRACT lease.c|static int exact_wait(|static int still_live(
 #undef waitpid
+#define setrlimit(r,p) change_nproc(r,p)
+#define getrlimit(r,p) read_nproc(r,p)
+// PTG_EXTRACT lease.c|static int limits(|static int ids_match(
+#undef getrlimit
+#undef setrlimit
 #define fork() scripted_fork()
-#define limits(s,h) ((s) <= (h) ? 0 : -1)
 #define _exit(code) ((void)(code))
 // PTG_EXTRACT lease.c|static int witness(|/* A holder may shorten the shared deadline
 #undef _exit
-#undef limits
 #undef fork
+
+static int charge_cases(const ptg_lease *l) {
+    const rlim_t held[] = {0, 1, PTG_MAC_LIMIT};
+    waiting_mode = READY_CHILD;
+    tick = 0;
+    script_limit(10);
+    for (size_t i = 0; i < sizeof held / sizeof held[0]; ++i) {
+        rlim_t m = held[i];
+        for (rlim_t present = m ? m - 1 : 0; present <= m + 1; ++present) {
+            prepare_probe(m, present);
+            int result = witness(l, m, 10);
+            CHECK(forks == (present < m ? 1 : 2));
+            CHECK(attempted[0].rlim_cur == m + 1 && attempted[0].rlim_max == m + 2);
+            if (forks == 2)
+                CHECK(attempted[1].rlim_cur == m + 2 && attempted[1].rlim_max == m + 2);
+            CHECK(wait_calls == (present <= m) && !probe_owed);
+            if (present < m) CHECK(result < 0 && errno == EPROTO);
+            if (present == m) CHECK(result == 0);
+            if (present > m) CHECK(result == 1 && errno == EAGAIN);
+        }
+        prepare_probe(m, m);
+        clamp_limit = 1;
+        CHECK(witness(l, m, 10) < 0 && errno == EPERM && !forks);
+    }
+    return 0;
+}
 #define memset(p,v,n) (*(p) = (siginfo_t){0})
 #define waitid(t,p,i,f) reservation_observation((pid_t)(p),i)
 #define dispatch_slot(r,i,b) log_dispatch(r,i,b)
@@ -400,7 +466,7 @@ static int count_parent, count_calls;
 #define fork() (++count_calls, count_parent ? 41 : 0)
 #define _exit(code) return (code) ? -1 : 0
 #define isolate(fd,e) before(e)
-#define enter_uid(l,n) ((n) == 3 ? 0 : -1)
+#define enter_uid(l,n) ((n) == nproc.rlim_max ? 0 : -1)
 // PTG_EXTRACT lease.c|static int count_check(|static int gated_child(
 #undef enter_uid
 #undef isolate
@@ -410,23 +476,47 @@ static int count_parent, count_calls;
 /* Both failing forks close the unowned socket pair, preserve errno and
  * leave no gate to cancel. A prior successful birth remains owned. */
 static int fork_index, fork_failure, closed_ends, custody_result;
+static int channel_count, channel_steps;
+static uint64_t setup_finish;
+static int setup_stop;
+static int new_pair(int pair[2]) {
+    if (++channel_count > 2) return fail(EMFILE);
+    pair[0] = 7 + 2 * fork_index;
+    pair[1] = pair[0] + 1;
+    channel_steps = 0;
+    return 0;
+}
+static int channel_setting(int fd) {
+    if (fd != 7 + 2 * fork_index + channel_steps / 2) return fail(EBADF);
+    if (++channel_steps == 4) {
+        tick = setup_finish;
+        if (setup_stop == 1) script_limit(tick);
+        if (setup_stop == 2) atomic_fetch_or(&shared.decision, SEALED_FOR_DRAIN);
+    }
+    return 0;
+}
 static int mock_close(int fd) {
     if (fd < 7 || fd > 10) return fail(EBADF);
     closed_ends |= 1 << (fd - 7);
     return fail(EIO);
 }
 #define close(fd) mock_close(fd)
-#define channel(pair) ((pair)[0] = 7 + 2 * fork_index, (pair)[1] = 8 + 2 * fork_index, 0)
+#define socketpair(f,t,p,a) new_pair(a)
+#define fcntl(fd,c,v) channel_setting(fd)
+#define setsockopt(fd,l,s,p,n) ((void)(p), channel_setting(fd))
 #define fork() (!fork_failure ? 0 : ++fork_index == fork_failure ? fail(EAGAIN) : 42)
+// PTG_EXTRACT lease.c|static int channel(|static int send_byte(
+#undef setsockopt
+#undef fcntl
+#undef socketpair
 #define _exit(code) return (code)
 #define parked(l,fd,v,s,d) ((void)(l), (void)(s), 0)
 #define getpid() 21
 #define custody(l,fd,d,p) ((void)(p), custody_result)
 #define receive_watched(fd,d,l,b,p,c,q) ((void)(p), (void)(d), 'R')
-// PTG_EXTRACT lease.c|static int discard_unborn_pair(|static int dispatch_slot(
+// PTG_EXTRACT lease.c|static int stage(|static int dispatch_slot(
 // PTG_EXTRACT lease.c|static int spawn_custodian(|int ptg_lease_watch_fd(
 #undef close
-#undef channel
 #undef fork
 #undef _exit
 #undef parked
@@ -438,39 +528,108 @@ static int mock_close(int fd) {
 // PTG_EXTRACT lease.c|static void rollback_helpers(|int ptg_lease_open(
 #undef send_byte
 
+/* The target remains waitable after a failed sender fork or handshake.
+ * Deliberately make close and shutdown overwrite errno. */
+#define close(fd) mock_close(fd)
+#define fork() (signal_probe == 3 ? fail(EAGAIN) : 43)
+#define _exit(code) return -1
+#define isolate(fd,e) before(e)
+#define send_byte(fd,b) 0
+#define receive_command(fd,end) (signal_probe == 4 ? 'X' : 'R')
+#define gated_child(l,p,i) ((void)(l), (void)(i), 0)
+#define shutdown(fd,how) fail(EIO)
+// PTG_EXTRACT lease.c|static int check_signal_path(|/* The supervisor still owns the only GO writer.
+#undef shutdown
+#undef gated_child
+#undef send_byte
+#undef isolate
+#undef receive_command
+#undef _exit
+#undef fork
+#undef close
+
+static int signal_probe_cases(const ptg_lease *l) {
+    const int errors[] = {0, ETIMEDOUT, EAGAIN, EPROTO, EPROTO, ECHILD, EIO};
+    for (signal_probe = 1; signal_probe <= 7; ++signal_probe) {
+        fork_index = closed_ends = channel_count = wait_calls = scripted_status = 0;
+        fork_failure = 2; /* The target fork succeeds. */
+        waiting_mode = READY_CHILD;
+        tick = setup_finish = 0;
+        wait_finish = signal_probe == 7 ? UINT64_MAX : signal_probe == 2 ? 10 : 9;
+        int rc = check_signal_path(l, 10);
+        int error = errors[signal_probe - 1];
+        CHECK(rc == (error ? -1 : 0) && (!error || errno == error));
+        CHECK(closed_ends == 3 && wait_calls == (signal_probe == 3 || signal_probe == 4 ? 1 : 2));
+    }
+    signal_probe = 0;
+    return 0;
+}
+
 static int failed_birth_cases(void) {
-    ptg_lease holder = {.trigger = -1};
+    ptg_lease holder = {.trigger = -1, .settlement = &shared};
+    atomic_store(&shared.decision, 20ULL << 3);
     tick = 0;
     fork_failure = 1;
-    fork_index = closed_ends = 0;
+    fork_index = closed_ends = channel_count = 0;
     CHECK(spawn_custodian(&holder, 10) < 0 && errno == EAGAIN);
     CHECK(closed_ends == 3 && holder.trigger == -1 && !holder.custodian);
     fork_failure = 2;
-    fork_index = closed_ends = 0;
+    fork_index = closed_ends = channel_count = 0;
     ptg_reserves bank = {.gate = {-1, -1}};
     CHECK(stage(&bank, &holder, 0, 10, 0) < 0 && errno == EAGAIN);
     CHECK(closed_ends == 14 && bank.child[0] == 42 && bank.gate[0] == 7);
     CHECK(!bank.child[1] && bank.gate[1] == -1);
+    /* Run the production socketpair and both descriptor setup paths.
+     * A pause during the last setsockopt cannot buy a late fork. */
+    fork_failure = 1;
+    for (int which = 0; which <= 1; ++which) {
+        for (setup_finish = 9; setup_finish <= 11; ++setup_finish) {
+            tick = 0;
+            fork_index = closed_ends = channel_count = 0;
+            bank = (ptg_reserves){.gate = {-1}};
+            int rc = which ? stage(&bank, &holder, 0, 10, 0) : spawn_custodian(&holder, 10);
+            CHECK(rc < 0 && errno == (setup_finish < 10 ? EAGAIN : ETIMEDOUT));
+            CHECK(channel_count == 1 && channel_steps == 4 && closed_ends == 3);
+            CHECK(fork_index == (setup_finish < 10));
+            CHECK(holder.trigger == -1 && !holder.custodian);
+            CHECK(bank.gate[0] == -1 && !bank.child[0]);
+        }
+    }
+    for (setup_stop = 1; setup_stop <= 2; ++setup_stop) {
+        atomic_store(&shared.decision, 20ULL << 3);
+        tick = fork_index = closed_ends = channel_count = 0;
+        setup_finish = 5;
+        CHECK(stage(&bank, &holder, 1, 10, 0) < 0);
+        CHECK(errno == (setup_stop == 1 ? ETIMEDOUT : ECANCELED));
+        CHECK(!fork_index && closed_ends == 3 && channel_count == 1);
+        CHECK(stage(&bank, &holder, 1, 10, 0) < 0 && channel_count == 1);
+    }
+    setup_stop = 0;
+    atomic_store(&shared.decision, 20ULL << 3);
+    setup_finish = 0;
+    channel_count = 0;
+    tick = 10;
+    CHECK(spawn_custodian(&holder, 10) < 0 && errno == ETIMEDOUT && !channel_count);
     return 0;
 }
 
 static int residual_cases(const ptg_lease *l) {
     waiting_mode = STILL_PENDING;
-    for (unexpected_low = 0; unexpected_low <= 1; ++unexpected_low) {
+    for (int unexpected_low = 0; unexpected_low <= 1; ++unexpected_low) {
         tick = 0;
-        forks = wait_calls = 0;
+        prepare_probe(PTG_MAC_LIMIT, PTG_MAC_LIMIT - unexpected_low);
         script_limit(10);
         CHECK(witness(l, PTG_MAC_LIMIT, 10) < 0);
         CHECK(forks == 2 - unexpected_low && wait_calls == 4 && tick == 4);
         CHECK(requested_delay == 1);
     }
     /* A custodian can publish during the pre-GO count check. */
-    unexpected_low = 0;
     atomic_fetch_and(&shared.decision, ~7ULL);
     for (count_parent = 0; count_parent <= 1; ++count_parent) {
         tick = 0;
         shared.missing_count_wait = 0;
-        forks = count_calls = wait_calls = 0;
+        count_calls = 0;
+        prepare_probe(1, 1);
         script_limit(10);
         CHECK(count_check(l, 10, 1) < 0 && tick == 4 && wait_calls == 4);
         CHECK(count_calls == 1 && forks == (count_parent ? 0 : 2));
@@ -478,7 +637,7 @@ static int residual_cases(const ptg_lease *l) {
         CHECK(count_check(l, 10, 1) < 0 && count_calls == 1);
         waiting_mode = READY_CHILD;
         tick = 0;
-        forks = wait_calls = 0;
+        prepare_probe(1, 1);
         script_limit(15);
         CHECK(count_check(l, 10, 1) == 0 && wait_calls == 1);
         if (count_parent) {
@@ -509,13 +668,16 @@ static int residual_cases(const ptg_lease *l) {
         CHECK(result == (failure ? -1 : CUSTODY_CANCELLED));
         CHECK(cancellations == PTG_MAC_LIMIT + 1);
         /* Replay the actual child status mapping and supervisor wait. */
-        fork_failure = 0;
+        /* The simulated child was started before the cancellation. */
+        fork_failure = fork_index = channel_count = 0;
+        tick = 0;
         custody_result = result;
         ptg_lease parent = {.settlement = &shared, .trigger = 7, .custodian = 42};
         for (int j = 0; j <= PTG_MAC_LIMIT; ++j) parent.backup.gate[j] = -1;
         int mapped = spawn_custodian(&parent, 10);
         CHECK(mapped == (failure ? 1 : CUSTODY_CANCELLED));
         scripted_status = mapped << 8;
+        tick = failure == 4 ? 10 : 0;
         rollback_helpers(&parent, 10);
         CHECK(parent.diagnostic.rollback_failed == (failure != 0));
         CHECK((parent.custodian > 1) == (failure == 4));
@@ -557,6 +719,20 @@ static int residual_cases(const ptg_lease *l) {
     wait_calls = 0;
     pid_t pid = 42;
     CHECK(successful_wait(NULL, &pid, 10) < 0 && wait_calls == 10 && tick == 10);
+    CHECK(requested_delay == 1);
+    /* Reaping discharges the child exactly once even if the observer
+     * resumed at or beyond its preflight deadline, or the clock failed. */
+    waiting_mode = TIMED_CHILD;
+    const uint64_t finished[] = {9, 10, 11, UINT64_MAX};
+    for (size_t i = 0; i < sizeof finished / sizeof finished[0]; ++i) {
+        wait_finish = finished[i];
+        wait_calls = 0;
+        tick = 0;
+        pid = 42;
+        int rc = successful_wait(NULL, &pid, 10);
+        CHECK(!pid && wait_calls == 1 && (rc == 0) == (wait_finish < 10));
+        if (rc < 0) CHECK(errno == (wait_finish == UINT64_MAX ? EIO : ETIMEDOUT));
+    }
     waiting_mode = READY_CHILD;
     return 0;
 }
@@ -567,7 +743,7 @@ static pid_t pending_wait(void) {
     script_limit(10);
     return 0;
 }
-#define waitpid(p,s,f) (scripted_status ? scripted_wait(p,s) : pending_wait())
+#define waitpid(p,s,f) (scripted_status || waiting_mode == TIMED_CHILD ? scripted_wait(p,s) : pending_wait())
 #define poll(p,n,t) ((void)(p), 0)
 #define recv(fd,b,n,f) ((void)(b), -1)
 // PTG_EXTRACT lease.c|static int await_drain(|/* Both holders can publish earlier deadlines.
@@ -590,6 +766,19 @@ static int recovery_cases(const ptg_lease *l) {
     scripted_status = CUSTODY_CANCELLED << 8;
     CHECK(await_drain(&waiting, 0, 20, &child, &wait_status) < 0 && !waiting.custodian);
     scripted_status = 0;
+    /* Preserve a clean receipt across the rescue midpoint. Refuse it at
+     * the actual shared cutoff, even if the local budget is longer. */
+    waiting_mode = TIMED_CHILD;
+    const uint64_t finishes[] = {5, 9, 10, 11};
+    for (size_t i = 0; i < sizeof finishes / sizeof finishes[0]; ++i) {
+        tick = 0;
+        script_limit(10);
+        waiting.custodian = 3;
+        wait_finish = finishes[i];
+        int rc = await_drain(&waiting, 0, 20, &child, &wait_status);
+        CHECK(!waiting.custodian && (rc == 0) == (wait_finish < 10));
+    }
+    waiting_mode = READY_CHILD;
     /* A supervisor publishes earlier while the custodian is retaining
      * its own primary bank. It must use the full shortened limit. */
     tick = NS;
@@ -774,10 +963,104 @@ static ssize_t control_read(unsigned char *b) {
 #undef kevent
 #undef recv
 #undef poll
+
+/* Follow Q through A, the real watched receive, settlement publication
+ * and the final D decision. The sweep and the private channels are fake. */
+static enum batch post_ack;
+static int after_ack, after_sweep, sweep_rc, sweep_calls, alerts, acknowledgments;
+static int custody_notice(char byte) {
+    if (byte == 'R') return 0;
+    if (byte == '!') {
+        ++alerts;
+        return 0;
+    }
+    if (byte != 'A') return fail(EPROTO);
+    ++acknowledgments;
+    batch = post_ack;
+    attempts = 0;
+    message = after_ack;
+    return 0;
+}
+static int custody_sweep(const ptg_lease *l, uint64_t end) {
+    if (!seal_reason(l) || end != cutoff(l)) return -1;
+    ++sweep_calls;
+    message = after_sweep;
+    attempts = 0;
+    return sweep_rc;
+}
+#define empty_bank(r) (*(r) = (ptg_reserves){0})
+#define isolate(fd,e) before(e)
+#define stage(r,l,s,d,p) before(d)
+#define send_byte(fd,b) custody_notice(b)
+#define kqueue() 9
+#define watch_scope(l,q,fd,p,d) before(d)
+#define close(fd) ((fd) == 9 ? 0 : -1)
+#define activate(l,r,e,p,s,fd) custody_sweep(l,e)
+// PTG_EXTRACT lease.c|static uint64_t drain_end(|/* Install a private observation
+// PTG_EXTRACT lease.c|static int custody(|static int spawn_custodian(
+#undef activate
+#undef close
+#undef watch_scope
+#undef kqueue
+#undef send_byte
+#undef stage
+#undef isolate
+#undef empty_bank
 #undef root_live
 #undef bank_ready
 #undef getpid
 #undef getppid
+
+static int drain_cases(const ptg_lease *l) {
+    CHECK(drain_authorized('D', 0, 299, 300));
+    CHECK(drain_authorized('D', 0, 300, 300));
+    CHECK(!drain_authorized('D', 0, UINT64_MAX, 300));
+    CHECK(!drain_authorized(-1, ETIMEDOUT, 299, 300));
+    CHECK(drain_authorized(-1, ETIMEDOUT, 300, 300));
+    CHECK(!drain_authorized(-1, ETIMEDOUT, UINT64_MAX, 300));
+    CHECK(!drain_authorized(-1, ENODATA, 301, 300));
+    CHECK(!drain_authorized(CUSTODY_WAKE, ETIMEDOUT, 301, 300));
+    CHECK(!drain_authorized('C', ETIMEDOUT, 301, 300));
+    const struct {
+        enum batch events;
+        int command, confirmation, failed_sweep, failed_arm, authorized, alert;
+    } paths[] = {
+        {CONTROL_ONLY, 'D', 0, 0, 0, 1, 0},
+        {CONTROL_ONLY, 'Q', 0, 0, 0, 0, 1},
+        {DRAIN_BYTE, 'D', 0, 0, 0, 1, 0},
+        {READ_EXPIRY, 'D', 0, 0, 0, 1, 0},
+        {READ_EXPIRY, 'Q', 0, 0, 0, 0, 1},
+        {NO_EVENT, 0, 0, 0, 0, 1, 0},
+        {FINAL_HARVEST, 0, 0, 0, 0, 1, 0},
+        {FINAL_ERROR, 0, 0, 0, 0, 0, 1},
+        {PEER_EOF, -1, 0, 0, 0, 0, 1},
+        {ORIGINAL, 0, 'D', 0, 0, 1, 0},
+        {ORIGINAL, 0, -1, 0, 0, 0, 0},
+        {ORIGINAL, 0, 'Q', 0, 0, 0, 0},
+        {ORIGINAL, 0, 'D', 1, 0, 0, 0},
+        {CONTROL_ONLY, 'D', 0, 0, 1, 0, 1},
+        {CONTROL_ONLY, 'D', 0, 1, 0, 0, 0},
+    };
+    parent_id = SUPERVISOR;
+    for (size_t i = 0; i < sizeof paths / sizeof paths[0]; ++i) {
+        atomic_store(&shared.decision, (500ULL << 3) | STUB_RESERVED);
+        tick = 0;
+        batch = ORIGINAL;
+        samples = attempts = sweep_calls = alerts = acknowledgments = 0;
+        message = 'Q';
+        post_ack = paths[i].events;
+        after_ack = paths[i].command;
+        after_sweep = paths[i].confirmation;
+        sweep_rc = paths[i].failed_sweep ? -1 : 0;
+        arm_resume = paths[i].failed_arm ? 500 : 300;
+        int rc = custody(l, 3, 300, SUPERVISOR);
+        CHECK(acknowledgments == 1 && sweep_calls == 1 && alerts == paths[i].alert);
+        CHECK((rc == 0) == paths[i].authorized);
+        if (post_ack == READ_EXPIRY || post_ack == FINAL_HARVEST)
+            CHECK(samples == 2 && ptg_lease_exit_wake(l));
+    }
+    return 0;
+}
 
 enum expiry { FIRST_EXIT, LATE_KILL, ONLY_EXEC, FINAL_EXIT, NO_EXEC, REFUSAL,
               LATE_STATUS, LOST_OWNER, QUEUE_ERROR, DIRTY_GATE, CUSTODY_EXIT,
@@ -890,6 +1173,96 @@ int ptg_lease_healthy(const ptg_lease *l) {
 // PTG_EXTRACT supervise.c|static int terminal(|static int launch(
 #undef recv
 #undef kevent
+
+/* Keep monitor intent and the eventual drain result independent. An
+ * unsuccessful drain must win even with a plausible child status. */
+enum drain_mode { CLEAN_DRAIN, BAD_DRAIN, LATE_DRAIN, FAILED_RELEASE };
+static enum drain_mode drain_mode;
+static int proposed, issued_drains, supervisor_queue;
+static int scripted_launch(struct run *r, char *const argv[]) {
+    if (!argv || !argv[0]) return UNCONFIRMED;
+    r->primary = PRIMARY;
+    if (proposed == PENDING_REFUSAL) r->value = ENOENT;
+    return proposed;
+}
+static int scripted_drain(ptg_lease *l, uint64_t *end, pid_t *pid, int *status) {
+    ++issued_drains;
+    if (drain_mode == BAD_DRAIN) return fail(ECHILD);
+    *pid = 0;
+    *status = proposed == PENDING_REFUSAL ? 125 << 8 :
+        proposed == PENDING_AT_EXPIRY ? SIGKILL : 7 << 8;
+    if (drain_mode == LATE_DRAIN) tick = *end;
+    if (drain_mode == FAILED_RELEASE) {
+        ptg_mac_failure(l, "release");
+        return fail(ESTALE);
+    }
+    return 0;
+}
+#define kqueue() supervisor_queue
+#define close(fd) ((void)(fd))
+#define ptg_lease_open(l,d,o,c) ((l)->settlement = &shared, 0)
+#define launch(r,a) scripted_launch(r,a)
+#define ptg_lease_drain(l,e,p,s) scripted_drain(l,e,p,s)
+#define ptg_lease_close(l) ((void)(l))
+// PTG_EXTRACT supervise.c|static int supervise(|int ptg_macos_supervise(
+#undef ptg_lease_close
+#undef ptg_lease_drain
+#undef launch
+#undef ptg_lease_open
+#undef close
+#undef kqueue
+
+static int diagnostic_cases(void) {
+    struct ptg_mac_diagnostic details = {0};
+    char *argv[] = {"/test", NULL};
+    int value = -1;
+    tick = 0;
+    parent_id = OWNER;
+    supervisor_queue = 9;
+    fault = REFUSED;
+    errno = ESRCH; /* An unrelated earlier error must not be reported. */
+    CHECK(supervise(argv, 100, 0, &value, &details) == NOT_STARTED);
+    CHECK(!value && !issued_drains && !details.requested && !details.drain_failed);
+    CHECK(!compare_bytes((char *)details.stage, "owner-registration", sizeof "owner-registration"));
+    supervisor_queue = 1;
+    CHECK(supervise(argv, 100, 0, &value, &details) == NOT_STARTED && !value);
+    CHECK(!compare_bytes((char *)details.stage, "queue", sizeof "queue"));
+    supervisor_queue = -1;
+    errno = EMFILE;
+    CHECK(supervise(argv, 100, 0, &value, &details) == NOT_STARTED && value == EMFILE);
+    supervisor_queue = 9;
+    fault = NONE;
+    const int proposed_kinds[] = {
+        TIMED_OUT, OWNER_ENDED, PENDING_EXIT, PENDING_REFUSAL, PENDING_AT_EXPIRY, UNCONFIRMED
+    };
+    const int clean_kinds[] = {TIMED_OUT, OWNER_ENDED, EXITED, EXEC_REFUSED, TIMED_OUT, UNCONFIRMED};
+    for (size_t i = 0; i < sizeof proposed_kinds / sizeof proposed_kinds[0]; ++i) {
+        proposed = proposed_kinds[i];
+        for (drain_mode = CLEAN_DRAIN; drain_mode <= FAILED_RELEASE; ++drain_mode) {
+            tick = 0;
+            issued_drains = 0;
+            atomic_store(&shared.decision, 500ULL << 3);
+            details = (struct ptg_mac_diagnostic){0};
+            int result = supervise(argv, 100, 0, &value, &details);
+            CHECK(issued_drains == 1);
+            CHECK(result == (drain_mode == CLEAN_DRAIN ? clean_kinds[i] : UNCONFIRMED));
+            if (result != UNCONFIRMED) {
+                CHECK(!details.stage[0] && !details.drain_failed);
+                if (result == EXITED) CHECK(value == 7);
+                if (result == EXEC_REFUSED) CHECK(value == ENOENT);
+                continue;
+            }
+            CHECK(details.requested == (uint32_t)proposed);
+            CHECK(details.drain_failed == (drain_mode != CLEAN_DRAIN));
+            CHECK(details.primary_pending == (drain_mode == BAD_DRAIN));
+            const char *stage = (const char *)details.stage;
+            if (drain_mode == CLEAN_DRAIN) CHECK(!compare_bytes(stage, "supervision", sizeof "supervision"));
+            else if (drain_mode == FAILED_RELEASE) CHECK(!compare_bytes(stage, "release", sizeof "release"));
+            else CHECK(!compare_bytes(stage, "drain", sizeof "drain"));
+        }
+    }
+    return 0;
+}
 
 static int custody_cases(struct run *r) {
     const ptg_lease *l = &r->lease;
@@ -1116,11 +1489,15 @@ int run_cases(void) {
     if (!failure) failure = verifier_cases(&r.lease);
     if (!failure) failure = release_cases();
     if (!failure) failure = failed_birth_cases();
+    if (!failure) failure = signal_probe_cases(&r.lease);
+    if (!failure) failure = charge_cases(&r.lease);
     if (!failure) failure = residual_cases(&r.lease);
     if (!failure) failure = recovery_cases(&r.lease);
     if (!failure) failure = owner_cases(&r);
     if (!failure) failure = custody_cases(&r);
+    if (!failure) failure = drain_cases(&r.lease);
     if (!failure) failure = expiry_cases(&r);
+    if (!failure) failure = diagnostic_cases();
     return failure;
 }
 

@@ -42,20 +42,28 @@ int main(void) {
     assert(ptg220_evidence_read(fd, &decoded) == 0 && decoded.natural_exec_errno == ENOENT);
     assert(close(fd) == 0);
     struct ptg220_evidence bad = {.version = PTG220_EVIDENCE_VERSION, .final_error = EIO};
-    for (int transfer = 0; transfer < 2; ++transfer) {
-        bad.intake_failure.stage = transfer ? PTG220_FAILURE_H_CUTOFF_TRANSFER : PTG220_FAILURE_A_INTAKE_JOIN;
-        bad.stop_after_reaper.called = (uint32_t)!transfer;
-        bad.controller_stop[1].kill.called = (uint32_t)transfer;
-        bad.controller_stop[1].kill.native_errno = transfer ? EIO : 0;
+    const uint32_t stages[] = {
+        PTG220_FAILURE_A_INTAKE_JOIN, PTG220_FAILURE_H_CUTOFF_TRANSFER,
+        PTG220_FAILURE_A_BOOTSTRAP_BEGIN, PTG220_FAILURE_A_BOOTSTRAP_COMMIT,
+    };
+    assert(stages[0] == 23 && stages[1] == 24 && stages[2] == 26 && stages[3] == 27);
+    for (unsigned i = 0; i < sizeof(stages) / sizeof(stages[0]); ++i) {
+        const uint32_t watchdog = i & 1u, reaper = i >> 1;
+        bad.intake_failure.stage = stages[i];
+        bad.stop_after_reaper.called = !reaper;
+        bad.controller_stop[0].kill.called = watchdog;
+        bad.controller_stop[0].kill.native_errno = watchdog ? ENOMEM : 0;
+        bad.controller_stop[1].kill.called = reaper;
+        bad.controller_stop[1].kill.native_errno = reaper ? EIO : 0;
         fd = ptg220_evidence_seal(&bad);
         assert(fd >= 0);
         assert(ptg220_failure_read(fd, 0, &details) == -EINVAL);
         assert(ptg220_failure_read(fd, ECHILD, &details) == -EPROTO);
         assert(ptg220_failure_read(fd, EIO, &details) == 0);
         assert(details.intake_stage == bad.intake_failure.stage);
-        assert(details.primary_stop == (uint32_t)transfer);
-        assert(details.post_adoption_stop == (uint32_t)!transfer && !details.fence_reaper);
-        assert(details.stop_errno == (transfer ? EIO : 0));
+        assert(details.watchdog_stop == watchdog && details.watchdog_stop_errno == (watchdog ? ENOMEM : 0));
+        assert(details.reaper_stop == reaper && details.reaper_stop_errno == (reaper ? EIO : 0));
+        assert(details.post_adoption_stop == !reaper && !details.fence_reaper);
         assert(!details.removal && !details.watchdog_stage && !details.retirement_stage);
         assert(close(fd) == 0);
     }

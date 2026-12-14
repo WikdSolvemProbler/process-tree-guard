@@ -50,6 +50,30 @@ not count. The expected failure for each Linux variant is the early cutoff
 
 | Additional control | Required rejection |
 | --- | --- |
+| Linux `published-stop` | A published stop leaves a launch gate open |
+| Linux `late-timer-receipt` | A recipient accepts a timer at its cutoff |
+| Linux `missed-timer-recipient` | The reaper receipt goes to the watchdog |
+| Linux `lost-timer-error` | A later observation loses a delivery failure |
+| Linux `wrong-commit-stage` | A bootstrap commit failure is attributed to intake result collection |
+| Darwin `late-channel-fork` | A helper starts after channel setup consumed the remaining time |
+| Darwin `late-preflight` | A setup wait ending at the deadline is credited |
+| Darwin `late-custodian` | A collected custodian outlives an earlier shared cutoff |
+| Darwin `loose-witness` | A witness attempts to exceed its inherited hard limit |
+| Darwin `early-witness` | A witness starts from the wrong count |
+| Darwin `unchecked-limit` | A mismatched soft limit passes readback |
+| Darwin `missed-boundary-drain` | At the deadline, an authorized drain is lost |
+| Darwin `lost-request` | The provisional reason is lost on a failed release |
+| Darwin `invented-owner-errno` | An owner registration failure is presented as a known missing process |
+| Darwin `wake-as-drain` | A pending wake substitutes for confirmation |
+| Darwin `lost-drain-failure` | An unsuccessful drain is omitted from the failure detail |
+| Linux `unchecked-release` | The reaper releases after a published stop |
+| Linux `unchecked-restore` | The payload restores descriptors despite a recorded stop |
+| Linux `unchecked-exec` | A stop published during descriptor restoration is missed before exec |
+| Darwin `false-empty` | An inconclusive second fork is accepted as proof of an empty lease |
+| Darwin `stale-setup` | A reserve ignores a shorter shared cutoff during setup |
+| Darwin `probe-errno` | A signal probe timeout is mislabeled as a permission error |
+| Darwin `late-bad-command` | A malformed control byte is treated as ordinary expiry |
+| Linux `wrong-sealed-stage` | The caller loses the original stage while preparing the receipt |
 | Linux `lost-attempt` | A failed watchdog clone was never marked as attempted |
 | Linux `late-boundary` | Failed startup acts on the boundary after watchdog creation was attempted |
 | Linux `lost-setup-set` | A blocked request, descriptor or commit watches only the caller after owner verification |
@@ -194,6 +218,17 @@ parentage and the exact cgroup roster. Allow 148 simultaneous pidfds for the
 session and exit registrations within the eight-member lease limit.
 A 72-child Darwin launch is outside that contract.
 
+Expanded repeats the timeout tree twice. With a prefilled stderr pipe
+the child signals readiness then tries to write one more byte. Hold
+the reader open and unread. An early writer exit fails the liveness
+check. In a separate case close the reader before launch and keep the
+fixture silent on stderr so only the CLI faces a broken diagnostic pipe.
+In both cases check the original member pins immediately at CLI notification,
+then require absence, status 124 and unchanged blocking mode on the
+shared writer. That gives 65 expanded cases per OS or 68 with Linux
+scale. The driver cannot date the write syscall or establish the exact
+instant of retirement relative to diagnostic output.
+
 For timeout trees, observe liveness through a checkpoint 500 ms before
 the lower bound, then watch the CLI and all members with a separate set of
 registrations through that bound. Recheck the original pins after registration.
@@ -206,8 +241,8 @@ of unobserved members.
 
 ## Headless speed study
 
-Freeze one version 4 plan per OS, architecture and build before collecting
-any data. Keep versions 1–3 under their original protocols. Do not backfill
+Freeze one version 5 plan per OS, architecture and build before collecting
+any data. Keep versions 1–4 under their original protocols. Do not backfill
 missing observations or combine versions. The kit supplies ordering,
 contracts and offline analysis. A lab must supply
 the independent launch adapter, clock, process observer and whole-guest
@@ -403,8 +438,26 @@ across all tasks and arms. Report percentile 95% intervals and a Bonferroni
 family adjustment for twelve Linux or two Darwin contrasts. Linux
 includes three direct-floor contrasts per task. `all_arms` includes
 the unguarded floor for orientation. Only `sample` ranks the tools.
-The report records the target, headless context, protocol and revision. Dependence beyond
-adjacent rounds, host drift and the sparse tail limit coverage. This is an
+The report records the target, headless context, protocol and revision.
+
+The `descriptive_contrasts` table uses the same draws for capture and
+outside times, each computed within a launch. Report left minus right
+p95 in nanoseconds. `paired_95_ns` is pointwise. `simultaneous_ns`
+adjusts jointly for the two descriptive endpoints across 24 Linux or
+four Darwin contrasts. This family is separate from the primary family.
+Only about 21 draws reach each adjusted Linux descriptive tail. These
+intervals do not cover both families jointly. Percentiles do not add.
+The independent ledger provides order, without a calibrated root exit
+instant. The launch-to-wait bracket still includes scheduling and the
+delay before the driver notices completion. Neither descriptive endpoint
+changes eligibility or rank.
+
+The Windows release study ranks elapsed time through capture and counts
+verified forced drains separately. Here launch to wait determines the
+sample order. A forced drain vetoes ranking of the whole campaign. Keep
+these studies separate even when comparing the same nominal workload.
+
+Dependence beyond adjacent rounds, host drift and the sparse tail limit coverage. This is an
 exploratory estimate. It does not establish a mechanism, superiority,
 equivalence, production improvement or timeout ranking.
 

@@ -340,6 +340,14 @@ static int arm_reaper(void) {
                        O_CLOEXEC | O_NONBLOCK, 0);
 }
 
+/* Stop publication precedes the physical seal. A controller can be
+ * descheduled between them. Check both at release and again after P
+ * has restored the caller's descriptors, when it no longer has pidfds. */
+static int payload_gate(const struct scope *scope) {
+    return ptg220_lease_p_can_exec(&scope->lease) &&
+        atomic_load_explicit(&scope->stop_owner, memory_order_acquire) == 0;
+}
+
 static _Noreturn void run_payload(struct ptg220_helper_startup *start, struct scope *scope,
                                   int gate, pid_t r, int r_pidfd) {
     const pid_t p = (pid_t)native(SYS_getpid, 0, 0, 0, 0, 0);
@@ -349,7 +357,7 @@ static _Noreturn void run_payload(struct ptg220_helper_startup *start, struct sc
     if (result == 0) result = expect(start, gate, r_pidfd, r, PTG220_P_RELEASE, p);
     if (result == 0) {
         const int authority = next_event(start, -1, r_pidfd, 0);
-        if (authority != 0 || !ptg220_lease_p_can_exec(&scope->lease)) result = -ECANCELED;
+        if (authority != 0 || !payload_gate(scope)) result = -ECANCELED;
     }
     if (result == 0) {
         result = ptg220_descriptor_restore(&start->descriptors);
@@ -362,8 +370,7 @@ static _Noreturn void run_payload(struct ptg220_helper_startup *start, struct sc
     if (result == 0) {
         uint64_t now;
         result = ptg220_boottime(&now);
-        if (result == 0 && (now >= start->deadline_ns ||
-            !ptg220_lease_p_can_exec(&scope->lease))) result = -ECANCELED;
+        if (result == 0 && (now >= start->deadline_ns || !payload_gate(scope))) result = -ECANCELED;
     }
     if (result == 0) {
         atomic_store_explicit(&scope->exec_stage, 1, memory_order_release);
@@ -402,6 +409,19 @@ static enum ptg220_outcome deadline_check(const struct ptg220_helper_startup *st
     fds[n + 1] = (struct pollfd){.fd = payload, .events = POLLIN};
     if (ptg220_poll(fds, n + 2, 0) < 0) return PTG220_UNCONFIRMED;
     return ptg220_deadline_snapshot(fds, n);
+}
+
+/* Only after the sender has been bound to the original intake. Consume
+ * the message once and check the clock after releasing its descriptors. */
+static int consume_timer_receipt(struct ptg220_bootstrap_message *msg, pid_t subject,
+                                 uint64_t deadline, uint64_t cutoff) {
+    int status = cutoff ? ptg220_settlement_packet(msg, PTG220_H_TIMER_ARMED, subject,
+                                                   deadline, cutoff) : -EPROTO;
+    ptg220_bootstrap_close(msg);
+    uint64_t now;
+    if (status == 0) status = ptg220_boottime(&now);
+    if (status == 0 && now >= cutoff) status = -ETIME;
+    return status;
 }
 
 /* No parent acknowledgement can delay a physical scope operation. The
@@ -453,14 +473,12 @@ static int finish_intake_fence(const struct ptg220_helper_startup *start,
             if (result == -EINTR || result == -EAGAIN) continue;
             if (result >= 0) {
                 result = ptg220_authenticate_sender(&msg, &start->intake, 0, start->original_ids.gid);
-                if (result == 0) result = ptg220_settlement_packet(&msg, PTG220_H_TIMER_ARMED,
-                    getpid(), start->deadline_ns, cutoff);
-                ptg220_bootstrap_close(&msg);
+                if (result == 0) result = consume_timer_receipt(&msg, getpid(), start->deadline_ns, cutoff);
+                else ptg220_bootstrap_close(&msg);
             }
-            if (result == 0) result = ptg220_boottime(&now);
-            if (result == 0 && now < cutoff) return 0;
+            if (result == 0) return 0;
             /* A rejected or late receipt leaves the fence with this actor. */
-            first = result < 0 ? result : -ETIME;
+            first = result;
             channel = -1;
         } else if (fds[3].revents) {
             first = -EPIPE;
@@ -535,6 +553,7 @@ static _Noreturn void run_reaper(struct ptg220_helper_startup *start, struct sco
     if (status == 0) status = expect(start, gate[0], p.pidfd, p.pid, PTG220_P_READY, p.pid);
     if (status == 0) status = notify(peer, start, PTG220_P_BIRTH, p.pid, 0, p.pidfd);
     if (status == 0) status = expect(start, peer, w_pidfd, w, PTG220_P_HELD, p.pid);
+    if (status == 0 && !payload_gate(scope)) status = -EUCLEAN;
     if (status == 0) status = notify(gate[0], start, PTG220_P_RELEASE, p.pid, 0, -1);
     const int released = status == 0;
     if (released) status = watch_event(start, w_pidfd, p.pidfd, 1, start->channel);
@@ -1261,12 +1280,7 @@ static int boundary_watch(struct ptg220_intake *b, int channel, const struct ptg
         }
         status = ptg220_authenticate_sender(&msg, intake, 0, start->original_ids.gid);
         if (status == 0 && msg.packet.step == PTG220_H_TIMER_ARMED) {
-            uint64_t now;
-            status = b->cutoff == 0 ? -EPROTO :
-                ptg220_settlement_packet(&msg, PTG220_H_TIMER_ARMED, getpid(), start->deadline_ns, b->cutoff);
-            if (status == 0) status = ptg220_boottime(&now);
-            if (status == 0 && now >= b->cutoff) status = -ETIME;
-            ptg220_bootstrap_close(&msg);
+            status = consume_timer_receipt(&msg, getpid(), start->deadline_ns, b->cutoff);
             if (status == 0) return 0;
             channel = -1;
             continue;
